@@ -84,6 +84,10 @@ class HomeState {
         Device("l7", "Flurlicht", "hall", DeviceKind.Light, isOn = false, level = 60, favorite = true),
     )
 
+    val timer = KitchenTimer()
+
+    val music = NowPlaying()
+
     fun devicesIn(roomId: String?) = if (roomId == null) devices.toList() else devices.filter { it.roomId == roomId }
 
     fun device(id: String) = devices.firstOrNull { it.id == id }

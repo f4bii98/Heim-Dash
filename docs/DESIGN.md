@@ -30,7 +30,24 @@ App-Raster
    └── Einstellungen (PIN-geschützt)
 ```
 
-Die KI-Ebene liegt über allem: ein Sprach-Overlay am unteren Rand, das jede Seite öffnen oder befüllen kann.
+Die KI-Ebene liegt über allem: ein Sprach-Overlay, das jede Seite öffnen oder befüllen kann.
+
+## Gesten
+
+Nach den Hands-ons von HomeView (Oktober 2026). Alle Gesten folgen dem Finger und lassen sich mittendrin abbrechen.
+
+| Geste | Wirkung |
+| --- | --- |
+| Auf einem Face links/rechts wischen | Face wechseln |
+| Über das letzte Face hinaus nach links wischen | Startbildschirm kommt von rechts; nach rechts wischen führt zurück |
+| Irgendwo auf den Faces nach oben wischen | Startbildschirm; nach unten wischen schließt ihn |
+| In einer App vom unteren Rand nach oben wischen | App schließen, zurück zum Startbildschirm (der Griff unten zeigt das an) |
+| Vom oberen Rand herunterziehen (Mitte/links) | Sprach-Overlay (bei HomeView: Siri) |
+| Von der rechten oberen Ecke herunterziehen | Kontrollzentrum: Helligkeit, Lautstärke, Einstellungen, Faces anpassen |
+| Langer Druck auf ein Face | Face-Auswahl: verkleinerte Faces durchwischen, Antippen wählt |
+| Zurück-Taste | schließt die oberste Ebene: Panel → Face-Auswahl → App → Startbildschirm |
+
+Randgesten beginnen in einer 56 dp hohen Zone am oberen bzw. unteren Rand. Ohne Kiosk-Modus blendet Android beim Ziehen vom oberen Rand kurz die Statusleiste ein.
 
 ## Bildschirmgrößen
 

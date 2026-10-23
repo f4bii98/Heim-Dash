@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import de.homedash.R
 import de.homedash.data.DeviceKind
 import de.homedash.data.HomeState
+import de.homedash.data.demoWeather
 import de.homedash.ui.components.BackdropHost
 import de.homedash.ui.components.glass
 import de.homedash.ui.components.rememberBackdrop
@@ -52,6 +53,7 @@ import de.homedash.ui.theme.HdColors
 import de.homedash.ui.theme.HomeDashTheme
 import de.homedash.ui.theme.InterDisplay
 import de.homedash.ui.theme.LocalDimens
+import de.homedash.ui.weather.WeatherGlyph
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -164,17 +166,19 @@ private fun CameraTile(name: String, modifier: Modifier) {
 
 @Composable
 private fun WeatherTile(wide: Boolean, modifier: Modifier) {
+    val now by rememberNow()
+    val weather = demoWeather(now)
     Box(modifier.glass(RoundedCornerShape(LocalDimens.current.tileRadius)).padding(20.dp)) {
         Column(Modifier.align(Alignment.TopStart)) {
             Text("Zuhause", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text("14°", fontFamily = InterDisplay, fontWeight = FontWeight.Light, fontSize = if (wide) 64.sp else 48.sp, letterSpacing = (-0.02).em)
+            Text("${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Light, fontSize = if (wide) 64.sp else 48.sp, letterSpacing = (-0.02).em)
         }
         if (wide) {
-            Icon(painterResource(R.drawable.ic_partly_cloudy_day), null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).size(40.dp))
+            WeatherGlyph(weather.condition, weather.night, Modifier.align(Alignment.TopEnd).size(44.dp))
         }
         Column(Modifier.align(Alignment.BottomStart)) {
-            Text("Leicht bewölkt", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text("H: 16°  T: 9°", fontSize = 15.sp, color = HdColors.TextSecondary)
+            Text(weather.condition.label, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text("H: ${weather.high}°  T: ${weather.low}°", fontSize = 15.sp, color = HdColors.TextSecondary)
         }
     }
 }
@@ -268,15 +272,16 @@ fun WeatherFace(modifier: Modifier = Modifier) {
             drawCircle(Color(0xFFFFF4D6).copy(alpha = 0.7f), w * 0.06f, Offset(w * 0.3f, h * 0.05f))
         }
         val now by rememberNow()
+        val weather = demoWeather(now)
         Text(now.format(timeFormat), Modifier.align(Alignment.TopEnd).padding(28.dp), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
         Column(
             Modifier.align(Alignment.Center).padding(bottom = 120.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text("Zuhause", fontSize = 44.sp, fontWeight = FontWeight.SemiBold)
-            Text("14°", fontFamily = InterDisplay, fontWeight = FontWeight.Thin, fontSize = 150.sp, lineHeight = 150.sp)
-            Text("Leicht bewölkt", fontSize = 26.sp, fontWeight = FontWeight.Medium)
-            Text("H: 16°   T: 9°", fontSize = 24.sp, fontWeight = FontWeight.Medium)
+            Text("${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Thin, fontSize = 150.sp, lineHeight = 150.sp)
+            Text(weather.condition.label, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+            Text("H: ${weather.high}°   T: ${weather.low}°", fontSize = 24.sp, fontWeight = FontWeight.Medium)
         }
         Row(
             Modifier

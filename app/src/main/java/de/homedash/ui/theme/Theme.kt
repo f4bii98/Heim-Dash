@@ -1,6 +1,7 @@
 package de.homedash.ui.theme
 
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -58,7 +59,8 @@ fun HomeDashTheme(content: @Composable () -> Unit) {
     ) {
         BoxWithConstraints {
             val dimens = remember(maxWidth) { dimensFor(maxWidth.value) }
-            CompositionLocalProvider(LocalDimens provides dimens) {
+            // Weiß als Standard-Textfarbe, auch für Texte mit eigenem TextStyle.
+            CompositionLocalProvider(LocalDimens provides dimens, LocalContentColor provides HdColors.TextPrimary) {
                 content()
             }
         }
