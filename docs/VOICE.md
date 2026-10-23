@@ -1,0 +1,57 @@
+# Sprache: Wakeword und Gespräch ohne Home Assistant Voice
+
+Home Assistant bleibt nur für Geräte zuständig. Die gesamte Sprachkette läuft in der App und spricht direkt mit den KI-Anbietern.
+
+## Ablauf
+
+```
+Mikrofon ─► Wakeword (lokal, dauerhaft) ─► Aufnahme mit VAD ─► Spracherkennung (STT)
+                                                                     │
+        ┌──── lokale Befehle („weiter“, „Timer 5 Minuten“, „stopp“) ◄┤
+        │                                                            ▼
+        │                                              LLM mit Tools (Claude / GPT)
+        │                                                            │
+        └──────────────► Aktion / Ansicht anzeigen ◄─────────────────┤
+                                                                     ▼
+                                                        Sprachausgabe (TTS, gestreamt)
+```
+
+### 1. Wakeword – lokal, kostenlos, immer an
+
+- **openWakeWord** über ONNX Runtime, z. B. mit der Kotlin-Bibliothek `openwakeword-android-kt`
+- Fertige Modelle wie „Hey Jarvis“ zum Start, später ein eigenes Wort trainiert (z. B. „Hey Küche“)
+- Die fertigen Modelle sind nur für nicht-kommerzielle Nutzung lizenziert (CC BY-NC-SA 4.0) und werden deshalb nicht ins Repo eingecheckt, sondern beim Einrichten geladen (siehe [LEGAL.md](LEGAL.md))
+- Läuft nur auf dem Gerät, es geht kein Audio ins Netz, bevor das Wakeword fällt
+- Porcupine scheidet aus: Picovoice hat laut Berichten den kostenlosen Tarif zum 30.06.2026 eingestellt
+
+### 2. Gesprächsmodus – kein Wakeword für jeden Satz
+
+Nach dem Wakeword bleibt das Mikrofon für ~8 Sekunden nach jeder Antwort offen. Folgefragen gehen ohne erneutes „Hey …“. Ein Sprach-Detektor (Silero VAD) erkennt Satzende und Stille.
+
+- **Unterbrechen:** Während die KI spricht, beendet „Stopp“ oder neue Sprache die Ausgabe sofort
+- **Echo-Unterdrückung:** Audioquelle `VOICE_COMMUNICATION` + `AcousticEchoCanceler`, damit die KI sich nicht selbst hört
+- **Kochmodus:** Solange eine Rezept-Ansicht offen ist, reichen kurze Befehle wie „weiter“, „zurück“, „wie viel Mehl?“ ohne Wakeword-Pflicht; gesteuert über Aktivierungswörter mit hoher Schwelle
+
+### 3. Lokale Schnellbefehle
+
+„Weiter“, „zurück“, „Timer 10 Minuten“, „Licht aus“ und ähnliche feste Phrasen werden in der App erkannt und direkt ausgeführt. Das spart Latenz und API-Kosten. Nur alles andere geht ans LLM.
+
+### 4. Anbieter – austauschbar
+
+Die App kapselt jeden Schritt hinter einer Schnittstelle, sodass Anbieter wechselbar sind.
+
+| Schritt | Standard | Alternative |
+| --- | --- | --- |
+| STT | OpenAI Transkription (gut im Deutschen, günstig) | Android-Spracherkennung (kostenlos, schwächer) |
+| LLM | Claude mit Tool Use, gestreamt | GPT über OpenAI-API |
+| TTS | OpenAI TTS oder ElevenLabs, gestreamt | Android TTS (kostenlos, roboterhaft) |
+
+**Zusätzlicher Modus „Realtime“:** OpenAIs Realtime-API (`gpt-realtime`) macht Sprache-zu-Sprache in einem Schritt, mit sehr natürlicher Stimme, kurzer Latenz und eingebautem Unterbrechen. Nachteil: nur OpenAI und laut Drittquellen rund 0,18–0,24 $ pro Gesprächsminute. Eine 15-minütige Kochsession läge damit bei etwa 3 $. Deshalb als optionaler Modus, nicht als Standard.
+
+Die Kette STT → Claude → TTS kostet pro Anfrage nur Bruchteile eines Cents bis wenige Cent und erlaubt Claude. Erwartete Latenz bis zum ersten gesprochenen Wort: 1–2 Sekunden.
+
+## Schlüssel und Datenschutz
+
+- API-Keys liegen im Android Keystore, nie im Code oder Repo
+- Audio verlässt das Gerät erst nach dem Wakeword
+- Optional später: ein kleiner Proxy auf dem Home-Assistant-Server, damit die Keys gar nicht auf dem Tablet liegen

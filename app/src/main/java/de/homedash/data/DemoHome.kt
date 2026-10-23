@@ -1,0 +1,130 @@
+package de.homedash.data
+
+import androidx.annotation.DrawableRes
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.graphics.Color
+import de.homedash.R
+import de.homedash.ui.theme.HdColors
+
+enum class DeviceKind(@DrawableRes val icon: Int, val color: Color, val hasLevel: Boolean) {
+    Light(R.drawable.ic_lightbulb, HdColors.Light, hasLevel = true),
+    Climate(R.drawable.ic_thermostat, HdColors.Climate, hasLevel = false),
+    Lock(R.drawable.ic_lock, HdColors.Lock, hasLevel = false),
+    Blinds(R.drawable.ic_blinds, HdColors.Blinds, hasLevel = true),
+    Fan(R.drawable.ic_mode_fan, HdColors.Fan, hasLevel = false),
+    Plug(R.drawable.ic_power, HdColors.Plug, hasLevel = false),
+    Tv(R.drawable.ic_tv, HdColors.Media, hasLevel = false),
+    Speaker(R.drawable.ic_speaker, HdColors.Media, hasLevel = false),
+}
+
+data class Room(val id: String, val name: String)
+
+data class Device(
+    val id: String,
+    val name: String,
+    val roomId: String,
+    val kind: DeviceKind,
+    val isOn: Boolean,
+    val level: Int = 100,
+    val reading: String? = null,
+    val favorite: Boolean = false,
+)
+
+data class Scene(val id: String, val name: String, @DrawableRes val icon: Int)
+
+fun Device.statusText(): String = when (kind) {
+    DeviceKind.Light -> if (isOn) "$level %" else "Aus"
+    DeviceKind.Blinds -> when {
+        !isOn -> "Geschlossen"
+        level >= 100 -> "Offen"
+        else -> "$level % offen"
+    }
+    DeviceKind.Climate -> if (isOn) "${reading ?: ""} · Heizen" else "${reading ?: ""} · Aus"
+    DeviceKind.Lock -> if (isOn) "Verriegelt" else "Entriegelt"
+    else -> if (isOn) "Ein" else "Aus"
+}
+
+/** Demo-Zuhause, solange keine Home-Assistant-Verbindung besteht. */
+class HomeState {
+    val rooms = listOf(
+        Room("living", "Wohnzimmer"),
+        Room("kitchen", "Küche"),
+        Room("bedroom", "Schlafzimmer"),
+        Room("office", "Büro"),
+        Room("hall", "Flur"),
+    )
+
+    val scenes = listOf(
+        Scene("morning", "Guten Morgen", R.drawable.ic_wb_sunny),
+        Scene("cooking", "Kochen", R.drawable.ic_restaurant),
+        Scene("movie", "Film", R.drawable.ic_tv),
+        Scene("night", "Gute Nacht", R.drawable.ic_lock),
+    )
+
+    val devices = mutableStateListOf(
+        Device("l1", "Deckenlicht", "living", DeviceKind.Light, isOn = true, level = 80, favorite = true),
+        Device("l2", "Stehlampe", "living", DeviceKind.Light, isOn = false, level = 40),
+        Device("c1", "Heizung", "living", DeviceKind.Climate, isOn = true, reading = "21,5°", favorite = true),
+        Device("b1", "Rollladen", "living", DeviceKind.Blinds, isOn = true, level = 100),
+        Device("t1", "Fernseher", "living", DeviceKind.Tv, isOn = false),
+        Device("s1", "Lautsprecher", "living", DeviceKind.Speaker, isOn = true),
+        Device("l3", "Arbeitsplatte", "kitchen", DeviceKind.Light, isOn = true, level = 100, favorite = true),
+        Device("l4", "Esstisch", "kitchen", DeviceKind.Light, isOn = false, level = 70),
+        Device("p1", "Kaffeemaschine", "kitchen", DeviceKind.Plug, isOn = false, favorite = true),
+        Device("f1", "Dunstabzug", "kitchen", DeviceKind.Fan, isOn = false),
+        Device("l5", "Nachttisch", "bedroom", DeviceKind.Light, isOn = false, level = 30),
+        Device("c2", "Heizung", "bedroom", DeviceKind.Climate, isOn = false, reading = "19,0°"),
+        Device("b2", "Rollladen", "bedroom", DeviceKind.Blinds, isOn = false, level = 0),
+        Device("l6", "Schreibtisch", "office", DeviceKind.Light, isOn = false, level = 100),
+        Device("p2", "Monitor", "office", DeviceKind.Plug, isOn = false),
+        Device("k1", "Haustür", "hall", DeviceKind.Lock, isOn = true, favorite = true),
+        Device("l7", "Flurlicht", "hall", DeviceKind.Light, isOn = false, level = 60, favorite = true),
+    )
+
+    fun devicesIn(roomId: String?) = if (roomId == null) devices.toList() else devices.filter { it.roomId == roomId }
+
+    fun device(id: String) = devices.firstOrNull { it.id == id }
+
+    fun toggle(id: String) = update(id) {
+        val turningOn = !it.isOn
+        it.copy(isOn = turningOn, level = if (turningOn && it.level == 0) 100 else it.level)
+    }
+
+    fun setLevel(id: String, level: Int) = update(id) { it.copy(level = level, isOn = level > 0) }
+
+    fun activate(scene: Scene) {
+        when (scene.id) {
+            "morning" -> devices.indices.forEach { i ->
+                val d = devices[i]
+                if (d.kind == DeviceKind.Blinds) devices[i] = d.copy(isOn = true, level = 100)
+                if (d.kind == DeviceKind.Climate) devices[i] = d.copy(isOn = true)
+            }
+            "cooking" -> devices.indices.forEach { i ->
+                val d = devices[i]
+                if (d.roomId == "kitchen" && d.kind == DeviceKind.Light) devices[i] = d.copy(isOn = true, level = 100)
+            }
+            "movie" -> devices.indices.forEach { i ->
+                val d = devices[i]
+                if (d.roomId == "living") when (d.kind) {
+                    DeviceKind.Light -> devices[i] = d.copy(isOn = true, level = 15)
+                    DeviceKind.Tv -> devices[i] = d.copy(isOn = true)
+                    DeviceKind.Blinds -> devices[i] = d.copy(isOn = false, level = 0)
+                    else -> Unit
+                }
+            }
+            "night" -> devices.indices.forEach { i ->
+                val d = devices[i]
+                when (d.kind) {
+                    DeviceKind.Light, DeviceKind.Tv, DeviceKind.Plug -> devices[i] = d.copy(isOn = false)
+                    DeviceKind.Lock -> devices[i] = d.copy(isOn = true)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private inline fun update(id: String, transform: (Device) -> Device) {
+        val i = devices.indexOfFirst { it.id == id }
+        if (i >= 0) devices[i] = transform(devices[i])
+    }
+}

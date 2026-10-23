@@ -1,0 +1,58 @@
+# Entwicklung auf dem Mac
+
+Für die Entwicklung braucht man kein Tablet. Es gibt drei Wege, die App live zu sehen – vom schnellsten zum realistischsten.
+
+## Einrichtung (einmalig)
+
+```bash
+brew install --cask android-studio
+```
+
+Android Studio starten und den Einrichtungsassistenten durchlaufen (installiert SDK, Emulator, `adb`). Für Apple-Silicon-Macs lädt er automatisch die passenden ARM-Systemabbilder.
+
+Optional, um ein echtes Tablet auf dem Mac zu spiegeln:
+
+```bash
+brew install scrcpy
+```
+
+## Projekt öffnen
+
+In Android Studio *File → Open* und den Ordner `Home-Dash` wählen. Oben in der Geräteauswahl „Home-Dash Tablet 12 Zoll“ wählen (2560 × 1600, 320 dpi, quer) und auf ▶ klicken.
+
+Ohne Android Studio, aus dem Terminal:
+
+```bash
+~/Library/Android/sdk/emulator/emulator -avd HomeDash_Tablet &
+./gradlew :app:installDebug
+```
+
+Bedienung der Demo: Uhr-Face → nach links wischen für das Home-Face, nach oben wischen für das App-Raster. In *Home* tippen schaltet, langes Tippen öffnet den Regler.
+
+## 1. Compose-Vorschau – sofort beim Tippen
+
+Android Studio zeigt neben dem Code eine Vorschau der Oberfläche. Mit **Live Edit** aktualisiert sie sich beim Tippen, ohne neu zu bauen. Jede Ansicht bekommt Previews für die Bildschirmklassen aus [DESIGN.md](DESIGN.md) (kompakt, mittel, groß, sehr groß) sowie hell/dunkel. Im **Interactive Mode** lassen sich Tippen, Wischen und Animationen direkt in der Vorschau ausprobieren.
+
+Gut für: Layout, Farben, Abstände, einzelne Animationen.
+
+## 2. Emulator – die ganze App als virtuelles Tablet
+
+Im Device Manager ein Tablet-Profil anlegen, z. B. „Pixel Tablet“ oder ein eigenes mit 2000 × 1200 und der Pixeldichte des Ziel-Tablets. Die App läuft dort komplett, inklusive Verbindung zu Home Assistant im Heimnetz. Live Edit funktioniert auch hier: Code ändern, die laufende App aktualisiert sich.
+
+Gut für: Navigation, Gesten, Verbindung zu Home Assistant, Kiosk-Logik.
+
+Grenzen: Der Emulator ist bei Blur und Animationen nicht repräsentativ für das echte Gerät, und das Mikrofon funktioniert nur eingeschränkt.
+
+## 3. Echtes Tablet – kabellos gespiegelt
+
+Auf dem Tablet: Entwickleroptionen aktivieren → **Kabelloses Debugging** einschalten. In Android Studio unter „Pair Devices Using Wi-Fi“ koppeln. Danach installiert jeder Klick auf *Run* die App direkt aufs Tablet.
+
+Mit `scrcpy` erscheint der Tablet-Bildschirm als Fenster auf dem Mac und lässt sich mit Maus und Tastatur bedienen.
+
+Gut für: echte Flüssigkeit (120 Hz), Blur-Leistung, Mikrofon und Wakeword, MagicOS-Eigenheiten.
+
+## Empfohlener Ablauf
+
+1. Gestaltung in der Compose-Vorschau
+2. Abläufe im Emulator
+3. Regelmäßig auf dem echten Tablet prüfen, vor allem Animationen und Sprache

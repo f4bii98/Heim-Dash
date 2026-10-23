@@ -1,0 +1,52 @@
+# Rechtliches: Regeln für ein öffentliches Repository
+
+Ziel: Das Projekt soll jederzeit öffentlich auf GitHub stehen können, in Deutschland wie international. Diese Regeln gelten für jeden Beitrag. Keine Rechtsberatung – bei Unsicherheit lieber weglassen.
+
+## 1. Keine Apple-Inhalte
+
+| Verboten | Stattdessen |
+| --- | --- |
+| SF Pro, SF Compact, New York (Apple-Schriften) | Inter (SIL OFL 1.1) |
+| SF Symbols oder nachgezeichnete SF Symbols | Material Symbols Rounded (Apache 2.0) oder eigene Icons |
+| Apple-Hintergrundbilder, Screenshots, Fotos, Sounds | eigene oder frei lizenzierte Bilder (CC0) |
+| Apple-Namen und -Logos im Projektnamen, App-Icon, Store-Eintrag | eigener Name „Home-Dash“ |
+| Kopierte Grafiken, Pixel-genaue Nachbauten einzelner Apple-Bildschirme | eigene Gestaltung, die dem Stil folgt |
+
+**Ideen und Bedienkonzepte** (Kacheln, Wischgesten, Glas-Look, Raster) sind nicht geschützt. Geschützt sind konkrete Gestaltungen, Grafiken, Schriften, Marken und unter Umständen die Gesamtaufmachung („Trade Dress“, vgl. Apple gegen Samsung 2012). Deshalb: im Stil ähnlich, im Detail eigenständig.
+
+**Apple erwähnen:** Sachlich darf man schreiben, dass das Projekt von Apples HomeView inspiriert ist (in der Doku). Nicht so, dass der Eindruck entsteht, es sei ein Apple-Produkt oder von Apple unterstützt. Gleiches gilt für Home Assistant, Claude, OpenAI usw.
+
+## 2. Lizenzen von Abhängigkeiten
+
+Jede Bibliothek, Schrift, jedes Icon-Set und Modell wird vor der Aufnahme geprüft und in `THIRD_PARTY_NOTICES.md` eingetragen.
+
+| Erlaubt | Mit Vorsicht | Nicht aufnehmen |
+| --- | --- | --- |
+| MIT, Apache 2.0, BSD, ISC, SIL OFL, CC0, CC BY | LGPL (nur dynamisch gelinkt), MPL | ohne Lizenz, „nur privat“, CC BY-NC, proprietär |
+
+**Wichtig – Wakeword-Modelle:** Der Code von openWakeWord ist frei, die **vortrainierten Modelle** („Hey Jarvis“ usw.) stehen aber unter CC BY-NC-SA 4.0 (nicht kommerziell). Sie werden deshalb **nicht ins Repo eingecheckt**, sondern beim Einrichten heruntergeladen. Langfristig: eigenes Modell mit klar lizenzierten Trainingsdaten.
+
+## 3. Keine Geheimnisse und keine privaten Daten
+
+- Keine API-Keys, Tokens, Passwörter, Hausadressen, IP-Adressen oder Entity-Namen aus dem eigenen Zuhause im Code
+- Konfiguration über `local.properties` / `secrets.properties` (stehen in `.gitignore`) oder Eingabe in der App
+- Beispielkonfigurationen nur mit Platzhaltern
+- Screenshots fürs README nur mit Demo-Daten
+- Vor dem Veröffentlichen die komplette Git-Historie auf Geheimnisse prüfen (z. B. mit `gitleaks`)
+
+## 4. Datenschutz (DSGVO)
+
+Das Projekt selbst verarbeitet keine Daten für Dritte. Wer es betreibt, ist für den eigenen Haushalt verantwortlich. Die App unterstützt das durch:
+
+- Audio verlässt das Gerät erst nach dem Wakeword; sichtbare Anzeige, wenn das Mikrofon offen ist
+- Hinweis in der Einrichtung, welche Daten an welchen KI-Anbieter gehen
+- Gesprächsverlauf nur lokal und löschbar
+- Gäste-Hinweis: Wer das Tablet sichtbar betreibt, sollte Mitbewohner und Gäste über die Sprachfunktion informieren
+
+## 5. Projektlizenz
+
+Empfehlung: **Apache License 2.0** – erlaubt freie Nutzung, enthält eine Patentklausel und ist mit allen geplanten Abhängigkeiten verträglich. Alternative: MIT (kürzer, ohne Patentklausel).
+
+## 6. Haftung
+
+README und Lizenz enthalten den üblichen Haftungsausschluss. Zusätzlich: Hinweis, dass Aktionen wie Türen öffnen oder Alarm ausschalten auf eigenes Risiko konfiguriert werden und standardmäßig eine Bestätigung verlangen.

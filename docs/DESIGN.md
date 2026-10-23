@@ -1,0 +1,87 @@
+# Design
+
+Vorbild für Bedienung und Anmutung ist Apples Home-Hub **HomeView** (vorgestellt am 13.10.2026). Wir übernehmen Ideen und Abläufe, aber keine Apple-Assets: eigene Icons, freie Schrift, eigener Code. Was erlaubt ist und was nicht, steht in [LEGAL.md](LEGAL.md).
+
+## Bedienkonzept
+
+| HomeView | Home-Dash |
+| --- | --- |
+| **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Uhr, Fotos, Home, Kameras |
+| Wischen nach oben öffnet ein App-Raster mit runden Icons | Wischen nach oben öffnet das Raster: Home, Rezepte, Kalender, Listen, Timer, Kameras, Einstellungen |
+| Widgets und Smart Stack, der je nach Tageszeit wechselt | Widget-Leiste auf dem Home-Face, Smart Stack (morgens Wetter + Termine, abends Szenen) |
+| Apps im iPad-Layout | Seiten mit Seitenleiste für Räume, Kacheln rechts |
+| Rezepte als Schritt-für-Schritt-Anleitung mit Timern und Zutaten-Abhaken | Rezept-Ansicht, von der KI befüllt (siehe [AI-VIEWS.md](AI-VIEWS.md)) |
+| Abstand bestimmt die Detailtiefe | Im Leerlauf große, einfache Uhr; bei Berührung oder Annäherung die volle Ansicht |
+| Siri als Hauptbedienung, Touch zusätzlich | Sprache und Touch gleichwertig |
+
+## Seitenstruktur
+
+```
+Face (Uhr / Fotos / Home / Kameras)   ← links/rechts wischen
+   │ nach oben wischen
+   ▼
+App-Raster
+   ├── Home        Räume, Szenen, Kacheln, Detailansicht per langem Tippen
+   ├── Kameras     Raster bis 3×3, Tippen = Vollbild
+   ├── Rezepte     gespeicherte Rezepte + aktive Koch-Ansicht
+   ├── Kalender    Tag / Woche, aus Home Assistant
+   ├── Listen      Einkauf und Aufgaben (HA-To-do-Listen)
+   ├── Timer       mehrere parallele Timer
+   └── Einstellungen (PIN-geschützt)
+```
+
+Die KI-Ebene liegt über allem: ein Sprach-Overlay am unteren Rand, das jede Seite öffnen oder befüllen kann.
+
+## Bildschirmgrößen
+
+HomeView hat ein fast quadratisches 7″-Display. Android-Tablets sind meist 16:10 und 10–12″ groß. Deshalb gibt es kein festes Layout, sondern ein Raster, das sich an die verfügbare Breite anpasst.
+
+| Klasse | Breite | Beispiel | Layout |
+| --- | --- | --- | --- |
+| Kompakt | < 600 dp | Handy, kleines Tablet hochkant | 1 Spalte, Räume als Tabs oben |
+| Mittel | 600–840 dp | Tablet hochkant | Kachelraster 3–4 Spalten, Räume als Tabs |
+| Groß | 840–1200 dp | 11″-Tablet quer | Seitenleiste + Raster 4–5 Spalten |
+| Sehr groß | > 1200 dp | 12″+ quer | Seitenleiste + Raster 5 Spalten |
+
+- Alle Größen (Kacheln, Abstände, Schrift) kommen aus einer zentralen Token-Datei und skalieren mit der Klasse
+- Kacheln haben feste Seitenverhältnisse (1×1, 2×1, 2×2), das Raster füllt die Breite
+- Faces sind zentriert und nutzen bei 16:10 die zusätzliche Breite für eine Widget-Spalte
+- Getestet wird mit Compose-Previews für jede Klasse und mit Emulator-Profilen
+
+## Visuelle Sprache
+
+- **Glas-Look:** halbtransparente Flächen mit Blur über einem unscharfen Hintergrundbild, feine helle Kante oben, weiche Schatten
+- **Kacheln:** abgerundet (Radius ~24 dp, „continuous corners“ als Superellipse), aus = Glas, an = fast weiß mit farbigem Icon (Licht gelb, Klima orange, Schloss grün)
+- **Schrift:** **Inter** (SIL Open Font License). Sie ist der SF-Schrift von Apple sehr ähnlich und darf frei mitgeliefert werden. Ziffern mit `tnum` (gleich breit) für Uhr und Werte
+- **Icons:** **Material Symbols Rounded** (Apache 2.0) als Basis, gefüllt und abgerundet; eigene Icons im gleichen Stil, wo nötig. Keine SF Symbols
+- **Dunkel als Standard**, nachts automatisch noch gedimmter
+
+## Animationen und Flüssigkeit
+
+Flüssigkeit hat Vorrang vor Effekten. Ziel: auf 120-Hz-Displays durchgehend 120 fps, auf 60-Hz-Displays nie unter 60 fps.
+
+- **Federphysik** statt fester Dauern (`spring()` in Compose), abgestimmt auf das Apple-Gefühl: wenig Überschwingen, schnelles Ansprechen
+- **Shared-Element-Übergänge:** eine Kachel wächst in ihre Detailansicht, ein Icon im App-Raster wächst zur Seite
+- **Gesten folgen dem Finger:** Wischen zwischen Faces und das Hochziehen des App-Rasters sind an die Fingerbewegung gekoppelt und lassen sich mittendrin abbrechen
+- **Druckfeedback:** Kacheln schrumpfen beim Antippen leicht, dazu ein kurzes Haptik-Signal
+- **Leistung:**
+  - Hintergrund wird einmal unscharf vorberechnet; live geblurrt werden nur die Glasflächen
+  - Baseline Profiles und R8 für schnellen Start und ruckelfreies erstes Scrollen
+  - Zustandsänderungen aus Home Assistant aktualisieren nur die betroffene Kachel
+  - Messung mit Macrobenchmark (Frame-Zeiten) in der CI
+
+## Zielgeräte
+
+Kaufentscheidung offen. Alle infrage kommenden Honor-Tablets laufen mit **Android** (Honors Oberfläche heißt Magic UI bzw. MagicOS) und Google-Diensten – nicht zu verwechseln mit Huawei, dessen Tablets HarmonyOS ohne Google nutzen.
+
+| Modell | Display | Chip | System | Einschätzung |
+| --- | --- | --- | --- | --- |
+| Pad 8 (2022) | 12″, 2000 × 1200 | Snapdragon 680 | Android 12 | schwächster Chip, ältestes System |
+| Pad X8a (2024) | 11″, 1920 × 1200, 90 Hz | Snapdragon 680 | Android 14 | günstig, aber langsam |
+| Pad X9 | 11,5″, 2000 × 1200, 120 Hz | Snapdragon 685 | Android 13 | ok, 4 GB RAM knapp |
+| Pad X9a | 11,5″ | – | Android 15, 8 GB RAM | solide Mitte |
+| **Pad 10 (2025)** | 12,1″ | **Snapdragon 7 Gen 3** | – | deutlich mehr Leistung, beste Wahl für flüssige Animationen |
+
+Mindestanforderung der App: Android 12 (für echten Blur). Empfohlen: 6 GB+ RAM und ein Snapdragon 7er.
+
+MagicOS beendet Hintergrundprozesse aggressiv. Als Device Owner und Launcher ist die App davon weitgehend ausgenommen; der Wakeword-Dienst läuft zusätzlich als Foreground Service. Muss auf dem Gerät getestet werden.

@@ -1,10 +1,11 @@
 # Home-Dash
 
-Ein Smart-Home-Dashboard für Android-Tablets im Stil von Apples Home-App (iPadOS) – als native App, die selbst ein Kiosk ist, mit integrierter Sprach-KI.
+Ein Smart-Home-Dashboard für Android-Tablets – als native App, die selbst ein Kiosk ist, mit integrierter Sprach-KI. Bedienkonzept inspiriert von Apples Home-Hub HomeView. Kein Apple-Produkt und nicht mit Apple verbunden.
 
 ## Ziele
 
-- **Look & Feel wie Apple Home:** unscharfer Hintergrund, Kacheln aus Milchglas, weiche Animationen, Räume und Szenen, Detailansicht per langem Tippen
+- **Look & Feel eines modernen Home-Hubs:** Faces als Startbildschirm, App-Raster, Glas-Kacheln, Räume und Szenen, Detailansicht per langem Tippen
+- **Flüssig auf jedem Tablet:** anpassbares Layout für verschiedene Bildschirmgrößen, Federanimationen, Ziel 120 fps
 - **Kiosk eingebaut:** kein Fully Kiosk Browser nötig; die App startet beim Booten, ist nicht zu verlassen und hält das Display unter Kontrolle
 - **Schnell und sparsam:** native App, Live-Status über WebSocket, keine WebView
 - **KI-Assistent:** Sprechen per Wakeword oder Taste; Zugriff auf Smart Home und Tablet-Funktionen über klar definierte Tools
@@ -45,10 +46,20 @@ Ein Smart-Home-Dashboard für Android-Tablets im Stil von Apples Home-App (iPadO
 | Milchglas-Effekt | `RenderEffect`-Blur (Android 12+), z. B. über die Bibliothek Haze |
 | Smart Home | Home Assistant WebSocket-API (`subscribe_entities`, `call_service`) |
 | Kiosk | Device Owner + `startLockTask()`, `HOME`-Intent-Filter, Boot-Receiver |
-| Wakeword | lokal auf dem Gerät (z. B. openWakeWord oder Porcupine) |
-| Spracherkennung / -ausgabe | Home Assistant Assist-Pipeline (Whisper/Piper lokal) oder Cloud |
-| KI | Claude über die API mit Tool Use |
-| Geheimnisse | Android Keystore (HA-Token, API-Key) |
+| Wakeword | openWakeWord lokal auf dem Gerät (ONNX Runtime) |
+| Spracherkennung / -ausgabe | in der App, Cloud-APIs (OpenAI STT/TTS), kein Home Assistant Voice |
+| KI | Claude oder GPT über die API mit Tool Use, Anbieter austauschbar |
+| KI-Ansichten | feste native Vorlagen (Rezept, Plan, Kalender, …), die die KI mit JSON befüllt |
+| Geheimnisse | Android Keystore (HA-Token, API-Keys) |
+| Schrift / Icons | Inter (SIL OFL), Material Symbols Rounded (Apache 2.0) |
+| Zielgeräte | Android-Tablets ab Android 12, z. B. Honor Pad 10 / X9 / X9a |
+
+Details:
+- [docs/DESIGN.md](docs/DESIGN.md) – Bedienung, Bildschirmgrößen, Animationen, Zielgeräte
+- [docs/LEGAL.md](docs/LEGAL.md) – Regeln für ein öffentliches Repository
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) – Entwicklung und Live-Vorschau auf dem Mac
+- [docs/VOICE.md](docs/VOICE.md) – Wakeword, Gesprächsmodus, Sprachanbieter
+- [docs/AI-VIEWS.md](docs/AI-VIEWS.md) – wie die KI Rezepte, Pläne und Kalender anzeigt
 
 ## KI-Sicherheit: Risikostufen
 
@@ -74,8 +85,9 @@ Voraussetzung: auf dem Tablet ist kein Google-Konto angemeldet (oder das Tablet 
 ## Fahrplan
 
 1. **Grundgerüst:** Compose-Projekt, Verbindung zu Home Assistant, Kacheln für Licht und Schalter
-2. **Design:** Räume, Szenen, Milchglas, Detailansichten (Dimmer, Farbe, Klima, Rollläden)
+2. **Design:** Faces, App-Raster, Räume, Szenen, Liquid Glass, Detailansichten (Dimmer, Farbe, Klima, Rollläden)
 3. **Kiosk:** Device Owner, Autostart, Bildschirmschoner mit Uhr, Display-Zeitplan
-4. **Sprache:** Wakeword, Spracherkennung, Sprachausgabe
+4. **Sprache:** Wakeword, Gesprächsmodus, Spracherkennung, Sprachausgabe
 5. **KI:** Tool-Layer, Policy-Gate, Bestätigungsdialoge, Protokoll
-6. **Extras:** Kameras, Kalender, Wetter, Energie
+6. **KI-Ansichten:** Rezept, Plan, Checkliste, Agenda, Timer
+7. **Extras:** Kameras, Wetter, Energie, Realtime-Sprachmodus
