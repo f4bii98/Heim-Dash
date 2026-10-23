@@ -6,7 +6,7 @@ Vorbild für Bedienung und Anmutung ist Apples Home-Hub **HomeView** (vorgestell
 
 | HomeView | Home-Dash |
 | --- | --- |
-| **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Uhr, Fotos, Home, Kameras |
+| **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Home-Mosaik (Thermostat, Uhr, Kamera, Wetter, Geräte), Digitaluhr, Analoguhr, Wetter, Kalender; später Fotos und Kameras |
 | Wischen nach oben öffnet ein App-Raster mit runden Icons | Wischen nach oben öffnet das Raster: Home, Rezepte, Kalender, Listen, Timer, Kameras, Einstellungen |
 | Widgets und Smart Stack, der je nach Tageszeit wechselt | Widget-Leiste auf dem Home-Face, Smart Stack (morgens Wetter + Termine, abends Szenen) |
 | Apps im iPad-Layout | Seiten mit Seitenleiste für Räume, Kacheln rechts |
@@ -50,8 +50,9 @@ HomeView hat ein fast quadratisches 7″-Display. Android-Tablets sind meist 16:
 
 ## Visuelle Sprache
 
-- **Glas-Look:** halbtransparente Flächen mit Blur über einem unscharfen Hintergrundbild, feine helle Kante oben, weiche Schatten
-- **Kacheln:** abgerundet (Radius ~24 dp, „continuous corners“ als Superellipse), aus = Glas, an = fast weiß mit farbigem Icon (Licht gelb, Klima orange, Schloss grün)
+- **Glas-Look:** Der Hintergrund wird einmal gerendert und einmal in 1/8 Auflösung weichgezeichnet. Jede Glasfläche zeigt den passenden Ausschnitt dieser Kopie, darüber eine helle Tönung und eine feine Kante. Kein Live-Blur pro Frame.
+- **Hintergründe:** Petrol-Falten und Bänder in sechs Farben, portiert aus [HouseView](https://github.com/dandoingdev/HouseView) (MIT)
+- **Kacheln:** quadratisch, Icon oben, Name und Raum/Zustand darunter, zentriert; aus = Glas, an = fast weiß mit farbigem Icon. Thermostat als 2×2-Kachel mit großer Zahl und Pfeilen
 - **Schrift:** **Inter** (SIL Open Font License). Sie ist der SF-Schrift von Apple sehr ähnlich und darf frei mitgeliefert werden. Ziffern mit `tnum` (gleich breit) für Uhr und Werte
 - **Icons:** **Material Symbols Rounded** (Apache 2.0) als Basis, gefüllt und abgerundet; eigene Icons im gleichen Stil, wo nötig. Keine SF Symbols
 - **Dunkel als Standard**, nachts automatisch noch gedimmter

@@ -1,18 +1,26 @@
 package de.homedash.ui.home
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,74 +41,142 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.homedash.R
 import de.homedash.data.Device
 import de.homedash.data.DeviceKind
+import de.homedash.data.formatTemp
 import de.homedash.data.statusText
 import de.homedash.ui.components.glass
 import de.homedash.ui.components.pressable
 import de.homedash.ui.theme.HdColors
+import de.homedash.ui.theme.InterDisplay
 import de.homedash.ui.theme.LocalDimens
 
 private val colorSpec = tween<Color>(220)
 
+/**
+ * Quadratische Gerätekachel: Icon oben, Name und Zustand darunter, zentriert.
+ * Aus = Glas, an = hell mit farbigem Icon. Schriftgrößen skalieren mit der Kachel.
+ */
 @Composable
 fun DeviceTile(
     device: Device,
     onToggle: () -> Unit,
     onOpenDetail: () -> Unit,
     modifier: Modifier = Modifier,
+    subtitle: String = device.statusText(),
 ) {
-    val dimens = LocalDimens.current
-    val shape = RoundedCornerShape(dimens.tileRadius)
+    val shape = RoundedCornerShape(LocalDimens.current.tileRadius)
     val fill by animateColorAsState(if (device.isOn) HdColors.TileOn else HdColors.GlassFill, colorSpec, label = "fill")
     val title by animateColorAsState(if (device.isOn) HdColors.TextOnLight else HdColors.TextPrimary, colorSpec, label = "title")
-    val subtitle by animateColorAsState(
-        if (device.isOn) HdColors.TextOnLightSecondary else HdColors.TextSecondary, colorSpec, label = "subtitle",
-    )
-    val iconBg by animateColorAsState(
-        if (device.isOn) device.kind.color.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.12f), colorSpec, label = "iconBg",
-    )
-    val iconTint by animateColorAsState(if (device.isOn) device.kind.color else Color.White, colorSpec, label = "iconTint")
+    val sub by animateColorAsState(if (device.isOn) HdColors.TextOnLightSecondary else HdColors.TextSecondary, colorSpec, label = "sub")
+    val iconTint by animateColorAsState(if (device.isOn) device.kind.color else Color.White, colorSpec, label = "icon")
 
-    Row(
-        modifier = modifier
-            .height(dimens.tileHeight)
+    BoxWithConstraints(
+        modifier
+            .aspectRatio(1f)
             .pressable(onLongClick = onOpenDetail, onClick = onToggle)
-            .glass(shape, fill)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .glass(shape, fill),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier.size(dimens.tileHeight - 24.dp).clip(CircleShape).background(iconBg),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(device.kind.icon), contentDescription = null, tint = iconTint, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
+        val unit = maxWidth.value / 160f
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 10.dp)) {
+            Icon(
+                painterResource(device.kind.icon),
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size((44 * unit).dp),
+            )
+            Spacer(Modifier.height((12 * unit).dp))
             Text(
                 device.name,
-                style = MaterialTheme.typography.labelLarge,
                 color = title,
+                fontSize = (18 * unit).sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
             Text(
-                device.statusText(),
-                style = MaterialTheme.typography.labelMedium,
-                color = subtitle,
+                subtitle,
+                color = sub,
+                fontSize = (15 * unit).sp,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/** Große Thermostat-Kachel: Solltemperatur als Zahl, Pfeile zum Verstellen. */
+@Composable
+fun ThermostatTile(
+    device: Device,
+    roomName: String,
+    onAdjust: (Float) -> Unit,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(
+        modifier.glass(RoundedCornerShape(LocalDimens.current.tileRadius + 4.dp)),
+    ) {
+        val unit = maxWidth.value / 330f
+        AnimatedContent(
+            targetState = device.target,
+            transitionSpec = {
+                val up = targetState > initialState
+                (slideInVertically { if (up) it / 3 else -it / 3 } + fadeIn()) togetherWith
+                    (slideOutVertically { if (up) -it / 3 else it / 3 } + fadeOut())
+            },
+            modifier = Modifier.align(Alignment.Center).padding(bottom = (40 * unit).dp),
+            label = "target",
+        ) { target ->
+            Text(
+                formatTemp(target).removeSuffix("°"),
+                fontFamily = InterDisplay,
+                fontWeight = FontWeight.Medium,
+                fontSize = (150 * unit).sp,
+                letterSpacing = (-4 * unit).sp,
+                color = if (device.isOn) Color.White else Color.White.copy(alpha = 0.55f),
+                modifier = Modifier.pressable(pressedScale = 0.97f, onClick = onToggle),
+            )
+        }
+        Row(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = (18 * unit).dp, vertical = (18 * unit).dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ChevronButton(R.drawable.ic_expand_more, (56 * unit).dp) { onAdjust(-0.5f) }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Thermostat", fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(
+                    "$roomName · ${device.reading ?: ""}",
+                    fontSize = (15 * unit).sp,
+                    color = HdColors.TextSecondary,
+                    maxLines = 1,
+                )
+            }
+            ChevronButton(R.drawable.ic_expand_less, (56 * unit).dp) { onAdjust(0.5f) }
+        }
+    }
+}
+
+@Composable
+private fun ChevronButton(icon: Int, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    Box(Modifier.size(size).pressable(pressedScale = 0.85f, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.7f))
     }
 }
 
@@ -212,19 +288,19 @@ fun LevelSlider(value: Int, color: Color, onChange: (Int) -> Unit, modifier: Mod
 fun SceneChip(name: String, icon: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier
-            .height(48.dp)
+            .height(52.dp)
             .pressable(onClick = onClick)
-            .glass(RoundedCornerShape(24.dp))
-            .padding(horizontal = 16.dp),
+            .glass(RoundedCornerShape(26.dp))
+            .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-        Text(name, style = MaterialTheme.typography.labelLarge)
+        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Text(name, style = MaterialTheme.typography.labelLarge, fontSize = 16.sp)
     }
 }
 
-/** Raster aus Kacheln ohne Lazy-Layout: wenige Elemente, kein Scroll-Konflikt mit Gesten. */
+/** Raster aus quadratischen Kacheln ohne Lazy-Layout: wenige Elemente, kein Scroll-Konflikt mit Gesten. */
 @Composable
 fun TileGrid(
     devices: List<Device>,

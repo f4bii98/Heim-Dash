@@ -19,17 +19,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -45,22 +43,32 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.homedash.R
 import de.homedash.data.HomeState
-import de.homedash.ui.components.Wallpaper
+import de.homedash.ui.components.BackdropHost
+import de.homedash.ui.components.frostedBackground
 import de.homedash.ui.components.glass
 import de.homedash.ui.components.pressable
-import de.homedash.ui.faces.ClockFace
-import de.homedash.ui.faces.HomeFace
+import de.homedash.ui.components.rememberBackdrop
+import de.homedash.ui.faces.AnalogFace
+import de.homedash.ui.faces.CalendarFace
+import de.homedash.ui.faces.DigitalFace
+import de.homedash.ui.faces.ModularFace
+import de.homedash.ui.faces.WeatherFace
+import de.homedash.ui.faces.rememberNow
 import de.homedash.ui.home.HomeScreen
 import de.homedash.ui.launcher.AppGrid
 import de.homedash.ui.launcher.AppId
 import de.homedash.ui.launcher.ComingSoon
 import de.homedash.ui.launcher.appBoundsTransform
-import de.homedash.ui.theme.HdColors
 import kotlinx.coroutines.launch
+import java.time.format.DateTimeFormatter
 
-private const val FACE_COUNT = 2
+private enum class Face(val lightBackground: Boolean = false) { Home, Digital, Analog, Weather, Calendar(lightBackground = true) }
 
 /**
  * Oberste Ebene: Faces → (nach oben wischen) App-Raster → App.
@@ -70,11 +78,13 @@ private const val FACE_COUNT = 2
 @Composable
 fun HomeDashApp() {
     val home = remember { HomeState() }
+    val backdrop = rememberBackdrop()
     val scope = rememberCoroutineScope()
     val launcher = remember { Animatable(0f) }
     var openApp by remember { mutableStateOf<AppId?>(null) }
     val launcherVisible by remember { derivedStateOf { launcher.value > 0.001f } }
-    val pager = rememberPagerState { FACE_COUNT }
+    val faces = Face.entries
+    val pager = rememberPagerState { faces.size }
     val settleSpec = spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
 
     fun settle(target: Float, velocity: Float = 0f) {
@@ -85,7 +95,8 @@ fun HomeDashApp() {
         if (openApp != null) openApp = null else settle(0f)
     }
 
-    Box(
+    BackdropHost(
+        backdrop,
         Modifier
             .fillMaxSize()
             .pointerInput(openApp) {
@@ -112,8 +123,6 @@ fun HomeDashApp() {
                 )
             },
     ) {
-        Wallpaper(Modifier.fillMaxSize())
-
         // Faces: weichen beim Hochwischen nach oben und hinten aus.
         Box(
             Modifier
@@ -124,27 +133,25 @@ fun HomeDashApp() {
                     scaleX = 1f - 0.08f * p
                     scaleY = 1f - 0.08f * p
                     translationY = -p * 60.dp.toPx()
-                }
-                .windowInsetsPadding(WindowInsets.safeDrawing),
+                },
         ) {
             HorizontalPager(state = pager, userScrollEnabled = !launcherVisible, modifier = Modifier.fillMaxSize()) { page ->
-                when (page) {
-                    0 -> ClockFace()
-                    else -> HomeFace(home)
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                    when (faces[page]) {
+                        Face.Home -> ModularFace(home)
+                        Face.Digital -> DigitalFace()
+                        Face.Analog -> AnalogFace()
+                        Face.Weather -> WeatherFace()
+                        Face.Calendar -> CalendarFace()
+                    }
                 }
             }
+            val dark = faces[pager.currentPage].lightBackground
             PageDots(
-                count = FACE_COUNT,
+                count = faces.size,
                 current = pager.currentPage,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp),
-            )
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 10.dp)
-                    .size(width = 120.dp, height = 5.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(Color.White.copy(alpha = 0.5f)),
+                color = if (dark) Color(0xFF1D2B53) else Color.White,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
             )
         }
 
@@ -158,7 +165,7 @@ fun HomeDashApp() {
                         scaleX = 1.06f - 0.06f * p
                         scaleY = 1.06f - 0.06f * p
                     }
-                    .background(Color.Black.copy(alpha = 0.35f))
+                    .background(Color.Black.copy(alpha = 0.18f))
                     // Tippen auf leere Flächen nicht an die Faces darunter durchreichen.
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
@@ -184,14 +191,14 @@ fun HomeDashApp() {
                                         animatedVisibilityScope = this@AnimatedContent,
                                         boundsTransform = appBoundsTransform,
                                     )
-                                    .background(HdColors.Background.copy(alpha = 0.55f))
+                                    .frostedBackground()
                                     .windowInsetsPadding(WindowInsets.safeDrawing),
                             ) {
                                 when (app) {
                                     AppId.Home -> HomeScreen(home)
                                     else -> ComingSoon(app)
                                 }
-                                BackButton(onClick = { openApp = null }, modifier = Modifier.padding(16.dp))
+                                AppChrome(onClose = { openApp = null })
                             }
                         }
                     }
@@ -201,27 +208,40 @@ fun HomeDashApp() {
     }
 }
 
+private val chromeTime = DateTimeFormatter.ofPattern("HH:mm")
+
+/** Schließen-Knopf oben links und Uhrzeit oben rechts, wie in jeder App. */
 @Composable
-private fun BackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Text(
-        "‹  Apps",
-        style = MaterialTheme.typography.labelLarge,
-        modifier = modifier
-            .pressable(onClick = onClick)
-            .glass(RoundedCornerShape(20.dp))
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    )
+private fun AppChrome(onClose: () -> Unit) {
+    val now by rememberNow()
+    Box(Modifier.fillMaxSize().padding(20.dp)) {
+        Box(
+            Modifier
+                .size(52.dp)
+                .pressable(pressedScale = 0.9f, onClick = onClose)
+                .glass(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = "Schließen", tint = Color.White, modifier = Modifier.size(26.dp))
+        }
+        Text(
+            now.format(chromeTime),
+            Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 8.dp),
+            fontSize = 24.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
 }
 
 @Composable
-private fun PageDots(count: Int, current: Int, modifier: Modifier = Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun PageDots(count: Int, current: Int, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(count) { i ->
             Box(
                 Modifier
-                    .size(if (i == current) 8.dp else 7.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (i == current) 0.95f else 0.35f)),
+                    .size(width = if (i == current) 20.dp else 7.dp, height = 7.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color.copy(alpha = if (i == current) 0.95f else 0.4f)),
             )
         }
     }

@@ -27,6 +27,7 @@ data class Device(
     val isOn: Boolean,
     val level: Int = 100,
     val reading: String? = null,
+    val target: Float = 21f,
     val favorite: Boolean = false,
 )
 
@@ -39,10 +40,12 @@ fun Device.statusText(): String = when (kind) {
         level >= 100 -> "Offen"
         else -> "$level % offen"
     }
-    DeviceKind.Climate -> if (isOn) "${reading ?: ""} · Heizen" else "${reading ?: ""} · Aus"
+    DeviceKind.Climate -> if (isOn) "Heizen auf ${formatTemp(target)}" else "Aus · ${reading ?: ""}"
     DeviceKind.Lock -> if (isOn) "Verriegelt" else "Entriegelt"
     else -> if (isOn) "Ein" else "Aus"
 }
+
+fun formatTemp(value: Float): String = if (value % 1f == 0f) "${value.toInt()}°" else "%.1f°".format(java.util.Locale.GERMAN, value)
 
 /** Demo-Zuhause, solange keine Home-Assistant-Verbindung besteht. */
 class HomeState {
@@ -64,16 +67,16 @@ class HomeState {
     val devices = mutableStateListOf(
         Device("l1", "Deckenlicht", "living", DeviceKind.Light, isOn = true, level = 80, favorite = true),
         Device("l2", "Stehlampe", "living", DeviceKind.Light, isOn = false, level = 40),
-        Device("c1", "Heizung", "living", DeviceKind.Climate, isOn = true, reading = "21,5°", favorite = true),
-        Device("b1", "Rollladen", "living", DeviceKind.Blinds, isOn = true, level = 100),
+        Device("c1", "Heizung", "living", DeviceKind.Climate, isOn = true, reading = "20,4°", target = 21.5f, favorite = true),
+        Device("b1", "Rollladen", "living", DeviceKind.Blinds, isOn = true, level = 100, favorite = true),
         Device("t1", "Fernseher", "living", DeviceKind.Tv, isOn = false),
-        Device("s1", "Lautsprecher", "living", DeviceKind.Speaker, isOn = true),
+        Device("s1", "Lautsprecher", "living", DeviceKind.Speaker, isOn = true, favorite = true),
         Device("l3", "Arbeitsplatte", "kitchen", DeviceKind.Light, isOn = true, level = 100, favorite = true),
         Device("l4", "Esstisch", "kitchen", DeviceKind.Light, isOn = false, level = 70),
         Device("p1", "Kaffeemaschine", "kitchen", DeviceKind.Plug, isOn = false, favorite = true),
-        Device("f1", "Dunstabzug", "kitchen", DeviceKind.Fan, isOn = false),
-        Device("l5", "Nachttisch", "bedroom", DeviceKind.Light, isOn = false, level = 30),
-        Device("c2", "Heizung", "bedroom", DeviceKind.Climate, isOn = false, reading = "19,0°"),
+        Device("f1", "Dunstabzug", "kitchen", DeviceKind.Fan, isOn = false, favorite = true),
+        Device("l5", "Nachttisch", "bedroom", DeviceKind.Light, isOn = false, level = 30, favorite = true),
+        Device("c2", "Heizung", "bedroom", DeviceKind.Climate, isOn = false, reading = "19,0°", target = 19f),
         Device("b2", "Rollladen", "bedroom", DeviceKind.Blinds, isOn = false, level = 0),
         Device("l6", "Schreibtisch", "office", DeviceKind.Light, isOn = false, level = 100),
         Device("p2", "Monitor", "office", DeviceKind.Plug, isOn = false),
@@ -84,6 +87,12 @@ class HomeState {
     fun devicesIn(roomId: String?) = if (roomId == null) devices.toList() else devices.filter { it.roomId == roomId }
 
     fun device(id: String) = devices.firstOrNull { it.id == id }
+
+    fun roomName(roomId: String) = rooms.firstOrNull { it.id == roomId }?.name ?: ""
+
+    fun adjustTarget(id: String, delta: Float) = update(id) {
+        it.copy(target = (it.target + delta).coerceIn(5f, 30f), isOn = true)
+    }
 
     fun toggle(id: String) = update(id) {
         val turningOn = !it.isOn

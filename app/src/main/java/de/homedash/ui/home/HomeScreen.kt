@@ -42,7 +42,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import de.homedash.data.DeviceKind
 import de.homedash.data.HomeState
-import de.homedash.ui.components.Wallpaper
+import de.homedash.ui.components.BackdropHost
+import de.homedash.ui.components.frostedBackground
+import de.homedash.ui.components.rememberBackdrop
 import de.homedash.ui.components.pressable
 import de.homedash.ui.theme.HdColors
 import de.homedash.ui.theme.HomeDashTheme
@@ -65,7 +67,8 @@ fun HomeScreen(home: HomeState, modifier: Modifier = Modifier) {
                 Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = dimens.gutter, vertical = dimens.gutter),
+                    .padding(horizontal = dimens.gutter, vertical = dimens.gutter)
+                    .padding(top = if (dimens.hasSidebar) 0.dp else 64.dp),
             ) {
                 if (!dimens.hasSidebar) {
                     RoomTabs(home, roomId, onSelect = { roomId = it })
@@ -210,9 +213,8 @@ private fun Tab(name: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun HomeScreenPreview() {
     HomeDashTheme {
-        Box(Modifier.fillMaxSize()) {
-            Wallpaper(Modifier.fillMaxSize())
-            HomeScreen(remember { HomeState() })
+        BackdropHost(rememberBackdrop(), Modifier.fillMaxSize()) {
+            HomeScreen(remember { HomeState() }, Modifier.frostedBackground())
         }
     }
 }
