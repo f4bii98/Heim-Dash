@@ -1,5 +1,6 @@
 package de.homedash.ui.components
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -107,15 +108,30 @@ fun Modifier.swipePastEnd(
 }
 
 /**
+ * Merkt sich, wann zuletzt ein Element einen langen Druck selbst ausgewertet hat (z. B. eine Kachel,
+ * die ihren Vollbild-Regler öffnet). [longPressAnywhere] lässt solchen Berührungen dann den Vortritt.
+ */
+object LongPressClaims {
+    var lastClaim = 0L
+        private set
+
+    fun claim() {
+        lastClaim = SystemClock.uptimeMillis()
+    }
+}
+
+/**
  * Langer Druck irgendwo auf der Fläche, auch über antippbaren Kacheln.
- * Nach dem Auslösen gehört der Rest der Berührung dieser Geste.
+ * Nach dem Auslösen gehört der Rest der Berührung dieser Geste. Hat ein Kind den langen Druck schon
+ * beansprucht ([LongPressClaims]), bleibt die Geste still.
  */
 fun Modifier.longPressAnywhere(enabled: Boolean, onLongPress: () -> Unit): Modifier =
     if (!enabled) this else pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             // Ergebnis null heißt: Zeit abgelaufen, ohne dass der Finger losgelassen oder bewegt wurde.
-            val cancelled = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+            // Etwas länger als der System-Wert, damit Kinder mit eigenem langen Druck zuerst dran sind.
+            val cancelled = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis + 150) {
                 while (true) {
                     val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
                     val moved = (change.position - down.position).getDistance() > viewConfiguration.touchSlop
@@ -123,7 +139,7 @@ fun Modifier.longPressAnywhere(enabled: Boolean, onLongPress: () -> Unit): Modif
                 }
                 true
             }
-            if (cancelled != null) return@awaitEachGesture
+            if (cancelled != null || LongPressClaims.lastClaim >= down.uptimeMillis) return@awaitEachGesture
             onLongPress()
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)

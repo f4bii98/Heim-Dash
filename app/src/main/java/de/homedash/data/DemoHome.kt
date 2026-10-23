@@ -1,7 +1,10 @@
 package de.homedash.data
 
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import de.homedash.R
 import de.homedash.ui.theme.HdColors
@@ -55,6 +58,7 @@ class HomeState {
         Room("bedroom", "Schlafzimmer"),
         Room("office", "Büro"),
         Room("hall", "Flur"),
+        Room("outside", "Außen"),
     )
 
     val scenes = listOf(
@@ -82,11 +86,21 @@ class HomeState {
         Device("p2", "Monitor", "office", DeviceKind.Plug, isOn = false),
         Device("k1", "Haustür", "hall", DeviceKind.Lock, isOn = true, favorite = true),
         Device("l7", "Flurlicht", "hall", DeviceKind.Light, isOn = false, level = 60, favorite = true),
+        Device("l8", "Außenlicht", "outside", DeviceKind.Light, isOn = false, level = 100),
+        Device("l9", "Gartenlicht", "outside", DeviceKind.Light, isOn = false, level = 70),
     )
 
     val timer = KitchenTimer()
 
     val music = NowPlaying()
+
+    /** Türsummer: bis zu diesem Zeitpunkt (uptime ms) summt er. */
+    var buzzingUntil by mutableLongStateOf(0L)
+        private set
+
+    fun buzz(nowMs: Long, durationMs: Long = 3_000) {
+        buzzingUntil = nowMs + durationMs
+    }
 
     fun devicesIn(roomId: String?) = if (roomId == null) devices.toList() else devices.filter { it.roomId == roomId }
 

@@ -55,22 +55,23 @@ private val headerDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GER
 
 /** Kontrollzentrum, von der rechten oberen Ecke heruntergezogen. Helligkeit und Lautstärke wirken sofort. */
 @Composable
-fun ControlCenter(onOpenSettings: () -> Unit, onEditFaces: () -> Unit, modifier: Modifier = Modifier) {
+fun ControlCenter(onOpenSettings: () -> Unit, onEditFaces: () -> Unit, onRingDoorbell: () -> Unit, modifier: Modifier = Modifier) {
     val now by rememberNow()
     val brightness = rememberBrightness()
     val volume = rememberVolume()
-    Column(modifier.width(500.dp),verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.Bottom) {
             Text(now.format(headerTime), fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(12.dp))
             Text(now.format(headerDate), Modifier.padding(bottom = 5.dp), fontSize = 17.sp, color = HdColors.TextSecondary)
         }
-        Row(Modifier.height(240.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.height(280.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             LevelSlider(brightness, R.drawable.ic_wb_sunny, "Helligkeit", Modifier.weight(1f).fillMaxHeight())
             LevelSlider(volume, R.drawable.ic_speaker, "Lautstärke", Modifier.weight(1f).fillMaxHeight())
             Column(Modifier.weight(1.6f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 ControlButton(R.drawable.ic_settings, "Einstellungen", onOpenSettings, Modifier.weight(1f).fillMaxWidth())
                 ControlButton(R.drawable.ic_faces, "Faces anpassen", onEditFaces, Modifier.weight(1f).fillMaxWidth())
+                ControlButton(R.drawable.ic_videocam, "Klingel testen", onRingDoorbell, Modifier.weight(1f).fillMaxWidth())
             }
         }
     }

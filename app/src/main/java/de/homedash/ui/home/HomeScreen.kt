@@ -51,7 +51,7 @@ import de.homedash.ui.theme.HomeDashTheme
 import de.homedash.ui.theme.LocalDimens
 
 @Composable
-fun HomeScreen(home: HomeState, modifier: Modifier = Modifier) {
+fun HomeScreen(home: HomeState, modifier: Modifier = Modifier, onOpenLevel: (String) -> Unit = {}) {
     val dimens = LocalDimens.current
     var roomId by remember { mutableStateOf<String?>(null) }
     var detailId by remember { mutableStateOf<String?>(null) }
@@ -103,7 +103,7 @@ fun HomeScreen(home: HomeState, modifier: Modifier = Modifier) {
                                     devices = home.devicesIn(r.id),
                                     columns = dimens.columns,
                                     onToggle = { home.toggle(it.id) },
-                                    onOpenDetail = { detailId = it.id },
+                                    onOpenDetail = { if (it.kind.hasLevel) onOpenLevel(it.id) else detailId = it.id },
                                 )
                                 Spacer(Modifier.height(24.dp))
                             }
@@ -112,7 +112,7 @@ fun HomeScreen(home: HomeState, modifier: Modifier = Modifier) {
                                 devices = home.devicesIn(room),
                                 columns = dimens.columns,
                                 onToggle = { home.toggle(it.id) },
-                                onOpenDetail = { detailId = it.id },
+                                onOpenDetail = { if (it.kind.hasLevel) onOpenLevel(it.id) else detailId = it.id },
                             )
                         }
                     }

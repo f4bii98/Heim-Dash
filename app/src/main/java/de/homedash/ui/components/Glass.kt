@@ -90,6 +90,7 @@ fun Modifier.pressable(
             indication = null,
             onLongClick = onLongClick?.let {
                 {
+                    LongPressClaims.claim()
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     it()
                 }

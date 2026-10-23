@@ -6,8 +6,11 @@ Vorbild für Bedienung und Anmutung ist Apples Home-Hub **HomeView** (vorgestell
 
 | HomeView | Home-Dash |
 | --- | --- |
-| **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Home-Mosaik (Thermostat, Uhr, Kamera, Wetter, Geräte), Digitaluhr, Analoguhr, Wetter, Kalender; später Fotos und Kameras |
-| Wischen nach oben öffnet ein App-Raster mit runden Icons | Wischen nach oben öffnet das Raster: Home, Rezepte, Kalender, Listen, Timer, Kameras, Einstellungen |
+| **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Home-Mosaik (Datum, Uhrzeit, Thermostat, Uhr, Live-Kamera, Wetter, Geräte), Widgets (vier frei wählbare), Digitaluhr, gestapelte Digitaluhr, Analoguhr, Relief-Analoguhr, animiertes Wetter, Weltuhr, Musik-Cover, Fotos (mit Tiefeneffekt), Kalender, Kameras. Timer und Türklingel erscheinen von selbst darüber |
+| Faces anpassen: langer Druck, „Customize“ mit Stil, Farbe, Schrift, Widgets | Langer Druck öffnet die Galerie mit „Anpassen“, „Entfernen“ und „+“. Der Editor hat Reiter für Stil, Farbe (Punkte rechts, „Automatisch“ nach Tageszeit), Schrift und Widgets; gespeichert wird in `FaceStore` |
+| Wischen nach oben öffnet ein App-Raster mit runden Icons | Wischen nach oben öffnet das Raster mit gerenderten Icons (`res/drawable-nodpi/app_*.png`). Weitere Seiten folgen **nach unten**, die Seitenpunkte stehen rechts; auf der ersten Seite schließt Ziehen nach unten den Startbildschirm. Seite 1: Musik und Wetter, Seite 2: Termine und Zuhause |
+| Kamera-Vollansicht mit Kurzbefehlen | Schließen, Name, Ton; Live-Bild; unten alle Kameras, Kurzbefehle (Außenlicht, Summer, Tür) und Gegensprechen. Das Außenlicht leuchtet sichtbar im Bild. Die Türklingel nutzt dieselbe Ansicht |
+| Musik mit großem Cover und Warteschlange | Musik-App: Cover links, Spulen, Steuerung, Lautstärke; Listen-Knopf zeigt die Warteschlange mit Covern |
 | Widgets und Smart Stack, der je nach Tageszeit wechselt | Widget-Leiste auf dem Home-Face, Smart Stack (morgens Wetter + Termine, abends Szenen) |
 | Apps im iPad-Layout | Seiten mit Seitenleiste für Räume, Kacheln rechts |
 | Rezepte als Schritt-für-Schritt-Anleitung mit Timern und Zutaten-Abhaken | Rezept-Ansicht, von der KI befüllt (siehe [AI-VIEWS.md](AI-VIEWS.md)) |
@@ -44,7 +47,8 @@ Nach den Hands-ons von HomeView (Oktober 2026). Alle Gesten folgen dem Finger un
 | In einer App vom unteren Rand nach oben wischen | App schließen, zurück zum Startbildschirm (der Griff unten zeigt das an) |
 | Vom oberen Rand herunterziehen (Mitte/links) | Sprach-Overlay (bei HomeView: Siri) |
 | Von der rechten oberen Ecke herunterziehen | Kontrollzentrum: Helligkeit, Lautstärke, Einstellungen, Faces anpassen |
-| Langer Druck auf ein Face | Face-Auswahl: verkleinerte Faces durchwischen, Antippen wählt |
+| Langer Druck auf ein Face | Face-Galerie: verkleinerte Faces durchwischen, Antippen wählt; Anpassen, Entfernen, Hinzufügen |
+| Im Kalender senkrecht wischen | voriger / nächster Monat; Tag antippen zeigt rechts seine Termine |
 | Zurück-Taste | schließt die oberste Ebene: Panel → Face-Auswahl → App → Startbildschirm |
 
 Randgesten beginnen in einer 56 dp hohen Zone am oberen bzw. unteren Rand. Ohne Kiosk-Modus blendet Android beim Ziehen vom oberen Rand kurz die Statusleiste ein.
@@ -82,6 +86,11 @@ Flüssigkeit hat Vorrang vor Effekten. Ziel: auf 120-Hz-Displays durchgehend 120
 - **Shared-Element-Übergänge:** eine Kachel wächst in ihre Detailansicht, ein Icon im App-Raster wächst zur Seite
 - **Gesten folgen dem Finger:** Wischen zwischen Faces und das Hochziehen des App-Rasters sind an die Fingerbewegung gekoppelt und lassen sich mittendrin abbrechen
 - **Druckfeedback:** Kacheln schrumpfen beim Antippen leicht, dazu ein kurzes Haptik-Signal
+- **Vollbild-Regler:** Halten auf Licht oder Rollladen öffnet eine Fläche, die sich in der Gerätefarbe von unten füllt; Ziehen irgendwo verstellt, oben und unten liegen Streifen für 100 % und 0 %
+- **Lebendige Faces:** Sekundenzeiger gleitet, der Wetterhimmel bewegt sich (Wolken, Regen, Schnee, Nebel, Blitze, Sterne, Sonnenstrahlen; höchstens drei Animationen zugleich, nur im Draw-Schritt), Fotos mit Ken-Burns-Zoom und Überblendung, der Timer-Ring läuft gleichmäßig ab
+- **Ereignis-Anzeigen** nach HouseView: Ein laufender Timer zeigt sich von selbst über den Faces, die Türklingel über allem; Antippen schließt, der Timer läuft weiter
+- **Ruhe und Einbrennschutz:** Nach 2 Minuten ohne Berührung schließen Apps und Panels. Nach einer weiteren Minute auf den Faces werden die Farben in 2 Sekunden zu gedämpftem Grau, und das Bild verschiebt sich jede Minute um wenige Pixel. Die erste Berührung weckt nur auf
+- **Reduzierte Bewegung:** Steht die Animator-Dauer des Systems auf 0, stehen alle Daueranimationen still
 - **Leistung:**
   - Hintergrund wird einmal unscharf vorberechnet; live geblurrt werden nur die Glasflächen
   - Baseline Profiles und R8 für schnellen Start und ruckelfreies erstes Scrollen

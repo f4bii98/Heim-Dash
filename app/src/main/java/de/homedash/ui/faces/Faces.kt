@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,10 +43,15 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import de.homedash.R
 import de.homedash.data.DeviceKind
+import de.homedash.data.FaceColor
+import de.homedash.data.FaceFont
 import de.homedash.data.HomeState
 import de.homedash.data.demoWeather
 import de.homedash.ui.components.BackdropHost
+import de.homedash.ui.cameras.CameraFeed
+import de.homedash.ui.cameras.camera
 import de.homedash.ui.components.glass
+import de.homedash.ui.components.pressable
 import de.homedash.ui.components.rememberBackdrop
 import de.homedash.ui.home.DeviceTile
 import de.homedash.ui.home.ThermostatTile
@@ -54,6 +60,7 @@ import de.homedash.ui.theme.HomeDashTheme
 import de.homedash.ui.theme.InterDisplay
 import de.homedash.ui.theme.LocalDimens
 import de.homedash.ui.weather.WeatherGlyph
+import de.homedash.ui.weather.WeatherSky
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -71,12 +78,19 @@ private data class Cell(val x: Int, val y: Int, val w: Int = 1, val h: Int = 1)
  * Die Spaltenzahl ergibt sich aus dem Seitenverhältnis, die Zeilen sind immer drei.
  */
 @Composable
-fun ModularFace(home: HomeState, modifier: Modifier = Modifier) {
+fun ModularFace(
+    home: HomeState,
+    modifier: Modifier = Modifier,
+    onOpenLevel: (String) -> Unit = {},
+    onOpenCamera: (String) -> Unit = {},
+) {
     val dimens = LocalDimens.current
+    val now by rememberNow()
     BoxWithConstraints(modifier.fillMaxSize().padding(dimens.gutter), contentAlignment = Alignment.Center) {
         val gap = dimens.gap
         val rows = 3
-        val cell = (maxHeight - gap * (rows - 1) - 24.dp) / rows
+        val header = 52.dp
+        val cell = (maxHeight - gap * (rows - 1) - 24.dp - header) / rows
         val columns = ((maxWidth + gap) / (cell + gap)).toInt().coerceIn(3, 6)
         val cellW = min(cell, (maxWidth - gap * (columns - 1)) / columns)
 
@@ -98,7 +112,23 @@ fun ModularFace(home: HomeState, modifier: Modifier = Modifier) {
             for (yy in 0 until rows) for (xx in 0 until columns) if (!occupied[yy][xx]) add(Cell(xx, yy))
         }.zip(favorites)
 
-        Box(Modifier.width(cellW * columns + gap * (columns - 1)).height(cell * rows + gap * (rows - 1))) {
+        val gridWidth = cellW * columns + gap * (columns - 1)
+        Column {
+        // Datum und Uhrzeit über dem Mosaik, damit das Face auch als Uhr taugt
+        Row(Modifier.width(gridWidth).height(header).padding(horizontal = 6.dp), verticalAlignment = Alignment.Top) {
+            Text(
+                now.format(longDate).uppercase(Locale.GERMAN),
+                Modifier.weight(1f).padding(top = 6.dp),
+                fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em,
+                color = Color.White.copy(alpha = 0.9f),
+            )
+            Text(
+                now.format(timeFormat),
+                fontFamily = InterDisplay, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, lineHeight = 34.sp,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
+        Box(Modifier.width(gridWidth).height(cell * rows + gap * (rows - 1))) {
             @Composable
             fun Place(c: Cell, content: @Composable (Modifier) -> Unit) {
                 content(
@@ -117,7 +147,7 @@ fun ModularFace(home: HomeState, modifier: Modifier = Modifier) {
                 )
             }
             clockCell?.let { c -> Place(c) { ClockTile(it) } }
-            cameraCell?.let { c -> Place(c) { CameraTile("Haustür", it) } }
+            cameraCell?.let { c -> Place(c) { CameraTile(home, it, onClick = { onOpenCamera("door") }) } }
             weatherCell?.let { c -> Place(c) { WeatherTile(wide = c.w > 1, modifier = it) } }
             dateCell?.let { c -> Place(c) { DateTile(it) } }
             favCells.forEach { (c, device) ->
@@ -125,42 +155,48 @@ fun ModularFace(home: HomeState, modifier: Modifier = Modifier) {
                     DeviceTile(
                         device = device,
                         onToggle = { home.toggle(device.id) },
-                        onOpenDetail = {},
+                        onOpenDetail = { if (device.kind.hasLevel) onOpenLevel(device.id) },
                         subtitle = home.roomName(device.roomId),
                         modifier = it,
                     )
                 }
             }
         }
+        }
     }
 }
 
 @Composable
 private fun ClockTile(modifier: Modifier) {
-    Box(modifier.glass(RoundedCornerShape(LocalDimens.current.tileRadius)), contentAlignment = Alignment.Center) {
+    val now by rememberNow()
+    BoxWithConstraints(modifier.glass(RoundedCornerShape(LocalDimens.current.tileRadius)), contentAlignment = Alignment.Center) {
+        // Wochentag und Tag im unteren Teil des Zifferblatts, wie eine Komplikation
+        Text(
+            now.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN).removeSuffix(".").uppercase(Locale.GERMAN) + " ${now.dayOfMonth}",
+            Modifier.align(Alignment.BottomCenter).padding(bottom = maxHeight * 0.24f),
+            fontSize = (maxWidth.value * 0.085f).sp, fontWeight = FontWeight.Bold, color = HdColors.Accent,
+        )
         ClockDial(Modifier.fillMaxSize().padding(14.dp), showSeconds = true)
     }
 }
 
-/** Platzhalter, bis Kamerabilder aus Home Assistant kommen. */
+/** Live-Bild der Haustür; Antippen öffnet die Kamera mit Kurzbefehlen. */
 @Composable
-private fun CameraTile(name: String, modifier: Modifier) {
-    Box(modifier.clip(RoundedCornerShape(LocalDimens.current.tileRadius))) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(Brush.verticalGradient(listOf(Color(0xFFC49482), Color(0xFF9A7468))))
-            val w = size.width
-            val h = size.height
-            drawPath(Path().apply {
-                moveTo(0f, h * 0.62f); lineTo(w * 0.28f, h * 0.42f); lineTo(w * 0.5f, h * 0.58f)
-                lineTo(w * 0.78f, h * 0.34f); lineTo(w, h * 0.5f); lineTo(w, h); lineTo(0f, h); close()
-            }, Color(0xFF5E463F))
-            drawRect(Color(0xFF2D2724), topLeft = Offset(0f, h * 0.72f), size = Size(w, h * 0.28f))
-        }
-        Text(name, Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+private fun CameraTile(home: HomeState, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.pressable(pressedScale = 0.96f, onClick = onClick).clip(RoundedCornerShape(LocalDimens.current.tileRadius))) {
+        CameraFeed(camera("door"), home, Modifier.fillMaxSize(), showStamp = false)
+        Text(
+            "Haustür",
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))))
+                .padding(top = 18.dp, bottom = 12.dp),
+            fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+        )
         Box(
-            Modifier.align(Alignment.TopEnd).padding(10.dp).clip(RoundedCornerShape(8.dp))
-                .background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 8.dp, vertical = 3.dp),
-        ) { Text("DEMO", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+            Modifier.align(Alignment.TopStart).padding(10.dp).size(10.dp).clip(CircleShape).background(Color(0xFFFF3B30)),
+        )
     }
 }
 
@@ -203,9 +239,10 @@ private fun DateTile(modifier: Modifier) {
 // ---------------------------------------------------------------- Digitaluhr
 
 @Composable
-fun DigitalFace(modifier: Modifier = Modifier) {
+fun DigitalFace(modifier: Modifier = Modifier, color: FaceColor? = null, font: FaceFont = FaceFont.Standard) {
     val now by rememberNow()
     val dimens = LocalDimens.current
+    val digits = color?.base ?: Color.White
     Column(
         modifier.fillMaxSize(),
         verticalArrangement = Arrangement.Center,
@@ -216,16 +253,16 @@ fun DigitalFace(modifier: Modifier = Modifier) {
             fontSize = 22.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.12.em,
-            color = Color.White.copy(alpha = 0.85f),
+            color = lerp(digits, Color.White, 0.4f).copy(alpha = 0.85f),
         )
         Text(
             now.format(timeFormat),
-            fontFamily = InterDisplay,
-            fontWeight = FontWeight.SemiBold,
+            fontFamily = font.family(),
+            fontWeight = font.weight(FontWeight.SemiBold),
             fontSize = dimens.clockSize,
             letterSpacing = (-0.03).em,
             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-            color = Color.White,
+            color = digits,
         )
     }
 }
@@ -233,17 +270,40 @@ fun DigitalFace(modifier: Modifier = Modifier) {
 // ---------------------------------------------------------------- Analoguhr mit großen Ziffern
 
 @Composable
-fun AnalogFace(modifier: Modifier = Modifier) {
-    val ink = Color(0xFF10261A)
-    Box(modifier.fillMaxSize().background(Color(0xFF3E9B66)), contentAlignment = Alignment.Center) {
+fun AnalogFace(modifier: Modifier = Modifier, color: FaceColor? = null, style: Int = 0) {
+    val ink = color?.ink ?: Color(0xFF10261A)
+    Box(modifier.fillMaxSize().background(color?.base ?: Color(0xFF3E9B66)), contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.padding(vertical = 28.dp).fillMaxHeight().aspectRatio(1f), contentAlignment = Alignment.Center) {
-            val numeral = (maxWidth.value * 0.27f).sp
-            val style = Modifier.padding(0.dp)
-            Text("12", style.align(Alignment.TopCenter), fontFamily = InterDisplay, fontWeight = FontWeight.Medium, fontSize = numeral, color = ink, lineHeight = numeral)
-            Text("6", style.align(Alignment.BottomCenter), fontFamily = InterDisplay, fontWeight = FontWeight.Medium, fontSize = numeral, color = ink, lineHeight = numeral)
-            Text("9", style.align(Alignment.CenterStart), fontFamily = InterDisplay, fontWeight = FontWeight.Medium, fontSize = numeral, color = ink, lineHeight = numeral)
-            Text("3", style.align(Alignment.CenterEnd), fontFamily = InterDisplay, fontWeight = FontWeight.Medium, fontSize = numeral, color = ink, lineHeight = numeral)
-            ClockDial(Modifier.fillMaxSize(), showTicks = false, handColor = Color.White, secondColor = Color(0xFFFFE066))
+            val second = if (color == null) Color(0xFFFFE066) else Color.White
+            when (style) {
+                // Ziffern: die vier großen Zahlen ragen ins Zifferblatt
+                0 -> {
+                    val numeral = (maxWidth.value * 0.27f).sp
+                    @Composable
+                    fun Numeral(text: String, align: Alignment) = Text(
+                        text, Modifier.align(align), fontFamily = InterDisplay, fontWeight = FontWeight.Medium,
+                        fontSize = numeral, color = ink, lineHeight = numeral,
+                    )
+                    Numeral("12", Alignment.TopCenter)
+                    Numeral("6", Alignment.BottomCenter)
+                    Numeral("9", Alignment.CenterStart)
+                    Numeral("3", Alignment.CenterEnd)
+                    ClockDial(Modifier.fillMaxSize(), showTicks = false, handColor = Color.White, secondColor = second)
+                }
+                // Striche: Minutenteilung wie eine klassische Bahnhofsuhr
+                1 -> ClockDial(Modifier.fillMaxSize(), style = DialStyle.Minutes, tickColor = ink, handColor = Color.White, secondColor = second)
+                // Minimal: nur vier Punkte und die Zeiger
+                else -> {
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        val r = size.minDimension / 2 * 0.9f
+                        for (i in 0 until 4) {
+                            val a = i * Math.PI / 2
+                            drawCircle(ink, r * 0.04f, center + Offset((kotlin.math.cos(a) * r).toFloat(), (kotlin.math.sin(a) * r).toFloat()))
+                        }
+                    }
+                    ClockDial(Modifier.fillMaxSize(0.92f), showTicks = false, handColor = Color.White, secondColor = second)
+                }
+            }
         }
         val now by rememberNow()
         Text(
@@ -260,19 +320,11 @@ fun AnalogFace(modifier: Modifier = Modifier) {
 
 @Composable
 fun WeatherFace(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3C7BD0), Color(0xFF6FA6E3), Color(0xFF8DBBEB))))) {
-        // Wolken: weiche, weiße Ellipsen. Einmal gezeichnet und vom System als Layer gecacht.
-        Canvas(Modifier.fillMaxSize().blur(36.dp)) {
-            val w = size.width
-            val h = size.height
-            drawCircle(Color.White.copy(alpha = 0.55f), w * 0.16f, Offset(w * 0.18f, h * 0.2f))
-            drawCircle(Color.White.copy(alpha = 0.6f), w * 0.2f, Offset(w * 0.42f, h * 0.12f))
-            drawCircle(Color.White.copy(alpha = 0.5f), w * 0.18f, Offset(w * 0.7f, h * 0.2f))
-            drawCircle(Color.White.copy(alpha = 0.45f), w * 0.14f, Offset(w * 0.92f, h * 0.1f))
-            drawCircle(Color(0xFFFFF4D6).copy(alpha = 0.7f), w * 0.06f, Offset(w * 0.3f, h * 0.05f))
-        }
-        val now by rememberNow()
-        val weather = demoWeather(now)
+    val now by rememberNow()
+    val weather = demoWeather(now)
+    Box(modifier.fillMaxSize()) {
+        // Der Himmel folgt Wetter und Tageszeit: Wolken ziehen, Regen fällt, nachts funkeln Sterne.
+        WeatherSky(weather.condition, weather.night)
         Text(now.format(timeFormat), Modifier.align(Alignment.TopEnd).padding(28.dp), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
         Column(
             Modifier.align(Alignment.Center).padding(bottom = 120.dp),
@@ -288,7 +340,7 @@ fun WeatherFace(modifier: Modifier = Modifier) {
                 .align(Alignment.BottomCenter)
                 .padding(28.dp)
                 .fillMaxWidth()
-                .glass(RoundedCornerShape(32.dp), Color(0x332B5FA8), useBackdrop = false)
+                .glass(RoundedCornerShape(32.dp), Color.Black.copy(alpha = 0.16f), useBackdrop = false)
                 .padding(vertical = 22.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {

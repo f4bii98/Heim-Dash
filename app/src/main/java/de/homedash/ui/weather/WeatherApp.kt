@@ -1,12 +1,6 @@
 package de.homedash.ui.weather
 
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -38,8 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -101,23 +93,6 @@ private val PrecipBlue = Color(0xFF7FD6FF)
 private val Secondary = Color.White.copy(alpha = 0.6f)
 private val headerShadow = Shadow(Color.Black.copy(alpha = 0.18f), Offset(0f, 1f), 8f)
 
-/** Himmelsfarben je nach Wetter und Tageszeit; die Karten sind eine dunklere, durchscheinende Variante davon. */
-private data class Sky(val top: Color, val bottom: Color, val clouds: Float) {
-    val card = lerp(top, Color.Black, 0.35f).copy(alpha = 0.38f)
-    val divider = Color.White.copy(alpha = 0.16f)
-}
-
-private fun skyFor(condition: Condition, night: Boolean): Sky = when {
-    night && condition == Condition.Clear -> Sky(Color(0xFF0A1430), Color(0xFF2A3A66), 0f)
-    night && condition == Condition.PartlyCloudy -> Sky(Color(0xFF111B36), Color(0xFF34436A), 0.25f)
-    night -> Sky(Color(0xFF1B2332), Color(0xFF3D4859), 0.3f)
-    condition == Condition.Clear -> Sky(Color(0xFF2B6CD4), Color(0xFF74B3EE), 0f)
-    condition == Condition.PartlyCloudy -> Sky(Color(0xFF3C7BD0), Color(0xFF8DBBEB), 0.55f)
-    condition == Condition.Snow -> Sky(Color(0xFF7F92AB), Color(0xFFC3CFDC), 0.6f)
-    condition == Condition.Cloudy || condition == Condition.Fog -> Sky(Color(0xFF677A92), Color(0xFFA2B1C3), 0.7f)
-    else -> Sky(Color(0xFF475769), Color(0xFF79889A), 0.6f)
-}
-
 /**
  * Wetter-App nach dem Vorbild der bekannten Wetter-Apps: Himmel als Hintergrund, großer Kopf mit Ort und
  * Temperatur, der beim Scrollen zu einer Zeile schrumpft, darunter Stundenleiste, 10-Tage-Liste und Info-Kacheln.
@@ -155,8 +130,8 @@ fun WeatherApp(modifier: Modifier = Modifier) {
     }
     val progress = { (maxHeader - header) / (maxHeader - minHeader) }
 
-    Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(sky.top, sky.bottom)))) {
-        DriftingClouds(sky)
+    Box(modifier.fillMaxSize()) {
+        WeatherSky(report.condition, report.night)
         Column(Modifier.fillMaxSize().nestedScroll(collapse)) {
             Header(report, progress, Modifier.height(with(density) { header.toDp() }))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -224,37 +199,6 @@ private fun Header(report: WeatherReport, progress: () -> Float, modifier: Modif
                 )
             }
         }
-    }
-}
-
-/** Weiche Wolken, die langsam durchziehen. Gezeichnet wird einmal, bewegt wird nur die Ebene. */
-@Composable
-private fun DriftingClouds(sky: Sky) {
-    if (sky.clouds <= 0f) return
-    val drift by rememberInfiniteTransition(label = "clouds").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "drift",
-    )
-    Canvas(
-        Modifier
-            .fillMaxSize()
-            // Breiter als der Bildschirm, damit beim Verschieben nie eine Kante sichtbar wird.
-            .graphicsLayer {
-                scaleX = 1.3f
-                translationX = (drift - 0.5f) * size.width * 0.12f
-            }
-            .blur(40.dp, BlurredEdgeTreatment.Unbounded),
-    ) {
-        val w = size.width
-        val h = size.height
-        val a = sky.clouds
-        drawCircle(Color.White.copy(alpha = 0.5f * a), w * 0.16f, Offset(w * 0.12f, h * 0.12f))
-        drawCircle(Color.White.copy(alpha = 0.55f * a), w * 0.2f, Offset(w * 0.38f, h * 0.04f))
-        drawCircle(Color.White.copy(alpha = 0.45f * a), w * 0.17f, Offset(w * 0.68f, h * 0.14f))
-        drawCircle(Color.White.copy(alpha = 0.4f * a), w * 0.15f, Offset(w * 0.94f, h * 0.06f))
-        drawCircle(Color.White.copy(alpha = 0.22f * a), w * 0.22f, Offset(w * 0.8f, h * 0.7f))
     }
 }
 

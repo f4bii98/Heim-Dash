@@ -90,13 +90,8 @@ fun DeviceTile(
     ) {
         val unit = maxWidth.value / 160f
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 10.dp)) {
-            Icon(
-                painterResource(device.kind.icon),
-                contentDescription = null,
-                tint = iconTint,
-                modifier = Modifier.size((44 * unit).dp),
-            )
-            Spacer(Modifier.height((12 * unit).dp))
+            DeviceGlyph(device.kind, device.isOn, iconTint, (48 * unit).dp, device.level)
+            Spacer(Modifier.height((10 * unit).dp))
             Text(
                 device.name,
                 color = title,

@@ -1,0 +1,313 @@
+package de.homedash.ui.calendar
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.homedash.R
+import de.homedash.data.CalEvent
+import de.homedash.data.Calendars
+import de.homedash.ui.components.pressable
+import de.homedash.ui.faces.rememberNow
+import de.homedash.ui.theme.HomeDashTheme
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+private val Paper = Color(0xFFEEF4FA)
+private val Ink = Color(0xFF1C2433)
+private val Muted = Color(0xFF8A93A3)
+private val Red = Color(0xFFFF3B30)
+private const val CenterPage = 1200
+private val hm = DateTimeFormatter.ofPattern("HH:mm")
+private val dayTitle = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+private val weekdays = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+
+/**
+ * Kalender wie bei HomeView: hell, ein Monat pro Seite, senkrecht zum nächsten Monat wischen.
+ * In jedem Tag stehen die Termine als farbige Streifen; Antippen zeigt rechts den Tag im Detail.
+ */
+@Composable
+fun CalendarApp(modifier: Modifier = Modifier) {
+    val now by rememberNow()
+    val today = now.toLocalDate()
+    val thisMonth = YearMonth.from(today)
+    val pager = rememberPagerState(initialPage = CenterPage) { CenterPage * 2 }
+    val scope = rememberCoroutineScope()
+    var selected by remember { mutableStateOf(today) }
+    val shown = thisMonth.plusMonths((pager.currentPage - CenterPage).toLong())
+
+    Column(modifier.fillMaxSize().background(Paper).padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 26.dp)) {
+        // Links bleibt Platz für das Schließen-Kreuz, rechts für die Uhrzeit.
+        Row(Modifier.padding(start = 72.dp, end = 110.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            AnimatedContent(shown, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "month", modifier = Modifier.weight(1f)) { m ->
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(m.month.getDisplayName(TextStyle.FULL, Locale.GERMAN), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Spacer(Modifier.width(12.dp))
+                    Text("${m.year}", Modifier.padding(bottom = 5.dp), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Red)
+                }
+            }
+            NavButton(R.drawable.ic_expand_less, "Vorheriger Monat") { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
+            Spacer(Modifier.width(10.dp))
+            NavButton(R.drawable.ic_expand_more, "Nächster Monat") { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
+            Spacer(Modifier.width(14.dp))
+            Text(
+                "Heute",
+                Modifier
+                    .clip(CircleShape)
+                    .background(Red)
+                    .pressable(pressedScale = 0.92f) {
+                        selected = today
+                        scope.launch { pager.animateScrollToPage(CenterPage) }
+                    }
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
+                fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f)) {
+                Row(Modifier.fillMaxWidth()) {
+                    weekdays.forEachIndexed { i, d ->
+                        Text(d, Modifier.weight(1f), textAlign = TextAlign.Center, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (i >= 5) Muted else Ink.copy(alpha = 0.7f))
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                VerticalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
+                    MonthGrid(
+                        month = thisMonth.plusMonths((page - CenterPage).toLong()),
+                        today = today,
+                        selected = selected,
+                        onSelect = { selected = it },
+                    )
+                }
+            }
+            Spacer(Modifier.width(22.dp))
+            DayPanel(selected, today, Modifier.width(360.dp).fillMaxHeight())
+        }
+    }
+}
+
+@Composable
+private fun NavButton(icon: Int, label: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).background(Color.White).pressable(pressedScale = 0.88f, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), label, tint = Ink, modifier = Modifier.size(30.dp))
+    }
+}
+
+@Composable
+private fun MonthGrid(month: YearMonth, today: LocalDate, selected: LocalDate, onSelect: (LocalDate) -> Unit) {
+    val first = month.atDay(1)
+    val start = first.minusDays((first.dayOfWeek.value - 1).toLong())
+    val weeks = ((ChronoUnit.DAYS.between(start, month.atEndOfMonth()) / 7) + 1).toInt()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val rowH = maxHeight / weeks
+        Column(Modifier.fillMaxSize()) {
+            for (w in 0 until weeks) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Ink.copy(alpha = 0.08f)))
+                Row(Modifier.weight(1f)) {
+                    for (d in 0 until 7) {
+                        val day = start.plusDays((w * 7 + d).toLong())
+                        DayCell(day, day.month == month.month, day == today, day == selected, rowH, Modifier.weight(1f)) { onSelect(day) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayCell(day: LocalDate, inMonth: Boolean, isToday: Boolean, isSelected: Boolean, height: Dp, modifier: Modifier, onClick: () -> Unit) {
+    val events = Calendars.eventsOn(day)
+    val fill by animateColorAsState(if (isSelected) Color.White.copy(alpha = 0.85f) else Color.Transparent, tween(180), label = "day")
+    // Wie viele Streifen in die Zelle passen; der Rest wird als „+n“ gezeigt.
+    val fits = ((height.value - 52f) / 29f).toInt().coerceAtLeast(0)
+    Column(
+        modifier
+            .fillMaxHeight()
+            .padding(3.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(fill)
+            .pressable(pressedScale = 0.97f, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(if (isToday) Red else Color.Transparent), contentAlignment = Alignment.Center) {
+            Text(
+                "${day.dayOfMonth}",
+                fontSize = 19.sp,
+                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Medium,
+                color = when {
+                    isToday -> Color.White
+                    !inMonth -> Muted.copy(alpha = 0.6f)
+                    else -> Ink
+                },
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        if (inMonth) {
+            val visible = if (events.size > fits) (fits - 1).coerceAtLeast(0) else events.size
+            events.take(visible).forEach { EventChip(it) }
+            if (events.size > visible) {
+                Text("+${events.size - visible}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Muted)
+            }
+        }
+    }
+}
+
+/** Termin als Streifen in Kalenderfarbe; ganztägige mit kräftigerer Fläche. */
+@Composable
+private fun EventChip(e: CalEvent) {
+    val c = e.calendar.color
+    Text(
+        e.title,
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 3.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (e.allDay) c.copy(alpha = 0.5f) else c.copy(alpha = 0.22f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = lerp(c, Ink, 0.62f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun DayPanel(day: LocalDate, today: LocalDate, modifier: Modifier) {
+    Column(
+        modifier
+            .shadow(16.dp, RoundedCornerShape(30.dp), ambientColor = Ink.copy(alpha = 0.2f), spotColor = Ink.copy(alpha = 0.2f))
+            .clip(RoundedCornerShape(30.dp))
+            .background(Color.White)
+            .padding(24.dp),
+    ) {
+        Text(
+            when (day) {
+                today -> "Heute"
+                today.plusDays(1) -> "Morgen"
+                today.minusDays(1) -> "Gestern"
+                else -> day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN)
+            },
+            fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Red,
+        )
+        Text(day.format(dayTitle), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Spacer(Modifier.height(16.dp))
+        AnimatedContent(day, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "events", modifier = Modifier.weight(1f)) { d ->
+            val list = Calendars.eventsOn(d)
+            if (list.isEmpty()) {
+                Text("Keine Termine", fontSize = 18.sp, color = Muted)
+            } else {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    list.forEach { EventRow(it) }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        // Legende der Kalender
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Calendars.sources.take(3).forEach { Legend(it.name, it.color) }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Calendars.sources.drop(3).forEach { Legend(it.name, it.color) }
+        }
+    }
+}
+
+@Composable
+private fun EventRow(e: CalEvent) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.width(58.dp), horizontalAlignment = Alignment.End) {
+            if (e.allDay) {
+                Text("ganz-", fontSize = 13.sp, color = Muted)
+                Text("tägig", fontSize = 13.sp, color = Muted)
+            } else {
+                Text(e.start!!.format(hm), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                e.end?.let { Text(it.format(hm), fontSize = 13.sp, color = Muted) }
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Row(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(e.calendar.color.copy(alpha = 0.16f)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(5.dp).height(50.dp).background(e.calendar.color))
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Text(e.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(e.calendar.name, fontSize = 13.sp, color = lerp(e.calendar.color, Ink, 0.5f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Legend(name: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(5.dp))
+        Text(name, fontSize = 13.sp, color = Muted)
+    }
+}
+
+@Preview(name = "Kalender-App", device = "spec:width=1280dp,height=800dp,dpi=320")
+@Composable
+private fun CalendarAppPreview() {
+    HomeDashTheme { CalendarApp() }
+}
