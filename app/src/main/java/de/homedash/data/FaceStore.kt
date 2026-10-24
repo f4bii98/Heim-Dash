@@ -92,7 +92,11 @@ enum class WidgetKind(val label: String) {
     WorldClock("Weltuhr"),
 }
 
-val DefaultWidgets = listOf(WidgetKind.Date, WidgetKind.Clock, WidgetKind.Music, WidgetKind.Weather)
+/** Plätze im Widgets-Face (3×2). */
+const val WidgetSlots = 6
+
+/** Oben Datum und Uhr, unten Musik und Wetter; die beiden mittleren Plätze bleiben frei. */
+val DefaultWidgets: List<WidgetKind?> = listOf(WidgetKind.Date, null, WidgetKind.Clock, WidgetKind.Music, null, WidgetKind.Weather)
 
 data class FaceConfig(
     val id: Long,
@@ -100,7 +104,7 @@ data class FaceConfig(
     val style: Int = 0,
     val color: Int = ColorOriginal,
     val font: FaceFont = FaceFont.Standard,
-    val widgets: List<WidgetKind> = DefaultWidgets,
+    val widgets: List<WidgetKind?> = DefaultWidgets,
 )
 
 /** Reihenfolge und Einstellungen der Faces, gespeichert in den SharedPreferences. */
@@ -135,7 +139,7 @@ class FaceStore(context: Context) {
         prefs.edit().putString(
             "list",
             faces.joinToString(";") { f ->
-                listOf(f.kind.name, f.style, f.color, f.font.name, f.widgets.joinToString(",") { it.name }).joinToString("|")
+                listOf(f.kind.name, f.style, f.color, f.font.name, f.widgets.joinToString(",") { it?.name ?: "-" }).joinToString("|")
             },
         ).apply()
     }
@@ -151,8 +155,14 @@ class FaceStore(context: Context) {
                 style = p.getOrNull(1)?.toIntOrNull() ?: 0,
                 color = p.getOrNull(2)?.toIntOrNull() ?: ColorOriginal,
                 font = FaceFont.entries.firstOrNull { it.name == p.getOrNull(3) } ?: FaceFont.Standard,
-                widgets = p.getOrNull(4)?.split(",")?.mapNotNull { w -> WidgetKind.entries.firstOrNull { it.name == w } }
-                    ?.takeIf { it.size == 4 } ?: DefaultWidgets,
+                widgets = p.getOrNull(4)?.split(",")?.map { w -> WidgetKind.entries.firstOrNull { it.name == w } }?.let { list ->
+                    when (list.size) {
+                        WidgetSlots -> list
+                        // Früher vier Plätze im 2×2-Raster: die Mitte bleibt frei
+                        4 -> listOf(list[0], null, list[1], list[2], null, list[3])
+                        else -> null
+                    }
+                } ?: DefaultWidgets,
             )
         }.takeIf { it.isNotEmpty() }
     }

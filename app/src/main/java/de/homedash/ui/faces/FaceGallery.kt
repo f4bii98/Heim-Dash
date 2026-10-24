@@ -65,6 +65,7 @@ import de.homedash.data.FaceFont
 import de.homedash.data.FaceKind
 import de.homedash.data.HomeState
 import de.homedash.data.WidgetKind
+import de.homedash.data.WidgetSlots
 import de.homedash.data.resolveFaceColor
 import de.homedash.ui.cameras.CamerasFace
 import de.homedash.ui.components.glass
@@ -246,7 +247,8 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
         if (kind.widgets) add(EditTab.Widgets)
     }
     var tab by remember { mutableStateOf(tabs.first()) }
-    var slot by remember { mutableIntStateOf(0) }
+    // Im Widgets-Reiter zuerst der erste freie Platz, dort will man meist etwas hinzufügen.
+    var slot by remember { mutableIntStateOf(initial.widgets.indexOfFirst { it == null }.coerceAtLeast(0)) }
 
     BoxWithConstraints(
         modifier
@@ -299,10 +301,10 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                     }
                     EditTab.Widgets -> {
                         Text("Platz ${slot + 1}", fontSize = 15.sp, color = HdColors.TextSecondary)
-                        WidgetKind.entries.forEach { w ->
-                            OptionPill(w.label, draft.widgets.getOrNull(slot) == w) {
-                                draft = draft.copy(widgets = draft.widgets.toMutableList().also { it[slot] = w })
-                                slot = (slot + 1) % 4
+                        (listOf(null) + WidgetKind.entries).forEach { w ->
+                            OptionPill(w?.label ?: "Leer", draft.widgets.getOrNull(slot) == w) {
+                                draft = draft.copy(widgets = List(WidgetSlots) { if (it == slot) w else draft.widgets.getOrNull(it) })
+                                slot = (slot + 1) % WidgetSlots
                             }
                         }
                     }

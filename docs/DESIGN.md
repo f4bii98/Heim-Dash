@@ -6,9 +6,9 @@ Vorbild für Bedienung und Anmutung ist Apples Home-Hub **HomeView** (vorgestell
 
 | HomeView | Home-Dash |
 | --- | --- |
-| **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Home-Mosaik (Datum, Uhrzeit, Thermostat, Uhr, Live-Kamera, Wetter, Geräte), Widgets (vier frei wählbare), Digitaluhr, gestapelte Digitaluhr, Analoguhr, Relief-Analoguhr, animiertes Wetter, Weltuhr, Musik-Cover, Fotos (mit Tiefeneffekt), Kalender, Kameras. Timer und Türklingel erscheinen von selbst darüber |
+| **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Home-Mosaik (Datum, Uhrzeit, Thermostat, Uhr, Live-Kamera, Wetter, Geräte), Widgets (sechs Plätze ohne Kästen, belegt über Anpassen → Widgets), Digitaluhr, gestapelte Digitaluhr, Analoguhr, Relief-Analoguhr, animiertes Wetter, Weltuhr, Musik-Cover, Fotos (mit Tiefeneffekt), Kalender, Kameras. Timer und Türklingel erscheinen von selbst darüber |
 | Faces anpassen: langer Druck, „Customize“ mit Stil, Farbe, Schrift, Widgets | Langer Druck öffnet die Galerie mit „Anpassen“, „Entfernen“ und „+“. Der Editor hat Reiter für Stil, Farbe (Punkte rechts, „Automatisch“ nach Tageszeit), Schrift und Widgets; gespeichert wird in `FaceStore` |
-| Wischen nach oben öffnet ein App-Raster mit runden Icons | Wischen nach oben öffnet das Raster mit gerenderten Icons (`res/drawable-nodpi/app_*.png`). Weitere Seiten folgen **nach unten**, die Seitenpunkte stehen rechts; auf der ersten Seite schließt Ziehen nach unten den Startbildschirm. Seite 1: Musik und Wetter, Seite 2: Termine und Zuhause |
+| Wischen nach oben öffnet ein App-Raster mit runden Icons | Wischen nach oben öffnet das Raster mit gerenderten Icons (`res/drawable-nodpi/app_*.png`). Das Raster **scrollt frei nach unten** (keine Seiten, es bleibt stehen, wo man loslässt), rechts erscheint nur beim Scrollen ein schmaler Balken wie bei Apple; ganz oben schließt Ziehen nach unten den Startbildschirm. Seite 1: Musik und Wetter, Seite 2: Termine und Zuhause |
 | Kamera-Vollansicht mit Kurzbefehlen | Schließen, Name, Ton; Live-Bild; unten alle Kameras, Kurzbefehle (Außenlicht, Summer, Tür) und Gegensprechen. Das Außenlicht leuchtet sichtbar im Bild. Die Türklingel nutzt dieselbe Ansicht |
 | Musik mit großem Cover und Warteschlange | Musik-App: Cover links, Spulen, Steuerung, Lautstärke; Listen-Knopf zeigt die Warteschlange mit Covern |
 | Widgets und Smart Stack, der je nach Tageszeit wechselt | Widget-Leiste auf dem Home-Face, Smart Stack (morgens Wetter + Termine, abends Szenen) |
@@ -46,6 +46,7 @@ Nach den Hands-ons von HomeView (Oktober 2026). Alle Gesten folgen dem Finger un
 | Irgendwo auf den Faces nach oben wischen | Startbildschirm; nach unten wischen schließt ihn |
 | In einer App vom unteren Rand nach oben wischen | App schließen, zurück zum Startbildschirm (der Griff unten zeigt das an) |
 | Vom oberen Rand herunterziehen (Mitte/links) | Sprach-Overlay (bei HomeView: Siri) |
+| Irgendwo auf den Faces nach unten wischen | Sprach-Overlay: vom oberen Rand wird Dunkelheit heruntergezogen, ein Tropfen reißt ab und wird zur Sprachblase; nach oben wischen oder Antippen schließt es |
 | Von der rechten oberen Ecke herunterziehen | Kontrollzentrum: Helligkeit, Lautstärke, Einstellungen, Faces anpassen |
 | Langer Druck auf ein Face | Face-Galerie: verkleinerte Faces durchwischen, Antippen wählt; Anpassen, Entfernen, Hinzufügen |
 | Im Kalender senkrecht wischen | voriger / nächster Monat; Tag antippen zeigt rechts seine Termine |

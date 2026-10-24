@@ -50,9 +50,20 @@ fun Device.statusText(): String = when (kind) {
 
 fun formatTemp(value: Float): String = if (value % 1f == 0f) "${value.toInt()}°" else "%.1f°".format(java.util.Locale.GERMAN, value)
 
-/** Demo-Zuhause, solange keine Home-Assistant-Verbindung besteht. */
+/**
+ * Gegenstelle für Befehle, sobald ein echtes Zuhause verbunden ist (siehe [HomeAssistant]).
+ * [HomeState] zeigt jede Änderung sofort an; die Gegenstelle meldet danach den echten Zustand zurück.
+ */
+interface HomeRemote {
+    fun toggle(device: Device)
+    fun setLevel(device: Device, level: Int)
+    fun setTarget(device: Device, target: Float)
+    fun activate(scene: Scene)
+}
+
+/** Das Zuhause der Oberfläche: Demo-Daten, bis [HomeAssistant] es mit echten Geräten füllt. */
 class HomeState {
-    val rooms = listOf(
+    val rooms = mutableStateListOf(
         Room("living", "Wohnzimmer"),
         Room("kitchen", "Küche"),
         Room("bedroom", "Schlafzimmer"),
@@ -61,7 +72,7 @@ class HomeState {
         Room("outside", "Außen"),
     )
 
-    val scenes = listOf(
+    val scenes = mutableStateListOf(
         Scene("morning", "Guten Morgen", R.drawable.ic_wb_sunny),
         Scene("cooking", "Kochen", R.drawable.ic_restaurant),
         Scene("movie", "Film", R.drawable.ic_tv),
@@ -90,6 +101,36 @@ class HomeState {
         Device("l9", "Gartenlicht", "outside", DeviceKind.Light, isOn = false, level = 70),
     )
 
+    private val demoRooms = rooms.toList()
+    private val demoScenes = scenes.toList()
+    private val demoDevices = devices.toList()
+
+    /** Gesetzt, solange Home Assistant verbunden ist; sonst steuert die Oberfläche die Demo. */
+    var remote: HomeRemote? = null
+        private set
+
+    /** Ersetzt die Demo durch das echte Zuhause. Leere Räume werden ausgeblendet. */
+    fun replaceWith(remote: HomeRemote, rooms: List<Room>, devices: List<Device>, scenes: List<Scene>) {
+        this.remote = remote
+        this.rooms.setAll(rooms.filter { r -> devices.any { it.roomId == r.id } })
+        this.devices.setAll(devices)
+        this.scenes.setAll(scenes)
+    }
+
+    /** Neuer Zustand eines einzelnen Geräts, z. B. weil jemand am Schalter gedrückt hat. */
+    fun updateDevice(device: Device) {
+        val i = devices.indexOfFirst { it.id == device.id }
+        if (i >= 0 && devices[i] != device) devices[i] = device
+    }
+
+    /** Zurück zur Demo, z. B. nach dem Trennen von Home Assistant. */
+    fun resetToDemo() {
+        remote = null
+        rooms.setAll(demoRooms)
+        devices.setAll(demoDevices)
+        scenes.setAll(demoScenes)
+    }
+
     val timer = KitchenTimer()
 
     val music = NowPlaying()
@@ -108,18 +149,29 @@ class HomeState {
 
     fun roomName(roomId: String) = rooms.firstOrNull { it.id == roomId }?.name ?: ""
 
-    fun adjustTarget(id: String, delta: Float) = update(id) {
-        it.copy(target = (it.target + delta).coerceIn(5f, 30f), isOn = true)
+    fun adjustTarget(id: String, delta: Float) {
+        val before = device(id) ?: return
+        update(id) { it.copy(target = (it.target + delta).coerceIn(5f, 30f), isOn = true) }
+        remote?.setTarget(before, device(id)!!.target)
     }
 
-    fun toggle(id: String) = update(id) {
-        val turningOn = !it.isOn
-        it.copy(isOn = turningOn, level = if (turningOn && it.level == 0) 100 else it.level)
+    fun toggle(id: String) {
+        val before = device(id) ?: return
+        update(id) {
+            val turningOn = !it.isOn
+            it.copy(isOn = turningOn, level = if (turningOn && it.level == 0) 100 else it.level)
+        }
+        remote?.toggle(before)
     }
 
-    fun setLevel(id: String, level: Int) = update(id) { it.copy(level = level, isOn = level > 0) }
+    fun setLevel(id: String, level: Int) {
+        val before = device(id) ?: return
+        update(id) { it.copy(level = level, isOn = level > 0) }
+        remote?.setLevel(before, level)
+    }
 
     fun activate(scene: Scene) {
+        remote?.let { return it.activate(scene) }
         when (scene.id) {
             "morning" -> devices.indices.forEach { i ->
                 val d = devices[i]
@@ -148,6 +200,11 @@ class HomeState {
                 }
             }
         }
+    }
+
+    private fun <T> MutableList<T>.setAll(items: List<T>) {
+        clear()
+        addAll(items)
     }
 
     private inline fun update(id: String, transform: (Device) -> Device) {

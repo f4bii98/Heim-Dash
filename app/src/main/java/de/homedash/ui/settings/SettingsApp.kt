@@ -83,6 +83,10 @@ fun SettingsApp(
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) {
             Text("Einstellungen", fontSize = 34.sp, fontWeight = FontWeight.Bold)
 
+            Section("Home Assistant") {
+                HomeAssistantConnect()
+            }
+
             Section("Android-Apps auf dem Startbildschirm") {
                 if (nativeApps.pinned.isEmpty()) {
                     Text(
@@ -133,7 +137,7 @@ fun SettingsApp(
             }
 
             Section("System") {
-                SettingsRow(R.drawable.ic_check, "Freigaben", "Startbildschirm, Musik, Kalender und Widgets auf einen Blick erlauben", onOpenSetup)
+                SettingsRow(R.drawable.ic_check, "Freigaben", "Home Assistant, Startbildschirm, Musik, Kalender und Widgets auf einen Blick", onOpenSetup)
                 SettingsRow(R.drawable.ic_logout, "Zu Android wechseln", "Öffnet den normalen Android-Startbildschirm", nativeApps::exitToAndroid)
                 SettingsRow(R.drawable.ic_settings, "Android-Einstellungen", "WLAN, Bluetooth, Apps und mehr", nativeApps::openAndroidSettings)
                 SettingsRow(R.drawable.ic_home, "Standard-Startbildschirm", "Festlegen, ob Home-Dash beim Home-Knopf startet", nativeApps::openHomeSettings)
@@ -272,7 +276,7 @@ private fun WidgetCard(provider: WidgetProvider, onClick: () -> Unit) {
 
 /** Umschalter wie bei Apple: helle Kapsel für die gewählte Option. */
 @Composable
-private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Row(
         Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -342,7 +346,7 @@ private fun PinnedApp(app: NativeApp, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
         Column(
@@ -367,7 +371,7 @@ private fun SettingsRow(@DrawableRes icon: Int, title: String, subtitle: String,
 }
 
 @Composable
-private fun PillButton(@DrawableRes icon: Int?, label: String, onClick: () -> Unit, highlighted: Boolean = false) {
+internal fun PillButton(@DrawableRes icon: Int?, label: String, onClick: () -> Unit, highlighted: Boolean = false) {
     Row(
         Modifier
             .clip(CircleShape)

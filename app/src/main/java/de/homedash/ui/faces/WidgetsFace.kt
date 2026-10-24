@@ -26,6 +26,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +44,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import de.homedash.R
 import de.homedash.data.Calendars
+import de.homedash.data.DefaultWidgets
 import de.homedash.data.DeviceKind
 import de.homedash.data.FaceColor
 import de.homedash.data.HomeState
@@ -60,35 +65,41 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val Ground = Color(0xFF0B1020)
 private val DefaultAccent = Color(0xFFFFD60A)
 private val hm = DateTimeFormatter.ofPattern("HH:mm")
+private val SlotShape = RoundedCornerShape(34.dp)
 
 /**
- * Face aus vier frei wählbaren Widgets im 2×2-Raster, auf Dunkelblau mit einer Akzentfarbe
- * (Standard Gelb). Im Anpassen-Editor ist [selected] der gerade gewählte Platz und [onSlot]
- * macht die Plätze antippbar.
+ * Face aus sechs Plätzen im 3×2-Raster, ohne Kästen: die Widgets stehen frei auf dem Hintergrundbild,
+ * mit einer einstellbaren Akzentfarbe (Standard Gelb). Leere Plätze sind auf dem Face unsichtbar.
+ * Belegt werden sie wie bei Apple über langes Drücken → Anpassen → Widgets: dort sind alle Plätze
+ * umrandet, leere mit Plus, [selected] ist der gewählte und [onSlot] macht sie antippbar.
  */
 @Composable
 fun WidgetsFace(
     home: HomeState,
-    widgets: List<WidgetKind>,
+    widgets: List<WidgetKind?>,
     color: FaceColor?,
     modifier: Modifier = Modifier,
     selected: Int? = null,
     onSlot: ((Int) -> Unit)? = null,
 ) {
     val accent = color?.base ?: DefaultAccent
-    Column(modifier.fillMaxSize().background(Ground).padding(horizontal = 44.dp, vertical = 32.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+    val editing = onSlot != null
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
         for (row in 0..1) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-                for (col in 0..1) {
-                    val slot = row * 2 + col
+                for (col in 0..2) {
+                    val slot = row * 3 + col
+                    val kind = widgets.getOrNull(slot)
                     val outline by animateColorAsState(
                         when {
-                            onSlot == null -> Color.Transparent
+                            !editing -> Color.Transparent
                             selected == slot -> Color.White
-                            else -> Color.White.copy(alpha = 0.25f)
+                            else -> Color.White.copy(alpha = 0.3f)
                         },
                         tween(200), label = "slot",
                     )
@@ -97,15 +108,32 @@ fun WidgetsFace(
                             .weight(1f)
                             .fillMaxHeight()
                             .then(if (onSlot != null) Modifier.pressable(pressedScale = 0.97f) { onSlot(slot) } else Modifier)
-                            .border(3.dp, outline, RoundedCornerShape(28.dp))
-                            .padding(if (onSlot != null) 16.dp else 0.dp),
+                            .then(
+                                if (!editing) Modifier
+                                else if (kind == null) Modifier.dashed(outline)
+                                else Modifier.border(3.dp, outline, SlotShape),
+                            )
+                            .padding(if (editing) 16.dp else 0.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        FaceWidget(widgets.getOrElse(slot) { WidgetKind.Date }, home, accent, Modifier.fillMaxSize())
+                        when {
+                            kind != null -> FaceWidget(kind, home, accent, Modifier.fillMaxSize())
+                            editing -> Icon(painterResource(R.drawable.ic_add), "Widget hinzufügen", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(56.dp))
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/** Gestrichelter Rahmen für leere Plätze im Editor. */
+private fun Modifier.dashed(color: Color) = drawBehind {
+    drawRoundRect(
+        color,
+        cornerRadius = CornerRadius(34.dp.toPx()),
+        style = Stroke(width = 3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(16.dp.toPx(), 10.dp.toPx()))),
+    )
 }
 
 /** Ein Widget ohne eigene Fläche, groß und gut lesbar; die Schriftgrößen folgen der Platzhöhe. */
@@ -146,8 +174,9 @@ private fun DateWidget(accent: Color, h: Float) {
 @Composable
 private fun NumberedClock(modifier: Modifier, accent: Color) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val r = maxWidth / 2 * 0.7f
-        val size = (maxWidth.value * 0.1f).sp
+        // Innerhalb der langen Striche (ab 78 % des Radius), damit sich Ziffern und Teilung nicht kreuzen.
+        val r = maxWidth / 2 * 0.6f
+        val size = (maxWidth.value * 0.085f).sp
         for (n in 1..12) {
             val a = 2 * PI * n / 12 - PI / 2
             Text(
@@ -285,5 +314,5 @@ private fun WorldWidget(accent: Color, h: Float) {
 @Preview(name = "Widgets", device = "spec:width=1280dp,height=800dp,dpi=320")
 @Composable
 private fun WidgetsFacePreview() {
-    HomeDashTheme { WidgetsFace(HomeState(), de.homedash.data.DefaultWidgets, null) }
+    HomeDashTheme { WidgetsFace(HomeState(), DefaultWidgets, null) }
 }

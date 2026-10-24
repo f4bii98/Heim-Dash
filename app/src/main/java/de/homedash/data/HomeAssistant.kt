@@ -1,0 +1,558 @@
+package de.homedash.data
+
+import android.content.Context
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import de.homedash.R
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
+
+enum class HaStatus(val label: String) {
+    Off("Nicht verbunden"),
+    Connecting("Verbinde …"),
+    Connected("Verbunden"),
+    Unreachable("Nicht erreichbar"),
+    AuthFailed("Anmeldung abgelaufen"),
+}
+
+/**
+ * Verbindung zu Home Assistant über die WebSocket-API. Lädt Räume, Geräte und Szenen,
+ * folgt jeder Zustandsänderung live und schickt Befehle als `call_service`.
+ * Solange keine Verbindung besteht, zeigt [HomeState] die Demo.
+ */
+object HomeAssistant : HomeRemote {
+    private const val TAG = "HomeAssistant"
+
+    var status by mutableStateOf(HaStatus.Off)
+        private set
+
+    /** Name des Zuhauses aus Home Assistant, z. B. „Zuhause“. */
+    var locationName by mutableStateOf<String?>(null)
+        private set
+
+    var credentials by mutableStateOf<HaCredentials?>(null)
+        private set
+
+    val configured get() = credentials != null
+
+    /** Echos aus der Alexa-Integration, an die das Tablet per Bluetooth Ton schicken kann. */
+    var echos by mutableStateOf<List<Echo>>(emptyList())
+        private set
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .pingInterval(30, TimeUnit.SECONDS)
+        .build()
+    val auth = HaAuth(http)
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var store: HaCredentialStore
+    private var home: HomeState? = null
+    private var session: Session? = null
+    private var connectJob: Job? = null
+
+    fun init(context: Context) {
+        if (::store.isInitialized) return
+        store = HaCredentialStore(context.applicationContext)
+        credentials = store.load()
+    }
+
+    /** Verbindet das Zuhause der Oberfläche; ohne gespeicherten Zugang bleibt die Demo. */
+    fun attach(home: HomeState) {
+        this.home = home
+        connect()
+    }
+
+    fun detach(home: HomeState) {
+        if (this.home !== home) return
+        this.home = null
+        stopSession()
+    }
+
+    /** Prüft einen neuen Zugang, speichert ihn und verbindet. Liefert eine Fehlermeldung oder null. */
+    suspend fun connectWith(newCredentials: HaCredentials): String? {
+        val probe = Session(newCredentials)
+        val error = probe.check()
+        if (error != null) return error
+        store.save(newCredentials)
+        credentials = newCredentials
+        connect()
+        return null
+    }
+
+    fun disconnect() {
+        val old = credentials
+        credentials = null
+        store.clear()
+        stopSession()
+        locationName = null
+        echos = emptyList()
+        status = HaStatus.Off
+        home?.resetToDemo()
+        if (old != null) scope.launch { auth.revoke(old) }
+    }
+
+    private fun stopSession() {
+        connectJob?.cancel()
+        connectJob = null
+        session?.close()
+        session = null
+    }
+
+    private fun connect() {
+        stopSession()
+        if (credentials == null || home == null) {
+            status = HaStatus.Off
+            return
+        }
+        connectJob = scope.launch {
+            var backoff = 2_000L
+            while (true) {
+                val creds = freshCredentials() ?: return@launch
+                status = HaStatus.Connecting
+                val s = Session(creds)
+                session = s
+                val reason = s.run()
+                session = null
+                if (reason == Session.End.AuthInvalid) {
+                    // Abgelaufenes Token: einmal erneuern; geht das nicht, muss sich die Person neu anmelden.
+                    if (creds.refreshToken == null || refreshed(creds) == null) {
+                        status = HaStatus.AuthFailed
+                        return@launch
+                    }
+                    continue
+                }
+                status = HaStatus.Unreachable
+                if (reason == Session.End.WasConnected) backoff = 2_000
+                delay(backoff)
+                backoff = (backoff * 2).coerceAtMost(60_000)
+            }
+        }
+    }
+
+    /** Gültiger Zugang; erneuert ihn bei Bedarf. Null, wenn die Anmeldung nicht mehr gilt. */
+    private suspend fun freshCredentials(): HaCredentials? {
+        val creds = credentials ?: return null
+        if (!creds.expired) return creds
+        return refreshed(creds) ?: run {
+            status = HaStatus.AuthFailed
+            null
+        }
+    }
+
+    private suspend fun refreshed(creds: HaCredentials): HaCredentials? {
+        val next = runCatching { auth.refresh(creds) }.getOrElse {
+            // Netzwerkfehler: das alte Token weiterverwenden, die Verbindung versucht es erneut.
+            return creds
+        } ?: return null
+        store.save(next)
+        credentials = next
+        return next
+    }
+
+    // region Befehle
+
+    override fun toggle(device: Device) {
+        val id = device.id
+        when (device.kind) {
+            DeviceKind.Lock -> call("lock", if (device.isOn) "unlock" else "lock", id)
+            DeviceKind.Blinds -> call("cover", if (device.isOn) "close_cover" else "open_cover", id)
+            DeviceKind.Climate -> {
+                val modes = session?.state(id)?.optJSONObject("attributes")?.optJSONArray("hvac_modes").strings()
+                val on = listOf("heat", "heat_cool", "auto", "cool").firstOrNull { it in modes } ?: modes.firstOrNull { it != "off" } ?: "heat"
+                call("climate", "set_hvac_mode", id, JSONObject().put("hvac_mode", if (device.isOn) "off" else on))
+            }
+            else -> call(id.substringBefore('.'), "toggle", id)
+        }
+    }
+
+    override fun setLevel(device: Device, level: Int) {
+        val id = device.id
+        when (device.kind) {
+            DeviceKind.Light ->
+                if (level <= 0) call("light", "turn_off", id) else call("light", "turn_on", id, JSONObject().put("brightness_pct", level))
+            DeviceKind.Blinds -> {
+                val features = session?.state(id)?.optJSONObject("attributes")?.optInt("supported_features") ?: 0
+                if (features and COVER_SET_POSITION != 0) {
+                    call("cover", "set_cover_position", id, JSONObject().put("position", level))
+                } else {
+                    call("cover", if (level > 0) "open_cover" else "close_cover", id)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    override fun setTarget(device: Device, target: Float) =
+        call("climate", "set_temperature", device.id, JSONObject().put("temperature", target.toDouble()))
+
+    override fun activate(scene: Scene) = call(scene.id.substringBefore('.'), "turn_on", scene.id)
+
+    /** Sagt dem Echo etwas, als hätte man es ausgesprochen, z. B. „verbinde Bluetooth“. */
+    fun alexaCommand(echo: Echo, text: String) {
+        val s = session ?: return
+        s.send(
+            JSONObject()
+                .put("type", "call_service")
+                .put("domain", "alexa_devices")
+                .put("service", "send_text_command")
+                .put("service_data", JSONObject().put("device_id", echo.deviceId).put("text_command", text)),
+        )
+    }
+
+    private fun call(domain: String, service: String, entityId: String, data: JSONObject = JSONObject()) {
+        val s = session ?: return
+        s.send(
+            JSONObject()
+                .put("type", "call_service")
+                .put("domain", domain)
+                .put("service", service)
+                .put("service_data", data)
+                .put("target", JSONObject().put("entity_id", entityId)),
+        )
+    }
+
+    // endregion
+
+    /**
+     * Eine einzelne WebSocket-Verbindung. Endet bei Verbindungsabbruch; [connect] baut dann eine neue auf.
+     * Alle Rückrufe von OkHttp landen auf dem Hauptthread, damit Compose-Zustand sicher geändert wird.
+     */
+    private class Session(private val creds: HaCredentials) {
+        enum class End { AuthInvalid, Failed, WasConnected }
+
+        private val nextId = AtomicInteger(1)
+        private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
+        private val authResult = CompletableDeferred<Boolean>()
+        private val closed = CompletableDeferred<Unit>()
+        private var socket: WebSocket? = null
+        private var connected = false
+        private var stateChangedSub = -1
+        private val registrySubs = HashSet<Int>()
+        private var reloadJob: Job? = null
+
+        private val states = HashMap<String, JSONObject>()
+        private var registry = Registry()
+
+        fun state(entityId: String) = states[entityId]
+
+        /** Nur prüfen, ob Adresse und Zugang stimmen; die Verbindung wird danach geschlossen. */
+        suspend fun check(): String? = try {
+            open()
+            val ok = withTimeout(10_000) { authResult.await() }
+            if (ok) null else "Home Assistant hat den Zugang abgelehnt."
+        } catch (e: Exception) {
+            if (e is HaClosedException) "Home Assistant ist unter dieser Adresse nicht erreichbar." else "Keine Antwort von Home Assistant."
+        } finally {
+            close()
+        }
+
+        suspend fun run(): End {
+            open()
+            val ok = runCatching { withTimeout(15_000) { authResult.await() } }.getOrElse {
+                close()
+                return End.Failed
+            }
+            if (!ok) {
+                close()
+                return End.AuthInvalid
+            }
+            runCatching { load() }.onFailure {
+                Log.w(TAG, "Laden fehlgeschlagen", it)
+                close()
+                return End.Failed
+            }
+            connected = true
+            status = HaStatus.Connected
+            closed.await()
+            return End.WasConnected
+        }
+
+        private fun open() {
+            val wsUrl = creds.url.replaceFirst("http", "ws") + "/api/websocket"
+            socket = http.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    val message = runCatching { JSONObject(text) }.getOrNull() ?: return
+                    scope.launch { handle(message) }
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = finish()
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    Log.i(TAG, "Verbindung beendet: ${t.message}")
+                    finish()
+                }
+            })
+        }
+
+        private fun finish() {
+            authResult.completeExceptionally(HaClosedException())
+            pending.values.forEach { it.completeExceptionally(HaClosedException()) }
+            pending.clear()
+            closed.complete(Unit)
+        }
+
+        fun close() {
+            reloadJob?.cancel()
+            socket?.close(1000, null)
+            socket = null
+            finish()
+        }
+
+        fun send(message: JSONObject): Int {
+            val id = nextId.getAndIncrement()
+            socket?.send(message.put("id", id).toString())
+            return id
+        }
+
+        suspend fun request(message: JSONObject): JSONObject {
+            val result = CompletableDeferred<JSONObject>()
+            val id = nextId.getAndIncrement()
+            pending[id] = result
+            socket?.send(message.put("id", id).toString())
+            return withTimeout(20_000) { result.await() }
+        }
+
+        private fun handle(message: JSONObject) {
+            when (message.optString("type")) {
+                "auth_required" -> socket?.send(JSONObject().put("type", "auth").put("access_token", creds.accessToken).toString())
+                "auth_ok" -> authResult.complete(true)
+                "auth_invalid" -> authResult.complete(false)
+                "result" -> {
+                    val success = message.optBoolean("success")
+                    val waiting = pending.remove(message.optInt("id"))
+                    when {
+                        waiting == null && !success -> {
+                            // Ein Befehl wurde abgelehnt: die schon angezeigte Änderung zurücknehmen.
+                            Log.w(TAG, "Befehl abgelehnt: ${message.optJSONObject("error")}")
+                            publish()
+                        }
+                        waiting == null -> Unit
+                        success -> waiting.complete(message)
+                        else -> waiting.completeExceptionally(
+                            IllegalStateException(message.optJSONObject("error")?.optString("message") ?: "Fehler"),
+                        )
+                    }
+                }
+                "event" -> {
+                    val event = message.optJSONObject("event") ?: return
+                    val id = message.optInt("id")
+                    if (id == stateChangedSub) onStateChanged(event.optJSONObject("data") ?: return)
+                    if (id in registrySubs) scheduleReload()
+                }
+            }
+        }
+
+        /** Räume, Geräte und Zustände laden und danach Änderungen abonnieren. */
+        private suspend fun load() {
+            val config = request(JSONObject().put("type", "get_config")).optJSONObject("result")
+            locationName = config?.optString("location_name")?.takeIf { it.isNotBlank() }
+            stateChangedSub = send(JSONObject().put("type", "subscribe_events").put("event_type", "state_changed"))
+            RegistryEvents.forEach { registrySubs += send(JSONObject().put("type", "subscribe_events").put("event_type", it)) }
+            reload()
+        }
+
+        private suspend fun reload() {
+            registry = Registry(
+                areas = request(JSONObject().put("type", "config/area_registry/list")).array(),
+                devices = request(JSONObject().put("type", "config/device_registry/list")).array(),
+                entities = request(JSONObject().put("type", "config/entity_registry/list")).array(),
+                labels = runCatching { request(JSONObject().put("type", "config/label_registry/list")).array() }.getOrDefault(JSONArray()),
+            )
+            states.clear()
+            request(JSONObject().put("type", "get_states")).array().forEachObject { states[it.getString("entity_id")] = it }
+            publish()
+        }
+
+        /** Mehrere Registry-Änderungen kurz hintereinander, z. B. beim Umbenennen, lösen nur ein Neuladen aus. */
+        private fun scheduleReload() {
+            reloadJob?.cancel()
+            reloadJob = scope.launch {
+                delay(1_500)
+                runCatching { reload() }
+            }
+        }
+
+        private fun publish() {
+            val target = home ?: return
+            val devices = states.values.mapNotNull { registry.device(it) }.sortedWith(compareBy({ it.roomId }, { it.kind.ordinal }, { it.name }))
+            val favorites = registry.favoriteIds.takeIf { it.isNotEmpty() } ?: defaultFavorites(devices)
+            val scenes = states.values
+                .filter { it.getString("entity_id").startsWith("scene.") && registry.visible(it.getString("entity_id")) }
+                .map { Scene(it.getString("entity_id"), friendlyName(it), sceneIcon(friendlyName(it))) }
+                .sortedBy { it.name }
+            echos = states.values.mapNotNull { registry.echo(it) }.sortedBy { it.name }
+            target.replaceWith(
+                HomeAssistant,
+                rooms = registry.rooms + Room(NO_ROOM, "Weitere Geräte"),
+                devices = devices.map { it.copy(favorite = it.id in favorites) },
+                scenes = scenes,
+            )
+        }
+
+        private fun onStateChanged(data: JSONObject) {
+            val id = data.optString("entity_id")
+            val newState = data.optJSONObject("new_state")
+            if (newState == null) {
+                states.remove(id)
+                publish()
+                return
+            }
+            val known = states.containsKey(id)
+            states[id] = newState
+            if (!known) return publish()
+            val target = home ?: return
+            val previous = target.device(id) ?: return
+            registry.device(newState)?.let { target.updateDevice(it.copy(favorite = previous.favorite)) }
+        }
+    }
+
+    /** Räume, Geräte und Einträge aus den Registern von Home Assistant, für die Zuordnung zu Räumen. */
+    private class Registry(
+        areas: JSONArray = JSONArray(),
+        devices: JSONArray = JSONArray(),
+        entities: JSONArray = JSONArray(),
+        labels: JSONArray = JSONArray(),
+    ) {
+        val rooms = buildList { areas.forEachObject { add(Room(it.getString("area_id"), it.getString("name"))) } }
+        private val areaNames = rooms.associate { it.id to it.name }
+        private val deviceInfo = buildMap { devices.forEachObject { put(it.getString("id"), it) } }
+        private val deviceAreas = buildMap { devices.forEachObject { d -> d.optStringOrNull("area_id")?.let { put(d.getString("id"), it) } } }
+        private val entries = buildMap { entities.forEachObject { put(it.getString("entity_id"), it) } }
+        private val favoriteLabels = buildSet {
+            labels.forEachObject { if (it.optString("name").lowercase(Locale.ROOT) in FavoriteLabelNames) add(it.getString("label_id")) }
+        }
+
+        /** Einträge mit dem Label „Favorit“; sie erscheinen auf dem Home-Face. */
+        val favoriteIds: Set<String> = entries.values
+            .filter { e -> e.optJSONArray("labels").strings().any { it in favoriteLabels } }
+            .map { it.getString("entity_id") }
+            .toSet()
+
+        /** Ausgeblendete, deaktivierte und Einstellungs-Entitäten (z. B. „Firmware aktualisieren“) gehören nicht in die Kacheln. */
+        fun visible(entityId: String): Boolean {
+            val e = entries[entityId] ?: return true
+            return e.isNull("hidden_by") && e.isNull("disabled_by") && e.isNull("entity_category")
+        }
+
+        fun areaOf(entityId: String): String? {
+            val e = entries[entityId] ?: return null
+            return e.optStringOrNull("area_id") ?: e.optStringOrNull("device_id")?.let(deviceAreas::get)
+        }
+
+        /**
+         * Ein echter Echo aus der Alexa-Integration. Gruppen aus der Alexa-App („Überall“) und Geräte
+         * anderer Hersteller mit eingebauter Alexa können kein Bluetooth vom Tablet und bleiben draußen.
+         */
+        fun echo(state: JSONObject): Echo? {
+            val id = state.getString("entity_id")
+            val e = entries[id] ?: return null
+            if (!id.startsWith("media_player.") || e.optString("platform") != "alexa_devices" || !visible(id)) return null
+            val deviceId = e.optStringOrNull("device_id") ?: return null
+            val device = deviceInfo[deviceId] ?: return null
+            if (device.optString("manufacturer") != "Amazon" || device.optString("model") == "Speaker Group") return null
+            return Echo(id, deviceId, friendlyName(state), areaOf(id)?.let(areaNames::get))
+        }
+
+        /** Aus einem Zustand von Home Assistant eine Kachel; null für alles, was keine Kachel bekommt. */
+        fun device(state: JSONObject): Device? {
+            val id = state.getString("entity_id")
+            val domain = id.substringBefore('.')
+            val attrs = state.optJSONObject("attributes") ?: JSONObject()
+            val value = state.optString("state")
+            val kind = when (domain) {
+                "light" -> DeviceKind.Light
+                "climate" -> DeviceKind.Climate
+                "lock" -> DeviceKind.Lock
+                "cover" -> DeviceKind.Blinds
+                "fan" -> DeviceKind.Fan
+                "switch", "input_boolean" -> DeviceKind.Plug
+                "media_player" -> if (attrs.optString("device_class") == "tv") DeviceKind.Tv else DeviceKind.Speaker
+                else -> return null
+            }
+            if (!visible(id)) return null
+            val room = areaOf(id)?.takeIf { it in areaNames } ?: NO_ROOM
+            val name = friendlyName(state).removePrefix(areaNames[room].orEmpty()).trim().ifEmpty { friendlyName(state) }
+            return when (kind) {
+                DeviceKind.Light -> {
+                    val brightness = attrs.optDouble("brightness", Double.NaN)
+                    Device(id, name, room, kind, isOn = value == "on", level = if (brightness.isNaN()) 100 else (brightness / 255 * 100).roundToInt().coerceIn(1, 100))
+                }
+                DeviceKind.Blinds -> {
+                    val position = attrs.optInt("current_position", if (value == "closed") 0 else 100)
+                    Device(id, name, room, kind, isOn = value != "closed", level = position)
+                }
+                DeviceKind.Climate -> Device(
+                    id, name, room, kind,
+                    isOn = value != "off" && value != "unavailable",
+                    reading = attrs.optDouble("current_temperature", Double.NaN).takeUnless { it.isNaN() }?.let { formatTemp(it.toFloat()) },
+                    target = attrs.optDouble("temperature", attrs.optDouble("target_temp_low", 21.0)).toFloat(),
+                )
+                DeviceKind.Lock -> Device(id, name, room, kind, isOn = value == "locked")
+                DeviceKind.Tv, DeviceKind.Speaker -> Device(id, name, room, kind, isOn = value !in setOf("off", "standby", "unavailable", "unknown"))
+                else -> Device(id, name, room, kind, isOn = value == "on")
+            }
+        }
+    }
+
+    private const val NO_ROOM = "_none"
+    private val RegistryEvents = listOf("area_registry_updated", "device_registry_updated", "entity_registry_updated", "label_registry_updated")
+    private const val COVER_SET_POSITION = 4
+    private val FavoriteLabelNames = setOf("favorit", "favoriten", "favorite", "favorites", "home-dash", "homedash")
+
+    /** Ohne Label „Favorit“: Heizung, Schlösser und die ersten Lichter und Schalter, damit das Home-Face nicht leer ist. */
+    private fun defaultFavorites(devices: List<Device>): Set<String> = buildSet {
+        devices.firstOrNull { it.kind == DeviceKind.Climate }?.let { add(it.id) }
+        devices.filter { it.kind == DeviceKind.Lock }.take(2).forEach { add(it.id) }
+        devices.filter { it.kind != DeviceKind.Climate && it.kind != DeviceKind.Lock }.take(8 - size).forEach { add(it.id) }
+    }
+
+    private fun friendlyName(state: JSONObject) =
+        state.optJSONObject("attributes")?.optString("friendly_name")?.takeIf { it.isNotBlank() } ?: state.getString("entity_id").substringAfter('.')
+
+    private fun sceneIcon(name: String): Int {
+        val n = name.lowercase(Locale.GERMAN)
+        return when {
+            "morgen" in n || "morning" in n -> R.drawable.ic_wb_sunny
+            "koch" in n || "essen" in n || "dinner" in n -> R.drawable.ic_restaurant
+            "film" in n || "kino" in n || "tv" in n || "movie" in n -> R.drawable.ic_tv
+            "nacht" in n || "schlaf" in n || "night" in n -> R.drawable.ic_bedtime
+            "abend" in n || "evening" in n -> R.drawable.ic_wb_twilight
+            "weg" in n || "away" in n || "urlaub" in n -> R.drawable.ic_lock
+            else -> R.drawable.ic_lightbulb
+        }
+    }
+}
+
+private class HaClosedException : Exception("Verbindung geschlossen")
+
+private fun JSONObject.array(): JSONArray = optJSONArray("result") ?: JSONArray()
+
+private inline fun JSONArray.forEachObject(action: (JSONObject) -> Unit) {
+    for (i in 0 until length()) optJSONObject(i)?.let(action)
+}
+
+private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { optString(it) }
+
+private fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }

@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Verbindung zu Home Assistant im Heimnetz (siehe data/HomeAssistant.kt) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Ab Android 17 nötig, um Geräte im Heimnetz zu erreichen und Home Assistant per mDNS zu finden -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <!-- Termine aus den Kalendern, die Android synchronisiert (siehe data/DeviceCalendar.kt) -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
@@ -28,6 +33,7 @@
 
     <application
         android:allowBackup="false"
+        android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"

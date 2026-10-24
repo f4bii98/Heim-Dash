@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -92,6 +93,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import de.homedash.R
+import de.homedash.data.HomeAssistant
 import de.homedash.data.HomeState
 import de.homedash.data.HostedWidgets
 import de.homedash.data.NativeApps
@@ -118,7 +120,7 @@ import de.homedash.ui.launcher.ComingSoon
 import de.homedash.ui.launcher.appBoundsTransform
 import de.homedash.ui.weather.WeatherApp
 import de.homedash.ui.panels.ControlCenter
-import de.homedash.ui.panels.VoicePanel
+import de.homedash.ui.panels.VoiceOverlay
 import de.homedash.ui.settings.AppPicker
 import de.homedash.ui.settings.SettingsApp
 import de.homedash.ui.settings.SetupPrefs
@@ -193,6 +195,11 @@ fun HomeDashApp(homePresses: Int = 0) {
 @Composable
 private fun HomeDashContent(homePresses: Int) {
     val home = remember { HomeState() }
+    // Mit gespeichertem Zugang füllt Home Assistant das Zuhause, sonst bleibt die Demo.
+    DisposableEffect(home) {
+        HomeAssistant.attach(home)
+        onDispose { HomeAssistant.detach(home) }
+    }
     val nativeApps = rememberNativeApps()
     val widgets = rememberHostedWidgets()
     var pickingApps by remember { mutableStateOf(false) }
@@ -424,21 +431,45 @@ private fun HomeDashContent(homePresses: Int) {
                     }
                 },
             )
-            .pointerInput(openApp, editingFaces, panelVisible, levelId, ringing, overlayOpen) {
-                if (openApp != null || editingFaces || panelVisible || levelId != null || ringing || overlayOpen) return@pointerInput
+            // panelVisible ist bewusst kein Schlüssel: Das Sprach-Overlay öffnet sich mitten in dieser Geste.
+            .pointerInput(openApp, editingFaces, levelId, ringing, overlayOpen) {
+                if (openApp != null || editingFaces || levelId != null || ringing || overlayOpen) return@pointerInput
                 val tracker = VelocityTracker()
+                // Auf den Faces nach unten gewischt: Sprach-Overlay statt Startbildschirm. Entschieden beim ersten Schritt.
+                var voice: Boolean? = null
+                var tracking = false
                 detectVerticalDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
-                        launcherAxis = Axis.Vertical
+                        voice = null
+                        tracking = !panelVisible
                     },
                     onVerticalDrag = { change, dy ->
+                        if (!tracking) return@detectVerticalDragGestures
                         tracker.addPosition(change.uptimeMillis, change.position)
                         change.consume()
-                        launcher.snapNow(scope, (launcher.value - dy / (size.height * 0.6f)).coerceIn(0f, 1f))
+                        val toVoice = voice ?: (dy > 0f && !launcherVisible).also {
+                            voice = it
+                            if (it) panelKind = TopPanel.Voice else launcherAxis = Axis.Vertical
+                        }
+                        if (toVoice) {
+                            panel.snapNow(scope, (panel.value + dy / (size.height * 0.45f)).coerceIn(0f, 1f))
+                        } else {
+                            launcher.snapNow(scope, (launcher.value - dy / (size.height * 0.6f)).coerceIn(0f, 1f))
+                        }
                     },
                     onDragEnd = {
+                        if (!tracking) return@detectVerticalDragGestures
                         val vy = tracker.calculateVelocity().y
+                        if (voice == true) {
+                            val target = when {
+                                vy > 600f -> 1f
+                                vy < -600f -> 0f
+                                else -> if (panel.value > 0.4f) 1f else 0f
+                            }
+                            panel.settle(target, vy / (size.height * 0.45f))
+                            return@detectVerticalDragGestures
+                        }
                         val target = when {
                             vy < -600f -> 1f
                             vy > 600f -> 0f
@@ -446,7 +477,11 @@ private fun HomeDashContent(homePresses: Int) {
                         }
                         launcher.settle(target, -vy / (size.height * 0.6f))
                     },
-                    onDragCancel = { launcher.settle(if (launcher.value > 0.5f) 1f else 0f) },
+                    onDragCancel = {
+                        if (!tracking) return@detectVerticalDragGestures
+                        if (voice == true) panel.settle(if (panel.value > 0.5f) 1f else 0f)
+                        else launcher.settle(if (launcher.value > 0.5f) 1f else 0f)
+                    },
                 )
             }
             // Auf dem Startbildschirm nach rechts wischen führt zurück zum letzten Face.
@@ -743,10 +778,13 @@ private fun HomeDashContent(homePresses: Int) {
         }
 
         if (panelVisible) {
+            val controls = panelKind == TopPanel.Controls
+            // Das Sprach-Overlay zieht seine Abdunklung selbst vom oberen Rand herunter.
+            if (!controls) VoiceOverlay(progress = { panel.value })
             Box(
                 Modifier
                     .fillMaxSize()
-                    .drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * panel.value)) }
+                    .then(if (controls) Modifier.drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * panel.value)) } else Modifier)
                     .pointerInput(Unit) { detectTapGestures { panel.settle(0f) } }
                     .pointerInput(Unit) {
                         val tracker = VelocityTracker()
@@ -772,44 +810,39 @@ private fun HomeDashContent(homePresses: Int) {
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(24.dp),
             ) {
-                val controls = panelKind == TopPanel.Controls
-                Box(
+                if (controls) Box(
                     Modifier
-                        .align(if (controls) Alignment.TopEnd else Alignment.TopCenter)
+                        .align(Alignment.TopEnd)
                         .graphicsLayer {
                             val p = panel.value
                             alpha = p
                             scaleX = 0.92f + 0.08f * p
                             scaleY = 0.92f + 0.08f * p
                             translationY = -(1f - p) * 120.dp.toPx()
-                            transformOrigin = TransformOrigin(if (controls) 1f else 0.5f, 0f)
+                            transformOrigin = TransformOrigin(1f, 0f)
                         }
                         // Tippen im Panel schließt es nicht.
                         .pointerInput(Unit) { detectTapGestures { } },
                 ) {
-                    if (controls) {
-                        ControlCenter(
-                            onOpenSettings = {
-                                panel.settle(0f)
-                                editingFaces = false
-                                launcher.settle(1f)
-                                open(AppId.Settings)
-                            },
-                            onEditFaces = {
-                                panel.settle(0f)
-                                openApp = null
-                                launcher.settle(0f)
-                                editingFaces = true
-                            },
-                            onRingDoorbell = {
-                                panel.settle(0f)
-                                ringing = true
-                                lastTouch = SystemClock.uptimeMillis()
-                            },
-                        )
-                    } else {
-                        VoicePanel()
-                    }
+                    ControlCenter(
+                        onOpenSettings = {
+                            panel.settle(0f)
+                            editingFaces = false
+                            launcher.settle(1f)
+                            open(AppId.Settings)
+                        },
+                        onEditFaces = {
+                            panel.settle(0f)
+                            openApp = null
+                            launcher.settle(0f)
+                            editingFaces = true
+                        },
+                        onRingDoorbell = {
+                            panel.settle(0f)
+                            ringing = true
+                            lastTouch = SystemClock.uptimeMillis()
+                        },
+                    )
                 }
             }
         }

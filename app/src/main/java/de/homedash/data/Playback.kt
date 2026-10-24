@@ -38,6 +38,9 @@ data class PlaybackInfo(
     val app: String,
 )
 
+/** Ein Echo aus Home Assistant, dem Home-Dash sagen kann, sich per Bluetooth mit dem Tablet zu verbinden. */
+data class Echo(val entityId: String, val deviceId: String, val name: String, val room: String?)
+
 /**
  * Nur nötig, damit Android uns die MediaSessions anderer Apps zeigt
  * (Zugriff „Benachrichtigungen lesen“). Benachrichtigungen selbst werden ignoriert.
@@ -48,6 +51,9 @@ class MediaListener : NotificationListenerService()
  * Liest und steuert, was auf dem Tablet läuft – egal ob YouTube Music, Spotify oder Apple Music.
  * Der Ton geht dorthin, wo Android ihn hinschickt: Tablet-Lautsprecher oder ein per Bluetooth
  * gekoppelter Lautsprecher wie ein Echo. Cast oder Spotify Connect wird als „Streaming“ angezeigt.
+ *
+ * Android lässt normale Apps keine Bluetooth-Verbindung aufbauen. Deshalb bittet Home-Dash den Echo
+ * über Home Assistant darum („verbinde Bluetooth“); der Echo verbindet sich dann selbst mit dem Tablet.
  */
 class Playback(private val context: Context) {
     var hasAccess by mutableStateOf(false)
@@ -56,6 +62,17 @@ class Playback(private val context: Context) {
         private set
     var output by mutableStateOf("Tablet")
         private set
+
+    /** Ton geht gerade per Bluetooth an einen Lautsprecher. */
+    var onBluetooth by mutableStateOf(false)
+        private set
+
+    /** Echo, der gerade gebeten wurde, sich zu verbinden; null, sobald er da ist oder es zu lange dauert. */
+    var connecting by mutableStateOf<Echo?>(null)
+        private set
+
+    private val prefs = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
+    private val giveUp = Runnable { connecting = null }
 
     private val sessions = context.getSystemService(MediaSessionManager::class.java)
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -120,6 +137,33 @@ class Playback(private val context: Context) {
     /** Bluetooth-Einstellungen, um z. B. einen Echo zu koppeln („Alexa, koppeln“). */
     fun openBluetooth() = startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
 
+    /** Echo, mit dem zuletzt verbunden wurde. */
+    val lastEcho: Echo? get() = prefs.getString(LAST_ECHO, null)?.let { id -> HomeAssistant.echos.firstOrNull { it.deviceId == id } }
+
+    /** Schickt den Ton an [echo]; ein anderer verbundener Echo gibt das Tablet vorher frei. */
+    fun playOn(echo: Echo) {
+        lastEcho?.takeIf { onBluetooth && it != echo }?.let { HomeAssistant.alexaCommand(it, DISCONNECT) }
+        prefs.edit().putString(LAST_ECHO, echo.deviceId).apply()
+        HomeAssistant.alexaCommand(echo, CONNECT)
+        connecting = echo
+        handler.removeCallbacks(giveUp)
+        handler.postDelayed(giveUp, CONNECT_TIMEOUT_MS)
+    }
+
+    /** Zurück auf den Tablet-Lautsprecher. */
+    fun playOnTablet() {
+        handler.removeCallbacks(giveUp)
+        connecting = null
+        lastEcho?.let { HomeAssistant.alexaCommand(it, DISCONNECT) }
+    }
+
+    /** Einmalig: den Echo in den Kopplungsmodus schicken und die Bluetooth-Liste öffnen, dort tippt man ihn an. */
+    fun pair(echo: Echo) {
+        prefs.edit().putString(LAST_ECHO, echo.deviceId).apply()
+        HomeAssistant.alexaCommand(echo, PAIR)
+        openBluetooth()
+    }
+
     private fun launch(pkg: String) {
         val intent = context.packageManager.getLaunchIntentForPackage(pkg)
             ?: Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
@@ -153,11 +197,19 @@ class Playback(private val context: Context) {
 
     private fun refresh() {
         val c = controller
+        val speaker = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+            ?.productName?.toString()
+        onBluetooth = speaker != null
+        if (speaker != null && connecting != null) {
+            handler.removeCallbacks(giveUp)
+            connecting = null
+        }
         output = when {
             c?.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE -> "Streaming"
-            else -> audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-                .firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
-                ?.productName?.toString() ?: "Tablet"
+            // Per Bluetooth heißt ein Echo z. B. „Echo Dot-4KP“; lesbarer ist sein Name aus Home Assistant.
+            speaker != null -> lastEcho?.takeIf { "echo" in speaker.lowercase() }?.name ?: speaker
+            else -> "Tablet"
         }
         val meta = c?.metadata
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: meta?.description?.title?.toString()
@@ -173,4 +225,14 @@ class Playback(private val context: Context) {
     private fun appLabel(pkg: String) =
         MusicApp.entries.firstOrNull { it.packageName == pkg }?.label
             ?: runCatching { context.packageManager.run { getApplicationLabel(getApplicationInfo(pkg, 0)).toString() } }.getOrDefault(pkg)
+
+    private companion object {
+        const val LAST_ECHO = "last_echo"
+        const val CONNECT_TIMEOUT_MS = 25_000L
+
+        // So, wie man es dem Echo sagen würde; Home Assistant gibt es als Sprachbefehl weiter.
+        const val CONNECT = "verbinde Bluetooth"
+        const val DISCONNECT = "trenne Bluetooth"
+        const val PAIR = "koppeln"
+    }
 }

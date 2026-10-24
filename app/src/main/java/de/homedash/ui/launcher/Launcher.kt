@@ -10,7 +10,10 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,8 +30,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.VerticalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -54,6 +57,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -62,6 +67,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +80,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.homedash.R
+import de.homedash.data.HomeAssistant
 import de.homedash.data.HostedWidgets
 import de.homedash.data.Calendars
 import de.homedash.data.DeviceKind
@@ -83,6 +90,7 @@ import de.homedash.data.formatTemp
 import de.homedash.ui.home.DeviceGlyph
 import de.homedash.data.NativeApps
 import de.homedash.data.Playback
+import de.homedash.data.ProfileStore
 import de.homedash.data.demoWeather
 import de.homedash.ui.components.glass
 import de.homedash.ui.components.pressable
@@ -132,8 +140,6 @@ val appBoundsTransform = BoundsTransform { _, _ ->
     spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = Rect.VisibilityThreshold)
 }
 
-private val headerDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
-private val headerTime = DateTimeFormatter.ofPattern("HH:mm")
 private val labelShadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 6f)
 
 private sealed interface GridItem {
@@ -150,10 +156,11 @@ private sealed interface GridItem {
 private data class Slot(val item: GridItem, val x: Int, val y: Int, val span: Int)
 
 /**
- * Startbildschirm als große Glasfläche über dem unscharfen Face.
- * Icons (1×1) und Widgets (2×2) teilen sich ein Raster, das den Platz füllt. Weitere Seiten folgen
- * nach unten wie bei HomeView; [pull] bekommt das Ziehen nach unten auf der ersten Seite und schließt
- * damit den Startbildschirm.
+ * Startbildschirm als große Glasfläche nahe am Bildschirmrand, dahinter der unscharfe Hintergrund.
+ * Oben links begrüßt er das aktive Profil, oben rechts sitzt dessen Avatar; Antippen fächert die anderen
+ * Profile auf. Icons (1×1) und Widgets (2×2) teilen sich ein ruhiges Raster: Widgets schließen bündig mit
+ * den Icon-Kanten ab. Alles scrollt frei, auch die Begrüßung, und blendet am Glasrand weich aus.
+ * [pull] bekommt das Ziehen nach unten auf der ersten Zeile und schließt damit den Startbildschirm.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -170,56 +177,73 @@ fun AppGrid(
 ) {
     val now by rememberNow()
     val playback = rememberPlayback()
-    Box(modifier.fillMaxSize().padding(14.dp)) {
-        Column(
+    val context = LocalContext.current
+    val profiles = remember { ProfileStore.of(context) }
+    var choosingProfile by remember { mutableStateOf(false) }
+    val panel = RoundedCornerShape(44.dp)
+    val padX = 48.dp
+    val padTop = 40.dp
+    val padBottom = 28.dp
+    val avatarSize = 60.dp
+    val headerH = padTop + 60.dp + 30.dp
+    Box(modifier.fillMaxSize().padding(12.dp)) {
+        BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .glass(RoundedCornerShape(48.dp), Color.White.copy(alpha = 0.10f), useBackdrop = false)
-                .padding(start = 40.dp, end = 40.dp, top = 26.dp, bottom = 20.dp),
+                .glass(panel, Color.White.copy(alpha = 0.07f))
+                // Breiter, kaum sichtbarer Rand innen wie die Kante einer dicken Glasscheibe.
+                .border(10.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))), panel)
+                .nestedScroll(pull),
         ) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        now.format(headerDate).uppercase(Locale.GERMAN),
-                        style = TextStyle(shadow = labelShadow),
-                        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.04.em,
-                        color = Color.White.copy(alpha = 0.85f),
-                    )
-                    Text(
-                        now.format(headerTime),
-                        style = TextStyle(shadow = labelShadow),
-                        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.85f),
-                    )
-                }
+            val gapX = 24.dp
+            val gapY = 24.dp
+            val labelH = 31.dp
+            val gridW = maxWidth - padX * 2
+            val gridH = maxHeight - headerH - padBottom
+            val rows = if (gridH > gridW) 5 else 3
+            val cellH = (gridH - gapY * (rows - 1)) / rows
+            val columns = ((gridW + gapX) / (cellH * 0.85f + gapX)).toInt().coerceIn(4, 8)
+            val cellW = (gridW - gapX * (columns - 1)) / columns
+            val pages = layoutPages(columns, rows, nativeApps.pinned, widgets.ids)
+            val iconSize = min(min(cellW * 0.84f, cellH - labelH - 8.dp), 160.dp)
+            // Icon samt Beschriftung sitzt mittig in der Zelle.
+            val inset = (cellH - iconSize - labelH) / 2
+            val usedRows = (pages.size - 1) * rows + (pages.last().maxOfOrNull { it.y + it.span } ?: 0)
+            val scroll = rememberScrollState()
+            // Während der Profilwahl tritt alles dahinter unscharf zurück.
+            val fanBlur by animateDpAsState(if (choosingProfile) 28.dp else 0.dp, tween(320), label = "fanBlur")
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .blur(fanBlur)
+                    .softEdges(fadeStart = 10.dp, fadeEnd = padTop - 4.dp, bottom = padBottom)
+                    .verticalScroll(scroll),
+            ) {
+                // Begrüßung und Avatar gehören zur ersten Seite und scrollen mit nach oben weg.
+                Greeting(now, profiles.active, Modifier.padding(start = padX, top = padTop))
+                ProfileAvatar(
+                    profiles.active, avatarSize,
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = padX - 8.dp, top = padTop)
+                        .pressable(pressedScale = 0.9f) { choosingProfile = true },
+                )
                 Box(
-                    Modifier.size(52.dp).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Color(0xFFFFB199), Color(0xFFE0567A)))),
-                    contentAlignment = Alignment.Center,
+                    Modifier
+                        .padding(start = padX, end = padX, top = headerH, bottom = padBottom)
+                        .fillMaxWidth()
+                        .height(cellH * usedRows + gapY * (usedRows - 1).coerceAtLeast(0)),
                 ) {
-                    Icon(painterResource(R.drawable.ic_person), contentDescription = "Profil", tint = Color.White, modifier = Modifier.size(30.dp))
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().nestedScroll(pull)) {
-                val gapX = 20.dp
-                val gapY = 10.dp
-                val rows = if (maxHeight > maxWidth) 5 else 3
-                val cellH = (maxHeight - gapY * (rows - 1)) / rows
-                val columns = ((maxWidth + gapX) / (cellH * 0.8f + gapX)).toInt().coerceIn(4, 8)
-                val cellW = (maxWidth - gapX * (columns - 1)) / columns
-                val pages = layoutPages(columns, rows, nativeApps.pinned, widgets.ids)
-                val pager = rememberPagerState { pages.size }
-                val iconSize = min(min(cellW * 0.78f, cellH - 34.dp), 128.dp)
-                // Seiten liegen untereinander. Waagerecht bleibt frei: nach rechts wischen führt zurück zu den Faces.
-                VerticalPager(pager, Modifier.fillMaxSize(), pageSpacing = 40.dp, beyondViewportPageCount = 1) { page ->
-                    Box(Modifier.fillMaxSize()) {
-                        pages[page].forEach { slot ->
-                            val w = cellW * slot.span + gapX * (slot.span - 1)
-                            val h = cellH * slot.span + gapY * (slot.span - 1)
+                    pages.forEachIndexed { page, slots ->
+                        slots.forEach { slot ->
+                            // Widgets reichen von der linken bis zur rechten Icon-Kante und bis zur Unterkante
+                            // der Icons in ihrer letzten Zeile; die Beschriftung steht auf Höhe der Icon-Beschriftungen.
+                            val w = (cellW + gapX) * (slot.span - 1) + iconSize
+                            val h = (cellH + gapY) * (slot.span - 1) + iconSize
                             Box(
                                 Modifier
-                                    .offset(x = (cellW + gapX) * slot.x, y = (cellH + gapY) * slot.y)
-                                    .size(w, h),
+                                    .offset(x = (cellW + gapX) * slot.x, y = (cellH + gapY) * (page * rows + slot.y) + inset)
+                                    .size(cellW * slot.span + gapX * (slot.span - 1), h + labelH),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
                                 when (val item = slot.item) {
@@ -239,24 +263,61 @@ fun AppGrid(
                         }
                     }
                 }
-                if (pages.size > 1) {
-                    Column(
-                        // Im rechten Rand der Glasfläche, damit das Raster nicht schrumpft.
-                        Modifier.align(Alignment.CenterEnd).offset(x = 26.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        repeat(pages.size) { i ->
-                            Box(
-                                Modifier.size(7.dp).clip(CircleShape)
-                                    .background(Color.White.copy(alpha = if (i == pager.currentPage) 0.95f else 0.4f)),
-                            )
-                        }
-                    }
-                }
             }
+            // Wie bei Apple: ein schmaler Balken erscheint nur beim Scrollen und blendet danach wieder aus.
+            val shown by animateFloatAsState(
+                if (scroll.isScrollInProgress) 1f else 0f,
+                if (scroll.isScrollInProgress) tween(120) else tween(500, delayMillis = 700),
+                label = "scrollbar",
+            )
+            if (scroll.maxValue > 0 && shown > 0f) {
+                val track = maxHeight - padTop - padBottom
+                val content = track + with(LocalDensity.current) { scroll.maxValue.toDp() }
+                val thumb = track * (track / content)
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-20).dp, y = padTop + (track - thumb) * (scroll.value.toFloat() / scroll.maxValue))
+                        .size(width = 4.dp, height = thumb)
+                        .graphicsLayer { alpha = shown }
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.55f)),
+                )
+            }
+
+            val scrolled = with(LocalDensity.current) { scroll.value.toDp() }
+            ProfileFan(
+                profiles, choosingProfile, onClose = { choosingProfile = false },
+                anchorEnd = padX - 8.dp + avatarSize / 2, anchorTop = padTop + avatarSize / 2 - scrolled, avatarSize = avatarSize,
+            )
         }
     }
 }
+
+/**
+ * Blendet scrollenden Inhalt am Glasrand weich aus statt ihn hart abzuschneiden: oben zwischen [fadeStart]
+ * und [fadeEnd], unten über [bottom]. In Ruhe ganz oben bleibt alles voll sichtbar.
+ */
+private fun Modifier.softEdges(fadeStart: Dp, fadeEnd: Dp, bottom: Dp): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        val h = size.height
+        val top0 = (fadeStart.toPx() / h).coerceIn(0f, 1f)
+        val top1 = (fadeEnd.toPx() / h).coerceIn(0f, 1f)
+        val bottom0 = (1f - bottom.toPx() / h).coerceIn(top1, 1f)
+        drawRect(
+            Brush.verticalGradient(
+                0f to Color.Transparent,
+                top0 to Color.Transparent,
+                (top0 + top1) / 2 to Color.Black.copy(alpha = 0.25f),
+                top1 to Color.Black,
+                bottom0 to Color.Black,
+                1f to Color.Transparent,
+            ),
+            blendMode = BlendMode.DstIn,
+        )
+    }
 
 /**
  * Seite 1 und 2 haben eigene Widgets an festen Stellen (Musik und Wetter, Termine und Zuhause),
@@ -495,7 +556,7 @@ private fun AddIcon(size: Dp, onClick: () -> Unit) {
 @Composable
 private fun HostedWidgetFrame(widgets: HostedWidgets, id: Int, width: Dp, height: Dp) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        HostedWidget(widgets, id, width, height - 30.dp, Modifier.width(width).height(height - 30.dp))
+        HostedWidget(widgets, id, width, height, Modifier.width(width).height(height))
         Spacer(Modifier.height(7.dp))
         Text(widgets.appLabel(id), style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
@@ -522,7 +583,7 @@ private fun WidgetFrame(label: String, width: Dp, height: Dp, onClick: (() -> Un
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier,
     ) {
-        content(Modifier.width(width).height(height - 30.dp).shadow(14.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp)))
+        content(Modifier.width(width).height(height).shadow(14.dp, RoundedCornerShape(34.dp)).clip(RoundedCornerShape(34.dp)))
         Spacer(Modifier.height(7.dp))
         Text(label, style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
@@ -623,15 +684,16 @@ private fun NowPlayingWidget(playback: Playback, modifier: Modifier) {
                 modifier = Modifier.align(Alignment.Center).size(120.dp),
             )
         }
+        var choosing by remember { mutableStateOf(false) }
         Text(
-            playback.output,
+            playback.connecting?.let { "Verbinde …" } ?: playback.output,
             fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(14.dp)
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.3f))
-                .pressable(pressedScale = 0.9f, onClick = playback::openBluetooth)
+                .pressable(pressedScale = 0.9f, onClick = { choosing = true })
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         )
         Row(
@@ -657,6 +719,95 @@ private fun NowPlayingWidget(playback: Playback, modifier: Modifier) {
                 TransportButton(R.drawable.ic_skip_next, "Weiter", 40.dp, playback::next)
             }
         }
+        if (choosing) OutputChooser(playback, onClose = { choosing = false }, Modifier.fillMaxSize())
+    }
+}
+
+/**
+ * Wohin der Ton geht: Tablet oder ein Echo per Bluetooth. Beim ersten Mal koppelt man den Echo einmal,
+ * danach verbindet ein Tippen. YouTube Music & Co. merken davon nichts, sie spielen einfach weiter.
+ */
+@Composable
+private fun OutputChooser(playback: Playback, onClose: () -> Unit, modifier: Modifier) {
+    val echos = HomeAssistant.echos
+    var pairing by remember { mutableStateOf(false) }
+    val current = playback.lastEcho?.takeIf { playback.onBluetooth || playback.connecting != null }
+    Column(
+        modifier
+            .background(Color.Black.copy(alpha = 0.72f))
+            .pointerInput(Unit) { detectTapGestures { } }
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (pairing) "Welchen Echo koppeln?" else "Wiedergabe auf",
+                fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+            )
+            Box(
+                Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).pressable(pressedScale = 0.85f, onClick = onClose),
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(R.drawable.ic_close), "Schließen", tint = Color.White, modifier = Modifier.size(18.dp)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        when {
+            pairing -> {
+                Text(
+                    "Der Echo wartet dann aufs Tablet. Tippe ihn in der Bluetooth-Liste an.",
+                    fontSize = 14.sp, color = Color.White.copy(alpha = 0.7f),
+                )
+                Spacer(Modifier.height(6.dp))
+                echos.forEach { echo ->
+                    OutputRow(R.drawable.ic_speaker, echo.name, echo.room, selected = false) {
+                        playback.pair(echo)
+                        onClose()
+                    }
+                }
+            }
+            else -> {
+                OutputRow(R.drawable.ic_music_note, "Tablet", null, selected = current == null && !playback.onBluetooth) {
+                    playback.playOnTablet()
+                    onClose()
+                }
+                echos.forEach { echo ->
+                    val waiting = playback.connecting == echo
+                    OutputRow(R.drawable.ic_speaker, echo.name, if (waiting) "Verbinde …" else echo.room, selected = current == echo) {
+                        playback.playOn(echo)
+                        onClose()
+                    }
+                }
+                if (echos.isEmpty()) {
+                    Text(
+                        "Mit Home Assistant verbunden erscheinen hier deine Echos.",
+                        fontSize = 14.sp, color = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(vertical = 6.dp),
+                    )
+                    OutputRow(R.drawable.ic_add, "Bluetooth-Einstellungen", null, selected = false, onClick = playback::openBluetooth)
+                } else {
+                    OutputRow(R.drawable.ic_add, "Echo koppeln", "Einmalig pro Echo", selected = false) { pairing = true }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OutputRow(@DrawableRes icon: Int, title: String, subtitle: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = if (selected) 0.2f else 0f))
+            .pressable(pressedScale = 0.97f, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, tint = Color.White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, fontSize = 13.sp, color = Color.White.copy(alpha = 0.65f), maxLines = 1) }
+        }
+        if (selected) Icon(painterResource(R.drawable.ic_check), "Ausgewählt", tint = Color.White, modifier = Modifier.size(20.dp))
     }
 }
 
