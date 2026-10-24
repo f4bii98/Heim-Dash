@@ -191,26 +191,31 @@ private fun NumberedClock(modifier: Modifier, accent: Color) {
 
 @Composable
 private fun MusicWidget(home: HomeState, accent: Color, h: Float) {
-    val music = home.music
+    val playback = de.homedash.ui.music.rememberDevicePlayback()
+    val info = playback.current
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
         Column(Modifier.weight(1f)) {
-            Canvas(Modifier.size((h * 0.5f).dp).clip(RoundedCornerShape((h * 0.04f).dp))) { drawCover(music.track) }
+            Box(Modifier.size((h * 0.5f).dp).clip(RoundedCornerShape((h * 0.04f).dp)).background(accent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+                val art = info?.art
+                if (art != null) androidx.compose.foundation.Image(art, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                else Icon(painterResource(R.drawable.ic_music_note), null, tint = accent)
+            }
             Spacer(Modifier.height((h * 0.04f).dp))
-            Text(music.track.title.uppercase(Locale.GERMAN), fontSize = (h * 0.085f).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(music.track.artist, fontSize = (h * 0.075f).sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
+            Text((info?.title ?: "Musik").uppercase(Locale.GERMAN), fontSize = (h * 0.085f).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(info?.artist ?: "YouTube Music · Spotify", fontSize = (h * 0.075f).sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
             Spacer(Modifier.height((h * 0.04f).dp))
             Row(
                 Modifier
                     .height((h * 0.15f).dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.16f))
-                    .pressable(pressedScale = 0.92f, onClick = music::toggle)
+                    .pressable(pressedScale = 0.92f, onClick = { if (!playback.hasAccess) playback.requestAccess() else playback.toggle() })
                     .padding(horizontal = (h * 0.06f).dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(if (music.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow), null, tint = Color.White, modifier = Modifier.size((h * 0.09f).dp))
+                Icon(painterResource(if (info?.playing == true) R.drawable.ic_pause else R.drawable.ic_play_arrow), null, tint = Color.White, modifier = Modifier.size((h * 0.09f).dp))
                 Spacer(Modifier.width(6.dp))
-                Text(if (music.playing) "Pause" else "Abspielen", fontSize = (h * 0.07f).sp, fontWeight = FontWeight.SemiBold)
+                Text(if (info?.playing == true) "Pause" else "Abspielen", fontSize = (h * 0.07f).sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Icon(painterResource(R.drawable.ic_music_note), null, tint = accent, modifier = Modifier.align(Alignment.Top).size((h * 0.16f).dp))

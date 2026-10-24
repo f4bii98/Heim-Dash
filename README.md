@@ -91,3 +91,16 @@ Voraussetzung: auf dem Tablet ist kein Google-Konto angemeldet (oder das Tablet 
 5. **KI:** Tool-Layer, Policy-Gate, Bestätigungsdialoge, Protokoll
 6. **KI-Ansichten:** Rezept, Plan, Checkliste, Agenda, Timer
 7. **Extras:** Kameras, Wetter, Energie, Realtime-Sprachmodus
+
+## Musik: YouTube Music und Spotify
+
+Die Musikansicht, Musik-Faces und das Musik-Widget steuern die offiziellen Android-Apps über deren MediaSessions. Home-Dash verarbeitet keine Zugangsdaten und benötigt dafür keine Spotify-Client-ID oder Web-API-Schlüssel.
+
+1. YouTube Music oder Spotify auf dem Tablet installieren und dort anmelden.
+2. Im Home-Dash-Einrichtungsschritt **Musik** den Benachrichtigungszugriff erlauben.
+3. Einen Titel in der Musik-App starten und mit Home zu Home-Dash zurückkehren (Home-Dash als Standard-Startbildschirm wählen).
+4. Unter **Musik** YouTube Music, Spotify oder **Automatisch** auswählen. Die Auswahl wird gespeichert und gilt auch für die Widgets und Faces. Automatisch bevorzugt eine gerade laufende Sitzung; eine explizite Auswahl steuert nur den gewählten Dienst und startet ihn nicht von selbst.
+
+Titel, Interpret, Cover, Play/Pause und Titelsprünge kommen von der Musik-App. Fortschritt, Spulen und Warteschlange sind verfügbar, soweit die App sie bereitstellt; nicht unterstützte Funktionen sind deaktiviert. Die Warteschlange ist keine vollständige Bibliothek. Anmeldung, Suche und Playlist-Auswahl öffnen weiterhin die Original-App. Nach einem Neustart kann es notwendig sein, dort erneut eine Wiedergabe zu starten.
+
+Für Hintergrundwiedergabe von Musik benötigt YouTube Music YouTube Music Premium oder YouTube Premium. Diese Integration verwendet bei beiden Diensten Androids Mediensteuerung, nicht das Spotify App Remote SDK. Ein künftiger Lock-Task-Kiosk muss die benötigten Musik-Apps ausdrücklich erlauben.

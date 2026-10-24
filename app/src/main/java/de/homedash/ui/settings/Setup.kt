@@ -150,7 +150,7 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
             ),
             SetupStep(
                 R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B)), "Musik",
-                "Zeigt und steuert, was Spotify & Co. gerade spielen.",
+                "Steuert YouTube Music und Spotify im Hintergrund. Zur Anmeldung und Musikauswahl öffnest du die jeweilige App.",
                 done = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context),
                 action = playback::requestAccess,
             ),

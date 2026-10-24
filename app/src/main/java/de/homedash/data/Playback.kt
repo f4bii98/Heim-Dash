@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -13,6 +14,7 @@ import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
@@ -36,7 +38,14 @@ data class PlaybackInfo(
     val art: ImageBitmap?,
     val playing: Boolean,
     val app: String,
-)
+    val durationMs: Long,
+    val positionMs: Long,
+    val actions: Long,
+) {
+    fun supports(action: Long) = actions and action != 0L
+}
+
+data class PlaybackQueueItem(val id: Long, val title: String, val artist: String)
 
 /** Ein Echo aus Home Assistant, dem Home-Dash sagen kann, sich per Bluetooth mit dem Tablet zu verbinden. */
 data class Echo(val entityId: String, val deviceId: String, val name: String, val room: String?)
@@ -72,6 +81,29 @@ class Playback(private val context: Context) {
         private set
 
     private val prefs = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
+    var selectedApp by mutableStateOf(MusicApp.entries.firstOrNull { it.packageName == prefs.getString("music_app", null) })
+        private set
+    var queue by mutableStateOf<List<PlaybackQueueItem>>(emptyList())
+        private set
+    var activeQueueId by mutableStateOf(-1L)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    private var started = false
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (!started) return
+            val allowed = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
+            if (allowed != hasAccess) {
+                stop()
+                start()
+                return
+            }
+            selectedApp = MusicApp.entries.firstOrNull { it.packageName == prefs.getString("music_app", null) }
+            pick(if (hasAccess) activeSessions() else emptyList())
+            handler.postDelayed(this, 1000)
+        }
+    }
     private val giveUp = Runnable { connecting = null }
 
     private val sessions = context.getSystemService(MediaSessionManager::class.java)
@@ -79,11 +111,15 @@ class Playback(private val context: Context) {
     private val listener = ComponentName(context, MediaListener::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private var controller: MediaController? = null
+    private var coverBitmap: Bitmap? = null
+    private var coverImage: ImageBitmap? = null
 
     private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { pick(it.orEmpty()) }
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
         override fun onMetadataChanged(metadata: MediaMetadata?) = refresh()
+        override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) = refresh()
+        override fun onAudioInfoChanged(info: MediaController.PlaybackInfo) = refresh()
         override fun onSessionDestroyed() = pick(activeSessions())
     }
     private val devicesChanged = object : AudioDeviceCallback() {
@@ -92,41 +128,72 @@ class Playback(private val context: Context) {
     }
 
     fun start() {
+        if (started) return
+        started = true
+        selectedApp = MusicApp.entries.firstOrNull { it.packageName == prefs.getString("music_app", null) }
         hasAccess = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
         audio.registerAudioDeviceCallback(devicesChanged, handler)
         if (hasAccess) {
-            sessions.addOnActiveSessionsChangedListener(sessionsChanged, listener, handler)
-            pick(activeSessions())
+            try {
+                sessions.addOnActiveSessionsChangedListener(sessionsChanged, listener, handler)
+                pick(activeSessions())
+            } catch (_: SecurityException) {
+                hasAccess = false
+                pick(emptyList())
+            }
         } else {
             refresh()
         }
+        handler.postDelayed(ticker, 1000)
     }
 
     fun stop() {
+        if (!started) return
+        started = false
+        handler.removeCallbacks(ticker)
         audio.unregisterAudioDeviceCallback(devicesChanged)
         if (hasAccess) sessions.removeOnActiveSessionsChangedListener(sessionsChanged)
         controller?.unregisterCallback(controllerCallback)
         controller = null
     }
 
-    fun toggle() {
-        val c = controller ?: return
-        if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play()
+    fun select(app: MusicApp?) {
+        selectedApp = app
+        prefs.edit().putString("music_app", app?.packageName).apply()
+        error = null
+        pick(if (hasAccess) activeSessions() else emptyList())
     }
 
-    fun next() = controller?.transportControls?.skipToNext()
+    private fun command(action: Long, block: (MediaController.TransportControls) -> Unit) {
+        val c = controller ?: return
+        if ((c.playbackState?.actions ?: 0L) and action == 0L) return
+        runCatching { block(c.transportControls) }.onFailure { error = "Wiedergabe konnte nicht gesteuert werden. Bitte erneut versuchen." }
+    }
 
-    fun previous() = controller?.transportControls?.skipToPrevious()
+    fun toggle() {
+        if (current?.playing == true) command(PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE) { it.pause() }
+        else command(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PLAY_PAUSE) { it.play() }
+    }
+
+    fun next() = command(PlaybackState.ACTION_SKIP_TO_NEXT) { it.skipToNext() }
+    fun previous() = command(PlaybackState.ACTION_SKIP_TO_PREVIOUS) { it.skipToPrevious() }
+    fun seek(positionMs: Long) = command(PlaybackState.ACTION_SEEK_TO) {
+        it.seekTo(positionMs.coerceIn(0, current?.durationMs?.coerceAtLeast(0) ?: 0))
+    }
+    fun playQueueItem(id: Long) = command(PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM) { it.skipToQueueItem(id) }
 
     fun isInstalled(app: MusicApp) = context.packageManager.getLaunchIntentForPackage(app.packageName) != null
 
     /** Öffnet die App, die zuletzt gespielt hat, sonst die erste installierte. */
     fun openPlayer() {
-        val pkg = controller?.packageName ?: MusicApp.entries.firstOrNull(::isInstalled)?.packageName ?: MusicApp.YouTubeMusic.packageName
+        val pkg = selectedApp?.packageName ?: controller?.packageName ?: MusicApp.entries.firstOrNull(::isInstalled)?.packageName ?: MusicApp.YouTubeMusic.packageName
         launch(pkg)
     }
 
-    fun open(app: MusicApp) = launch(app.packageName)
+    fun open(app: MusicApp) {
+        select(app)
+        launch(app.packageName)
+    }
 
     /** Systemseite, auf der man Home-Dash den Zugriff auf laufende Wiedergaben erlaubt. */
     fun requestAccess() = startActivity(
@@ -173,7 +240,11 @@ class Playback(private val context: Context) {
     private fun startActivity(intent: Intent) {
         try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            error = null
         } catch (_: ActivityNotFoundException) {
+            error = "Keine passende App gefunden. Bitte die Musik-App über den Play Store installieren."
+        } catch (_: SecurityException) {
+            error = "Android erlaubt das Öffnen dieser App gerade nicht."
         }
     }
 
@@ -186,7 +257,8 @@ class Playback(private val context: Context) {
 
     /** Bevorzugt die Session, die gerade spielt; sonst die zuletzt aktive. */
     private fun pick(list: List<MediaController>) {
-        val next = list.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: list.firstOrNull()
+        val candidates = if (selectedApp == null) list else list.filter { it.packageName == selectedApp?.packageName }
+        val next = candidates.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: candidates.firstOrNull()
         if (next?.sessionToken != controller?.sessionToken) {
             controller?.unregisterCallback(controllerCallback)
             controller = next
@@ -211,14 +283,32 @@ class Playback(private val context: Context) {
             speaker != null -> lastEcho?.takeIf { "echo" in speaker.lowercase() }?.name ?: speaker
             else -> "Tablet"
         }
+        val state = c?.playbackState
+        queue = c?.queue.orEmpty().map { PlaybackQueueItem(it.queueId, it.description.title?.toString().orEmpty(), it.description.subtitle?.toString().orEmpty()) }
+        activeQueueId = state?.activeQueueItemId ?: -1L
         val meta = c?.metadata
+        val duration = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0) ?: 0L
+        val position = state?.let {
+            val delta = if (it.state == PlaybackState.STATE_PLAYING && it.lastPositionUpdateTime > 0) {
+                ((SystemClock.elapsedRealtime() - it.lastPositionUpdateTime) * it.playbackSpeed).toLong()
+            } else 0L
+            (it.position + delta).coerceAtLeast(0).let { value -> if (duration > 0) value.coerceAtMost(duration) else value }
+        } ?: 0L
+        val bitmap = meta?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: meta?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        if (bitmap !== coverBitmap) {
+            coverBitmap = bitmap
+            coverImage = bitmap?.asImageBitmap()
+        }
         val title = meta?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: meta?.description?.title?.toString()
         current = if (c == null || meta == null || title == null) null else PlaybackInfo(
             title = title,
-            artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: meta.description?.subtitle?.toString().orEmpty(),
-            art = (meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART))?.asImageBitmap(),
+            artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: meta.description.subtitle?.toString().orEmpty(),
+            art = coverImage,
             playing = c.playbackState?.state == PlaybackState.STATE_PLAYING,
             app = appLabel(c.packageName),
+            durationMs = duration,
+            positionMs = position,
+            actions = state?.actions ?: 0L,
         )
     }
 

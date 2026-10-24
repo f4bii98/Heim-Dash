@@ -583,5 +583,5 @@ private fun CameraViewPreview() {
 @Preview(name = "Kameras", device = "spec:width=1280dp,height=800dp,dpi=320")
 @Composable
 private fun CameraGridPreview() {
-    HomeDashTheme { BoxWithConstraints { CamerasFace(HomeState(), onOpen = {}) } }
+    HomeDashTheme { Box { CamerasFace(HomeState(), onOpen = {}) } }
 }

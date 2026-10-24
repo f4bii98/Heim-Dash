@@ -692,7 +692,7 @@ private fun HomeDashContent(homePresses: Int) {
                                     AppId.Weather -> WeatherApp()
                                     AppId.Settings -> SettingsApp(nativeApps, widgets, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
                                     AppId.Timer -> TimerApp(timer)
-                                    AppId.Music -> MusicApp(home.music)
+                                    AppId.Music -> MusicApp()
                                     AppId.Calendar -> CalendarApp()
                                     AppId.WorldClock -> WorldClockFace()
                                     AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null })

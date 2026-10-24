@@ -78,7 +78,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.homedash.R
 import de.homedash.data.HomeAssistant
 import de.homedash.data.HostedWidgets
@@ -176,7 +175,7 @@ fun AppGrid(
     modifier: Modifier = Modifier,
 ) {
     val now by rememberNow()
-    val playback = rememberPlayback()
+    val playback = de.homedash.ui.music.rememberDevicePlayback()
     val context = LocalContext.current
     val profiles = remember { ProfileStore.of(context) }
     var choosingProfile by remember { mutableStateOf(false) }
@@ -254,7 +253,7 @@ fun AppGrid(
                                     GridItem.Weather -> WidgetFrame("Wetter", w, h, onClick = { onOpen(AppId.Weather) }) { WeatherWidget(it) }
                                     GridItem.NowPlaying -> WidgetFrame(
                                         "Musik", w, h,
-                                        onClick = { if (playback.hasAccess) playback.openPlayer() else playback.requestAccess() },
+                                        onClick = { onOpen(AppId.Music) },
                                     ) { NowPlayingWidget(playback, it) }
                                     GridItem.Events -> WidgetFrame("Kalender", w, h, onClick = { onOpen(AppId.Calendar) }) { EventsWidget(it) }
                                     GridItem.HomeSummary -> WidgetFrame("Home", w, h, onClick = { onOpen(AppId.Home) }) { HomeSummaryWidget(home, it) }
@@ -656,18 +655,6 @@ private fun HomeSummaryWidget(home: HomeState, modifier: Modifier) {
             }
         }
     }
-}
-
-@Composable
-private fun rememberPlayback(): Playback {
-    val context = LocalContext.current.applicationContext
-    val playback = remember { Playback(context) }
-    // Bei jeder Rückkehr neu verbinden, z. B. nachdem der Zugriff in den Einstellungen erlaubt wurde
-    LifecycleResumeEffect(playback) {
-        playback.start()
-        onPauseOrDispose { playback.stop() }
-    }
-    return playback
 }
 
 /** Zeigt und steuert, was YouTube Music, Spotify oder Apple Music gerade auf dem Tablet spielen. */

@@ -95,7 +95,7 @@ fun FaceContent(
         FaceKind.Sculpted -> SculptedFace(color = color)
         FaceKind.Weather -> WeatherFace()
         FaceKind.WorldClock -> WorldClockFace()
-        FaceKind.Music -> MusicFace(home.music)
+        FaceKind.Music -> MusicFace()
         FaceKind.Photos -> PhotoFace(style = config.style, color = color, font = config.font)
         FaceKind.Calendar -> CalendarFace()
         FaceKind.Cameras -> CamerasFace(home, onOpen = { onOpenCamera(it.id) })

@@ -83,7 +83,7 @@ import kotlin.math.sin
  * Antippen spielt einen Titel sofort. Der Hintergrund leuchtet in den Farben des Covers.
  */
 @Composable
-fun MusicApp(music: NowPlaying, modifier: Modifier = Modifier) {
+fun DemoMusicApp(music: NowPlaying, modifier: Modifier = Modifier) {
     var showQueue by remember { mutableStateOf(false) }
     val cover = music.track.cover
     val top by animateColorAsState(lerp(cover[0], Color.Black, 0.45f), tween(800), label = "bgTop")
@@ -312,5 +312,5 @@ private fun Equalizer(playing: Boolean, modifier: Modifier) {
 @Preview(name = "Musik-App", device = "spec:width=1280dp,height=800dp,dpi=320")
 @Composable
 private fun MusicAppPreview() {
-    HomeDashTheme { BoxWithConstraints { MusicApp(NowPlaying()) } }
+    HomeDashTheme { Box { DemoMusicApp(NowPlaying()) } }
 }

@@ -80,7 +80,7 @@ import kotlin.math.sin
  * Ein Titelwechsel blendet das neue Cover mit leichtem Heranzoomen ein.
  */
 @Composable
-fun MusicFace(music: NowPlaying, modifier: Modifier = Modifier) {
+fun DemoMusicFace(music: NowPlaying, modifier: Modifier = Modifier) {
     val reduced = LocalReducedMotion.current
     val glow by if (music.playing && !reduced) {
         rememberInfiniteTransition(label = "glow").animateFloat(
@@ -346,7 +346,7 @@ private fun DrawScope.drawLandscape(l: Landscape, back: Boolean = false, front: 
 @Preview(name = "Musik", device = "spec:width=1280dp,height=800dp,dpi=320")
 @Composable
 private fun MusicFacePreview() {
-    HomeDashTheme { MusicFace(NowPlaying()) }
+    HomeDashTheme { DemoMusicFace(NowPlaying()) }
 }
 
 @Preview(name = "Fotorahmen", device = "spec:width=1280dp,height=800dp,dpi=320")
