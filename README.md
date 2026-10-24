@@ -1,106 +1,246 @@
-# Home-Dash
+<div align="center">
 
-Ein Smart-Home-Dashboard für Android-Tablets – als native App, die selbst ein Kiosk ist, mit integrierter Sprach-KI. Bedienkonzept inspiriert von Apples Home-Hub HomeView. Kein Apple-Produkt und nicht mit Apple verbunden.
+# HeimDash
 
-## Ziele
+### Dein Zuhause. Ein Blick. Ein Tablet.
 
-- **Look & Feel eines modernen Home-Hubs:** Faces als Startbildschirm, App-Raster, Glas-Kacheln, Räume und Szenen, Detailansicht per langem Tippen
-- **Flüssig auf jedem Tablet:** anpassbares Layout für verschiedene Bildschirmgrößen, Federanimationen, Ziel 120 fps
-- **Kiosk eingebaut:** kein Fully Kiosk Browser nötig; die App startet beim Booten, ist nicht zu verlassen und hält das Display unter Kontrolle
-- **Schnell und sparsam:** native App, Live-Status über WebSocket, keine WebView
-- **KI-Assistent:** Sprechen per Wakeword oder Taste; Zugriff auf Smart Home und Tablet-Funktionen über klar definierte Tools
-- **Abgesichert:** kritische Aktionen nur mit Bestätigung oder PIN – im Code erzwungen, nicht per Prompt
+Ein natives Smart-Home-Dashboard für Android — mit Home Assistant, anpassbaren Startansichten, Musik, Kalender und deinen Lieblings-Apps.
+
+**Android 12+ · Kotlin & Jetpack Compose · Apache 2.0 · In Entwicklung**
+
+[Die Idee](#die-idee) · [Funktionsumfang](#funktionsumfang) · [Erste Schritte](#erste-schritte) · [Entwicklung](#entwicklung) · [Roadmap](#roadmap)
+
+</div>
+
+---
+
+## Die Idee
+
+Ein Tablet an der Wand oder auf dem Sideboard kann mehr sein als ein Bildschirm mit einer geöffneten Webseite. **HeimDash soll daraus einen Home-Hub machen, der sich selbstverständlich in den Alltag einfügt:** Im Vorbeigehen die Uhrzeit und nächste Termine sehen, mit einem Tippen das Licht schalten, beim Kochen die Musik steuern und bei Bedarf eine Android-App öffnen.
+
+Inspiriert vom Home-Hub-Bedienkonzept, das diesem Projekt unter dem Namen „Apple HomeView“ als Referenz dient, verfolgt HeimDash eine eigene Umsetzung für normale Android-Tablets: mit einer eigenen Oberfläche, frei wählbaren Apps und Home Assistant als Verbindung zum Zuhause.
+
+Das Projekt ist eine native Android-App mit Jetpack Compose. Die Oberfläche wird direkt auf dem Tablet gezeichnet; ein Browser oder eine WebView ist dafür nicht erforderlich.
+
+> **Projektstatus:** HeimDash befindet sich in früher, aktiver Entwicklung. Die Verbindung zu Home Assistant und mehrere Alltagsfunktionen sind implementiert. Andere Ansichten zeigen noch Beispieldaten oder demonstrieren geplante Funktionen. Die Übersicht unten beschreibt diesen Unterschied ausdrücklich.
+>
+> **Zum Namen:** Das Projekt heißt jetzt **HeimDash**. Das Repository, die Android-App-Bezeichnung und technische Kennungen verwenden derzeit teilweise noch **Home-Dash** beziehungsweise `de.homedash`.
+
+## Was HeimDash ausmacht
+
+- **Ein Startbildschirm fürs Zuhause.** Große Bedienelemente, Räume und Szenen statt einer Desktop-Oberfläche auf einem kleinen Touchscreen.
+- **Faces für den schnellen Blick.** Wählbare Startansichten mit Uhren, Kalender, Musik, Widgets und weiteren Informationen.
+- **Home Assistant als Basis.** Geräte und Automationen bleiben in deiner vorhandenen Installation; HeimDash ergänzt die Bedienoberfläche.
+- **Android bleibt nutzbar.** Installierte Apps lassen sich anheften, Widgets anderer Apps einbinden und der normale Android-Startbildschirm bleibt erreichbar.
+- **Ein zusammenhängendes Design.** Transparente Flächen, weiche Übergänge und Gesten verbinden Startansichten, App-Raster und Detailansichten.
+- **Ohne Zuhause ausprobieren.** Ohne Home-Assistant-Anmeldung startet die Oberfläche mit einem interaktiven Demo-Zuhause.
+
+## Funktionsumfang
+
+„Implementiert“ beschreibt den aktuellen Codeumfang. Es bedeutet keine bestätigte Kompatibilität mit jedem Tablet oder jeder Home-Assistant-Integration.
+
+| Bereich | Aktueller Stand |
+| --- | --- |
+| **Oberfläche und Navigation** | Native Oberfläche im Querformat, App-Raster, Wischgesten, animierte Übergänge und Kontrollzentrum. |
+| **Faces** | Auswahl und Anpassung verschiedener Startansichten, unter anderem Uhren, Weltuhr, Kalender, Musik und Widgets. Die Auswahl wird lokal gespeichert. |
+| **Home Assistant** | Serversuche im lokalen Netzwerk, Anmeldung mit Benutzername und Passwort einschließlich Authenticator-Code oder alternativ mit langlebigem Token. Live-Zustände über WebSocket und automatische Wiederverbindung. |
+| **Geräte und Szenen** | Räume, Szenen und Kacheln für unterstützte Entitäten. Ein-/Ausschalten sowie passende Detailfunktionen, etwa Lichthelligkeit, Rollladenposition und Heizungs-Solltemperatur. |
+| **Musik** | Steuerung aktiver Android-Mediensitzungen, insbesondere YouTube Music und Spotify. Titel, Cover und verfügbare Wiedergabefunktionen erscheinen auch in Widgets und Faces. |
+| **Kalender** | Lesender Zugriff auf die von Android synchronisierten Kalender. Ohne Freigabe oder eingerichtete Kalender werden Beispieltermine angezeigt. |
+| **Android-Apps und Widgets** | Installierte Apps im Raster anheften und Android-Widgets einbinden. Geteilter Bildschirm und Fenstermodus hängen vom Tablet ab. |
+| **Timer und Display** | Timer-Oberfläche, Rückkehr zu den Faces bei Inaktivität sowie Abdunklung und leichter Bildversatz im Ruhezustand. Das Display bleibt bei geöffneter App eingeschaltet. |
+| **Wetter** | Gestaltete Wetteransichten mit generierten Beispieldaten; noch keine echte Wetterquelle angebunden. |
+| **Kameras und Türklingel** | Demo-Oberflächen und gezeichnete Kamerabilder; noch keine echten Kamerastreams oder Gegensprechfunktion. |
+| **Sprachassistent und KI** | Visuelles Sprach-Overlay vorhanden. Wakeword, Spracherkennung, KI-Anbindung und Sprachausgabe sind geplant. |
+| **Abgesicherter Kiosk** | Als Android-Startbildschirm nutzbar. Device Owner, Lock Task, PIN-Schutz und ein eigener Boot-Autostart sind noch nicht implementiert. |
+
+Einige Einträge im App-Raster sind Vorschauen oder Platzhalter für spätere Funktionen.
+
+### Unterstützte Home-Assistant-Entitäten
+
+Die aktuelle Geräteabbildung berücksichtigt `light`, `switch`, `input_boolean`, `climate`, `cover`, `lock`, `fan` und `media_player`. Szenen werden aus Home Assistant übernommen. Welche Aktionen verfügbar sind, hängt vom Entitätstyp und den Funktionen der jeweiligen Integration ab; nicht jede domänenspezifische Funktion ist bereits abgebildet.
+
+**Achtung bei echten Geräten:** Befehle werden an Home Assistant weitergegeben. Die geplanten zusätzlichen Bestätigungsdialoge und PIN-Sperren sind noch nicht vorhanden — das betrifft auch eingebundene Schlösser.
+
+## Erste Schritte
+
+### Voraussetzungen
+
+- Ein **Android-Tablet mit Android 12 oder neuer** (API 31+). Die App ist aktuell auf Querformat ausgelegt.
+- Für echte Smart-Home-Geräte: eine laufende **Home-Assistant-Installation**, die vom Tablet aus erreichbar ist, und ein passender Benutzerzugang.
+- Für Musik: eine separat installierte und eingerichtete Musik-App.
+- Für eigene Termine: ein auf Android eingerichtetes Kalenderkonto mit synchronisierten Kalendern.
+
+Home Assistant, Musik und Kalender sind für das Ausprobieren der Demo nicht erforderlich. Ein KI-API-Schlüssel wird aktuell nicht benötigt.
+
+### 1. App bauen und installieren
+
+Der nachvollziehbare Einstieg ist derzeit der Build aus dem Quellcode. Die Einrichtung der Entwicklungsumgebung steht unter [Entwicklung](#entwicklung).
+
+Mit angeschlossenem Tablet oder laufendem Android-Emulator:
+
+```bash
+./gradlew :app:installDebug
+```
+
+Alternativ nur eine Debug-APK erzeugen:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+Die APK liegt anschließend unter:
+
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+Das ist ein Entwicklungsbuild. Ein signierter Release-Build benötigt eine eigene Signierung; ein Release-Schlüssel ist nicht im Repository enthalten.
+
+### 2. Einrichtung durchlaufen
+
+Der Einrichtungsassistent führt durch Startbildschirm, Musik, Kalender, Widgets und Home Assistant. Schritte lassen sich überspringen und später unter **Einstellungen → Freigaben** erneut aufrufen.
+
+Die App erscheint in Android derzeit noch als **Home-Dash**. Du kannst sie als Standard-Startbildschirm auswählen, damit die Home-Taste beziehungsweise Home-Geste dorthin zurückführt. Über **Einstellungen → Zu Android wechseln** erreichst du wieder den normalen Android-Startbildschirm; die Standard-App lässt sich in den Android-Einstellungen ändern.
+
+### 3. Home Assistant verbinden
+
+1. Im Assistenten **Home Assistant** öffnen oder später **Einstellungen → Home Assistant** wählen.
+2. Einen automatisch gefundenen Server auswählen oder die Basisadresse eingeben, zum Beispiel `http://homeassistant.local:8123` oder `https://ha.example.com`.
+3. Mit **Benutzer & Passwort** anmelden und gegebenenfalls den Code aus der Authenticator-App eingeben. Alternativ unter **Mit Token** ein langlebiges Zugriffstoken aus deinem Home-Assistant-Profil verwenden.
+4. Nach erfolgreicher Verbindung werden Räume, unterstützte Geräte und Szenen geladen.
+
+Falls Android nach Zugriff auf das lokale Netzwerk fragt, muss dieser für die Serversuche und Verbindung im Heimnetz erlaubt werden. Wenn die automatische Suche keinen Server findet, kann die Adresse trotzdem manuell eingegeben werden.
+
+Die App speichert Zugriffstokens verschlüsselt mit einem Schlüssel aus dem Android Keystore. Die Adresse wird lokal gespeichert. Über **Trennen** wird der gespeicherte Zugang entfernt und das Demo-Zuhause wieder angezeigt.
+
+### 4. Musik und Kalender einrichten
+
+**Musik:** YouTube Music oder Spotify installieren, dort anmelden und HeimDash den Android-Benachrichtigungszugriff für die Mediensteuerung erlauben. Anschließend einen Titel in der Musik-App starten und zu HeimDash zurückkehren. In der Musikansicht lässt sich zwischen YouTube Music, Spotify und **Automatisch** wählen.
+
+Titel, Interpret, Cover, Play/Pause und Titelsprünge kommen von der Musik-App. Fortschritt, Spulen und Warteschlange sind nur verfügbar, soweit die jeweilige App sie bereitstellt. Anmeldung, Suche und Playlist-Auswahl erfolgen in der Original-App. HeimDash benötigt dafür keine Spotify-Client-ID und keinen Musik-Web-API-Schlüssel. Nach einem Neustart muss die Wiedergabe gegebenenfalls zunächst in der Musik-App gestartet werden. Abonnements und Wiedergaberegeln richten sich nach dem gewählten Dienst.
+
+**Kalender:** Das Kalenderkonto zuerst auf Android einrichten und synchronisieren lassen, dann den Kalenderzugriff im Assistenten freigeben. HeimDash liest Termine für Kalenderansicht, Faces und Widgets; es erstellt oder verändert keine Termine.
+
+## Bedienung
+
+| Geste oder Aktion | Ergebnis |
+| --- | --- |
+| Auf den Faces nach links oder rechts wischen | Zwischen Startansichten wechseln. |
+| Nach oben oder über das letzte Face hinaus wischen | App-Raster öffnen. |
+| Ein Face lange drücken | Face-Auswahl und Anpassung öffnen. |
+| Eine Gerätekachel antippen | Die zugehörige Geräteaktion auslösen. |
+| Eine Gerätekachel lange drücken | Detailansicht für den jeweiligen Gerätetyp öffnen. |
+| In einer integrierten App vom unteren Rand nach oben wischen | Zurück zum App-Raster. |
+| Vom oberen Rand herunterziehen | Das bisher rein visuelle Sprach-Overlay öffnen. |
+| Aus der rechten oberen Ecke herunterziehen | Kontrollzentrum öffnen. |
+
+Externe Android-Apps verwenden ihre eigene Navigation. Wurde HeimDash als Standard-Startbildschirm gewählt, führt die Android-Home-Geste wieder dorthin.
 
 ## Architektur
 
-```
-┌──────────────── Android-Tablet (Home-Dash-App) ────────────────┐
-│  UI (Jetpack Compose)          Kiosk (Device Owner / Lock Task) │
-│  Kacheln, Räume, Szenen        Autostart, Display, Helligkeit   │
-│            │                              │                     │
-│            └──────── Tool-Layer + Policy-Gate ─────┐            │
-│                      (Risikostufen, Bestätigung)   │            │
-│  Sprache: Wakeword → STT → LLM (Tool Use) → TTS ───┘            │
-└────────────┬───────────────────────────────────────┬────────────┘
-             │ WebSocket API                         │ HTTPS
-     ┌───────▼────────┐                      ┌───────▼───────┐
-     │ Home Assistant │  Matter, Thread,      │   LLM-API     │
-     │ (Server, 24/7) │  Zigbee, WLAN, …      │   (Claude)    │
-     └────────────────┘                      └───────────────┘
+```text
+Android-Tablet · HeimDash
+│
+├── Jetpack Compose: Faces, App-Raster, Räume und Detailansichten
+├── Android: Startbildschirm, App-Widgets, Kalender und MediaSessions
+└── Home-Assistant-Client: Anmeldung, WebSocket und Gerätebefehle
+    │
+    └── Home Assistant auf einem separaten Server
+        ├── Geräte und Integrationen
+        ├── Räume und Szenen
+        └── Automationen
 ```
 
-**Das Tablet ist ein Client, kein Controller.** Home Assistant läuft dauerhaft auf einem Server, hält die Geräte (inklusive Matter/Thread) und führt Automationen aus. Das Tablet zeigt an, steuert und spricht.
+**Home Assistant bleibt die Zentrale.** HeimDash zeigt Zustände an und sendet Bedienbefehle. Die Geräteanbindung und Automationen laufen auf dem Home-Assistant-Server weiter, auch wenn das Tablet ausgeschaltet ist. Matter-, Thread-, Zigbee- und andere Geräte werden über die dort eingerichteten Integrationen eingebunden; HeimDash implementiert keinen eigenen Funk- oder Matter-Controller.
 
-### Warum Home Assistant statt eigenem Matter-Controller
-
-- Ein Android-Tablet hat kein Thread-Funkmodul (802.15.4) und kann daher kein Thread Border Router sein. Dafür braucht es Hardware wie den Home Assistant Connect ZBT-1 oder einen bestehenden Border Router (HomePod, Nest Hub, …).
-- Ein Controller muss rund um die Uhr laufen. Ein Tablet, das schläft, neu startet oder Updates installiert, ist dafür der falsche Ort.
-- Home Assistant bringt Matter, Zigbee, WLAN-Geräte, Kameras und Automationen schon mit. Ein eigener Controller würde nur Matter abdecken.
-- Die WebSocket-API liefert Zustandsänderungen sofort und ist damit schnell genug für eine flüssige Oberfläche.
-
-### Technik
-
-| Bereich | Wahl |
+| Baustein | Umsetzung |
 | --- | --- |
-| Sprache / UI | Kotlin, Jetpack Compose, Material 3 als Basis mit eigenem Design |
-| Milchglas-Effekt | `RenderEffect`-Blur (Android 12+), z. B. über die Bibliothek Haze |
-| Smart Home | Home Assistant WebSocket-API (`subscribe_entities`, `call_service`) |
-| Kiosk | Device Owner + `startLockTask()`, `HOME`-Intent-Filter, Boot-Receiver |
-| Wakeword | openWakeWord lokal auf dem Gerät (ONNX Runtime) |
-| Spracherkennung / -ausgabe | in der App, Cloud-APIs (OpenAI STT/TTS), kein Home Assistant Voice |
-| KI | Claude oder GPT über die API mit Tool Use, Anbieter austauschbar |
-| KI-Ansichten | feste native Vorlagen (Rezept, Plan, Kalender, …), die die KI mit JSON befüllt |
-| Geheimnisse | Android Keystore (HA-Token, API-Keys) |
-| Schrift / Icons | Inter (SIL OFL), Material Symbols Rounded (Apache 2.0) |
-| Zielgeräte | Android-Tablets ab Android 12, z. B. Honor Pad 10 / X9 / X9a |
+| App und Oberfläche | Kotlin, Jetpack Compose, Material 3 und eigene UI-Komponenten |
+| Netzwerk | OkHttp, Home-Assistant-WebSocket-API und HTTP-Authentifizierung |
+| Zugangsdaten | AES-GCM-Verschlüsselung mit einem Schlüssel aus dem Android Keystore |
+| Musik | Android MediaSessions und NotificationListenerService |
+| Kalender | Android Calendar Provider, nur lesend |
+| Widgets | Android AppWidgetHost |
+| Typografie und Symbole | Inter und Material Symbols Rounded |
 
-Details:
-- [docs/DESIGN.md](docs/DESIGN.md) – Bedienung, Bildschirmgrößen, Animationen, Zielgeräte
-- [docs/LEGAL.md](docs/LEGAL.md) – Regeln für ein öffentliches Repository
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) – Entwicklung und Live-Vorschau auf dem Mac
-- [docs/VOICE.md](docs/VOICE.md) – Wakeword, Gesprächsmodus, Sprachanbieter
-- [docs/AI-VIEWS.md](docs/AI-VIEWS.md) – wie die KI Rezepte, Pläne und Kalender anzeigt
+## Entwicklung
 
-## KI-Sicherheit: Risikostufen
+### Projekt öffnen
 
-Jedes Tool hat eine feste Risikostufe. Das Policy-Gate in der App entscheidet – das Modell kann eine Bestätigung nicht überspringen.
-
-| Stufe | Beispiele | Verhalten |
-| --- | --- | --- |
-| Lesen | Temperatur, Status, Kalender | direkt ausführen |
-| Normal | Licht, Rollläden, Musik, Helligkeit | direkt ausführen, kurz anzeigen |
-| Sensibel | Haustür öffnen, Alarm aus, Garage | Bestätigung auf dem Bildschirm |
-| Kritisch | Neustart, Kiosk verlassen, Einstellungen | PIN oder Biometrie |
-
-Es gibt keine freie Shell und keine beliebigen Systembefehle – nur eine Positivliste von Tools. Jede Aktion landet in einem Protokoll.
-
-## Kiosk-Einrichtung (später)
+Das Repository klonen und in Android Studio öffnen:
 
 ```bash
-adb shell dpm set-device-owner de.homedash/.kiosk.AdminReceiver
+git clone https://github.com/f4bii98/Home-Dash.git
+cd Home-Dash
 ```
 
-Voraussetzung: auf dem Tablet ist kein Google-Konto angemeldet (oder das Tablet wurde frisch zurückgesetzt).
+Der Repository-Name ist noch `Home-Dash`; er unterscheidet sich vom neuen Projektnamen **HeimDash**.
 
-## Fahrplan
+Für den aktuellen Build werden **Android SDK Platform 37** und eine zur verwendeten Android-Gradle-Plugin-Version passende JDK-/Gradle-JVM benötigt. Am einfachsten lässt sich die Umgebung über Android Studio einrichten. Den SDK-Pfad bei Bedarf lokal in `local.properties` setzen; diese Datei wird nicht eingecheckt.
 
-1. **Grundgerüst:** Compose-Projekt, Verbindung zu Home Assistant, Kacheln für Licht und Schalter
-2. **Design:** Faces, App-Raster, Räume, Szenen, Liquid Glass, Detailansichten (Dimmer, Farbe, Klima, Rollläden)
-3. **Kiosk:** Device Owner, Autostart, Bildschirmschoner mit Uhr, Display-Zeitplan
-4. **Sprache:** Wakeword, Gesprächsmodus, Spracherkennung, Sprachausgabe
-5. **KI:** Tool-Layer, Policy-Gate, Bestätigungsdialoge, Protokoll
-6. **KI-Ansichten:** Rezept, Plan, Checkliste, Agenda, Timer
-7. **Extras:** Kameras, Wetter, Energie, Realtime-Sprachmodus
+Die im Repository festgelegten Versionen stehen in [gradle/libs.versions.toml](gradle/libs.versions.toml), die Android-Konfiguration in [app/build.gradle.kts](app/build.gradle.kts). Für Kommandozeilen-Builds den mitgelieferten Gradle Wrapper verwenden.
 
-## Musik: YouTube Music und Spotify
+### Build und statische Prüfung
 
-Die Musikansicht, Musik-Faces und das Musik-Widget steuern die offiziellen Android-Apps über deren MediaSessions. Home-Dash verarbeitet keine Zugangsdaten und benötigt dafür keine Spotify-Client-ID oder Web-API-Schlüssel.
+```bash
+./gradlew :app:assembleDebug
+./gradlew :app:lintDebug
+```
 
-1. YouTube Music oder Spotify auf dem Tablet installieren und dort anmelden.
-2. Im Home-Dash-Einrichtungsschritt **Musik** den Benachrichtigungszugriff erlauben.
-3. Einen Titel in der Musik-App starten und mit Home zu Home-Dash zurückkehren (Home-Dash als Standard-Startbildschirm wählen).
-4. Unter **Musik** YouTube Music, Spotify oder **Automatisch** auswählen. Die Auswahl wird gespeichert und gilt auch für die Widgets und Faces. Automatisch bevorzugt eine gerade laufende Sitzung; eine explizite Auswahl steuert nur den gewählten Dienst und startet ihn nicht von selbst.
+Unter Windows entsprechend `gradlew.bat` verwenden. Für Installation und Ausführung ein Tablet mit aktiviertem USB-/WLAN-Debugging verbinden oder einen eigenen Tablet-Emulator anlegen. Ein bestimmtes lokal benanntes Emulatorprofil wird nicht vorausgesetzt.
 
-Titel, Interpret, Cover, Play/Pause und Titelsprünge kommen von der Musik-App. Fortschritt, Spulen und Warteschlange sind verfügbar, soweit die App sie bereitstellt; nicht unterstützte Funktionen sind deaktiviert. Die Warteschlange ist keine vollständige Bibliothek. Anmeldung, Suche und Playlist-Auswahl öffnen weiterhin die Original-App. Nach einem Neustart kann es notwendig sein, dort erneut eine Wiedergabe zu starten.
+### Projektstruktur
 
-Für Hintergrundwiedergabe von Musik benötigt YouTube Music YouTube Music Premium oder YouTube Premium. Diese Integration verwendet bei beiden Diensten Androids Mediensteuerung, nicht das Spotify App Remote SDK. Ein künftiger Lock-Task-Kiosk muss die benötigten Musik-Apps ausdrücklich erlauben.
+```text
+app/src/main/
+├── java/de/homedash/
+│   ├── MainActivity.kt       # Android-Einstiegspunkt
+│   ├── data/                 # Home Assistant, Musik, Kalender und lokale Daten
+│   └── ui/                   # Faces, Launcher, Smart Home und weitere Ansichten
+├── res/                      # Schriften, Icons und weitere Ressourcen
+└── AndroidManifest.xml       # Berechtigungen und Android-Komponenten
+
+docs/                         # Konzept- und Entwicklungsdokumentation
+licenses/                     # Lizenztexte eingebundener Ressourcen
+```
+
+## Roadmap
+
+Die nächsten Ausbauschritte sollen aus der bestehenden Oberfläche einen verlässlichen Home-Hub für den Alltag machen. Die Reihenfolge ist eine Orientierung, keine Release-Zusage.
+
+- [ ] **Alltagsbetrieb festigen:** Gerätekompatibilität, Verbindungsabbrüche, Fehleranzeigen und die Unterscheidung zwischen Demo- und Live-Daten verbessern.
+- [ ] **Echte Informationsquellen anbinden:** Wetter, Kamerastreams und Türklingel-Ereignisse integrieren.
+- [ ] **Kiosk-Betrieb ergänzen:** Device Owner, Lock Task, kontrollierten Ausstieg und Display-Zeitpläne umsetzen.
+- [ ] **Sprachsteuerung aufbauen:** Wakeword, Spracherkennung, Gesprächsmodus und Sprachausgabe verbinden.
+- [ ] **KI-Aktionen absichern:** Einen begrenzten Tool-Layer mit festen Risikostufen, Bestätigungen, PIN-Schutz und Aktionsprotokoll implementieren.
+- [ ] **KI-Ansichten ergänzen:** Rezepte, Pläne, Checklisten und weitere Inhalte in festen nativen Vorlagen darstellen.
+
+Die in den Konzeptdokumenten beschriebenen KI-Schutzmechanismen sind Zielarchitektur und noch keine Sicherheitsgarantie des aktuellen Builds.
+
+## Weitere Dokumentation
+
+Die README beschreibt den aktuellen Einstieg und Funktionsstand. Die vertiefenden Dokumente enthalten auch Entwürfe, Zukunftspläne und teilweise noch den bisherigen Namen Home-Dash.
+
+| Dokument | Inhalt |
+| --- | --- |
+| [Design](docs/DESIGN.md) | Bedienkonzept, Layouts, Animationen und Zielgeräte |
+| [Entwicklung auf dem Mac](docs/DEVELOPMENT.md) | Android Studio, Vorschau, Emulator und echtes Tablet; lokale Profilnamen sind Beispiele |
+| [Musik](docs/MUSIC.md) | Hintergrund zur Android-Mediensteuerung und Audioausgabe |
+| [Sprache](docs/VOICE.md) | Konzept für Wakeword, Gesprächsmodus und Sprachanbieter |
+| [KI-Ansichten](docs/AI-VIEWS.md) | Konzept für strukturierte Inhalte in nativen Vorlagen |
+| [Repository-Regeln](docs/LEGAL.md) | Projektinterne Vorgaben zu Ressourcen, Lizenzen und Veröffentlichung |
+
+## Mitwirken
+
+Fehlerberichte, Ideen und Beiträge sind willkommen. Beschreibe bei Fehlern bitte das Tablet-Modell, die Android-Version, den verwendeten Projektstand und die Schritte zum Nachstellen. Bei Home-Assistant-Problemen helfen zusätzlich die Serverversion und der betroffene Entitätstyp.
+
+Verwende für Screenshots möglichst die Demo. Entferne Tokens, Passwörter, persönliche Termine und andere private Informationen aus Logs und Fehlerberichten. Neue Ressourcen und Abhängigkeiten brauchen eine nachvollziehbare Lizenz und einen Eintrag in den [Drittanbieter-Hinweisen](THIRD_PARTY_NOTICES.md).
+
+## Lizenz und Quellen
+
+HeimDash steht unter der [Apache License 2.0](LICENSE). Für eingebundene Schriften, Grafiken und Bibliotheken gelten zusätzlich die jeweiligen Lizenzbedingungen; siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) und [licenses/](licenses/).
+
+Danke an **HouseView** von dandoingdev: Die Hintergrund-Geometrie und Farben wurden unter dessen MIT-Lizenz nach Kotlin portiert. Der Lizenztext ist unter [licenses/HouseView-MIT.txt](licenses/HouseView-MIT.txt) enthalten.
+
+HeimDash ist ein unabhängiges Community-Projekt. Es ist kein Produkt von Apple, Home Assistant, Google oder Spotify und wird von diesen nicht unterstützt. Genannte Produkt- und Markennamen dienen der Beschreibung von Inspiration und Integrationen.
