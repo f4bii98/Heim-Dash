@@ -36,13 +36,13 @@ fun DeviceMusicApp(modifier: Modifier = Modifier) {
                 Text("Musik", fontSize = 30.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 FilterChip(selected = playback.selectedApp == null, onClick = { playback.select(null) }, label = { Text("Automatisch") })
-                listOf(MusicProvider.YouTubeMusic, MusicProvider.Spotify).forEach { app ->
+                MusicProvider.entries.forEach { app ->
                     FilterChip(selected = playback.selectedApp == app, onClick = { playback.select(app) }, label = { Text(app.label) })
                 }
             }
             if (!playback.hasAccess) {
                 Text("Musiksteuerung verbinden", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                Text("Erlaube Home-Dash den Benachrichtigungszugriff, um YouTube Music und Spotify im Hintergrund zu steuern.")
+                Text("Erlaube Home-Dash den Benachrichtigungszugriff, um Spotify und andere Musik-Apps im Hintergrund zu steuern.")
                 Button(onClick = playback::requestAccess) { Text("Zugriff erlauben") }
             } else if (info == null) {
                 Text(playback.selectedApp?.let { if (playback.isInstalled(it)) "${it.label}: noch keine Wiedergabe" else "${it.label} ist noch nicht installiert" } ?: "Wähle deinen Musikdienst", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
@@ -95,13 +95,13 @@ fun DeviceMusicApp(modifier: Modifier = Modifier) {
             }
             HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(MusicProvider.YouTubeMusic, MusicProvider.Spotify).forEach { app ->
+                MusicProvider.entries.forEach { app ->
                     OutlinedButton(onClick = { playback.open(app) }) {
                         Text(if (playback.isInstalled(app)) "${app.label} öffnen" else "${app.label} installieren")
                     }
                 }
             }
-            Text("Anmeldung, Suche und Playlist-Auswahl erfolgen in der Musik-App. Für Musik im Hintergrund benötigt YouTube Music ein Premium-Abo.", color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp)
+            Text("Anmeldung, Suche und Playlist-Auswahl erfolgen in der Musik-App.", color = Color.White.copy(alpha = 0.65f), fontSize = 14.sp)
             playback.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }

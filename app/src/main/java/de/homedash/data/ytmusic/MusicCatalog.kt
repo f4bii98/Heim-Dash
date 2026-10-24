@@ -53,9 +53,15 @@ object MusicCatalog {
         val id = browseId ?: videoId ?: return null
         val thumbnailRoot = row.optJSONObject("thumbnail") ?: row.optJSONObject("thumbnailRenderer")
         val thumbnails = findArray(thumbnailRoot, "thumbnails")
-        val artwork = thumbnails?.optJSONObject(thumbnails.length() - 1)?.optString("url")?.takeIf { it.startsWith("https://") }
+        val artwork = thumbnails?.optJSONObject(thumbnails.length() - 1)?.optString("url")?.takeIf { it.startsWith("https://") }?.let(::largeArtwork)
         return MusicEntry(id, title, subtitle, artwork, browseId == null && videoId != null, browse?.optString("params")?.takeIf(String::isNotBlank))
     }
+
+    /** List renderers ship 60–120 px thumbnails; the same image is served larger by changing the size suffix. */
+    fun largeArtwork(url: String): String = url
+        .replace(Regex("""=w\d+-h\d+([^/?#]*)$""")) { "=w544-h544${it.groupValues[1]}" }
+        .replace(Regex("""=s\d+([^/?#]*)$""")) { "=s544${it.groupValues[1]}" }
+        .replace(Regex("""/(default|mqdefault)\.jpg""")) { "/hqdefault.jpg" }
 
     fun text(value: JSONObject?): String = value?.optString("simpleText")?.takeIf(String::isNotBlank)
         ?: value?.optJSONArray("runs")?.let { runs -> (0 until runs.length()).joinToString("") { runs.optJSONObject(it)?.optString("text").orEmpty() } }.orEmpty()

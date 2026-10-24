@@ -37,4 +37,10 @@ class MusicCatalogTest {
         val page = MusicCatalog.parse(JSONObject("""{"header":$track,"menu":$track,"contents":[$track]}"""))
         assertEquals(1, page.entries.size)
     }
+    @Test fun requestsLargeArtwork() {
+        assertEquals("https://lh3.googleusercontent.com/abc=w544-h544-l90-rj", MusicCatalog.largeArtwork("https://lh3.googleusercontent.com/abc=w120-h120-l90-rj"))
+        assertEquals("https://yt3.ggpht.com/abc=s544-c-k-c0x00ffffff-no-rj", MusicCatalog.largeArtwork("https://yt3.ggpht.com/abc=s120-c-k-c0x00ffffff-no-rj"))
+        assertEquals("https://i.ytimg.com/vi/abc/hqdefault.jpg?sqp=1", MusicCatalog.largeArtwork("https://i.ytimg.com/vi/abc/default.jpg?sqp=1"))
+        assertEquals("https://i.ytimg.com/vi/abc/sddefault.jpg", MusicCatalog.largeArtwork("https://i.ytimg.com/vi/abc/sddefault.jpg"))
+    }
 }

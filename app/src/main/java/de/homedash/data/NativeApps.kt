@@ -62,7 +62,7 @@ class NativeApps(private val context: Context) {
             val launchable = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             context.packageManager.queryIntentActivities(launchable, 0)
                 .map { it.activityInfo.applicationInfo }
-                .filter { it.packageName != context.packageName }
+                .filter { it.packageName != context.packageName && it.packageName != YOUTUBE_MUSIC_PACKAGE }
                 .distinctBy { it.packageName }
                 .map { it.toNativeApp() }
                 .sortedBy { it.label.lowercase() }

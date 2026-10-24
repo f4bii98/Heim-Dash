@@ -25,9 +25,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.app.NotificationManagerCompat
 
+/** YouTube Music spielt HeimDash selbst ab; die offizielle App wird weder angezeigt noch gesteuert. */
+const val YOUTUBE_MUSIC_PACKAGE = "com.google.android.apps.youtube.music"
+
 /** Musik-Apps, die das Widget direkt öffnen kann. Alle melden ihre Wiedergabe über eine MediaSession. */
 enum class MusicApp(val label: String, val packageName: String) {
-    YouTubeMusic("YouTube Music", "com.google.android.apps.youtube.music"),
     Spotify("Spotify", "com.spotify.music"),
     AppleMusic("Apple Music", "com.apple.android.music"),
 }
@@ -57,7 +59,7 @@ data class Echo(val entityId: String, val deviceId: String, val name: String, va
 class MediaListener : NotificationListenerService()
 
 /**
- * Liest und steuert, was auf dem Tablet läuft – egal ob YouTube Music, Spotify oder Apple Music.
+ * Liest und steuert, was andere Apps auf dem Tablet abspielen, z. B. Spotify oder Apple Music.
  * Der Ton geht dorthin, wo Android ihn hinschickt: Tablet-Lautsprecher oder ein per Bluetooth
  * gekoppelter Lautsprecher wie ein Echo. Cast oder Spotify Connect wird als „Streaming“ angezeigt.
  *
@@ -114,7 +116,7 @@ class Playback(private val context: Context) {
     private var coverBitmap: Bitmap? = null
     private var coverImage: ImageBitmap? = null
 
-    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { pick(it.orEmpty()) }
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { pick(it.orEmpty().filter { c -> c.packageName != YOUTUBE_MUSIC_PACKAGE }) }
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) = refresh()
         override fun onMetadataChanged(metadata: MediaMetadata?) = refresh()
@@ -186,7 +188,7 @@ class Playback(private val context: Context) {
 
     /** Öffnet die App, die zuletzt gespielt hat, sonst die erste installierte. */
     fun openPlayer() {
-        val pkg = selectedApp?.packageName ?: controller?.packageName ?: MusicApp.entries.firstOrNull(::isInstalled)?.packageName ?: MusicApp.YouTubeMusic.packageName
+        val pkg = selectedApp?.packageName ?: controller?.packageName ?: MusicApp.entries.firstOrNull(::isInstalled)?.packageName ?: MusicApp.Spotify.packageName
         launch(pkg)
     }
 
@@ -250,7 +252,7 @@ class Playback(private val context: Context) {
 
     private fun activeSessions(): List<MediaController> =
         try {
-            sessions.getActiveSessions(listener)
+            sessions.getActiveSessions(listener).filter { it.packageName != YOUTUBE_MUSIC_PACKAGE }
         } catch (_: SecurityException) {
             emptyList()
         }
