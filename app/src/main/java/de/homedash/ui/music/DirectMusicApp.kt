@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -46,6 +47,7 @@ fun MusicApp(modifier: Modifier = Modifier) {
     var refresh by remember { mutableIntStateOf(0) }
     var showQueue by remember { mutableStateOf(false) }
     var signOut by remember { mutableStateOf(false) }
+    var relogin by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var moreJob by remember { mutableStateOf<Job?>(null) }
     val account = DirectMusic.accountName
@@ -68,10 +70,17 @@ fun MusicApp(modifier: Modifier = Modifier) {
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("YouTube Music", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                if (account != null) {
-                    Text(account, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 190.dp))
-                    TextButton(onClick = { login = true }) { Text("Neu anmelden") }
-                    TextButton(onClick = { signOut = true }) { Text("Abmelden") }
+                if (account != null) Box {
+                    var profile by remember { mutableStateOf(false) }
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFB04FD8)).clickable { profile = true }, contentAlignment = Alignment.Center) {
+                        Text(account.trim().take(1).uppercase(), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    }
+                    DropdownMenu(profile, { profile = false }) {
+                        Text(account, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 260.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        HorizontalDivider()
+                        DropdownMenuItem({ Text("Neu anmelden") }, { profile = false; relogin = true })
+                        DropdownMenuItem({ Text("Abmelden") }, { profile = false; signOut = true })
+                    }
                 }
             }
             if (account == null) {
@@ -140,6 +149,8 @@ fun MusicApp(modifier: Modifier = Modifier) {
     }
     if (signOut) AlertDialog(onDismissRequest = { signOut = false }, title = { Text("YouTube Music abmelden?") }, text = { Text("Die Wiedergabe endet und der gespeicherte Kontozugang wird von diesem Tablet gelöscht.") },
         confirmButton = { TextButton(onClick = { DirectMusic.logout(); signOut = false }) { Text("Abmelden") } }, dismissButton = { TextButton(onClick = { signOut = false }) { Text("Abbrechen") } })
+    if (relogin) AlertDialog(onDismissRequest = { relogin = false }, title = { Text("Neu bei YouTube Music anmelden?") }, text = { Text("Das aktuelle Konto bleibt verbunden, bis die neue Anmeldung erfolgreich ist.") },
+        confirmButton = { TextButton(onClick = { relogin = false; login = true }) { Text("Neu anmelden") } }, dismissButton = { TextButton(onClick = { relogin = false }) { Text("Abbrechen") } })
 }
 
 @Composable
