@@ -685,7 +685,7 @@ private fun NowPlayingWidget(playback: Playback, modifier: Modifier) {
             )
         }
         var choosing by remember { mutableStateOf(false) }
-        Text(
+        if (!choosing) Text(
             playback.connecting?.let { "Verbinde …" } ?: playback.output,
             fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier
