@@ -3,6 +3,10 @@
 
     <!-- Verbindung zu Home Assistant im Heimnetz (siehe data/HomeAssistant.kt) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Ab Android 17 nötig, um Geräte im Heimnetz zu erreichen und Home Assistant per mDNS zu finden -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
@@ -56,6 +60,8 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <service android:name=".data.TabletAudioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <!-- Zugriff auf die MediaSessions der Musik-Apps (siehe data/Playback.kt) -->
         <service

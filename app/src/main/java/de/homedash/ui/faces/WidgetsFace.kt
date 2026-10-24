@@ -191,6 +191,10 @@ private fun NumberedClock(modifier: Modifier, accent: Color) {
 
 @Composable
 private fun MusicWidget(home: HomeState, accent: Color, h: Float) {
+    if (de.homedash.data.HaMusic.dashboardMode) {
+        de.homedash.ui.music.HomeAssistantMusicWidget(Modifier.fillMaxSize())
+        return
+    }
     val playback = de.homedash.ui.music.rememberDevicePlayback()
     val info = playback.current
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {

@@ -660,6 +660,10 @@ private fun HomeSummaryWidget(home: HomeState, modifier: Modifier) {
 /** Zeigt und steuert, was YouTube Music, Spotify oder Apple Music gerade auf dem Tablet spielen. */
 @Composable
 private fun NowPlayingWidget(playback: Playback, modifier: Modifier) {
+    if (de.homedash.data.HaMusic.dashboardMode) {
+        de.homedash.ui.music.HomeAssistantMusicWidget(modifier)
+        return
+    }
     val info = playback.current
     Box(modifier.background(Brush.linearGradient(listOf(Color(0xFFFF9A6B), Color(0xFFD9467A), Color(0xFF6A3FC2))))) {
         if (info?.art != null) {

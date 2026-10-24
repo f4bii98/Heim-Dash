@@ -1,6 +1,11 @@
 package de.homedash.data
 
 import android.content.Context
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +19,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -69,6 +76,7 @@ object HomeAssistant : HomeRemote {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var store: HaCredentialStore
     private var home: HomeState? = null
+    private var receiverRetained = false
     private var session: Session? = null
     private var connectJob: Job? = null
 
@@ -76,18 +84,20 @@ object HomeAssistant : HomeRemote {
         if (::store.isInitialized) return
         store = HaCredentialStore(context.applicationContext)
         credentials = store.load()
+        HaMusic.init(context)
+        TabletAudio.init(context)
     }
 
     /** Verbindet das Zuhause der Oberfläche; ohne gespeicherten Zugang bleibt die Demo. */
     fun attach(home: HomeState) {
         this.home = home
-        connect()
+        if (connectJob?.isActive != true) connect() else session?.publish()
     }
 
     fun detach(home: HomeState) {
         if (this.home !== home) return
         this.home = null
-        stopSession()
+        if (!receiverRetained) stopSession()
     }
 
     /** Prüft einen neuen Zugang, speichert ihn und verbindet. Liefert eine Fehlermeldung oder null. */
@@ -108,6 +118,8 @@ object HomeAssistant : HomeRemote {
         stopSession()
         locationName = null
         echos = emptyList()
+        HaMusic.clear()
+        TabletAudio.stop()
         status = HaStatus.Off
         home?.resetToDemo()
         if (old != null) scope.launch { auth.revoke(old) }
@@ -118,11 +130,63 @@ object HomeAssistant : HomeRemote {
         connectJob = null
         session?.close()
         session = null
+        HaMusic.clear()
+        TabletAudio.connectionLost()
+    }
+
+    internal fun retainMusicReceiver(retain: Boolean) {
+        receiverRetained = retain
+        if (retain && connectJob?.isActive != true) connect()
+        if (!retain && home == null) stopSession()
+        session?.let { s -> scope.launch { s.updateReceiver() } }
+    }
+
+    /** Reload the encrypted saved account without requiring the server to be reachable. */
+    internal fun reloadSavedCredentials() {
+        credentials = store.load()
+        connect()
+    }
+
+    suspend fun musicRequest(message: JSONObject): JSONObject {
+        check(status == HaStatus.Connected) { "Home Assistant ist nicht verbunden." }
+        return (session ?: error("Home Assistant ist nicht verbunden.")).request(message)
+    }
+
+    suspend fun musicArtwork(path: String): ImageBitmap? {
+        val creds = freshCredentials() ?: return null
+        val base = creds.url.toHttpUrlOrNull() ?: return null
+        val url = base.resolve(path) ?: return null
+        val builder = Request.Builder().url(url)
+        if (url.scheme == base.scheme && url.host == base.host && url.port == base.port) {
+            builder.header("Authorization", "Bearer ${creds.accessToken}")
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                http.newCall(builder.build()).execute().use { response ->
+                    if (!response.isSuccessful) return@use null
+                    val bytes = response.body.byteStream().use stream@{ input ->
+                        val output = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(8192)
+                        while (true) {
+                            val count = input.read(chunk)
+                            if (count < 0) break
+                            if (output.size() + count > 4 * 1024 * 1024) return@stream null
+                            output.write(chunk, 0, count)
+                        }
+                        output.toByteArray()
+                    } ?: return@use null
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    val options = BitmapFactory.Options().apply { inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / 512).coerceAtLeast(1) }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+                }
+            }.getOrNull()
+        }
     }
 
     private fun connect() {
         stopSession()
-        if (credentials == null || home == null) {
+        if (credentials == null || (home == null && !receiverRetained)) {
             status = HaStatus.Off
             return
         }
@@ -135,6 +199,8 @@ object HomeAssistant : HomeRemote {
                 session = s
                 val reason = s.run()
                 session = null
+                HaMusic.clear()
+                TabletAudio.connectionLost()
                 if (reason == Session.End.AuthInvalid) {
                     // Abgelaufenes Token: einmal erneuern; geht das nicht, muss sich die Person neu anmelden.
                     if (creds.refreshToken == null || refreshed(creds) == null) {
@@ -249,6 +315,28 @@ object HomeAssistant : HomeRemote {
         private var socket: WebSocket? = null
         private var connected = false
         private var stateChangedSub = -1
+        private var receiverSub = -1
+        private val receiverLock = Mutex()
+
+        suspend fun updateReceiver() = receiverLock.withLock {
+            if (!connected) return@withLock
+            if (receiverRetained && receiverSub == -1) {
+                try {
+                    val result = request(JSONObject().put("type", "homedash_player/subscribe").put("tablet_id", TabletAudio.id))
+                    receiverSub = result.getInt("id")
+                    TabletAudio.connected = true
+                    TabletAudio.report()
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    TabletAudio.connectionError()
+                }
+            } else if (!receiverRetained && receiverSub != -1) {
+                val old = receiverSub
+                receiverSub = -1
+                runCatching { request(JSONObject().put("type", "unsubscribe_events").put("subscription", old)) }
+                TabletAudio.connected = false
+            }
+        }
         private val registrySubs = HashSet<Int>()
         private var reloadJob: Job? = null
 
@@ -285,6 +373,7 @@ object HomeAssistant : HomeRemote {
             }
             connected = true
             status = HaStatus.Connected
+            updateReceiver()
             closed.await()
             return End.WasConnected
         }
@@ -330,8 +419,10 @@ object HomeAssistant : HomeRemote {
             val result = CompletableDeferred<JSONObject>()
             val id = nextId.getAndIncrement()
             pending[id] = result
-            socket?.send(message.put("id", id).toString())
-            return withTimeout(20_000) { result.await() }
+            try {
+                check(socket?.send(message.put("id", id).toString()) == true) { "Verbindung geschlossen" }
+                return withTimeout(30_000) { result.await() }
+            } finally { pending.remove(id) }
         }
 
         private fun handle(message: JSONObject) {
@@ -358,6 +449,7 @@ object HomeAssistant : HomeRemote {
                 "event" -> {
                     val event = message.optJSONObject("event") ?: return
                     val id = message.optInt("id")
+                    if (id == receiverSub) TabletAudio.handle(event)
                     if (id == stateChangedSub) onStateChanged(event.optJSONObject("data") ?: return)
                     if (id in registrySubs) scheduleReload()
                 }
@@ -394,7 +486,8 @@ object HomeAssistant : HomeRemote {
             }
         }
 
-        private fun publish() {
+        fun publish() {
+            HaMusic.publish(states.values, registry.platforms)
             val target = home ?: return
             val devices = states.values.mapNotNull { registry.device(it) }.sortedWith(compareBy({ it.roomId }, { it.kind.ordinal }, { it.name }))
             val favorites = registry.favoriteIds.takeIf { it.isNotEmpty() } ?: defaultFavorites(devices)
@@ -421,6 +514,7 @@ object HomeAssistant : HomeRemote {
             }
             val known = states.containsKey(id)
             states[id] = newState
+            if (id.startsWith("media_player.")) HaMusic.publish(states.values, registry.platforms)
             if (!known) return publish()
             val target = home ?: return
             val previous = target.device(id) ?: return
@@ -443,6 +537,8 @@ object HomeAssistant : HomeRemote {
         private val favoriteLabels = buildSet {
             labels.forEachObject { if (it.optString("name").lowercase(Locale.ROOT) in FavoriteLabelNames) add(it.getString("label_id")) }
         }
+
+        val platforms = entries.mapValues { it.value.optString("platform") }
 
         /** Einträge mit dem Label „Favorit“; sie erscheinen auf dem Home-Face. */
         val favoriteIds: Set<String> = entries.values

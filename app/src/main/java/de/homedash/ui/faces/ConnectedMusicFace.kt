@@ -23,6 +23,12 @@ import de.homedash.ui.music.rememberDevicePlayback
 
 @Composable
 fun MusicFace(modifier: Modifier = Modifier) {
+    if (de.homedash.data.HaMusic.dashboardMode) {
+        BoxWithConstraints(modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+            de.homedash.ui.music.HomeAssistantMusicWidget(Modifier.size(minOf(maxWidth, maxHeight) * 0.9f).clip(RoundedCornerShape(28.dp)))
+        }
+        return
+    }
     val playback = rememberDevicePlayback()
     val info = playback.current
     BoxWithConstraints(modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {

@@ -17,3 +17,7 @@ secrets.properties
 
 # macOS
 .DS_Store
+
+# Python integration and test caches
+__pycache__/
+*.py[cod]

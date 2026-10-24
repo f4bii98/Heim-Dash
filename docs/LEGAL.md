@@ -50,3 +50,7 @@ Empfehlung: **Apache License 2.0** – erlaubt freie Nutzung, enthält eine Pate
 ## 6. Haftung
 
 README und Lizenz enthalten den üblichen Haftungsausschluss. Zusätzlich: Hinweis, dass Aktionen wie Türen öffnen oder Alarm ausschalten auf eigenes Risiko konfiguriert werden und standardmäßig eine Bestätigung verlangen.
+
+## 7. Optionale YouTube-Music-Anbindung
+
+Die gesonderte Prüfung steht in [MUSIC.md](MUSIC.md#legal-review--2026-10-24). Kein Code des externen `ytube_music_player` wird übernommen oder als Apache 2.0 ausgegeben. Serverbetrieb und Kontoanmeldung sind getrennte Einrichtungsschritte. YouTube-Premium und ein öffentliches GitHub-Repository sind keine pauschale Erlaubnis für automatisierte Zugriffe oder die Weiterverbreitung eines Streamingprodukts. Eine allgemeine Rechtsfreigabe wird nicht behauptet.

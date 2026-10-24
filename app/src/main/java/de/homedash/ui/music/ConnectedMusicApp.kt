@@ -25,7 +25,7 @@ import de.homedash.data.MusicApp as MusicProvider
 
 /** Official music apps own login and audio; Home-Dash controls their Android media sessions. */
 @Composable
-fun MusicApp(modifier: Modifier = Modifier) {
+fun DeviceMusicApp(modifier: Modifier = Modifier) {
     val playback = rememberDevicePlayback()
     val info = playback.current
     var showQueue by remember { mutableStateOf(false) }

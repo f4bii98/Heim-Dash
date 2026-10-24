@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Die Kalender-Freigabe kann sich inzwischen geändert haben, z. B. in den Android-Einstellungen.
         Calendars.refresh()
+        de.homedash.data.TabletAudio.restore()
     }
 
     @Deprecated("Die Einrichtungsseiten von Widgets lassen sich nur so starten (AppWidgetHost).")
