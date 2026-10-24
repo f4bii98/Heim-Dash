@@ -42,12 +42,14 @@ class YouTubeMusicClient(context: Context) {
     private val extractor = InnerTubeExtractor(YtConfigParserImpl(http, tube, configs, cipherService = cipher), cipher, tube, tokenProvider = tokenProvider)
 
     fun account(account: YouTubeAccount?) {
-        tube.replaceSession(cookie = account?.cookie, visitorData = account?.visitor, dataSyncId = account?.dataSyncId, authUser = account?.authUser ?: "0", useLoginForBrowse = account != null)
+        // ytcfg's DATASYNC_ID looks like "<id>||"; InnerTube answers 500 unless only the part before "||" is sent.
+        val dataSyncId = account?.dataSyncId?.substringBefore("||")?.takeIf { it.isNotBlank() }
+        tube.replaceSession(cookie = account?.cookie, visitorData = account?.visitor, dataSyncId = dataSyncId,authUser = account?.authUser ?: "0", useLoginForBrowse = account != null)
         tube.useLoginForBrowse = account != null
     }
     suspend fun accountName(): String = withContext(Dispatchers.IO) {
         val response = tube.accountMenu(YouTubeClient.WEB_REMIX)
-        check(response.status.value == 200)
+        check(response.status.value == 200) { "account_menu HTTP ${response.status.value} ${response.headers["Location"]?.substringBefore('?').orEmpty()}" }
         val header = MusicCatalog.findObject(JSONObject(response.bodyAsText()), "activeAccountHeaderRenderer") ?: error("Account not authenticated")
         MusicCatalog.text(header.optJSONObject("accountName")).ifBlank { error("Account not authenticated") }
     }

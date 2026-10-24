@@ -51,7 +51,10 @@ internal fun YouTubeLogin(onDone: () -> Unit, modifier: Modifier = Modifier) {
                             DirectMusic.connect(cookie, json.optString("visitor").takeUnless { it.isBlank() || it == "null" }, json.optString("sync").takeUnless { it.isBlank() || it == "null" }, json.optString("user", "0"))
                             onDone()
                         } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { error = "Das Konto konnte nicht bestätigt werden. Prüfe die Anmeldung und tippe auf Konto übernehmen." }
+                        catch (e: Exception) {
+                            // Type and message only; never the cookie or response body.
+                            android.util.Log.w("YouTubeLogin", "Konto nicht bestätigt: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
+                            error ="Das Konto konnte nicht bestätigt werden. Prüfe die Anmeldung und tippe auf Konto übernehmen." }
                         finally { busy = false }
                         return@launch
                     }
@@ -99,9 +102,9 @@ internal fun YouTubeLogin(onDone: () -> Unit, modifier: Modifier = Modifier) {
                 }
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        if (!request.isForMainFrame) return false
+                        if (!request.isForMainFrame || request.url.toString() == "about:blank") return false
                         val permitted = allowedLoginUrl(request.url.toString())
-                        if (!permitted) error = "Dieser Link gehört nicht zur Anmeldung und wird hier nicht geöffnet."
+                        if (!permitted) error = "Dieser Link (${request.url.host ?: request.url.scheme}) gehört nicht zur Anmeldung und wird hier nicht geöffnet."
                         return !permitted
                     }
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { error = null }
