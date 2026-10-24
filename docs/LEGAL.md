@@ -18,6 +18,8 @@ Ziel: Das Projekt soll jederzeit öffentlich auf GitHub stehen können, in Deuts
 
 ## 2. Lizenzen von Abhängigkeiten
 
+Für die direkte YouTube-Music-Anbindung sind zusätzlich GPLv3-Abhängigkeiten ausdrücklich freigegeben; die Android-App wird entsprechend unter GPLv3 ausgeliefert.
+
 Jede Bibliothek, Schrift, jedes Icon-Set und Modell wird vor der Aufnahme geprüft und in `THIRD_PARTY_NOTICES.md` eingetragen.
 
 | Erlaubt | Mit Vorsicht | Nicht aufnehmen |
@@ -45,7 +47,7 @@ Das Projekt selbst verarbeitet keine Daten für Dritte. Wer es betreibt, ist fü
 
 ## 5. Projektlizenz
 
-Empfehlung: **Apache License 2.0** – erlaubt freie Nutzung, enthält eine Patentklausel und ist mit allen geplanten Abhängigkeiten verträglich. Alternative: MIT (kürzer, ohne Patentklausel).
+Aktueller Stand: **GPL-3.0-only für die kombinierte Android-App**. Die direkte YouTube-Music-Anbindung verwendet GPLv3-Komponenten; die Lizenzumstellung wurde vom Projektinhaber freigegeben. Frühere Apache-2.0-Lizenzhinweise werden erhalten. Die ursprüngliche Empfehlung war **Apache License 2.0** – erlaubt freie Nutzung, enthält eine Patentklausel und ist mit allen geplanten Abhängigkeiten verträglich. Alternative: MIT (kürzer, ohne Patentklausel).
 
 ## 6. Haftung
 

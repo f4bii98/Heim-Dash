@@ -35,7 +35,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 @Composable
-fun MusicApp(modifier: Modifier = Modifier) {
+fun HomeAssistantMusicApp(modifier: Modifier = Modifier) {
     Column(modifier.fillMaxSize().background(Color(0xFF131724))) {
         Row(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 80.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             FilterChip(HaMusic.dashboardMode, { HaMusic.dashboard(true) }, label = { Text("YouTube Music") })

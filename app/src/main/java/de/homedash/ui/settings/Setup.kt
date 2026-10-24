@@ -67,7 +67,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -130,16 +129,17 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
         widgetProbe.release()
         checks++
     }
-    val playback = remember { Playback(context.applicationContext) }
     val requestCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         Calendars.refresh()
         checks++
     }
 
+    var connectingMusic by remember { mutableStateOf(false) }
+    val musicConnected = de.homedash.data.ytmusic.DirectMusic.connected
     var connectingHa by remember { mutableStateOf(false) }
     val haConfigured = HomeAssistant.configured
 
-    val steps = remember(checks, connectingHa, haConfigured) {
+    val steps = remember(checks, connectingHa, haConfigured, musicConnected) {
         listOf(
             SetupStep(
                 R.drawable.ic_home, listOf(Color(0xFF6AB8FF), Color(0xFF1F6FEB)), "Startbildschirm",
@@ -150,9 +150,10 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
             ),
             SetupStep(
                 R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B)), "Musik",
-                "Steuert YouTube Music und Spotify im Hintergrund. Zur Anmeldung und Musikauswahl öffnest du die jeweilige App.",
-                done = context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context),
-                action = playback::requestAccess,
+                "Verbinde YouTube Music direkt auf diesem Tablet. Suche, Playlists und Wiedergabe bleiben in Home-Dash.",
+                done = musicConnected,
+                action = { connectingMusic = true },
+                actionLabel = "YouTube Music verbinden",
             ),
             SetupStep(
                 R.drawable.ic_calendar_month, listOf(Color(0xFFFFA25C), Color(0xFFF0532B)), "Kalender",
@@ -175,6 +176,11 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
                 form = if (connectingHa && !haConfigured) ({ HomeAssistantConnect() }) else null,
             ),
         )
+    }
+
+    if (connectingMusic) {
+        de.homedash.ui.music.YouTubeLogin(onDone = { connectingMusic = false }, modifier.fillMaxSize().background(Color(0xFF131724)).padding(24.dp))
+        return
     }
 
     // Seiten: Begrüßung, die Schritte, Abschluss.

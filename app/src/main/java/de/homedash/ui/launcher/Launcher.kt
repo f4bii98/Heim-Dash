@@ -254,7 +254,7 @@ fun AppGrid(
                                     GridItem.NowPlaying -> WidgetFrame(
                                         "Musik", w, h,
                                         onClick = { onOpen(AppId.Music) },
-                                    ) { NowPlayingWidget(playback, it) }
+                                    ) { NowPlayingWidget(it) }
                                     GridItem.Events -> WidgetFrame("Kalender", w, h, onClick = { onOpen(AppId.Calendar) }) { EventsWidget(it) }
                                     GridItem.HomeSummary -> WidgetFrame("Home", w, h, onClick = { onOpen(AppId.Home) }) { HomeSummaryWidget(home, it) }
                                 }
@@ -657,61 +657,10 @@ private fun HomeSummaryWidget(home: HomeState, modifier: Modifier) {
     }
 }
 
-/** Zeigt und steuert, was YouTube Music, Spotify oder Apple Music gerade auf dem Tablet spielen. */
+/** Shares the app-owned player; no notification-listener permission or HA required. */
 @Composable
-private fun NowPlayingWidget(playback: Playback, modifier: Modifier) {
-    if (de.homedash.data.HaMusic.dashboardMode) {
-        de.homedash.ui.music.HomeAssistantMusicWidget(modifier)
-        return
-    }
-    val info = playback.current
-    Box(modifier.background(Brush.linearGradient(listOf(Color(0xFFFF9A6B), Color(0xFFD9467A), Color(0xFF6A3FC2))))) {
-        if (info?.art != null) {
-            Image(info.art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else {
-            Icon(
-                painterResource(R.drawable.ic_music_note), null,
-                tint = Color.White.copy(alpha = 0.35f),
-                modifier = Modifier.align(Alignment.Center).size(120.dp),
-            )
-        }
-        var choosing by remember { mutableStateOf(false) }
-        if (!choosing) Text(
-            playback.connecting?.let { "Verbinde …" } ?: playback.output,
-            fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(14.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.3f))
-                .pressable(pressedScale = 0.9f, onClick = { choosing = true })
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        )
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))))
-                .padding(start = 20.dp, end = 14.dp, top = 28.dp, bottom = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val (title, subtitle) = when {
-                !playback.hasAccess -> "Musik verbinden" to "Zugriff erlauben"
-                info == null -> "Nichts läuft" to "Tippen zum Öffnen"
-                else -> info.title to listOf(info.artist, info.app).filter { it.isNotBlank() }.joinToString(" · ")
-            }
-            Column(Modifier.weight(1f)) {
-                Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(subtitle, fontSize = 15.sp, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (info != null) {
-                TransportButton(R.drawable.ic_skip_previous, "Zurück", 40.dp, playback::previous)
-                TransportButton(if (info.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (info.playing) "Pause" else "Abspielen", 48.dp, playback::toggle)
-                TransportButton(R.drawable.ic_skip_next, "Weiter", 40.dp, playback::next)
-            }
-        }
-        if (choosing) OutputChooser(playback, onClose = { choosing = false }, Modifier.fillMaxSize())
-    }
+private fun NowPlayingWidget(modifier: Modifier) {
+    de.homedash.ui.music.DirectMusicWidget(modifier)
 }
 
 /**

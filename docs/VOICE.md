@@ -1,5 +1,7 @@
 # Sprache: Wakeword und Gespräch ohne Home Assistant Voice
 
+> Historischer Entwurf. Der [konkrete Plan für KI, Sprache und persönliche Gesichtserkennung vom 24.10.2026](AI-VOICE-IDENTITY-PLAN.md) ersetzt die folgenden Auswahl-, Kosten- und Verhaltensannahmen. Insbesondere sind Wakeword-Lizenz/Tarif, Latenz, Offline-Fähigkeit und Sprachunterbrechung vor Umsetzung zu prüfen.
+
 Home Assistant bleibt nur für Geräte zuständig. Die gesamte Sprachkette läuft in der App und spricht direkt mit den KI-Anbietern.
 
 ## Ablauf

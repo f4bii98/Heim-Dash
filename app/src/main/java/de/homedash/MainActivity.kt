@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        de.homedash.data.ytmusic.DirectMusic.init(this)
         Calendars.init(this)
         HomeAssistant.init(this)
         enableEdgeToEdge()

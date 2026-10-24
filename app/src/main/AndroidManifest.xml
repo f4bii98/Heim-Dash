@@ -61,6 +61,10 @@
             </intent-filter>
         </activity>
 
+        <service android:name=".data.ytmusic.DirectMusicService" android:exported="false" android:foregroundServiceType="mediaPlayback">
+            <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
+        </service>
+
         <service android:name=".data.TabletAudioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <!-- Zugriff auf die MediaSessions der Musik-Apps (siehe data/Playback.kt) -->

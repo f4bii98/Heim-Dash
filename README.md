@@ -6,7 +6,7 @@
 
 Ein natives Smart-Home-Dashboard für Android — mit Home Assistant, anpassbaren Startansichten, Musik, Kalender und deinen Lieblings-Apps.
 
-**Android 12+ · Kotlin & Jetpack Compose · Apache 2.0 · In Entwicklung**
+**Android 12+ · Kotlin & Jetpack Compose · GPLv3 · In Entwicklung**
 
 [Die Idee](#die-idee) · [Funktionsumfang](#funktionsumfang) · [Erste Schritte](#erste-schritte) · [Entwicklung](#entwicklung) · [Roadmap](#roadmap)
 
@@ -20,7 +20,7 @@ Ein Tablet an der Wand oder auf dem Sideboard kann mehr sein als ein Bildschirm 
 
 Inspiriert vom Home-Hub-Bedienkonzept, das diesem Projekt unter dem Namen „Apple HomeView“ als Referenz dient, verfolgt HeimDash eine eigene Umsetzung für normale Android-Tablets: mit einer eigenen Oberfläche, frei wählbaren Apps und Home Assistant als Verbindung zum Zuhause.
 
-Das Projekt ist eine native Android-App mit Jetpack Compose. Die Oberfläche wird direkt auf dem Tablet gezeichnet; ein Browser oder eine WebView ist dafür nicht erforderlich.
+Das Projekt ist eine native Android-App mit Jetpack Compose. Die Oberfläche wird direkt auf dem Tablet gezeichnet. Für die einmalige YouTube-Music-Anmeldung wird eine eingebettete Webansicht verwendet.
 
 > **Projektstatus:** HeimDash befindet sich in früher, aktiver Entwicklung. Die Verbindung zu Home Assistant und mehrere Alltagsfunktionen sind implementiert. Andere Ansichten zeigen noch Beispieldaten oder demonstrieren geplante Funktionen. Die Übersicht unten beschreibt diesen Unterschied ausdrücklich.
 >
@@ -45,7 +45,7 @@ Das Projekt ist eine native Android-App mit Jetpack Compose. Die Oberfläche wir
 | **Faces** | Auswahl und Anpassung verschiedener Startansichten, unter anderem Uhren, Weltuhr, Kalender, Musik und Widgets. Die Auswahl wird lokal gespeichert. |
 | **Home Assistant** | Serversuche im lokalen Netzwerk, Anmeldung mit Benutzername und Passwort einschließlich Authenticator-Code oder alternativ mit langlebigem Token. Live-Zustände über WebSocket und automatische Wiederverbindung. |
 | **Geräte und Szenen** | Räume, Szenen und Kacheln für unterstützte Entitäten. Ein-/Ausschalten sowie passende Detailfunktionen, etwa Lichthelligkeit, Rollladenposition und Heizungs-Solltemperatur. |
-| **Musik** | Eigene YouTube-Music-Bibliothek und Suche über eine separat einzurichtende Home-Assistant-Integration; generischer Tablet-Audioempfänger enthalten. Daneben Steuerung aktiver Android-Mediensitzungen, etwa Spotify. Einrichtung und Live-Kontotest erforderlich, siehe [Musik](docs/MUSIC.md). |
+| **Musik** | Direkter YouTube-Music-Client mit Anmeldung am Tablet, nativer Suche, Bibliothek, Playlists, Warteschlange und eigenem Audioplayer. Kein Home Assistant oder zusätzlicher Server erforderlich. Live-Kontotest noch erforderlich, siehe [Musik](docs/MUSIC.md). |
 | **Kalender** | Lesender Zugriff auf die von Android synchronisierten Kalender. Ohne Freigabe oder eingerichtete Kalender werden Beispieltermine angezeigt. |
 | **Android-Apps und Widgets** | Installierte Apps im Raster anheften und Android-Widgets einbinden. Geteilter Bildschirm und Fenstermodus hängen vom Tablet ab. |
 | **Timer und Display** | Timer-Oberfläche, Rückkehr zu den Faces bei Inaktivität sowie Abdunklung und leichter Bildversatz im Ruhezustand. Das Display bleibt bei geöffneter App eingeschaltet. |
@@ -68,7 +68,7 @@ Die aktuelle Geräteabbildung berücksichtigt `light`, `switch`, `input_boolean`
 
 - Ein **Android-Tablet mit Android 12 oder neuer** (API 31+). Die App ist aktuell auf Querformat ausgelegt.
 - Für echte Smart-Home-Geräte: eine laufende **Home-Assistant-Installation**, die vom Tablet aus erreichbar ist, und ein passender Benutzerzugang.
-- Für YouTube Music im Dashboard: die separat konfigurierte yTube-Music-Integration auf Home Assistant, für Ausgabe auf dem Tablet zusätzlich die hier enthaltene Home-Dash Tablet Player-Integration. Für den Android-App-Modus: eine separat installierte Musik-App.
+- Für YouTube Music: Internetzugang, ein YouTube-Music-Konto und ein aktueller Android-System-WebView für die Anmeldung am Tablet.
 - Für eigene Termine: ein auf Android eingerichtetes Kalenderkonto mit synchronisierten Kalendern.
 
 Home Assistant, Musik und Kalender sind für das Ausprobieren der Demo nicht erforderlich. Ein KI-API-Schlüssel wird aktuell nicht benötigt.
@@ -116,11 +116,9 @@ Die App speichert Zugriffstokens verschlüsselt mit einem Schlüssel aus dem And
 
 ### 4. Musik und Kalender einrichten
 
-**YouTube Music im Dashboard:** Die eigene Bibliothek, Suche, Musikauswahl und Wiedergabesteuerung nutzen eine separat konfigurierte Home-Assistant-Integration. Die native YouTube-Music-App wird dabei nicht geöffnet. Der mitgelieferte **Home-Dash Tablet Player** macht das Tablet zum Audioausgabegerät; vorhandene unterstützte Lautsprecher sind ebenfalls möglich. Kontoanmeldung und Ersteinrichtung erfolgen einmalig auf dem Server. Details: [Musik einrichten](docs/MUSIC.md).
+**YouTube Music:** Unter **Musik → YouTube Music verbinden** direkt am Tablet anmelden. Suche, Bibliothek, Playlists und Wiedergabe bleiben anschließend in der nativen HeimDash-Oberfläche. Der eigene Audioplayer läuft beim Navigieren weiter. Home Assistant und eine separat installierte Musik-App sind nicht nötig. Details und noch offene Live-Prüfungen: [Musik einrichten](docs/MUSIC.md).
 
-**Spotify / Tablet-Apps:** Der separate Android-App-Modus steuert laufende Mediensitzungen. Titel, Cover, Fortschritt und Warteschlange hängen von der Musik-App ab. Suche und Playlist-Auswahl bleiben in diesem Modus in der Original-App; eine Spotify-SDK- oder Web-API-Anbindung ist nicht enthalten.
-
-**Rechtliches:** Die externe YouTube-Integration verwendet inoffizielle Schnittstellen und wird nicht mit HeimDash ausgeliefert. Im geprüften Upstream wurde keine Lizenzdatei gefunden. Öffentliche Verfügbarkeit und Premium-Abo sind keine pauschale Freigabe für diese Zugriffsmethode. Siehe die [begrenzte Rechtsprüfung](docs/MUSIC.md#legal-review--2026-10-24).
+Die Integration verwendet inoffizielle YouTube-Schnittstellen. Google-Anmeldung und Streaming müssen mit dem eigenen Konto auf dem Zieltablet geprüft werden; ein erfolgreicher Build bestätigt diese noch nicht.
 
 **Kalender:** Das Kalenderkonto zuerst auf Android einrichten und synchronisieren lassen, dann den Kalenderzugriff im Assistenten freigeben. HeimDash liest Termine für Kalenderansicht, Faces und Widgets; es erstellt oder verändert keine Termine.
 
@@ -161,7 +159,7 @@ Android-Tablet · HeimDash
 | App und Oberfläche | Kotlin, Jetpack Compose, Material 3 und eigene UI-Komponenten |
 | Netzwerk | OkHttp, Home-Assistant-WebSocket-API und HTTP-Authentifizierung |
 | Zugangsdaten | AES-GCM-Verschlüsselung mit einem Schlüssel aus dem Android Keystore |
-| Musik | Home-Assistant-Medienbibliothek, authentifizierter Tablet-Audioempfänger; alternativ Android MediaSessions |
+| Musik | Direkter InnerTubeX-Client, lokaler Media3-Player; ältere HA-/MediaSession-Anbindung im Quellcode |
 | Kalender | Android Calendar Provider, nur lesend |
 | Widgets | Android AppWidgetHost |
 | Typografie und Symbole | Inter und Material Symbols Rounded |
@@ -228,7 +226,7 @@ Die README beschreibt den aktuellen Einstieg und Funktionsstand. Die vertiefende
 | --- | --- |
 | [Design](docs/DESIGN.md) | Bedienkonzept, Layouts, Animationen und Zielgeräte |
 | [Entwicklung auf dem Mac](docs/DEVELOPMENT.md) | Android Studio, Vorschau, Emulator und echtes Tablet; lokale Profilnamen sind Beispiele |
-| [Musik](docs/MUSIC.md) | YouTube-Music-Bibliothek, Tablet-Audioempfänger, Einrichtung, Tests und Rechtsprüfung |
+| [Musik](docs/MUSIC.md) | Direkte Tablet-Anmeldung, YouTube-Music-Client, Player, Tests und Grenzen |
 | [Sprache](docs/VOICE.md) | Konzept für Wakeword, Gesprächsmodus und Sprachanbieter |
 | [KI-Ansichten](docs/AI-VIEWS.md) | Konzept für strukturierte Inhalte in nativen Vorlagen |
 | [Repository-Regeln](docs/LEGAL.md) | Projektinterne Vorgaben zu Ressourcen, Lizenzen und Veröffentlichung |
@@ -241,7 +239,7 @@ Verwende für Screenshots möglichst die Demo. Entferne Tokens, Passwörter, per
 
 ## Lizenz und Quellen
 
-HeimDash steht unter der [Apache License 2.0](LICENSE). Für eingebundene Schriften, Grafiken und Bibliotheken gelten zusätzlich die jeweiligen Lizenzbedingungen; siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) und [licenses/](licenses/).
+Die Android-App wird unter der [GNU General Public License v3.0](LICENSE) ausgeliefert. Frühere Apache-2.0-Hinweise bleiben in [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt) erhalten. Für eingebundene Schriften, Grafiken und Bibliotheken gelten zusätzlich die jeweiligen Lizenzbedingungen; siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) und [licenses/](licenses/).
 
 Danke an **HouseView** von dandoingdev: Die Hintergrund-Geometrie und Farben wurden unter dessen MIT-Lizenz nach Kotlin portiert. Der Lizenztext ist unter [licenses/HouseView-MIT.txt](licenses/HouseView-MIT.txt) enthalten.
 
