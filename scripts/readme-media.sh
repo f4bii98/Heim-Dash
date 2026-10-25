@@ -55,21 +55,26 @@ reset_app() {
   adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 4
 }
 
+# App-Raster: Wischen muss in der Lücke zwischen den Kacheln beginnen, sonst fängt eine Kachel die Geste.
+open_grid() { swipe 59 96 59 20 500 2.5; }
+
 # ── Szenen ─────────────────────────────────────────────────────────────────────────────
 scene_faces() {
   reset_app; shot face-home
+  python3 "$ROOT/scripts/tablet-frame.py" "$OUT/face-home.png" "$OUT/face-home-framed.png"; echo "  → docs/media/face-home-framed.png"
   swipe 80 50 20 50; shot face-today
   swipe 80 50 20 50; shot face-clock
 }
-scene_grid() { reset_app; swipe 50 85 50 20 300 2; shot app-grid; }
-scene_controls() { reset_app; swipe 92 1 85 60 400 2; shot control-center; }
+scene_grid() { reset_app; open_grid; shot app-grid; }
+scene_profiles() { reset_app; open_grid; tap 93 10 2.5; shot profiles; }
+# TODO: Sobald der Rezept-Builder fertig ist, diese Szene durch ihn ersetzen (README: "Faces anpassen").
 scene_edit() { reset_app; hold 26 37; shot face-edit; }
-scene_home() { reset_app; swipe 50 85 50 20 300 2; tap 11 27 2.5; shot home-app; }
+scene_home() { reset_app; open_grid; tap 11 27 2.5; shot home-app; }
 gif_faces() { swipe 80 50 20 50 350 1.8; swipe 80 50 20 50 350 1.8; swipe 20 50 80 50 350 1.8; swipe 20 50 80 50 350 1.5; }
 scene_gesture_faces() { reset_app; gif gesture-faces gif_faces; }
-gif_grid() { swipe 50 85 50 20 400 2.2; swipe 50 20 50 85 400 1.5; }
+gif_grid() { swipe 59 96 59 20 500 2.2; swipe 50 20 50 85 400 1.5; }
 scene_gesture_grid() { reset_app; gif gesture-grid gif_grid; }
-SCENES=(faces grid controls edit home gesture_faces gesture_grid)
+SCENES=(faces grid profiles edit home gesture_faces gesture_grid)
 
 # ── Emulator vorbereiten ───────────────────────────────────────────────────────────────
 ensure_avd() {

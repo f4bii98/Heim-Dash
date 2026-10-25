@@ -14,7 +14,7 @@ Uhr, Termine, Musik und dein Zuhause – auf einen Blick, mit einem Tippen.
 
 <br><br>
 
-<img src="docs/media/face-home.png" alt="HeimDash Startansicht mit Thermostat, Uhr, Wetter und Gerätekacheln" width="860">
+<img src="docs/media/face-home-framed.png" alt="HeimDash auf einem Tablet: Startansicht mit Thermostat, Uhr, Wetter und Gerätekacheln" width="860">
 
 </div>
 
@@ -43,12 +43,12 @@ HeimDash verwandelt ein ganz normales Android-Tablet in einen Home-Hub für die 
   </tr>
   <tr>
     <td><img src="docs/media/home-app.png" alt="Räume und Geräte"></td>
-    <td><img src="docs/media/control-center.png" alt="Kontrollzentrum"></td>
+    <td><img src="docs/media/profiles.png" alt="Benutzerauswahl"></td>
     <td><img src="docs/media/face-edit.png" alt="Faces bearbeiten"></td>
   </tr>
   <tr>
     <td align="center"><sub>Dein Zuhause</sub></td>
-    <td align="center"><sub>Kontrollzentrum</sub></td>
+    <td align="center"><sub>Benutzer wechseln</sub></td>
     <td align="center"><sub>Faces anpassen</sub></td>
   </tr>
 </table>
