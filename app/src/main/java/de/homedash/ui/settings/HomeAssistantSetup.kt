@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,14 +82,20 @@ fun HomeAssistantConnect(modifier: Modifier = Modifier) {
     }
 
     // Ab Android 17 braucht der Zugriff aufs Heimnetz eine eigene Freigabe; ohne sie fragt Android bei jeder Suche nach einem Gerät.
+    // Gesucht wird erst auf Wunsch; erst dann fragt Android nach dem Zugriff aufs Heimnetz.
     var localNetwork by remember { mutableStateOf(hasLocalNetworkAccess(context)) }
-    val requestLocalNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { localNetwork = it }
-    LaunchedEffect(Unit) {
+    var searching by rememberSaveable { mutableStateOf(false) }
+    val requestLocalNetwork = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        localNetwork = it
+        if (!it) searching = false
+    }
+    fun search() {
+        searching = true
         if (!localNetwork) requestLocalNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
     val discovery = remember { HaDiscovery(context.applicationContext) }
-    DisposableEffect(discovery, localNetwork) {
-        if (localNetwork) discovery.start()
+    DisposableEffect(discovery, localNetwork, searching) {
+        if (localNetwork && searching) discovery.start()
         onDispose { discovery.stop() }
     }
 
@@ -142,6 +147,11 @@ fun HomeAssistantConnect(modifier: Modifier = Modifier) {
     }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (!searching) {
+            PillButton(R.drawable.ic_near_me, "Automatisch im Netzwerk suchen", onClick = ::search)
+        } else if (discovery.servers.isEmpty()) {
+            Text(if (localNetwork) "Suche Home Assistant im WLAN …" else "Erlaube den Zugriff aufs Heimnetz, um zu suchen.", fontSize = 16.sp, color = HdColors.TextSecondary)
+        }
         if (discovery.servers.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 discovery.servers.forEach { server ->

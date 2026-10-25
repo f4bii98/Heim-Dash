@@ -536,9 +536,9 @@ private fun WelcomePage(onStart: () -> Unit) {
                     Modifier
                         .size(260.dp)
                         .graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 0.9f }
-                        .background(Brush.radialGradient(listOf(Color(0x66FFC34D), Color.Transparent)), CircleShape),
+                        .background(Brush.radialGradient(listOf(Color(0x666AB8FF), Color.Transparent)), CircleShape),
                 )
-                Image(painterResource(R.drawable.app_home), contentDescription = null, modifier = Modifier.size(140.dp).clip(RoundedCornerShape(34.dp)))
+                Image(painterResource(R.drawable.app_heimdash), contentDescription = "HeimDash", modifier = Modifier.size(170.dp))
             }
             Spacer(Modifier.height(30.dp))
             Box(Modifier.height(96.dp), contentAlignment = Alignment.Center) {
@@ -671,10 +671,10 @@ private fun FinishPage(onComplete: () -> Unit) {
             val glow = homeNodes.indices.sumOf { linked(it).toDouble() }.toFloat() / homeNodes.size
             Box(
                 Modifier.size(220.dp).graphicsLayer { alpha = 0.3f + 0.7f * glow; scaleX = 0.9f + 0.2f * glow; scaleY = 0.9f + 0.2f * glow }
-                    .background(Brush.radialGradient(listOf(Color(0x80FFC34D), Color.Transparent)), CircleShape),
+                    .background(Brush.radialGradient(listOf(Color(0x806AB8FF), Color.Transparent)), CircleShape),
             )
             Box(contentAlignment = Alignment.BottomEnd) {
-                Image(painterResource(R.drawable.app_home), contentDescription = null, modifier = Modifier.size(120.dp).clip(RoundedCornerShape(30.dp)))
+                Image(painterResource(R.drawable.app_heimdash), contentDescription = "HeimDash", modifier = Modifier.size(140.dp))
                 androidx.compose.animation.AnimatedVisibility(done, enter = scaleIn(spring(dampingRatio = 0.5f)) + fadeIn()) {
                     CheckBadge(Modifier.offset(x = 10.dp, y = 10.dp), size = 40.dp)
                 }
