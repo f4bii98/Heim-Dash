@@ -13,6 +13,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -198,7 +207,10 @@ private val musicColors = listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))
  * Wird eine Freigabe erteilt, geht es von selbst weiter.
  */
 @Composable
-fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
+fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onReveal: () -> Unit = {}) {
+    // Am Ende zoomt die Einrichtung durch und gibt den Blick auf das App-Raster frei, das darunter schon geöffnet ist.
+    val reveal = remember { Animatable(0f) }
+    val revealScope = rememberCoroutineScope()
     val permissions = rememberPermissionSteps()
     val pages = remember {
         listOf(SetupPage.Welcome, SetupPage.Language, SetupPage.Permission(0), SetupPage.HomeAssistant, SetupPage.Music, SetupPage.Permission(1), SetupPage.Permission(2), SetupPage.Finish)
@@ -231,7 +243,7 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     // Die Einrichtung lässt sich nicht als Ganzes überspringen: Zurück blättert nur, auf der ersten Seite passiert nichts.
-    BackHandler(enabled = connecting == null) { if (index > 0) goTo(index - 1) }
+    BackHandler(enabled = connecting == null) { if (index > 0 && page != SetupPage.Finish) goTo(index - 1) }
 
     when (connecting) {
         MusicService.YouTubeMusic -> {
@@ -248,6 +260,12 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxSize()
+            .graphicsLayer {
+                val r = reveal.value
+                alpha = 1f - r
+                scaleX = 1f + 0.35f * r
+                scaleY = 1f + 0.35f * r
+            }
             .frostedBackground(Color.Black.copy(alpha = 0.45f))
             .pointerInput(Unit) { detectTapGestures { } }
             // Wischen blättert wie bei iOS: nach links weiter, nach rechts zurück. Über die letzte Seite hinaus geht es nicht.
@@ -363,10 +381,13 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-                SetupPage.Finish -> FinishPage(
-                    open = permissions.count { !it.done } + (if (HomeAssistant.configured) 0 else 1) + (if (MusicService.entries.any { it.connected }) 0 else 1),
-                    onDone = onDone,
-                )
+                SetupPage.Finish -> FinishPage(onComplete = {
+                    revealScope.launch {
+                        onReveal()
+                        reveal.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
+                        onDone()
+                    }
+                })
             }
         }
     }
@@ -468,23 +489,24 @@ private fun WelcomePage(onStart: () -> Unit) {
             delay(600); stage = 1
             delay(1400); stage = 2
             while (stage < 3 && greeting < greetings.lastIndex) {
-                delay(if (greeting == 0) 1300 else 820)
-                greeting++
+                delay(if (greeting == 0) 2600 else 2000)
+                if (stage < 3) greeting = (greeting + 1).coerceAtMost(greetings.lastIndex)
             }
             delay(900); stage = 3
         }
         if (reduced) return@LaunchedEffect
         // Danach wechselt „Hallo“ ruhig weiter durch die Sprachen – auch wenn man später hierher zurückblättert.
         while (true) {
-            delay(2400)
+            delay(4000)
             greeting = (greeting + 1) % greetings.size
         }
     }
-    fun fastForward() { greeting = greetings.lastIndex; stage = 3 }
+    var skipped by rememberSaveable { mutableStateOf(false) }
+    fun fastForward() { skipped = true; greeting = greetings.lastIndex; stage = 3 }
 
     val light by animateFloatAsState(if (stage >= 1) 1f else 0f, tween(2200), label = "light")
     val iconIn by animateFloatAsState(if (stage >= 1) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessVeryLow), label = "icon")
-    val lift by animateDpAsState(if (stage >= 3) 0.dp else 70.dp, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessVeryLow), label = "lift")
+    val lift by animateDpAsState(if (stage >= 3) 0.dp else 70.dp, spring(dampingRatio = 0.85f, stiffness = if (skipped) Spring.StiffnessMediumLow else Spring.StiffnessVeryLow), label = "lift")
     val drift = rememberInfiniteTransition(label = "aurora")
     val phase by drift.animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse), label = "phase")
     val pulse by drift.animateFloat(0.85f, 1.15f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
@@ -523,7 +545,7 @@ private fun WelcomePage(onStart: () -> Unit) {
                 AnimatedContent(
                     targetState = if (stage >= 2) greeting else -1,
                     transitionSpec = {
-                        (fadeIn(tween(520)) + scaleIn(tween(620), initialScale = 0.9f)) togetherWith (fadeOut(tween(300)) + scaleOut(tween(300), targetScale = 1.06f))
+                        (fadeIn(tween(900)) + scaleIn(tween(1000), initialScale = 0.9f)) togetherWith (fadeOut(tween(500)) + scaleOut(tween(500), targetScale = 1.06f))
                     },
                     label = "greeting",
                 ) { i ->
@@ -531,8 +553,8 @@ private fun WelcomePage(onStart: () -> Unit) {
                 }
             }
             // Text und Knopf sprechen dieselbe Sprache wie die Begrüßung darüber.
-            AnimatedVisibility(stage >= 3, enter = fadeIn(tween(700, delayMillis = 150)) + slideInVertically(tween(700, delayMillis = 150)) { it / 2 }) {
-                AnimatedContent(greeting, transitionSpec = { fadeIn(tween(520)) togetherWith fadeOut(tween(300)) }, label = "welcome") { i ->
+            AnimatedVisibility(stage >= 3, enter = fadeIn(tween(if (skipped) 350 else 700, delayMillis = if (skipped) 0 else 150)) + slideInVertically(tween(if (skipped) 350 else 700)) { it / 2 }) {
+                AnimatedContent(greeting, transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(500)) }, label = "welcome") { i ->
                     Text(
                         greetings[i].welcome,
                         fontSize = 21.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
@@ -541,24 +563,132 @@ private fun WelcomePage(onStart: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(48.dp))
-            AnimatedVisibility(stage >= 3, enter = fadeIn(tween(600, delayMillis = 650)) + scaleIn(tween(600, delayMillis = 650), initialScale = 0.9f)) {
-                AnimatedContent(greeting, transitionSpec = { fadeIn(tween(520)) togetherWith fadeOut(tween(300)) }, label = "start") { i ->
-                    PrimaryButton(greetings[i].start, onStart, wide = true)
+            AnimatedVisibility(stage >= 3, enter = fadeIn(tween(if (skipped) 350 else 600, delayMillis = if (skipped) 100 else 650)) + scaleIn(tween(if (skipped) 350 else 600, delayMillis = if (skipped) 100 else 650), initialScale = 0.9f)) {
+                // Der Knopf bleibt stehen, nur seine Beschriftung blendet in die nächste Sprache über.
+                PrimaryButton(onClick = onStart, wide = true) {
+                    AnimatedContent(greeting, transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(500)) }, label = "start") { i ->
+                        Text(greetings[i].start, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextOnLight)
+                    }
                 }
             }
         }
     }
 }
 
+private class HomeNode(@DrawableRes val icon: Int, val color: Color)
+
+private val homeNodes = listOf(
+    HomeNode(R.drawable.ic_lightbulb, HdColors.Light),
+    HomeNode(R.drawable.ic_thermostat, HdColors.Climate),
+    HomeNode(R.drawable.ic_speaker, HdColors.Media),
+    HomeNode(R.drawable.ic_lock, HdColors.Lock),
+    HomeNode(R.drawable.ic_blinds, HdColors.Blinds),
+    HomeNode(R.drawable.ic_videocam, Color(0xFF8E9AAF)),
+    HomeNode(R.drawable.ic_tv, HdColors.Plug),
+    HomeNode(R.drawable.ic_mode_fan, Color(0xFF41C9B4)),
+)
+
+private val finishSteps = listOf(
+    0f to "Verbinde mit deinem Zuhause …",
+    0.3f to "Richte Räume und Geräte ein …",
+    0.6f to "Bereite deinen Startbildschirm vor …",
+    0.88f to "Alles bereit",
+)
+
+/**
+ * Abschluss: rund fünf Sekunden „wird eingerichtet“ im Smart-Home-Stil. Um das Symbol in der Mitte verbinden sich
+ * nacheinander die Geräte, Impulse laufen über die Leitungen. Die Zeit bleibt auch für spätere Einrichtung im Hintergrund.
+ * Danach öffnet [onComplete] den Blick auf das App-Raster.
+ */
 @Composable
-private fun FinishPage(open: Int, onDone: () -> Unit) {
-    SetupPageLayout(
-        icon = { CheckBadge(size = 112.dp) },
-        title = "Alles bereit",
-        description = if (open == 0) "Viel Spaß mit HeimDash." else "Offene Schritte findest du jederzeit unter Einstellungen.",
-        primary = "Los geht's",
-        onPrimary = onDone,
-    )
+private fun FinishPage(onComplete: () -> Unit) {
+    val reduced = LocalReducedMotion.current
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(1f, tween(if (reduced) 1500 else 5400, easing = LinearEasing))
+        delay(250)
+        onComplete()
+    }
+    val flow = rememberInfiniteTransition(label = "flow")
+    val pulse by flow.animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = LinearEasing)), label = "pulse")
+    val spin by flow.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "spin")
+    val p = progress.value
+    // Gerät i verbindet sich in seinem Zeitfenster; 0 = noch unverbunden, 1 = verbunden.
+    fun linked(i: Int) = ((p - 0.08f - i * 0.085f) / 0.1f).coerceIn(0f, 1f)
+    val done = p >= 0.88f
+
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        BoxWithConstraints(Modifier.size(520.dp), contentAlignment = Alignment.Center) {
+            val radius = maxWidth * 0.38f
+            Canvas(Modifier.fillMaxSize()) {
+                val c = center
+                val r = radius.toPx()
+                // Zwei gestrichelte Ringe, die sich gegenläufig drehen.
+                rotate(spin, c) {
+                    drawCircle(Color.White.copy(alpha = 0.12f), r * 0.42f, c, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 18f))))
+                }
+                rotate(-spin * 0.6f, c) {
+                    drawCircle(Color.White.copy(alpha = 0.08f), r * 1.18f, c, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 22f))))
+                }
+                homeNodes.forEachIndexed { i, node ->
+                    val a = Math.toRadians((i * 360.0 / homeNodes.size) - 90.0)
+                    val end = Offset(c.x + r * cos(a).toFloat(), c.y + r * sin(a).toFloat())
+                    val l = linked(i)
+                    if (l > 0f) {
+                        val tip = Offset(c.x + (end.x - c.x) * l, c.y + (end.y - c.y) * l)
+                        drawLine(node.color.copy(alpha = 0.55f), c, tip, 3.dp.toPx(), StrokeCap.Round)
+                    }
+                    if (l >= 1f) {
+                        // Datenimpuls von der Mitte zum Gerät.
+                        val t = (pulse + i * 0.17f) % 1f
+                        val dot = Offset(c.x + (end.x - c.x) * t, c.y + (end.y - c.y) * t)
+                        drawCircle(Brush.radialGradient(listOf(node.color, Color.Transparent), dot, 14.dp.toPx()), 14.dp.toPx(), dot)
+                        drawCircle(Color.White, 3.dp.toPx(), dot)
+                    }
+                }
+            }
+            homeNodes.forEachIndexed { i, node ->
+                val a = Math.toRadians((i * 360.0 / homeNodes.size) - 90.0)
+                val l = linked(i)
+                val pop by animateFloatAsState(if (l >= 1f) 1f else 0f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow), label = "pop")
+                Box(
+                    Modifier
+                        .offset(x = radius * cos(a).toFloat(), y = radius * sin(a).toFloat())
+                        .size(64.dp)
+                        .graphicsLayer {
+                            val s = 0.82f + 0.18f * pop
+                            scaleX = s; scaleY = s
+                            alpha = 0.35f + 0.65f * maxOf(l, pop)
+                        }
+                        .clip(CircleShape)
+                        .background(if (pop > 0.5f) node.color else Color.White.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(node.icon), null, tint = Color.White, modifier = Modifier.size(32.dp))
+                }
+            }
+            // Mitte: HeimDash als Zentrale, die mit jedem verbundenen Gerät heller leuchtet.
+            val glow = homeNodes.indices.sumOf { linked(it).toDouble() }.toFloat() / homeNodes.size
+            Box(
+                Modifier.size(220.dp).graphicsLayer { alpha = 0.3f + 0.7f * glow; scaleX = 0.9f + 0.2f * glow; scaleY = 0.9f + 0.2f * glow }
+                    .background(Brush.radialGradient(listOf(Color(0x80FFC34D), Color.Transparent)), CircleShape),
+            )
+            Box(contentAlignment = Alignment.BottomEnd) {
+                Image(painterResource(R.drawable.app_home), contentDescription = null, modifier = Modifier.size(120.dp).clip(RoundedCornerShape(30.dp)))
+                androidx.compose.animation.AnimatedVisibility(done, enter = scaleIn(spring(dampingRatio = 0.5f)) + fadeIn()) {
+                    CheckBadge(Modifier.offset(x = 10.dp, y = 10.dp), size = 40.dp)
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        AnimatedContent(finishSteps.last { p >= it.first }.second, transitionSpec = { (fadeIn(tween(500)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(250)) }, label = "status") { text ->
+            Text(text, fontSize = if (text == "Alles bereit") 40.sp else 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(22.dp))
+        Box(Modifier.width(320.dp).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(p).clip(CircleShape).background(Color.White))
+        }
+    }
 }
 
 /** Musikdienst als Zeile einer gruppierten Liste: Symbol, Name, Konto oder „Verbinden“. */
@@ -711,7 +841,13 @@ internal fun CheckBadge(modifier: Modifier = Modifier, size: Dp) {
 
 /** Großer, gut treffbarer Knopf: helle Kapsel, mindestens 64 dp hoch. */
 @Composable
-internal fun PrimaryButton(label: String, onClick: () -> Unit, done: Boolean = false, wide: Boolean = false) {
+internal fun PrimaryButton(label: String, onClick: () -> Unit, done: Boolean = false, wide: Boolean = false) =
+    PrimaryButton(onClick, done, wide) {
+        Text(label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (done) Color.White else HdColors.TextOnLight)
+    }
+
+@Composable
+internal fun PrimaryButton(onClick: () -> Unit, done: Boolean = false, wide: Boolean = false, label: @Composable () -> Unit) {
     val background by animateColorAsState(if (done) HdColors.Lock else HdColors.TileOn, label = "button")
     Box(
         Modifier
@@ -723,7 +859,7 @@ internal fun PrimaryButton(label: String, onClick: () -> Unit, done: Boolean = f
             .padding(horizontal = 36.dp, vertical = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (done) Color.White else HdColors.TextOnLight)
+        label()
     }
 }
 
