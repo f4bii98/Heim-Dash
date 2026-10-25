@@ -21,3 +21,4 @@ secrets.properties
 # Python integration and test caches
 __pycache__/
 *.py[cod]
+home-view-screenshots/
