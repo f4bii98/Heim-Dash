@@ -20,7 +20,8 @@ enum class DeviceKind(@DrawableRes val icon: Int, val color: Color, val hasLevel
     Speaker(R.drawable.ic_speaker, HdColors.Media, hasLevel = false),
 }
 
-data class Room(val id: String, val name: String)
+/** [aliases]: weitere Namen aus Home Assistant, unter denen die Sprachsteuerung Raum, Gerät oder Szene findet. */
+data class Room(val id: String, val name: String, val aliases: List<String> = emptyList())
 
 data class Device(
     val id: String,
@@ -32,9 +33,10 @@ data class Device(
     val reading: String? = null,
     val target: Float = 21f,
     val favorite: Boolean = false,
+    val aliases: List<String> = emptyList(),
 )
 
-data class Scene(val id: String, val name: String, @DrawableRes val icon: Int)
+data class Scene(val id: String, val name: String, @DrawableRes val icon: Int, val aliases: List<String> = emptyList())
 
 fun Device.statusText(): String = when (kind) {
     DeviceKind.Light -> if (isOn) "$level %" else "Aus"
@@ -59,6 +61,15 @@ interface HomeRemote {
     fun setLevel(device: Device, level: Int)
     fun setTarget(device: Device, target: Float)
     fun activate(scene: Scene)
+
+    /**
+     * Für Sprachbefehle: mehrere Lichter in einem Aufruf schalten und auf die Antwort warten.
+     * [level] `null` behält die Helligkeit. Wirft, wenn der Befehl abgelehnt wird oder keine Antwort kommt.
+     */
+    suspend fun setLights(ids: List<String>, on: Boolean, level: Int? = null)
+
+    /** Wie [activate], wartet aber auf die Antwort; wirft bei Fehler. */
+    suspend fun activateAndWait(scene: Scene)
 }
 
 /** Das Zuhause der Oberfläche: Demo-Daten, bis [HomeAssistant] es mit echten Geräten füllt. */
@@ -168,6 +179,25 @@ class HomeState {
         val before = device(id) ?: return
         update(id) { it.copy(level = level, isOn = level > 0) }
         remote?.setLevel(before, level)
+    }
+
+    /**
+     * Für Sprachbefehle: Lichter sofort anzeigen und bei Home Assistant auf die Bestätigung warten.
+     * Wirft, wenn Home Assistant ablehnt oder nicht antwortet; der echte Zustand kommt dann von dort zurück.
+     */
+    suspend fun setLights(ids: List<String>, on: Boolean, level: Int? = null) {
+        val lights = ids.filter { device(it)?.kind == DeviceKind.Light }
+        if (lights.isEmpty()) return
+        lights.forEach { id ->
+            update(id) { it.copy(isOn = on, level = level ?: if (on && it.level == 0) 100 else it.level) }
+        }
+        remote?.setLights(lights, on, level)
+    }
+
+    /** Wie [activate], wartet bei Home Assistant aber auf die Bestätigung. */
+    suspend fun activateAndWait(scene: Scene) {
+        remote?.let { return it.activateAndWait(scene) }
+        activate(scene)
     }
 
     fun activate(scene: Scene) {

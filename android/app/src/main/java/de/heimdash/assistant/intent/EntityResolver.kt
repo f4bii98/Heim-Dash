@@ -24,7 +24,8 @@ data class Catalog(
 
 /** Ein fertig aufgelöster Befehl, den der ActionDispatcher ausführen kann. */
 sealed interface Command {
-    data class StartTimer(val duration: Duration) : Command
+    /** [replace]: ein laufender Timer darf ersetzt werden (nach Rückfrage). */
+    data class StartTimer(val duration: Duration, val replace: Boolean = false) : Command
     data object QueryTimer : Command
     data object PauseTimer : Command
     data object ResumeTimer : Command

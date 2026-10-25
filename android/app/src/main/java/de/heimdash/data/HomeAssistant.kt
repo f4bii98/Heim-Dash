@@ -325,6 +325,14 @@ object HomeAssistant : HomeRemote {
 
     override fun activate(scene: Scene) = call(scene.id.substringBefore('.'), "turn_on", scene.id)
 
+    override suspend fun setLights(ids: List<String>, on: Boolean, level: Int?) {
+        val data = JSONObject()
+        if (on && level != null) data.put("brightness_pct", level)
+        callAndWait("light", if (on) "turn_on" else "turn_off", ids, data)
+    }
+
+    override suspend fun activateAndWait(scene: Scene) = callAndWait(scene.id.substringBefore('.'), "turn_on", listOf(scene.id))
+
     /** Sagt dem Echo etwas, als hätte man es ausgesprochen, z. B. „verbinde Bluetooth“. */
     fun alexaCommand(echo: Echo, text: String) {
         val s = session ?: return
@@ -347,6 +355,29 @@ object HomeAssistant : HomeRemote {
                 .put("service_data", data)
                 .put("target", JSONObject().put("entity_id", entityId)),
         )
+    }
+
+    /**
+     * Ein Aufruf für mehrere Entitäten, der auf das Ergebnis wartet. Bei Ablehnung oder Zeitüberschreitung
+     * wird der echte Zustand neu angezeigt und der Fehler weitergereicht; wiederholt wird nichts.
+     */
+    private suspend fun callAndWait(domain: String, service: String, entityIds: List<String>, data: JSONObject = JSONObject()) {
+        val s = session ?: throw HaClosedException()
+        try {
+            withTimeout(CONFIRM_TIMEOUT_MS) {
+                s.request(
+                    JSONObject()
+                        .put("type", "call_service")
+                        .put("domain", domain)
+                        .put("service", service)
+                        .put("service_data", data)
+                        .put("target", JSONObject().put("entity_id", JSONArray(entityIds))),
+                )
+            }
+        } catch (e: Exception) {
+            s.publish()
+            throw e
+        }
     }
 
     // endregion
@@ -517,15 +548,32 @@ object HomeAssistant : HomeRemote {
         }
 
         private suspend fun reload() {
+            val entities = request(JSONObject().put("type", "config/entity_registry/list")).array()
             registry = Registry(
                 areas = request(JSONObject().put("type", "config/area_registry/list")).array(),
                 devices = request(JSONObject().put("type", "config/device_registry/list")).array(),
-                entities = request(JSONObject().put("type", "config/entity_registry/list")).array(),
+                entities = entities,
                 labels = runCatching { request(JSONObject().put("type", "config/label_registry/list")).array() }.getOrDefault(JSONArray()),
+                details = runCatching { aliasDetails(entities) }.getOrDefault(JSONObject()),
             )
             states.clear()
             request(JSONObject().put("type", "get_states")).array().forEachObject { states[it.getString("entity_id")] = it }
             publish()
+        }
+
+        /**
+         * Aliasse stehen nicht in der Registry-Liste, nur in den Einzeleinträgen. Für Lichter und Szenen nachladen,
+         * damit die Sprachsteuerung sie auch unter diesen Namen findet. Ergebnis: entity_id → Eintrag.
+         */
+        private suspend fun aliasDetails(entities: JSONArray): JSONObject {
+            val ids = JSONArray()
+            entities.forEachObject { e ->
+                val id = e.getString("entity_id")
+                if (id.startsWith("light.") || id.startsWith("scene.")) ids.put(id)
+            }
+            if (ids.length() == 0) return JSONObject()
+            return request(JSONObject().put("type", "config/entity_registry/get_entries").put("entity_ids", ids))
+                .optJSONObject("result") ?: JSONObject()
         }
 
         /** Mehrere Registry-Änderungen kurz hintereinander, z. B. beim Umbenennen, lösen nur ein Neuladen aus. */
@@ -544,7 +592,7 @@ object HomeAssistant : HomeRemote {
             val favorites = registry.favoriteIds.takeIf { it.isNotEmpty() } ?: defaultFavorites(devices)
             val scenes = states.values
                 .filter { it.getString("entity_id").startsWith("scene.") && registry.visible(it.getString("entity_id")) }
-                .map { Scene(it.getString("entity_id"), friendlyName(it), sceneIcon(friendlyName(it))) }
+                .map { Scene(it.getString("entity_id"), friendlyName(it), sceneIcon(friendlyName(it)), registry.aliases(it.getString("entity_id"))) }
                 .sortedBy { it.name }
             echos = states.values.mapNotNull { registry.echo(it) }.sortedBy { it.name }
             weatherEntities = states.values
@@ -593,8 +641,9 @@ object HomeAssistant : HomeRemote {
         devices: JSONArray = JSONArray(),
         entities: JSONArray = JSONArray(),
         labels: JSONArray = JSONArray(),
+        private val details: JSONObject = JSONObject(),
     ) {
-        val rooms = buildList { areas.forEachObject { add(Room(it.getString("area_id"), it.getString("name"))) } }
+        val rooms = buildList { areas.forEachObject { add(Room(it.getString("area_id"), it.getString("name"), it.optJSONArray("aliases").strings())) } }
         private val areaNames = rooms.associate { it.id to it.name }
         private val deviceInfo = buildMap { devices.forEachObject { put(it.getString("id"), it) } }
         private val deviceAreas = buildMap { devices.forEachObject { d -> d.optStringOrNull("area_id")?.let { put(d.getString("id"), it) } } }
@@ -673,11 +722,16 @@ object HomeAssistant : HomeRemote {
                 DeviceKind.Lock -> Device(id, name, room, kind, isOn = value == "locked")
                 DeviceKind.Tv, DeviceKind.Speaker -> Device(id, name, room, kind, isOn = value !in setOf("off", "standby", "unavailable", "unknown"))
                 else -> Device(id, name, room, kind, isOn = value == "on")
-            }
+            }.copy(aliases = aliases(id))
         }
+
+        /** Aliasse aus Home Assistant, sofern [aliasDetails] sie geladen hat. */
+        fun aliases(entityId: String): List<String> = details.optJSONObject(entityId)?.optJSONArray("aliases").strings()
     }
 
-    private const val NO_ROOM = "_none"
+    /** Raum für Geräte ohne Bereich in Home Assistant („Weitere Geräte“). */
+    const val NO_ROOM = "_none"
+    private const val CONFIRM_TIMEOUT_MS = 5_000L
     private val RegistryEvents = listOf("area_registry_updated", "device_registry_updated", "entity_registry_updated", "label_registry_updated")
     private const val COVER_SET_POSITION = 4
     private val FavoriteLabelNames = setOf("favorit", "favoriten", "favorite", "favorites", "home-dash", "homedash", "heimdash")
