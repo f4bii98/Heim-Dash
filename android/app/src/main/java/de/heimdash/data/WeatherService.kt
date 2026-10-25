@@ -1,6 +1,15 @@
 package de.heimdash.data
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.os.CancellationSignal
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 import android.content.SharedPreferences
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -74,9 +83,11 @@ object WeatherService {
     private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS).build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var prefs: SharedPreferences
+    private lateinit var appContext: Context
 
     fun init(context: Context) {
         if (::prefs.isInitialized) return
+        appContext = context.applicationContext
         prefs = context.applicationContext.getSharedPreferences("weather", Context.MODE_PRIVATE)
         source = runCatching { WeatherSource.valueOf(prefs.getString("source", null) ?: "") }.getOrDefault(WeatherSource.Auto)
         haEntity = prefs.getString("ha_entity", null)
@@ -158,7 +169,7 @@ object WeatherService {
                     else -> {
                         val target = place ?: HomeAssistant.coordinates?.let { (lat, lon) ->
                             WeatherPlace(HomeAssistant.locationName ?: "Zuhause", "", lat, lon)
-                        } ?: return@runCatching
+                        } ?: deviceLocation() ?: return@runCatching
                         val raw = loadOpenMeteo(target)
                         prefs.edit().putString("cache", raw.toString()).putLong("cache_time", System.currentTimeMillis()).apply()
                         publish(parseOpenMeteo(raw), WeatherSource.OpenMeteo)
@@ -169,6 +180,26 @@ object WeatherService {
                 error = "Wetter konnte nicht geladen werden."
             }
         }
+    }
+
+    /** Ungefährer Standort des Tablets, falls freigegeben. */
+    @SuppressLint("MissingPermission")
+    private suspend fun deviceLocation(): WeatherPlace? {
+        val granted = ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return null
+        val manager = appContext.getSystemService(LocationManager::class.java) ?: return null
+        val providers = manager.getProviders(true)
+        val last = providers.mapNotNull { manager.getLastKnownLocation(it) }.maxByOrNull { it.time }
+        val location = last ?: providers.firstOrNull()?.let { provider ->
+            withTimeoutOrNull(15_000) {
+                suspendCancellableCoroutine { cont ->
+                    val signal = CancellationSignal()
+                    cont.invokeOnCancellation { signal.cancel() }
+                    manager.getCurrentLocation(provider, signal, appContext.mainExecutor) { cont.resume(it) }
+                }
+            }
+        } ?: return null
+        return WeatherPlace("Zuhause", "", location.latitude, location.longitude)
     }
 
     private fun publish(value: WeatherReport, from: WeatherSource) {

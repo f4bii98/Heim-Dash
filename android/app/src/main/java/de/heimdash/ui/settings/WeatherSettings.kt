@@ -38,15 +38,7 @@ internal fun WeatherSettings() {
     Section("Quelle") {
         val sources = WeatherSource.entries
         Segmented(sources.map { it.label }, sources.indexOf(WeatherService.source), onSelect = { WeatherService.selectSource(sources[it]) })
-        Text(
-            when (WeatherService.source) {
-                WeatherSource.Auto -> "Nimmt das Wetter aus Home Assistant, wenn dort eine Wetter-Entität vorhanden ist, sonst Open-Meteo."
-                WeatherSource.HomeAssistant -> "Nimmt eine `weather.*`-Entität, z. B. aus der Met.no-Integration, die Home Assistant von Haus aus einrichtet."
-                WeatherSource.OpenMeteo -> "Kostenlos und ohne Konto, mit den Modellen u. a. des Deutschen Wetterdienstes."
-            },
-            fontSize = 15.sp, color = HdColors.TextSecondary,
-        )
-        Text(status(), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        status()?.let { Text(it, fontSize = 15.sp, color = HdColors.TextSecondary) }
     }
     if (WeatherService.source != WeatherSource.OpenMeteo && HomeAssistant.weatherEntities.size > 1) {
         Section("Wetter-Entität") {
@@ -81,7 +73,7 @@ private fun PlaceSection() {
             when {
                 place != null -> "${place.name}${if (place.detail.isNotBlank()) ", ${place.detail}" else ""}"
                 HomeAssistant.coordinates != null -> "Standort aus Home Assistant"
-                else -> "Noch kein Ort gewählt"
+                else -> "Standort des Tablets"
             },
             fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
         )
@@ -109,7 +101,6 @@ private fun PlaceSection() {
             }
         }
     }
-    Text("Wetterdaten von Open-Meteo.com, lizenziert unter CC BY 4.0.", fontSize = 15.sp, color = HdColors.TextSecondary)
 }
 
 @Composable
@@ -127,13 +118,13 @@ private fun ChoiceRow(title: String, subtitle: String, selected: Boolean, onClic
     }
 }
 
-private fun status(): String {
+private fun status(): String? {
     WeatherService.error?.let { return it }
     val effective = WeatherService.effectiveSource
     return when {
-        effective == WeatherSource.HomeAssistant && HomeAssistant.status != HaStatus.Connected -> "Home Assistant ist nicht verbunden – es bleiben die zuletzt geladenen Werte."
-        effective == WeatherSource.HomeAssistant && HomeAssistant.weatherEntities.isEmpty() -> "In Home Assistant gibt es keine Wetter-Entität."
-        WeatherService.isDemo -> "Noch keine Wetterdaten – wähle einen Ort."
-        else -> "Aktuell: ${WeatherService.provider?.label}" + (WeatherService.lastUpdate?.let { ", geladen um ${it.format(updateFormat)}" } ?: "")
+        effective == WeatherSource.HomeAssistant && HomeAssistant.status != HaStatus.Connected -> "Home Assistant nicht verbunden"
+        effective == WeatherSource.HomeAssistant && HomeAssistant.weatherEntities.isEmpty() -> "Keine Wetter-Entität in Home Assistant"
+        WeatherService.isDemo -> "Kein Standort – Ort suchen oder Standort freigeben"
+        else -> WeatherService.lastUpdate?.let { "Aktualisiert um ${it.format(updateFormat)}" }
     }
 }

@@ -1,0 +1,165 @@
+package de.heimdash.assistant.intent
+
+import java.time.Duration
+
+/** Was der Satz will, noch ohne zu wissen, welches Gerät gemeint ist. */
+sealed interface Intent {
+    data class TimerStart(val duration: Duration) : Intent
+    data object TimerQuery : Intent
+    data object TimerPause : Intent
+    data object TimerResume : Intent
+    data object TimerCancel : Intent
+
+    /** Licht oder Szene. [words] sind die übrigen Wörter, aus denen [EntityResolver] Raum, Gerät oder Szene liest. */
+    data class Home(val action: HomeAction, val words: List<String>) : Intent
+}
+
+sealed interface HomeAction {
+    data object On : HomeAction
+    data object Off : HomeAction
+    data class Level(val percent: Int) : HomeAction
+    data class Step(val delta: Int) : HomeAction
+    /** „Szene …“, „aktiviere …“, „… starten“ */
+    data object Activate : HomeAction
+    /** Nur ein Name ohne Verb, z. B. „Filmabend“; passt nur zu Szenen. */
+    data object None : HomeAction
+}
+
+/**
+ * Erkennt in normalisierten Wörtern (siehe [Normalizer.command]) Timer- und Lichtbefehle. Die Reihenfolge
+ * der Satzteile ist egal; gesucht wird nach Schlüsselwörtern und Werten, nicht nach festen Sätzen.
+ */
+object IntentParser {
+
+    fun parse(words: List<String>): Intent? {
+        if (words.isEmpty()) return null
+        timer(words)?.let { return it }
+        return home(words)
+    }
+
+    private fun timer(words: List<String>): Intent? {
+        val mentionsTimer = words.any { it in TimerWords }
+        val duration = duration(words)
+        if (duration != null) {
+            // Eine nackte Dauer („fünf Minuten“) ist ein Timer, außer es geht ums Licht.
+            val rest = words.filterIndexed { i, w -> i !in duration.second && w !in TimerWords && w !in TimerGlue }
+            if (mentionsTimer || rest.isEmpty()) return Intent.TimerStart(duration.first)
+        }
+        val asksRemaining = words.containsSequence("wie", "lange") || words.containsSequence("wie", "viel", "zeit") ||
+            "restzeit" in words || "wieviel" in words && "zeit" in words
+        if (!mentionsTimer) return if (asksRemaining) Intent.TimerQuery else null
+        return when {
+            asksRemaining -> Intent.TimerQuery
+            words.any { it in CancelWords } -> Intent.TimerCancel
+            words.any { it in PauseWords } -> Intent.TimerPause
+            words.any { it in ResumeWords } -> Intent.TimerResume
+            else -> Intent.TimerQuery
+        }
+    }
+
+    private fun home(words: List<String>): Intent? {
+        val used = mutableSetOf<Int>()
+        fun take(i: Int) = used.add(i)
+
+        // Ein Helligkeitswert steht vor „Prozent“ oder nach „auf“; beim Dimmen reicht die letzte Zahl.
+        // Zahlen sonst gehören zum Namen („Lampe 2“).
+        fun isNumber(i: Int) = words[i].toDoubleOrNull() != null
+        val levelAt = words.indices.firstOrNull { isNumber(it) && (words.getOrNull(it + 1) == "prozent" || words.getOrNull(it - 1) == "auf") }
+            ?: words.indices.lastOrNull { isNumber(it) && "dimmen" in words }
+        var level: Int? = null
+        if (levelAt != null) {
+            level = words[levelAt].toDouble().toInt().coerceIn(0, 100)
+            take(levelAt)
+            if (words.getOrNull(levelAt + 1) == "prozent") take(levelAt + 1)
+            if (words.getOrNull(levelAt - 1) == "auf") take(levelAt - 1)
+        }
+        if (level == null) {
+            words.indexOfFirst { it == "halb" || it == "halbe" }.takeIf { it >= 0 }?.let { level = 50; take(it) }
+        }
+        if (level == null) {
+            words.indexOfFirst { it == "voll" || it == "maximal" || it == "maximum" }.takeIf { it >= 0 }?.let { level = 100; take(it) }
+        }
+        if (level != null) words.indexOf("helligkeit").takeIf { it >= 0 }?.let(::take)
+
+        val brighter = words.indexOfFirst { it in BrighterWords }
+        val darker = words.indexOfFirst { it in DarkerWords }
+        val on = words.indexOf("an")
+        val off = words.indexOf("aus")
+        val activate = words.indexOfFirst { it in ActivateWords }
+        listOf(brighter, darker, on, off, activate).filter { it >= 0 }.forEach(::take)
+        words.indexOf("dimmen").takeIf { it >= 0 }?.let(::take)
+
+        val action = when {
+            level != null -> if (level == 0) HomeAction.Off else HomeAction.Level(level!!)
+            brighter >= 0 -> HomeAction.Step(+StepSize)
+            darker >= 0 || "dimmen" in words -> HomeAction.Step(-StepSize)
+            off >= 0 -> HomeAction.Off
+            on >= 0 -> HomeAction.On
+            activate >= 0 -> HomeAction.Activate
+            else -> HomeAction.None
+        }
+        val rest = words.filterIndexed { i, _ -> i !in used }
+        if (rest.isEmpty() && action !is HomeAction.Step) return null
+        return Intent.Home(action, rest)
+    }
+
+    /** Dauer und die Positionen der Wörter, die sie ausmachen. */
+    internal fun duration(words: List<String>): Pair<Duration, Set<Int>>? {
+        var seconds = 0.0
+        val used = mutableSetOf<Int>()
+        var i = 0
+        var lastUnit: Long? = null
+        while (i < words.size) {
+            val w = words[i]
+            // „Viertelstunde“, „dreiviertel Stunde“, „halbe Stunde“
+            Compact[w]?.let { seconds += it; used += i; lastUnit = null; i++; continue }
+            val fraction = FractionWords[w]
+            if (fraction != null && unitOf(words.getOrNull(i + 1)) == 3600L) {
+                seconds += fraction * 3600; used += setOf(i, i + 1)
+                if (words.getOrNull(i - 1) in Articles) used += i - 1
+                lastUnit = 3600; i += 2; continue
+            }
+            val amount = w.toDoubleOrNull() ?: if (w in Articles) 1.0 else null
+            val unit = unitOf(words.getOrNull(i + 1))
+            if (amount != null && unit != null) {
+                seconds += amount * unit; used += setOf(i, i + 1); lastUnit = unit; i += 2; continue
+            }
+            // „eine Stunde dreißig“: Zahl ohne Einheit direkt nach Stunden sind Minuten.
+            if (amount != null && w !in Articles && lastUnit != null && used.contains(i - 1)) {
+                seconds += amount * (lastUnit!! / 60); used += i; lastUnit = null; i++; continue
+            }
+            if (unitOf(w) != null && used.isEmpty() && (i == 0 || words[i - 1] in TimerWords)) {
+                // „Timer Minute“ ist selten, aber „Timer eine Minute“ ist schon oben abgedeckt; nackte Einheit = 1.
+                seconds += unitOf(w)!!; used += i; lastUnit = unitOf(w); i++; continue
+            }
+            i++
+        }
+        if (seconds < 1 || seconds > MaxTimer.seconds) return null
+        return Duration.ofSeconds(seconds.toLong()) to used
+    }
+
+    private fun unitOf(word: String?): Long? = when (word) {
+        "sekunde", "sekunden", "sek", "s" -> 1
+        "minute", "minuten", "min", "m" -> 60
+        "stunde", "stunden", "std", "h" -> 3600
+        else -> null
+    }
+
+    private fun List<String>.containsSequence(vararg seq: String) =
+        windowed(seq.size).any { it == seq.toList() }
+
+    const val StepSize = 20
+    private val MaxTimer: Duration = Duration.ofHours(24)
+
+    private val TimerWords = setOf("timer", "wecker", "countdown", "eieruhr", "kurzzeitwecker", "kuechentimer")
+    private val TimerGlue = setOf("in", "nach", "fuer", "auf", "von", "ein", "einen", "eine", "neuen", "starten", "noch", "lang")
+    private val CancelWords = setOf("stopp", "abbrechen", "beenden", "beende", "aus", "loeschen", "loesche", "weg", "abbruch", "ende", "stoppen")
+    private val PauseWords = setOf("pausieren", "anhalten", "halt", "halte", "warten")
+    private val ResumeWords = setOf("weiter", "fortsetzen", "weiterlaufen", "fortfahren")
+    private val BrighterWords = setOf("heller", "hoch", "aufhellen", "mehr")
+    private val DarkerWords = setOf("dunkler", "runter", "weniger", "abdunkeln")
+    private val ActivateWords = setOf("szene", "aktivieren", "starten")
+    private val Articles = setOf("ein", "eine", "einen", "einer")
+    private val FractionWords = mapOf("halbe" to 0.5, "halben" to 0.5, "viertel" to 0.25, "dreiviertel" to 0.75)
+    private val Compact = mapOf("viertelstunde" to 900.0, "dreiviertelstunde" to 2700.0, "halbestunde" to 1800.0)
+}

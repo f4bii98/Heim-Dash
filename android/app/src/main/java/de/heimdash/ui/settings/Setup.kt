@@ -37,6 +37,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import de.heimdash.data.WeatherService
 import de.heimdash.ui.components.LocalReducedMotion
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -120,7 +121,7 @@ import kotlinx.coroutines.delay
  * Kommt ein neuer Schritt hinzu, wird [VERSION] erhöht – dann erscheint sie genau einmal wieder.
  */
 object SetupPrefs {
-    private const val VERSION = 4
+    private const val VERSION = 5
     private const val KEY_VERSION = "setup_version"
     private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
     fun isDone(context: Context) = prefs(context).getInt(KEY_VERSION, 0) >= VERSION
@@ -140,7 +141,7 @@ internal class SetupStep(
 )
 
 /**
- * Systemfreigaben mit aktuellem Stand: Startbildschirm, Kalender, Widgets.
+ * Systemfreigaben mit aktuellem Stand: Startbildschirm samt Widgets, Kalender, Standort.
  * Prüft bei jeder Rückkehr aus einer Systemseite neu; genutzt von Einrichtung und Einstellungen.
  */
 @Composable
@@ -152,10 +153,21 @@ internal fun rememberPermissionSteps(): List<SetupStep> {
         onPauseOrDispose { }
     }
     val roles = context.getSystemService(RoleManager::class.java)
-    val requestHome = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { checks++ }
     val widgetProbe = remember { WidgetProbe(context) }
     val requestWidgets = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         widgetProbe.release()
+        checks++
+    }
+    // Startbildschirm und Widgets sind ein Schritt: nach der Home-Rolle fragt Android gleich die Widgets ab.
+    fun requestWidgetsIfNeeded() {
+        if (!widgetProbe.allowed()) widgetProbe.request()?.let(requestWidgets::launch)
+    }
+    val requestHome = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (roles.isRoleHeld(RoleManager.ROLE_HOME)) requestWidgetsIfNeeded()
+        checks++
+    }
+    val requestLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        WeatherService.refresh()
         checks++
     }
     val requestCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -163,13 +175,17 @@ internal fun rememberPermissionSteps(): List<SetupStep> {
         checks++
     }
     return remember(checks) {
+        val isHome = roles.isRoleHeld(RoleManager.ROLE_HOME)
         listOf(
             SetupStep(
                 R.drawable.ic_home, listOf(Color(0xFF6AB8FF), Color(0xFF1F6FEB)), "Startbildschirm",
-                "Der Home-Knopf führt immer zurück zu HeimDash.",
-                done = roles.isRoleHeld(RoleManager.ROLE_HOME),
-                action = { requestHome.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME)) },
-                actionLabel = "Als Startbildschirm festlegen",
+                "Der Home-Knopf führt immer zurück zu HeimDash, Widgets anderer Apps erscheinen ohne Rückfrage.",
+                done = isHome && widgetProbe.allowed(),
+                action = {
+                    if (isHome) requestWidgetsIfNeeded()
+                    else requestHome.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                },
+                actionLabel = if (isHome) "Widgets erlauben" else "Als Startbildschirm festlegen",
             ),
             SetupStep(
                 R.drawable.ic_calendar_month, listOf(Color(0xFFFFA25C), Color(0xFFF0532B)), "Kalender",
@@ -179,11 +195,11 @@ internal fun rememberPermissionSteps(): List<SetupStep> {
                 actionLabel = "Kalender erlauben",
             ),
             SetupStep(
-                R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0)), "Widgets",
-                "Widgets anderer Apps, ohne dass Android jedes Mal nachfragt.",
-                done = widgetProbe.allowed(),
-                action = { widgetProbe.request()?.let(requestWidgets::launch) },
-                actionLabel = "Widgets erlauben",
+                R.drawable.ic_partly_cloudy_day, listOf(Color(0xFF6FC3FF), Color(0xFF2F7BEA)), "Standort",
+                "Für das Wetter an deinem Ort.",
+                done = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+                action = { requestLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
+                actionLabel = "Standort erlauben",
             ),
         )
     }
