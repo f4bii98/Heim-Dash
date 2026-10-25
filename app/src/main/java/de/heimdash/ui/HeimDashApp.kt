@@ -49,6 +49,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -221,7 +224,9 @@ private fun HeimDashContent(homePresses: Int) {
     val haptic = LocalHapticFeedback.current
     val faceStore = remember { FaceStore(appContext) }
     val faces = faceStore.faces
-    val pager = rememberPagerState { faces.size }
+    var editingFaces by remember { mutableStateOf(false) }
+    // Beim Bearbeiten steht am Ende eine Karte „Neu“ zum Hinzufügen, wie bei der Apple Watch.
+    val pager = rememberPagerState { faces.size + if (editingFaces) 1 else 0 }
     val settleSpec = spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
 
     val launcher = remember { Animatable(0f) }
@@ -231,7 +236,6 @@ private fun HeimDashContent(homePresses: Int) {
     val panel = remember { Animatable(0f) }
     var panelKind by remember { mutableStateOf(TopPanel.Controls) }
     var activeEdge by remember { mutableStateOf(Edge.Top) }
-    var editingFaces by remember { mutableStateOf(false) }
     var rootWidth by remember { mutableFloatStateOf(1f) }
     var rootHeight by remember { mutableFloatStateOf(1f) }
 
@@ -568,20 +572,31 @@ private fun HeimDashContent(homePresses: Int) {
             HorizontalPager(
                 state = pager,
                 userScrollEnabled = !launcherVisible,
+                // Nachbarn bleiben komponiert, damit sie im Bearbeiten-Modus hervorschauen können.
+                beyondViewportPageCount = 1,
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 Box(Modifier.fillMaxSize()) {
                     val shape = RoundedCornerShape(44.dp)
+                    // Beim Bearbeiten rücken die Nachbarn heran und schauen links und rechts hervor.
+                    fun Modifier.carousel() = graphicsLayer {
+                        val s = 1f - 0.34f * edit
+                        val offset = page - pager.currentPage - pager.currentPageOffsetFraction
+                        scaleX = s
+                        scaleY = s
+                        translationX = -offset * size.width * 0.29f * edit
+                        alpha = 1f - 0.35f * edit * abs(offset).coerceAtMost(1f)
+                        clip = edit > 0f
+                        this.shape = shape
+                    }
+                    if (page >= faces.size) {
+                        NewFaceCard(onClick = { addingFace = true }, Modifier.fillMaxSize().carousel())
+                        return@Box
+                    }
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                val s = 1f - 0.3f * edit
-                                scaleX = s
-                                scaleY = s
-                                clip = edit > 0f
-                                this.shape = shape
-                            }
+                            .carousel()
                             .then(if (edit > 0f) Modifier.border(2.dp, Color.White.copy(alpha = 0.5f * edit), shape) else Modifier)
                             .windowInsetsPadding(WindowInsets.safeDrawing),
                     ) {
@@ -598,22 +613,31 @@ private fun HeimDashContent(homePresses: Int) {
             val now by rememberNow()
             val current = faces.getOrNull(pager.currentPage)
             val dark = current?.isLight(now) == true && !editingFaces
-            if (editingFaces && current != null) {
+            if (editingFaces) {
                 FaceGalleryControls(
                     config = current,
                     canRemove = faces.size > 1,
-                    onCustomize = { customizing = current },
-                    onRemove = { faceStore.remove(current.id) },
-                    onAdd = { addingFace = true },
+                    onCustomize = { current?.let { customizing = it } },
+                    onRemove = { current?.let { faceStore.remove(it.id) } },
                     onDone = { editingFaces = false },
                     modifier = Modifier.graphicsLayer { alpha = edit },
                 )
             }
+            // Die Punkte erscheinen nur beim Wischen und Bearbeiten und blenden danach ruhig aus.
+            var dotsShown by remember { mutableStateOf(true) }
+            LaunchedEffect(pager.currentPage, pager.isScrollInProgress, editingFaces) {
+                dotsShown = true
+                if (!pager.isScrollInProgress && !editingFaces) {
+                    delay(1800)
+                    dotsShown = false
+                }
+            }
+            val dotsAlpha by animateFloatAsState(if (dotsShown && faces.size > 1) 1f else 0f, tween(if (dotsShown) 200 else 700), label = "dots")
             PageDots(
-                count = faces.size,
+                count = faces.size + if (editingFaces) 1 else 0,
                 current = pager.currentPage,
                 color = if (dark) Color(0xFF1D2B53) else Color.White,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).graphicsLayer { alpha = dotsAlpha },
             )
             // Läuft ein Timer, erscheint seine Anzeige von selbst über den Faces. Antippen schließt sie
             // bis zum nächsten Start; der Timer läuft weiter.
@@ -922,6 +946,26 @@ private fun AppChrome(onClose: () -> Unit, light: Boolean = false) {
                 .clip(RoundedCornerShape(3.dp))
                 .background(ink.copy(alpha = 0.45f)),
         )
+    }
+}
+
+/** Letzte Karte im Bearbeiten-Modus: ein neues Face hinzufügen. */
+@Composable
+private fun NewFaceCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .background(Color.White.copy(alpha = 0.06f))
+            .border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(44.dp))
+            .pressable(pressedScale = 0.96f, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(120.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = Color.White, modifier = Modifier.size(64.dp))
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("Neues Face", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

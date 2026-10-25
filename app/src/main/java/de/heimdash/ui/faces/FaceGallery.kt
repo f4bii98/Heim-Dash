@@ -1,6 +1,7 @@
 package de.heimdash.ui.faces
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -150,30 +151,48 @@ fun FaceThumbnail(
  * Bedienelemente der Face-Galerie (langer Druck auf ein Face): oben der Name, unten „Anpassen“
  * und „Entfernen“, rechts unten das Plus zum Hinzufügen. Gewischt wird weiter im Pager darunter.
  */
+/**
+ * Bearbeiten wie bei der Apple Watch: oben der Name des Faces, rechts „Fertig“, links oben am Face ein Minus zum
+ * Entfernen (mit Rückfrage) und darunter „Anpassen“. Neue Faces kommen über die Karte „Neu“ am Ende des Karussells.
+ */
 @Composable
 fun FaceGalleryControls(
-    config: FaceConfig,
+    config: FaceConfig?,
     canRemove: Boolean,
     onCustomize: () -> Unit,
     onRemove: () -> Unit,
-    onAdd: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 28.dp, vertical = 18.dp)) {
-        AnimatedContent(config.kind, Modifier.align(Alignment.TopCenter), transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) }, label = "faceName") { kind ->
-            Text(kind.label.uppercase(Locale.GERMAN), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.em)
+    var confirmRemove by remember(config?.id) { mutableStateOf(false) }
+    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        AnimatedContent(config?.kind?.label ?: "Neu", Modifier.align(Alignment.TopCenter).padding(top = 22.dp), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "faceName") { name ->
+            Text(name.uppercase(Locale.GERMAN), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.em)
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (canRemove) GalleryPill("Entfernen", onRemove, danger = true)
-            if (config.kind.customizable) GalleryPill("Anpassen", onCustomize)
-            GalleryPill("Fertig", onDone)
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 24.dp)) { GalleryPill("Fertig", onDone) }
+        if (config != null && canRemove) {
+            // Minus an der linken oberen Ecke des verkleinerten Faces.
+            Box(
+                Modifier
+                    .offset(x = maxWidth * 0.17f - 22.dp, y = maxHeight * 0.17f - 22.dp)
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFF453A))
+                    .pressable(pressedScale = 0.85f, onClick = { confirmRemove = true }),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(width = 18.dp, height = 3.dp).clip(CircleShape).background(Color.White))
+            }
         }
-        Box(
-            Modifier.align(Alignment.BottomEnd).size(64.dp).pressable(pressedScale = 0.9f, onClick = onAdd).glass(CircleShape, HdColors.GlassFillStrong, useBackdrop = false),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(R.drawable.ic_add), "Face hinzufügen", tint = Color.White, modifier = Modifier.size(34.dp))
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            when {
+                config == null -> Unit
+                confirmRemove -> {
+                    GalleryPill("Abbrechen", { confirmRemove = false })
+                    GalleryPill("Face entfernen", { confirmRemove = false; onRemove() }, danger = true)
+                }
+                config.kind.customizable -> GalleryPill("Anpassen", onCustomize)
+            }
         }
     }
 }
