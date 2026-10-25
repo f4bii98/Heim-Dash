@@ -636,6 +636,7 @@ private fun HeimDashContent(homePresses: Int) {
                         canRemove = faces.size > 1,
                         onCustomize = { current?.let { customizing = it } },
                         onRemove = { current?.let { faceStore.remove(it.id) } },
+                        onAdd = { addingFace = true },
                         onDone = { editingFaces = false },
                         modifier = Modifier.graphicsLayer { alpha = edit },
                     )

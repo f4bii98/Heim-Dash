@@ -153,7 +153,7 @@ fun FaceThumbnail(
  */
 /**
  * Bearbeiten wie bei der Apple Watch: oben der Name des Faces, rechts „Fertig“, links oben am Face ein Minus zum
- * Entfernen (mit Rückfrage) und darunter „Anpassen“. Neue Faces kommen über die Karte „Neu“ am Ende des Karussells.
+ * Entfernen (mit Rückfrage) und darunter „Anpassen“. Neue Faces kommen über das Plus links oben (hinter dem aktuellen) oder die Karte „Neu“ am Ende.
  */
 @Composable
 fun FaceGalleryControls(
@@ -161,6 +161,7 @@ fun FaceGalleryControls(
     canRemove: Boolean,
     onCustomize: () -> Unit,
     onRemove: () -> Unit,
+    onAdd: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -170,6 +171,21 @@ fun FaceGalleryControls(
             Text(name.uppercase(Locale.GERMAN), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.em)
         }
         Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 24.dp)) { GalleryPill("Fertig", onDone) }
+        // Plus links oben fügt ein neues Face direkt hinter dem aktuellen ein, ohne bis zur Karte „Neu“ zu wischen.
+        if (config != null) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 12.dp, start = 24.dp)
+                    .size(60.dp)
+                    .pressable(pressedScale = 0.9f, onClick = onAdd)
+                    .glass(CircleShape, HdColors.GlassFillStrong, useBackdrop = false),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(width = 24.dp, height = 3.dp).clip(CircleShape).background(Color.White))
+                Box(Modifier.size(width = 3.dp, height = 24.dp).clip(CircleShape).background(Color.White))
+            }
+        }
         if (config != null && canRemove) {
             // Minus an der linken oberen Ecke des verkleinerten Faces.
             Box(
