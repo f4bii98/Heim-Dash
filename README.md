@@ -12,6 +12,10 @@ Uhr, Termine, Musik und dein Zuhause – auf einen Blick, mit einem Tippen.
 ![Lizenz](https://img.shields.io/badge/Lizenz-GPLv3-blue)
 ![Status](https://img.shields.io/badge/Status-in%20Entwicklung-orange)
 
+<br><br>
+
+<img src="docs/media/face-home.png" alt="HeimDash Startansicht mit Thermostat, Uhr, Wetter und Gerätekacheln" width="860">
+
 </div>
 
 ---
@@ -25,6 +29,29 @@ HeimDash verwandelt ein ganz normales Android-Tablet in einen Home-Hub für die 
 - 🎵 **Musik** – YouTube Music und Spotify direkt auf dem Tablet
 - 📅 **Kalender** – deine Termine immer im Blick
 - 📱 **Deine Apps** – Lieblings-Apps und Android-Widgets im App-Raster
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/media/face-today.png" alt="Face mit Datum, Uhr und Wetter"></td>
+    <td width="33%"><img src="docs/media/face-clock.png" alt="Face mit großer Uhr"></td>
+    <td width="33%"><img src="docs/media/app-grid.png" alt="App-Raster mit Widgets"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Faces für den schnellen Blick</sub></td>
+    <td align="center"><sub>… frei wählbar</sub></td>
+    <td align="center"><sub>Apps & Widgets</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/home-app.png" alt="Räume und Geräte"></td>
+    <td><img src="docs/media/control-center.png" alt="Kontrollzentrum"></td>
+    <td><img src="docs/media/face-edit.png" alt="Faces bearbeiten"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Dein Zuhause</sub></td>
+    <td align="center"><sub>Kontrollzentrum</sub></td>
+    <td align="center"><sub>Faces anpassen</sub></td>
+  </tr>
+</table>
 
 ## Für wen ist das?
 
@@ -46,6 +73,17 @@ Kein Home Assistant? Kein Problem: Ohne Anmeldung startet HeimDash mit einem **D
 ## Bedienung
 
 Alles läuft über einfache Gesten:
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/gesture-faces.gif" alt="Zwischen Faces wischen"></td>
+    <td width="50%"><img src="docs/media/gesture-grid.gif" alt="App-Raster nach oben öffnen"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>← → Zwischen Faces wischen</sub></td>
+    <td align="center"><sub>↑ App-Raster öffnen</sub></td>
+  </tr>
+</table>
 
 | Geste | Was passiert |
 | --- | --- |
@@ -114,6 +152,12 @@ Mit [Android Studio](https://developer.android.com/studio) und einem per USB ode
 
 ```bash
 ./gradlew :app:installDebug
+```
+
+**Bilder der README aktualisieren:** Alle Screenshots und GIFs entstehen per Skript in einem eigenen Emulator mit dem Demo-Zuhause – immer aus denselben Zuständen. Nach Änderungen an der Oberfläche einfach erneut ausführen:
+
+```bash
+scripts/readme-media.sh
 ```
 
 Neue Versionen erscheinen über einen Git-Tag: `git tag v0.2.0 && git push origin v0.2.0`. Der Workflow in `.github/workflows/release.yml` baut dann die signierte APK und veröffentlicht sie als Release.

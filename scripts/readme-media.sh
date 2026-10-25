@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Erzeugt alle Bilder und GIFs der README neu – immer aus demselben Ausgangszustand.
+#
+#   scripts/readme-media.sh            # alles neu aufnehmen
+#   scripts/readme-media.sh faces      # nur eine Szene (Name siehe unten)
+#
+# Ablauf: eigener Emulator "HeimDash_Readme" (2560×1600) wird frisch gebootet (-wipe-data),
+# die Debug-App installiert, die Einrichtung übersprungen. Ohne Home-Assistant-Anmeldung zeigt
+# HeimDash das Demo-Zuhause – keine privaten Daten. Dein normaler Emulator bleibt unberührt.
+# Ändert sich die Oberfläche, nur die Szenen unten anpassen und das Skript erneut starten.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$ROOT/docs/media"
+SDK="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+AVD=HeimDash_Readme
+PORT=5580
+SERIAL="emulator-$PORT"
+PKG=de.heimdash
+export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
+
+adb() { "$SDK/platform-tools/adb" -s "$SERIAL" "$@"; }
+command -v ffmpeg >/dev/null || { echo "ffmpeg fehlt (brew install ffmpeg)"; exit 1; }
+
+# Bildschirm 2560×1600; Koordinaten als Anteil der Breite/Höhe, damit sie lesbar bleiben.
+W=2560 H=1600
+px() { echo "$(( $1 * W / 100 )) $(( $2 * H / 100 ))"; }
+swipe() { adb shell input swipe $(px "$1" "$2") $(px "$3" "$4") "${5:-350}"; sleep "${6:-1.5}"; }
+tap() { adb shell input tap $(px "$1" "$2"); sleep "${3:-1.5}"; }
+hold() { adb shell input swipe $(px "$1" "$2") $(px "$1" "$2") 900; sleep 1.5; }
+
+# Screenshot, auf 1600 px Breite verkleinert, damit das Repo schlank bleibt.
+shot() {
+  adb exec-out screencap -p > "$OUT/.raw.png"
+  ffmpeg -loglevel error -y -i "$OUT/.raw.png" -vf scale=1600:-1 "$OUT/$1.png"
+  rm "$OUT/.raw.png"; echo "  → docs/media/$1.png"
+}
+
+# GIF: Bildschirm aufnehmen, während die übergebenen Schritte laufen.
+gif() {
+  local name=$1; shift
+  adb shell rm -f /sdcard/rec.mp4
+  adb shell screenrecord --time-limit 20 --size 1280x800 --bit-rate 8000000 /sdcard/rec.mp4 & local rec=$!
+  sleep 1.5; "$@"; sleep 0.5
+  adb shell pkill -INT screenrecord; wait $rec 2>/dev/null || true; sleep 1
+  adb pull -q /sdcard/rec.mp4 "$OUT/.rec.mp4"
+  ffmpeg -loglevel error -y -i "$OUT/.rec.mp4" \
+    -vf "fps=12,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a" \
+    "$OUT/$name.gif"
+  rm "$OUT/.rec.mp4"; echo "  → docs/media/$name.gif"
+}
+
+# Frischer Start der App auf den Faces.
+reset_app() {
+  adb shell am force-stop $PKG; adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 4
+}
+
+# ── Szenen ─────────────────────────────────────────────────────────────────────────────
+scene_faces() {
+  reset_app; shot face-home
+  swipe 80 50 20 50; shot face-today
+  swipe 80 50 20 50; shot face-clock
+}
+scene_grid() { reset_app; swipe 50 85 50 20 300 2; shot app-grid; }
+scene_controls() { reset_app; swipe 92 1 85 60 400 2; shot control-center; }
+scene_edit() { reset_app; hold 26 37; shot face-edit; }
+scene_home() { reset_app; swipe 50 85 50 20 300 2; tap 11 27 2.5; shot home-app; }
+gif_faces() { swipe 80 50 20 50 350 1.8; swipe 80 50 20 50 350 1.8; swipe 20 50 80 50 350 1.8; swipe 20 50 80 50 350 1.5; }
+scene_gesture_faces() { reset_app; gif gesture-faces gif_faces; }
+gif_grid() { swipe 50 85 50 20 400 2.2; swipe 50 20 50 85 400 1.5; }
+scene_gesture_grid() { reset_app; gif gesture-grid gif_grid; }
+SCENES=(faces grid controls edit home gesture_faces gesture_grid)
+
+# ── Emulator vorbereiten ───────────────────────────────────────────────────────────────
+ensure_avd() {
+  local dir="$HOME/.android/avd/$AVD.avd"
+  [ -f "$dir/config.ini" ] && return
+  local image; image=$(cd "$SDK" && ls -d system-images/android-*/google_apis*/arm64-v8a 2>/dev/null | sort -V | tail -1)
+  [ -n "$image" ] || { echo "Kein Android-System-Image gefunden – in Android Studio eins installieren."; exit 1; }
+  mkdir -p "$dir"
+  cat > "$dir/config.ini" <<EOF
+AvdId=$AVD
+avd.ini.displayname=HeimDash README
+abi.type=arm64-v8a
+hw.cpu.arch=arm64
+hw.cpu.ncore=4
+hw.ramSize=4096
+hw.lcd.width=$W
+hw.lcd.height=$H
+hw.lcd.density=320
+hw.initialOrientation=landscape
+hw.gpu.enabled=yes
+hw.gpu.mode=host
+hw.keyboard=yes
+image.sysdir.1=$image/
+showDeviceFrame=no
+EOF
+  printf 'avd.ini.encoding=UTF-8\npath=%s\npath.rel=avd/%s.avd\n' "$dir" "$AVD" > "$HOME/.android/avd/$AVD.ini"
+}
+
+boot() {
+  if adb get-state >/dev/null 2>&1; then return; fi
+  echo "Starte Emulator $AVD …"
+  "$SDK/emulator/emulator" -avd $AVD -port $PORT -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data >/dev/null 2>&1 &
+  adb wait-for-device
+  until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+}
+
+prepare() {
+  echo "Baue und installiere die App …"
+  (cd "$ROOT" && ./gradlew -q :app:assembleDebug)
+  adb install -r -g "$ROOT/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
+  # Systemhinweise ausblenden, Animationen normal lassen (die GIFs sollen sie zeigen).
+  adb shell settings put secure immersive_mode_confirmations confirmed
+  adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 2; adb shell am force-stop $PKG
+  # Einrichtung als erledigt markieren (Debug-Build erlaubt run-as).
+  local version; version=$(grep -o 'VERSION = [0-9]*' "$ROOT/app/src/main/java/de/heimdash/ui/settings/Setup.kt" | grep -o '[0-9]*$')
+  printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>\n    <int name="setup_version" value="%s" />\n</map>\n' "$version" \
+    | adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cat > shared_prefs/setup.xml'"
+}
+
+mkdir -p "$OUT"
+ensure_avd
+boot
+prepare
+for s in "${@:-${SCENES[@]}}"; do echo "Szene: $s"; "scene_$s"; done
+echo "Fertig. Emulator stoppen mit: $SDK/platform-tools/adb -s $SERIAL emu kill"
