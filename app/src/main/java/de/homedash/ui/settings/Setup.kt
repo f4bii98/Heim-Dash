@@ -279,20 +279,26 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
             Spacer(Modifier.weight(1f))
             if (page != SetupPage.Welcome && page != SetupPage.Finish) ProgressDots(count = pages.size - 2, current = index - 1)
             Spacer(Modifier.weight(1f))
-            // „Später einrichten“ oben rechts, gegenüber von Zurück; nur für einzelne, noch offene Schritte.
             Box(Modifier.width(380.dp), contentAlignment = Alignment.CenterEnd) {
-                val skippable = page is SetupPage.Permission || page == SetupPage.HomeAssistant || page == SetupPage.Music
-                if (skippable && !done) {
+                // Rechts oben geht es immer einen Schritt weiter: offene Schritte „später einrichten“, erledigte „Weiter“,
+                // vor der letzten Seite „Abschließen“. Begrüßung und Abschluss haben ihren eigenen Knopf.
+                if (page != SetupPage.Welcome && page != SetupPage.Finish) {
+                    val skippable = page is SetupPage.Permission || page == SetupPage.HomeAssistant || page == SetupPage.Music
                     val name = when (page) {
                         is SetupPage.Permission -> permissions[page.index].title
                         SetupPage.HomeAssistant -> "Home Assistant"
                         else -> "Musik"
                     }
+                    val label = when {
+                        skippable && !done -> "$name später einrichten"
+                        pages[index + 1] == SetupPage.Finish -> "Abschließen"
+                        else -> "Weiter"
+                    }
                     Row(
                         Modifier.clip(CircleShape).pressable(onClick = { goTo(index + 1) }).padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("$name später einrichten", fontSize = 19.sp, color = SetupBlue)
+                        Text(label, fontSize = 19.sp, color = SetupBlue)
                         Icon(painterResource(R.drawable.ic_chevron_right), null, tint = SetupBlue, modifier = Modifier.size(30.dp))
                     }
                 }
@@ -325,7 +331,7 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
                         icon = { IconTile(step.icon, step.colors, 104.dp, done = step.done) },
                         title = step.title,
                         description = step.description,
-                        primary = if (step.done) "Weiter" else step.actionLabel,
+                        primary = if (!step.done) step.actionLabel else if (pages[shown + 1] == SetupPage.Finish) "Abschließen" else "Weiter",
                         onPrimary = if (step.done) next else step.action,
                     ) { PermissionStatus(step) }
                 }
