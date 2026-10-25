@@ -20,7 +20,7 @@ Ziel: Das Projekt soll jederzeit öffentlich auf GitHub stehen können, in Deuts
 
 Für die direkte YouTube-Music-Anbindung sind zusätzlich GPLv3-Abhängigkeiten ausdrücklich freigegeben; die Android-App wird entsprechend unter GPLv3 ausgeliefert.
 
-Jede Bibliothek, Schrift, jedes Icon-Set und Modell wird vor der Aufnahme geprüft und in `THIRD_PARTY_NOTICES.md` eingetragen.
+Jede Bibliothek, Schrift, jedes Icon-Set und Modell wird vor der Aufnahme geprüft und in `licenses/THIRD_PARTY_NOTICES.md` eingetragen.
 
 | Erlaubt | Mit Vorsicht | Nicht aufnehmen |
 | --- | --- | --- |

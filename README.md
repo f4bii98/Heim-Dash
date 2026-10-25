@@ -132,7 +132,7 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 Eine native Android-App in **Kotlin** mit **Jetpack Compose**.
 
 ```text
-app/src/main/java/de/heimdash/
+android/app/src/main/java/de/heimdash/
 ├── data/      Home Assistant, Musik, Kalender, gespeicherte Einstellungen
 └── ui/        Faces, App-Raster, Geräte, Musik, Einstellungen …
 docs/          Hintergrund zu Design, Musik und geplanten Features
@@ -151,7 +151,7 @@ Mehr Details für Entwickler:
 Mit [Android Studio](https://developer.android.com/studio) und einem per USB oder WLAN-Debugging verbundenen Tablet:
 
 ```bash
-./gradlew :app:installDebug
+cd android && ./gradlew :app:installDebug
 ```
 
 **Bilder der README aktualisieren:** Alle Screenshots und GIFs entstehen per Skript in einem eigenen Emulator mit dem Demo-Zuhause – immer aus denselben Zuständen. Nach Änderungen an der Oberfläche einfach erneut ausführen:
@@ -168,7 +168,7 @@ Ideen, Fehlerberichte und Pull Requests sind herzlich willkommen! Bei Bugs hilft
 
 ## Lizenz
 
-HeimDash steht unter der [GPLv3](LICENSE). Eingebundene Schriften, Grafiken und Bibliotheken haben eigene Lizenzen – siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+HeimDash steht unter der [GPLv3](LICENSE). Eingebundene Schriften, Grafiken und Bibliotheken haben eigene Lizenzen – siehe [THIRD_PARTY_NOTICES.md](licenses/THIRD_PARTY_NOTICES.md).
 
 Danke an **HouseView** von dandoingdev, dessen Hintergrund-Design ([MIT](licenses/HouseView-MIT.txt)) nach Kotlin portiert wurde.
 

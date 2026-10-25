@@ -27,7 +27,7 @@ Die Anmeldung ist ein inoffizieller Integrationsweg. Google kann eingebettete An
 `InnerTubeX → temporäre Streamadresse → Media3 ExoPlayer / MediaSessionService → Tablet-Audio`
 
 - InnerTubeX ist auf `v0.11.0` festgelegt; Bezug ausschließlich über die eingeschränkten JitPack-Gruppen. Ktor/OkHttp transportieren die API-Anfragen.
-- Die Android-PO-Token-Integration einschließlich lokalem JavaScript wurde aus Metrolist übernommen und angepasst; Herkunft und Änderungen stehen in `THIRD_PARTY_NOTICES.md`.
+- Die Android-PO-Token-Integration einschließlich lokalem JavaScript wurde aus Metrolist übernommen und angepasst; Herkunft und Änderungen stehen in `licenses/THIRD_PARTY_NOTICES.md`.
 - Die Anmeldung verwendet eine kurzlebige WebView nur für Google-/YouTube-Anmeldeseiten. Kein JavaScript-Interface ist auf diesen Seiten verfügbar. Konfigurationswerte werden nur auf dem exakten HTTPS-Musik-Origin gelesen.
 - Sitzungs-Cookies, Kontoname und Sitzungsmetadaten werden zusammen mit AES-GCM und einem Android-Keystore-Schlüssel verschlüsselt. Android-Backups sind für die App deaktiviert. Konto-, Cookie- und Streamwerte werden nicht protokolliert.
 - Die separate Token-WebView führt nur das mitgelieferte lokale Dokument aus; Netzwerk-, Datei- und Content-Zugriff sind gesperrt. Native Token-Anfragen gehen ohne Kontocookies an feste YouTube-Endpunkte und sind zeitlich sowie in ihrer Antwortgröße begrenzt.
@@ -42,7 +42,7 @@ Die Implementierung benötigt Internet und einen aktuellen Android-System-WebVie
 Lokale Prüfungen:
 
 ```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
 Die JVM-Tests prüfen echte Renderer-Strukturen als synthetische Fixtures: Titel, Album-/Playlistnavigation, Fortsetzungstokens, wiederholte Titel sowie fehlende Einträge. Weitere Tests prüfen die Origin-/Stream-URL-Grenzen und begrenztes Einlesen von Netzwerkantworten.
@@ -79,6 +79,6 @@ Beide Dienste lassen sich im Einrichtungsassistenten (Schritt **Musik**) und unt
 
 ## Lizenz und Herkunft
 
-Die Android-App wird mit den GPLv3-Komponenten unter **GPL-3.0-only** ausgeliefert. Frühere Apache-2.0-Lizenzhinweise und MIT/OFL-/Apache-Hinweise anderer Komponenten bleiben erhalten. Siehe `LICENSE`, `licenses/Apache-2.0.txt` und `THIRD_PARTY_NOTICES.md`. Eine Open-Source-Lizenz ist keine Freigabe durch Google; HeimDash ist ein unabhängiger, inoffizieller Client.
+Die Android-App wird mit den GPLv3-Komponenten unter **GPL-3.0-only** ausgeliefert. Frühere Apache-2.0-Lizenzhinweise und MIT/OFL-/Apache-Hinweise anderer Komponenten bleiben erhalten. Siehe `LICENSE`, `licenses/Apache-2.0.txt` und `licenses/THIRD_PARTY_NOTICES.md`. Eine Open-Source-Lizenz ist keine Freigabe durch Google; HeimDash ist ein unabhängiger, inoffizieller Client.
 
 Die ältere HA-basierte Musikimplementierung und der generische Tablet-Empfänger bleiben als Quellcode erhalten. Sie sind für die neue Musikansicht nicht erforderlich und werden nicht automatisch gestartet, sofern der alte Empfänger nicht zuvor ausdrücklich aktiviert wurde. Die frühere Dokumentation steht unter [MUSIC-HA.md](MUSIC-HA.md).

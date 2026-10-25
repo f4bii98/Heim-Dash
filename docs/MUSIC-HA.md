@@ -73,7 +73,7 @@ Create a temporary Python environment and install the test-only `websockets` pac
 python tests/music_simulator.py /absolute/path/test.mp3
 adb reverse tcp:18765 tcp:18765
 adb reverse tcp:18766 tcp:18766
-./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+cd android && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e server http://127.0.0.1:18765 de.heimdash.test/de.heimdash.MusicIntegrationTest

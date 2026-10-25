@@ -24,7 +24,7 @@ Ohne Android Studio, aus dem Terminal:
 
 ```bash
 ~/Library/Android/sdk/emulator/emulator -avd HomeDash_Tablet &
-./gradlew :app:installDebug
+cd android && ./gradlew :app:installDebug
 ```
 
 Bedienung der Demo: Uhr-Face → nach links wischen für das Home-Face, nach oben wischen für das App-Raster. In *Home* tippen schaltet, langes Tippen öffnet den Regler.

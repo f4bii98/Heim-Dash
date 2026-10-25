@@ -29,8 +29,8 @@ jobs:
           export RELEASE_VERSION="${RELEASE_VERSION#v}"
           export KEYSTORE_FILE="$RUNNER_TEMP/release.jks"
           echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
-          ./gradlew assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk HeimDash.apk
+          (cd android && ./gradlew assembleRelease)
+          cp android/app/build/outputs/apk/release/app-release.apk HeimDash.apk
       - name: Release veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}

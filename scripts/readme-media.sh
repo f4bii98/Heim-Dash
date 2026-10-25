@@ -113,13 +113,13 @@ boot() {
 
 prepare() {
   echo "Baue und installiere die App …"
-  (cd "$ROOT" && ./gradlew -q :app:assembleDebug)
-  adb install -r -g "$ROOT/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
+  (cd "$ROOT/android" && ./gradlew -q :app:assembleDebug)
+  adb install -r -g "$ROOT/android/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
   # Systemhinweise ausblenden, Animationen normal lassen (die GIFs sollen sie zeigen).
   adb shell settings put secure immersive_mode_confirmations confirmed
   adb shell am start -W -n $PKG/.MainActivity >/dev/null; sleep 2; adb shell am force-stop $PKG
   # Einrichtung als erledigt markieren (Debug-Build erlaubt run-as).
-  local version; version=$(grep -o 'VERSION = [0-9]*' "$ROOT/app/src/main/java/de/heimdash/ui/settings/Setup.kt" | grep -o '[0-9]*$')
+  local version; version=$(grep -o 'VERSION = [0-9]*' "$ROOT/android/app/src/main/java/de/heimdash/ui/settings/Setup.kt" | grep -o '[0-9]*$')
   printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>\n    <int name="setup_version" value="%s" />\n</map>\n' "$version" \
     | adb shell "run-as $PKG sh -c 'mkdir -p shared_prefs && cat > shared_prefs/setup.xml'"
 }
