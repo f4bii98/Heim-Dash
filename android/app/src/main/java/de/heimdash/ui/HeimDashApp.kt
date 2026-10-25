@@ -231,7 +231,7 @@ private fun HeimDashContent(homePresses: Int) {
         AssistantCoordinator(
             home, AndroidSpeechToText(appContext), scope,
             hereRoomId = { VoicePrefs.hereRoom(appContext) },
-            output = AndroidVoiceOutput(appContext) { VoicePrefs.feedback(appContext) },
+            output = AndroidVoiceOutput(appContext, mode = { VoicePrefs.feedback(appContext) }, voiceName = { VoicePrefs.voice(appContext) }),
         )
     }
     val faceStore = remember { FaceStore(appContext) }
@@ -744,7 +744,7 @@ private fun HeimDashContent(homePresses: Int) {
                                     when (app) {
                                         AppId.Home -> HomeScreen(home, onOpenLevel = { levelId = it })
                                         AppId.Weather -> WeatherApp()
-                                        AppId.Settings -> SettingsApp(nativeApps, widgets, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
+                                        AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
                                         AppId.Timer -> TimerApp(timer)
                                         AppId.Music -> MusicApp()
                                         AppId.Calendar -> CalendarApp()

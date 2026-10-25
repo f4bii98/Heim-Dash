@@ -126,6 +126,11 @@ class AssistantCoordinator(
 
     fun downloadLanguage() = speech.download()
 
+    // Für die Einstellungen
+    suspend fun speechAvailability() = speech.availability()
+    suspend fun germanVoices() = output.germanVoices()
+    suspend fun previewVoice() = output.preview()
+
     /**
      * Sammelt bis zum Endergebnis. Nach [silenceLimit] ohne Sprache Abbruch, nach [listenLimit] gilt das bisher
      * Erkannte als Endergebnis. Startwerte aus dem Plan: [SilenceLimit], [ListenLimit].

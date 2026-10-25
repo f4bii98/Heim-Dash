@@ -248,8 +248,8 @@ private fun Chip(label: String, primary: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** Überschrift und Unterzeile der Blase je nach Zustand. */
-private fun AssistantState.lines(): Pair<String, String> {
+/** Überschrift und Unterzeile der Blase je nach Zustand; auch für den Test in den Einstellungen. */
+internal fun AssistantState.lines(): Pair<String, String> {
     fun quoted(t: String?) = t?.let { "„$it“" }
     return when (this) {
         AssistantState.Idle -> "Wie kann ich helfen?" to "Ich höre gleich zu …"

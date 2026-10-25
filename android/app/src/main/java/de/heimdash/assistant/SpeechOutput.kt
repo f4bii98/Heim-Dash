@@ -55,6 +55,12 @@ interface VoiceOutput {
     suspend fun respond(cue: Cue, text: String)
     /** Ausgabe sofort beenden, Musik wieder laut. */
     fun end()
+
+    /** Installierte deutsche Stimmen, die ohne Netz sprechen (Namen der Sprachausgabe). */
+    suspend fun germanVoices(): List<String> = emptyList()
+
+    /** Hörprobe der eingestellten Stimme; ohne Stimme ein Ton. */
+    suspend fun preview() = Unit
 }
 
 /** Für Tests und als Rückfall: keine Ausgabe. */
@@ -75,7 +81,12 @@ fun spokenText(text: String): String = text
  * die ohne Netz auskommt, wird statt Sprache ein Ton gespielt – nie still in eine Cloud-Stimme gewechselt.
  * Während der ganzen Anfrage hält sie Audio-Fokus mit „Absenken erlaubt“, damit Musik leiser weiterläuft.
  */
-class AndroidVoiceOutput(context: Context, private val mode: () -> FeedbackMode) : VoiceOutput {
+class AndroidVoiceOutput(
+    context: Context,
+    private val mode: () -> FeedbackMode,
+    /** Gewählte Stimme; `null` oder nicht mehr installiert: die erste deutsche Offline-Stimme. */
+    private val voiceName: () -> String? = { null },
+) : VoiceOutput {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANT)
@@ -87,24 +98,44 @@ class AndroidVoiceOutput(context: Context, private val mode: () -> FeedbackMode)
     private var focused = false
     private val ready = CompletableDeferred<Boolean>()
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
-        ready.complete(status == TextToSpeech.SUCCESS && setUpGerman())
+        if (status == TextToSpeech.SUCCESS) tts.setAudioAttributes(attributes)
+        ready.complete(status == TextToSpeech.SUCCESS)
     }
     private val sounds = Earcon.entries.associateWith(EarconSynth::render)
 
-    private fun setUpGerman(): Boolean {
-        tts.setAudioAttributes(attributes)
-        val result = tts.setLanguage(Locale.GERMANY)
-        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) return false
-        val offline = tts.voices.orEmpty()
-            .filter { it.locale.language == "de" && !it.isNetworkConnectionRequired }
-            .minByOrNull { if (it.locale.country == "DE") 0 else 1 }
-            ?: return false
-        tts.voice = offline
+    /**
+     * Deutsche Stimmen ohne Netz, Deutschland zuerst. Jedes Mal neu, falls inzwischen eine installiert wurde.
+     * Google listet für jede Sprache eine Platzhalter-Stimme („de-DE-language“), auch wenn die Sprachdaten fehlen;
+     * deshalb zählt erst, ob Deutsch wirklich installiert ist, und Platzhalter nur, wenn es keine echte Stimme gibt.
+     */
+    private fun offlineGerman(): List<android.speech.tts.Voice> {
+        if (tts.isLanguageAvailable(Locale.GERMANY) < TextToSpeech.LANG_AVAILABLE) return emptyList()
+        val voices = tts.voices.orEmpty()
+            .filter { it.locale.language == "de" && !it.isNetworkConnectionRequired && !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+            .sortedWith(compareBy({ if (it.locale.country == "DE") 0 else 1 }, { it.name }))
+        return voices.filterNot { it.name.endsWith("-language") }.ifEmpty { voices }
+    }
+
+    /** Stellt die gewählte deutsche Offline-Stimme ein; `false`, wenn es keine gibt. */
+    private suspend fun useGermanVoice(): Boolean {
+        if (withTimeoutOrNull(3_000) { ready.await() } != true) return false
+        val voices = offlineGerman()
+        val voice = voices.firstOrNull { it.name == voiceName() } ?: voices.firstOrNull() ?: return false
+        tts.voice = voice
         return true
     }
 
-    /** Ob gerade eine deutsche Offline-Stimme bereitsteht (für die Einstellungen). */
-    suspend fun hasGermanVoice() = withTimeoutOrNull(3_000) { ready.await() } == true
+    override suspend fun germanVoices(): List<String> =
+        if (withTimeoutOrNull(3_000) { ready.await() } == true) offlineGerman().map { it.name } else emptyList()
+
+    override suspend fun preview() {
+        if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        try {
+            if (useGermanVoice()) speak("Hallo, so klinge ich. Das Licht in der Küche ist jetzt aus.") else play(Earcon.Done)
+        } finally {
+            end()
+        }
+    }
 
     override suspend fun beginListening() {
         if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
@@ -115,7 +146,7 @@ class AndroidVoiceOutput(context: Context, private val mode: () -> FeedbackMode)
         val reaction = Reaction.of(mode(), cue)
         reaction.earcon?.let { play(it) }
         if (reaction.speak) {
-            if (hasGermanVoice()) speak(spokenText(text))
+            if (useGermanVoice()) speak(spokenText(text))
             else play(if (cue == Cue.Problem) Earcon.Problem else Earcon.Done)
         }
     }

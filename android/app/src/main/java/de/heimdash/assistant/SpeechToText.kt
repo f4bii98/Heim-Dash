@@ -12,7 +12,10 @@ import android.speech.SpeechRecognizer
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.resume
 
 /** Was die Spracherkennung während einer Aufnahme meldet. */
@@ -61,9 +64,17 @@ interface SpeechToText {
  */
 class AndroidSpeechToText(private val context: Context) : SpeechToText {
 
-    override suspend fun availability(): SpeechAvailability {
+    /** Prüfungen nacheinander: Zwei Erkenner gleichzeitig melden „belegt“ statt eines Ergebnisses. */
+    private val checking = Mutex()
+
+    override suspend fun availability(): SpeechAvailability = checking.withLock {
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return SpeechAvailability.Unsupported
         if (Build.VERSION.SDK_INT < 33) return SpeechAvailability.Unknown
+        // Ein Fehler bei der Abfrage ist oft vorübergehend; einmal neu fragen, bevor es „unbekannt“ heißt.
+        check() ?: run { delay(300); check() } ?: SpeechAvailability.Unknown
+    }
+
+    private suspend fun check(): SpeechAvailability? {
         val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         return try {
             suspendCancellableCoroutine { cont ->
@@ -79,7 +90,7 @@ class AndroidSpeechToText(private val context: Context) : SpeechToText {
                         )
                     }
 
-                    override fun onError(error: Int) = cont.resume(SpeechAvailability.Unknown)
+                    override fun onError(error: Int) = cont.resume(null)
                 })
             }
         } finally {

@@ -16,5 +16,9 @@ object VoicePrefs {
         prefs(context).getString(KEY_FEEDBACK, null)?.let { name -> FeedbackMode.entries.firstOrNull { it.name == name } } ?: FeedbackMode.Auto
     fun setFeedback(context: Context, mode: FeedbackMode) = prefs(context).edit { putString(KEY_FEEDBACK, mode.name) }
 
+    fun voice(context: Context): String? = prefs(context).getString(KEY_VOICE, null)
+    fun setVoice(context: Context, name: String?) = prefs(context).edit { putString(KEY_VOICE, name) }
+
     private const val KEY_FEEDBACK = "feedback"
+    private const val KEY_VOICE = "voice"
 }

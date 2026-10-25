@@ -104,7 +104,7 @@ private fun PlaceSection() {
 }
 
 @Composable
-private fun ChoiceRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ChoiceRow(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().pressable(pressedScale = 0.98f, onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

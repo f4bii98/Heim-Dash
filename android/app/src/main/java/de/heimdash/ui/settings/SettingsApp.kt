@@ -61,6 +61,8 @@ import androidx.compose.material3.TextButton
 import de.heimdash.data.AppUpdate
 import de.heimdash.data.Calendars
 import de.heimdash.data.HomeAssistant
+import de.heimdash.data.HomeState
+import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.data.WeatherService
 import de.heimdash.data.UpdateState
 import de.heimdash.data.MusicService
@@ -86,6 +88,7 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
     Weather("Wetter", R.drawable.ic_partly_cloudy_day, listOf(Color(0xFF6FC3FF), Color(0xFF2F7BEA))),
     Calendar("Kalender", R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B))),
     Music("Musik", R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))),
+    Voice("Sprache", R.drawable.ic_mic, listOf(Color(0xFFB98CFF), Color(0xFF6A3DE8))),
     Apps("Apps", R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
     Widgets("Widgets", R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0))),
     Permissions("Freigaben", R.drawable.ic_check, listOf(Color(0xFFFFA25C), Color(0xFFF0532B))),
@@ -100,6 +103,8 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
 fun SettingsApp(
     nativeApps: NativeApps,
     widgets: HostedWidgets,
+    home: HomeState,
+    assistant: AssistantCoordinator,
     onAddApps: () -> Unit,
     onOpenSetup: () -> Unit,
     modifier: Modifier = Modifier,
@@ -145,6 +150,7 @@ fun SettingsApp(
                             SettingsPage.Weather -> WeatherSettings()
                             SettingsPage.Calendar -> CalendarSettings()
                             SettingsPage.Music -> MusicSettings()
+                            SettingsPage.Voice -> VoiceSettings(home, assistant)
                             SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
                             SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
                             SettingsPage.Permissions -> PermissionSettings(onOpenSetup)
@@ -162,7 +168,7 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
     Column(modifier.verticalScroll(rememberScrollState()).padding(start = 32.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Text("Einstellungen", fontSize = 34.sp, fontWeight = FontWeight.Bold)
         listOf(
-            listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Calendar, SettingsPage.Music),
+            listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Calendar, SettingsPage.Music, SettingsPage.Voice),
             listOf(SettingsPage.Apps, SettingsPage.Widgets),
             listOf(SettingsPage.Permissions, SettingsPage.System),
         ).forEach { group ->
