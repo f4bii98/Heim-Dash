@@ -12,9 +12,17 @@ Uhr, Termine, Musik und dein Zuhause – auf einen Blick, mit einem Tippen.
 ![Lizenz](https://img.shields.io/badge/Lizenz-GPLv3-blue)
 ![Status](https://img.shields.io/badge/Status-in%20Entwicklung-orange)
 
-<br><br>
+<br>
+
+<a href="https://github.com/f4bii98/Heim-Dash/releases/latest/download/HeimDash.apk"><img src="https://img.shields.io/badge/HeimDash-APK%20herunterladen-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="APK herunterladen"></a>
+
+<br><br><br>
 
 <img src="docs/media/face-home-framed.png" alt="HeimDash auf einem Tablet: Startansicht mit Thermostat, Uhr, Wetter und Gerätekacheln" width="860">
+
+<sub><i>Beispielhaft dargestellt auf einem Honor Pad X9a – HeimDash läuft auf jedem Android-Tablet ab Android 12.</i></sub>
+
+<br><br>
 
 </div>
 

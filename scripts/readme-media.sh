@@ -25,7 +25,14 @@ command -v ffmpeg >/dev/null || { echo "ffmpeg fehlt (brew install ffmpeg)"; exi
 # Bildschirm 2560×1600; Koordinaten als Anteil der Breite/Höhe, damit sie lesbar bleiben.
 W=2560 H=1600
 px() { echo "$(( $1 * W / 100 )) $(( $2 * H / 100 ))"; }
-swipe() { adb shell input swipe $(px "$1" "$2") $(px "$3" "$4") "${5:-350}"; sleep "${6:-1.5}"; }
+now() { perl -MTime::HiRes=time -e 'printf "%.3f", time'; }
+# Während einer GIF-Aufnahme wird jede Geste mitprotokolliert, damit der Finger eingeblendet werden kann.
+swipe() {
+  local t0; t0=$(now)
+  adb shell input swipe $(px "$1" "$2") $(px "$3" "$4") "${5:-350}"
+  [ -n "${REC_START:-}" ] && echo "$(echo "$t0 - $REC_START" | bc) $(echo "$t0 - $REC_START + ${5:-350}/1000" | bc -l) $1 $2 $3 $4" >> "$OUT/.touches"
+  sleep "${6:-1.5}"
+}
 tap() { adb shell input tap $(px "$1" "$2"); sleep "${3:-1.5}"; }
 hold() { adb shell input swipe $(px "$1" "$2") $(px "$1" "$2") 900; sleep 1.5; }
 
@@ -40,14 +47,15 @@ shot() {
 gif() {
   local name=$1; shift
   adb shell rm -f /sdcard/rec.mp4
+  : > "$OUT/.touches"
   adb shell screenrecord --time-limit 20 --size 1280x800 --bit-rate 8000000 /sdcard/rec.mp4 & local rec=$!
+  REC_START=$(now)
   sleep 1.5; "$@"; sleep 0.5
+  REC_START=
   adb shell pkill -INT screenrecord; wait $rec 2>/dev/null || true; sleep 1
   adb pull -q /sdcard/rec.mp4 "$OUT/.rec.mp4"
-  ffmpeg -loglevel error -y -i "$OUT/.rec.mp4" \
-    -vf "fps=12,scale=640:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a" \
-    "$OUT/$name.gif"
-  rm "$OUT/.rec.mp4"; echo "  → docs/media/$name.gif"
+  python3 "$ROOT/scripts/touch-overlay.py" "$OUT/.rec.mp4" "$OUT/.touches" "$OUT/$name.gif"
+  rm "$OUT/.rec.mp4" "$OUT/.touches"; echo "  → docs/media/$name.gif"
 }
 
 # Frischer Start der App auf den Faces.
