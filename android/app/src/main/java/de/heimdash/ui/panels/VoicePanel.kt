@@ -1,5 +1,29 @@
 package de.heimdash.ui.panels
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.core.content.ContextCompat
+import de.heimdash.assistant.AssistantCoordinator
+import de.heimdash.assistant.AssistantState
+import kotlinx.coroutines.delay
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
@@ -67,19 +91,23 @@ private val Goo = 22.dp
 /** Farbe von Vorhang und Blase: fast schwarz, wie Siri bei HomeView. */
 private val Ink = Color(0xFF0E0E12)
 
+/** So lange bleibt ein Ergebnis stehen, bevor sich das Overlay von selbst schließt. */
+private const val CloseAfterDone = 2_000L
+
 private val SiriColors = listOf(
     Color(0xFFFF4FA3), Color(0xFFA35CFF), Color(0xFF2F8BFF), Color(0xFF34D8D0), Color(0xFFFF9A4F), Color(0xFFFF4FA3),
 )
 
 /**
  * Sprach-Overlay nach dem Vorbild von Siri bei HomeView: Beim Herunterziehen wird vom oberen Rand Dunkelheit
- * heruntergezogen, aus der ein Tropfen wächst. Ab [DetachAt] reißt er ab und wird zur Sprachblase.
- * [progress] folgt dem Finger (0 = zu, 1 = offen). Die Sprachkette aus VOICE.md fehlt noch.
+ * heruntergezogen, aus der ein Tropfen wächst. Ab [DetachAt] reißt er ab, wird zur Sprachblase und das Mikrofon
+ * geht an. [progress] folgt dem Finger (0 = zu, 1 = offen). Was die Blase zeigt, kommt aus [assistant].
  */
 @Composable
-fun VoiceOverlay(progress: () -> Float, modifier: Modifier = Modifier) {
+fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val reducedMotion = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val detached by remember { derivedStateOf { progress() >= DetachAt } }
     // Leicht überschwingende Feder, damit die Blase beim Abreißen nachfedert.
     val detach by animateFloatAsState(
@@ -92,8 +120,45 @@ fun VoiceOverlay(progress: () -> Float, modifier: Modifier = Modifier) {
         if (reducedMotion) snap() else tween(if (detached) 320 else 120, delayMillis = if (detached) 120 else 0),
         label = "content",
     )
+    fun micAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    var askedForMic by remember { mutableStateOf(false) }
+    val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) assistant.start(micAllowed = true)
+    }
     LaunchedEffect(detached) {
-        if (detached) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (detached) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            assistant.start(micAllowed())
+        } else {
+            assistant.cancel()
+        }
+    }
+    // Schließt das Overlay, endet auch die Aufnahme; nichts läuft im Hintergrund weiter.
+    DisposableEffect(assistant) { onDispose { assistant.cancel() } }
+    val state = assistant.state
+    LaunchedEffect(state) {
+        if (state is AssistantState.Done) {
+            delay(CloseAfterDone)
+            onClose()
+        }
+    }
+    fun onBubbleTap() {
+        when (state) {
+            AssistantState.NeedsPermission ->
+                // Nach einer Ablehnung zeigt Android den Dialog nicht mehr; dann zu den App-Einstellungen.
+                if (!askedForMic) {
+                    askedForMic = true
+                    requestMic.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            is AssistantState.Unavailable -> if (state.canDownload) assistant.downloadLanguage()
+            is AssistantState.Listening, is AssistantState.Working, is AssistantState.Choose -> Unit
+            else -> assistant.start(micAllowed())
+        }
     }
 
     BoxWithConstraints(
@@ -139,49 +204,115 @@ fun VoiceOverlay(progress: () -> Float, modifier: Modifier = Modifier) {
         )
 
         BubbleContent(
+            state = state,
             visible = { content },
             animate = !reducedMotion,
+            onTap = ::onBubbleTap,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset { IntOffset(0, (bubbleTop + 10.dp * (detach - 1f)).roundToPx()) }
                 .width(bubbleWidth)
                 .height(BubbleHeight),
         )
+
+        if (state is AssistantState.Choose) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .offset { IntOffset(0, (bubbleTop + BubbleHeight + 14.dp).roundToPx()) }
+                    .widthIn(max = maxWidth - 32.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .graphicsLayer { alpha = content },
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                state.options.forEach { option -> Chip(option.label, primary = true) { assistant.choose(option) } }
+                Chip("Abbrechen", primary = false, onClick = onClose)
+            }
+        }
     }
 }
 
 @Composable
-private fun BubbleContent(visible: () -> Float, animate: Boolean, modifier: Modifier) {
+private fun Chip(label: String, primary: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Medium,
+        color = if (primary) Color.White else HdColors.TextSecondary,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Ink)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    )
+}
+
+/** Überschrift und Unterzeile der Blase je nach Zustand. */
+private fun AssistantState.lines(): Pair<String, String> {
+    fun quoted(t: String?) = t?.let { "„$it“" }
+    return when (this) {
+        AssistantState.Idle -> "Wie kann ich helfen?" to "Ich höre gleich zu …"
+        AssistantState.NeedsPermission -> "Mikrofon erlauben" to "Tippen, um Sprachbefehle zu nutzen"
+        is AssistantState.Unavailable ->
+            if (canDownload) "Deutsch fehlt noch" to "Tippen, um das Sprachpaket zu laden"
+            else "Spracherkennung nicht verfügbar" to "Deutsch ist auf diesem Gerät nicht offline verfügbar"
+        is AssistantState.Listening ->
+            if (partial.isEmpty()) "Ich höre zu …" to "Zum Beispiel „Licht im Wohnzimmer an“" else partial to "Ich höre zu …"
+        is AssistantState.Working -> transcript to "Einen Moment …"
+        is AssistantState.Done -> text to quoted(transcript)!!
+        is AssistantState.Choose -> question to quoted(transcript)!!
+        is AssistantState.NotUnderstood -> "Das kann ich noch nicht" to quoted(transcript)!!
+        is AssistantState.Failed -> text to (quoted(transcript) ?: "Tippen zum Wiederholen")
+    }
+}
+
+@Composable
+private fun BubbleContent(state: AssistantState, visible: () -> Float, animate: Boolean, onTap: () -> Unit, modifier: Modifier) {
     val spin = rememberInfiniteTransition(label = "orb")
     val angle by spin.animateFloat(
         0f, 360f,
         infiniteRepeatable(tween(4_000, easing = LinearEasing)),
         label = "angle",
     )
+    // Beim Zuhören atmet die Kugel mit der Lautstärke.
+    val level by animateFloatAsState((state as? AssistantState.Listening)?.level ?: 0f, tween(90), label = "level")
+    val (title, subtitle) = state.lines()
     Row(
-        modifier.graphicsLayer {
-            val v = visible()
-            alpha = v
-            scaleX = 0.94f + 0.06f * v
-            scaleY = 0.94f + 0.06f * v
-        },
+        modifier
+            .graphicsLayer {
+                val v = visible()
+                alpha = v
+                scaleX = 0.94f + 0.06f * v
+                scaleY = 0.94f + 0.06f * v
+            }
+            .clip(RoundedCornerShape(50))
+            .clickable(onClick = onTap),
         horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Spacer(Modifier.width(18.dp))
-        SiriOrb(angle = { if (animate) angle else 0f }, size = 52.dp)
+        SiriOrb(
+            angle = { if (animate) angle else 0f },
+            size = 52.dp,
+            modifier = Modifier.graphicsLayer {
+                val s = 1f + 0.22f * level
+                scaleX = s
+                scaleY = s
+            },
+        )
         Spacer(Modifier.width(18.dp))
-        Column {
-            Text("Wie kann ich helfen?", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-            Text("Sprachsteuerung folgt in einem der nächsten Schritte", fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 1)
+        Column(Modifier.padding(end = 24.dp)) {
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 /** Leuchtende, sich drehende Farbkugel als Zeichen, dass zugehört wird. */
 @Composable
-private fun SiriOrb(angle: () -> Float, size: Dp) {
-    Canvas(Modifier.size(size)) {
+private fun SiriOrb(angle: () -> Float, size: Dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
         val r = this.size.minDimension / 2f
         rotate(angle()) {
             drawCircle(Brush.sweepGradient(SiriColors, center), radius = r)

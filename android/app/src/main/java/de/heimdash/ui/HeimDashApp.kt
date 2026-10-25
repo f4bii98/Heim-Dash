@@ -124,6 +124,9 @@ import de.heimdash.ui.launcher.appBoundsTransform
 import de.heimdash.ui.weather.WeatherApp
 import de.heimdash.ui.panels.ControlCenter
 import de.heimdash.ui.panels.VoiceOverlay
+import de.heimdash.assistant.AndroidSpeechToText
+import de.heimdash.assistant.AssistantCoordinator
+import de.heimdash.assistant.VoicePrefs
 import de.heimdash.ui.settings.AppPicker
 import de.heimdash.ui.settings.SettingsApp
 import de.heimdash.data.AppUpdate
@@ -223,6 +226,9 @@ private fun HeimDashContent(homePresses: Int) {
     val backdrop = rememberBackdrop()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val assistant = remember {
+        AssistantCoordinator(home, AndroidSpeechToText(appContext), scope, hereRoomId = { VoicePrefs.hereRoom(appContext) })
+    }
     val faceStore = remember { FaceStore(appContext) }
     val faces = faceStore.faces
     var editingFaces by remember { mutableStateOf(false) }
@@ -832,8 +838,6 @@ private fun HeimDashContent(homePresses: Int) {
 
         if (panelVisible) {
             val controls = panelKind == TopPanel.Controls
-            // Das Sprach-Overlay zieht seine Abdunklung selbst vom oberen Rand herunter.
-            if (!controls) VoiceOverlay(progress = { panel.value })
             Box(
                 Modifier
                     .fillMaxSize()
@@ -898,6 +902,9 @@ private fun HeimDashContent(homePresses: Int) {
                     )
                 }
             }
+            // Das Sprach-Overlay zieht seine Abdunklung selbst vom oberen Rand herunter. Es liegt oben, damit
+            // Auswahlknöpfe in der Blase Taps bekommen; alles andere geht an die Fläche darunter (Tippen schließt).
+            if (!controls) VoiceOverlay(progress = { panel.value }, assistant = assistant, onClose = { panel.settle(0f) })
         }
 
         AnimatedVisibility(

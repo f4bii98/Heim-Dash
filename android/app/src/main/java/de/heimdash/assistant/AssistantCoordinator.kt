@@ -1,0 +1,177 @@
+package de.heimdash.assistant
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import de.heimdash.assistant.intent.Command
+import de.heimdash.assistant.intent.Interpretation
+import de.heimdash.assistant.intent.VoiceCommands
+import de.heimdash.data.HomeState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.lastOrNull
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** Was die Sprachblase gerade zeigt. */
+sealed interface AssistantState {
+    data object Idle : AssistantState
+    /** Mikrofon noch nicht erlaubt; die Oberfläche fragt nach. */
+    data object NeedsPermission : AssistantState
+    /** Keine Offline-Erkennung für Deutsch. [canDownload]: Das Sprachpaket lässt sich laden. */
+    data class Unavailable(val canDownload: Boolean) : AssistantState
+    data class Listening(val partial: String = "", val level: Float = 0f) : AssistantState
+    data class Working(val transcript: String) : AssistantState
+    data class Done(val transcript: String, val text: String) : AssistantState
+    data class Choose(val transcript: String, val question: String, val options: List<Interpretation.Option>) : AssistantState
+    data class NotUnderstood(val transcript: String) : AssistantState
+    data class Failed(val transcript: String?, val text: String) : AssistantState
+}
+
+/**
+ * Ablauf einer Sprachanfrage: zuhören → verstehen → ausführen → Ergebnis zeigen. Genau eine Aufnahme zur Zeit;
+ * [cancel] beendet sie sofort und verwirft alles, was noch nicht ausgeführt wurde.
+ */
+class AssistantCoordinator(
+    private val home: HomeState,
+    private val speech: SpeechToText,
+    private val scope: CoroutineScope,
+    /** Raum dieses Tablets, bei jeder Anfrage neu gelesen, damit eine geänderte Einstellung sofort gilt. */
+    private val hereRoomId: () -> String? = { null },
+    private val silenceLimit: Long = SilenceLimit,
+    private val listenLimit: Long = ListenLimit,
+) {
+    var state by mutableStateOf<AssistantState>(AssistantState.Idle)
+        private set
+
+    private val dispatcher = ActionDispatcher(home)
+    private var job: Job? = null
+    private var nextRequest = 1L
+
+    fun start(micAllowed: Boolean) {
+        cancel()
+        if (!micAllowed) {
+            state = AssistantState.NeedsPermission
+            return
+        }
+        job = scope.launch {
+            when (speech.availability()) {
+                SpeechAvailability.Unsupported -> { state = AssistantState.Unavailable(canDownload = false); return@launch }
+                SpeechAvailability.NeedsDownload -> { state = AssistantState.Unavailable(canDownload = true); return@launch }
+                SpeechAvailability.Ready, SpeechAvailability.Unknown -> Unit
+            }
+            state = AssistantState.Listening()
+            when (val heard = listen()) {
+                is Hearing.Final -> understand(heard.text)
+                is Hearing.Error -> state = when (heard.reason) {
+                    HearingError.NothingHeard -> AssistantState.Failed(null, "Ich habe nichts gehört")
+                    HearingError.LanguageMissing -> AssistantState.Unavailable(canDownload = false)
+                    HearingError.NoPermission -> AssistantState.NeedsPermission
+                    HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
+                    HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    /** Antwort auf eine Rückfrage. */
+    fun choose(option: Interpretation.Option) {
+        val transcript = (state as? AssistantState.Choose)?.transcript ?: return
+        job?.cancel()
+        job = scope.launch { execute(transcript, option.command) }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+        state = AssistantState.Idle
+    }
+
+    fun downloadLanguage() = speech.download()
+
+    /**
+     * Sammelt bis zum Endergebnis. Nach [silenceLimit] ohne Sprache Abbruch, nach [listenLimit] gilt das bisher
+     * Erkannte als Endergebnis. Startwerte aus dem Plan: [SilenceLimit], [ListenLimit].
+     */
+    private suspend fun listen(): Hearing = coroutineScope {
+        var partial = ""
+        var silent = false
+        val heard = async {
+            withTimeoutOrNull(listenLimit) {
+                speech.listen()
+                    .transformWhile { emit(it); !it.isEnd() }
+                    .onEach { h ->
+                        when (h) {
+                            is Hearing.Partial -> {
+                                partial = h.text
+                                state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f)
+                            }
+                            is Hearing.Level -> state = AssistantState.Listening(partial, h.value)
+                            else -> Unit
+                        }
+                    }
+                    .filter { it.isEnd() }
+                    .lastOrNull()
+            }
+        }
+        val watchdog = launch {
+            delay(silenceLimit)
+            if (partial.isEmpty()) {
+                silent = true
+                heard.cancel()
+            }
+        }
+        val result = try {
+            heard.await()
+        } catch (e: CancellationException) {
+            ensureActive()
+            null
+        }
+        watchdog.cancel()
+        val nothing = Hearing.Error(HearingError.NothingHeard)
+        when {
+            silent -> nothing
+            // Zeit abgelaufen oder „nichts erkannt“, obwohl schon Text da war: das Erkannte nehmen.
+            (result == null || result == nothing) && partial.isNotBlank() -> Hearing.Final(partial)
+            else -> result ?: nothing
+        }
+    }
+
+    private fun Hearing.isEnd() = this is Hearing.Final || this is Hearing.Error
+
+    private suspend fun understand(transcript: String) {
+        state = AssistantState.Working(transcript)
+        state = when (val meaning = VoiceCommands.interpret(transcript, home.voiceCatalog(hereRoomId()))) {
+            is Interpretation.Run -> return execute(transcript, meaning.command)
+            is Interpretation.Clarify -> AssistantState.Choose(transcript, meaning.question, meaning.options)
+            is Interpretation.Refused -> AssistantState.Failed(transcript, meaning.message)
+            is Interpretation.NotUnderstood -> AssistantState.NotUnderstood(transcript)
+        }
+    }
+
+    private suspend fun execute(transcript: String, command: Command) {
+        state = AssistantState.Working(transcript)
+        state = when (val outcome = dispatcher.run(command, nextRequest++)) {
+            is Outcome.Done -> AssistantState.Done(transcript, outcome.text)
+            is Outcome.Failed -> AssistantState.Failed(transcript, outcome.text)
+            is Outcome.Confirm -> AssistantState.Choose(
+                transcript, outcome.question, listOf(Interpretation.Option("Ja", outcome.command)),
+            )
+            Outcome.Duplicate -> return
+        }
+    }
+
+    companion object {
+        const val SilenceLimit = 5_000L
+        const val ListenLimit = 10_000L
+    }
+}

@@ -16,12 +16,19 @@
     <!-- Ungefährer Standort für das Wetter von Open-Meteo (siehe data/WeatherService.kt) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- Sprachbefehle, erkannt auf dem Gerät (siehe assistant/SpeechToText.kt) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <!-- Updates aus den GitHub-Releases installieren (siehe data/AppUpdate.kt) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Musik-Apps, die das Musik-Widget öffnen kann -->
     <queries>
+        <!-- Ohne diesen Eintrag findet SpeechRecognizer ab Android 11 keinen Erkennungsdienst -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <package android:name="com.spotify.music" />
         <package android:name="com.apple.android.music" />
         <intent>

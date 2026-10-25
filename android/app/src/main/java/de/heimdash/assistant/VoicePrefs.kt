@@ -1,0 +1,14 @@
+package de.heimdash.assistant
+
+import android.content.Context
+import androidx.core.content.edit
+
+/** Einstellungen der Sprachsteuerung. */
+object VoicePrefs {
+    private const val KEY_ROOM = "here_room"
+    private fun prefs(context: Context) = context.getSharedPreferences("voice", Context.MODE_PRIVATE)
+
+    /** Raum, in dem dieses Tablet hängt; Ziel von „Licht an“ ohne Ortsangabe. */
+    fun hereRoom(context: Context): String? = prefs(context).getString(KEY_ROOM, null)
+    fun setHereRoom(context: Context, roomId: String?) = prefs(context).edit { putString(KEY_ROOM, roomId) }
+}
