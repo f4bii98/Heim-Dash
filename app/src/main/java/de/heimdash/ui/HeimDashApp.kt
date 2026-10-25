@@ -530,292 +530,303 @@ private fun HeimDashContent(homePresses: Int) {
                 )
             },
     ) {
-        // Faces bleiben sichtbar und werden hinter dem Startbildschirm unscharf – wie das Foto hinter dem Glas bei Apple.
+        // Hinter dem Kontrollzentrum wird alles unscharf, wie bei iOS.
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    // Starke Unschärfe verteilt helle Flächen (eingeschaltete Kacheln) so weit, dass kein Glow bleibt.
-                    val radius = launcher.value * 90.dp.toPx()
-                    renderEffect = when {
-                        radius > 0.5f -> BlurEffect(radius, radius, TileMode.Clamp)
-                        dim > 0.01f -> nightFilter(dim)
-                        else -> null
-                    }
-                    val (dx, dy) = if (dimmed) BurnInShift[burnInStep % BurnInShift.size] else 0 to 0
-                    translationX = dx.dp.toPx()
-                    translationY = dy.dp.toPx()
-                }
-                // Hintergrundbild im selben Layer zeichnen, damit es mit unscharf wird; darüber eine leichte Abdunklung.
-                .drawBehind { backdrop.sharp?.let { drawImage(it) } }
-                .drawWithContent {
-                    drawContent()
-                    val p = launcher.value
-                    if (p > 0f) drawRect(Color.Black.copy(alpha = 0.22f * p))
-                }
-                // Über das letzte Face hinaus gewischt: der Finger zieht den Startbildschirm von rechts herein.
-                .swipePastEnd(
-                    active = {
-                        !editingFaces && !launcherVisible &&
-                            pager.currentPage == faces.lastIndex && abs(pager.currentPageOffsetFraction) < 0.05f
-                    },
-                    onDrag = { dx ->
-                        launcherAxis = Axis.Horizontal
-                        launcher.snapNow(scope, (launcher.value - dx / (rootWidth * 0.6f)).coerceIn(0f, 1f))
-                    },
-                    onEnd = { vx ->
-                        val target = when {
-                            vx < -600f -> 1f
-                            vx > 600f -> 0f
-                            else -> if (launcher.value > 0.4f) 1f else 0f
-                        }
-                        launcher.settle(target, -vx / (rootWidth * 0.6f))
-                    },
-                )
-                .longPressAnywhere(enabled = !editingFaces && !launcherVisible) {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    editingFaces = true
+                    val radius = if (panelKind == TopPanel.Controls) panel.value * 40.dp.toPx() else 0f
+                    renderEffect = if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Clamp) else null
                 },
         ) {
-            HorizontalPager(
-                state = pager,
-                userScrollEnabled = !launcherVisible,
-                // Nachbarn bleiben komponiert, damit sie im Bearbeiten-Modus hervorschauen können.
-                beyondViewportPageCount = 1,
-                modifier = Modifier.fillMaxSize(),
-            ) { page ->
-                Box(Modifier.fillMaxSize()) {
-                    val shape = RoundedCornerShape(44.dp)
-                    // Beim Bearbeiten rücken die Nachbarn heran und schauen links und rechts hervor.
-                    fun Modifier.carousel() = graphicsLayer {
-                        val s = 1f - 0.34f * edit
-                        val offset = page - pager.currentPage - pager.currentPageOffsetFraction
-                        scaleX = s
-                        scaleY = s
-                        translationX = -offset * size.width * 0.29f * edit
-                        alpha = 1f - 0.35f * edit * abs(offset).coerceAtMost(1f)
-                        clip = edit > 0f
-                        this.shape = shape
-                    }
-                    if (page >= faces.size) {
-                        NewFaceCard(onClick = { addingFace = true }, Modifier.fillMaxSize().carousel())
-                        return@Box
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .carousel()
-                            .then(if (edit > 0f) Modifier.border(2.dp, Color.White.copy(alpha = 0.5f * edit), shape) else Modifier)
-                            .windowInsetsPadding(WindowInsets.safeDrawing),
-                    ) {
-                        faces.getOrNull(page)?.let { config ->
-                            FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it })
-                        }
-                    }
-                    if (editingFaces) {
-                        // Antippen wählt das Face; Wischen bleibt beim Pager.
-                        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { editingFaces = false } })
-                    }
-                }
-            }
-            val now by rememberNow()
-            val current = faces.getOrNull(pager.currentPage)
-            val dark = current?.isLight(now) == true && !editingFaces
-            if (editingFaces) {
-                FaceGalleryControls(
-                    config = current,
-                    canRemove = faces.size > 1,
-                    onCustomize = { current?.let { customizing = it } },
-                    onRemove = { current?.let { faceStore.remove(it.id) } },
-                    onDone = { editingFaces = false },
-                    modifier = Modifier.graphicsLayer { alpha = edit },
-                )
-            }
-            // Die Punkte erscheinen nur beim Wischen und Bearbeiten und blenden danach ruhig aus.
-            var dotsShown by remember { mutableStateOf(true) }
-            LaunchedEffect(pager.currentPage, pager.isScrollInProgress, editingFaces) {
-                dotsShown = true
-                if (!pager.isScrollInProgress && !editingFaces) {
-                    delay(1800)
-                    dotsShown = false
-                }
-            }
-            val dotsAlpha by animateFloatAsState(if (dotsShown && faces.size > 1) 1f else 0f, tween(if (dotsShown) 200 else 700), label = "dots")
-            PageDots(
-                count = faces.size + if (editingFaces) 1 else 0,
-                current = pager.currentPage,
-                color = if (dark) Color(0xFF1D2B53) else Color.White,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).graphicsLayer { alpha = dotsAlpha },
-            )
-            // Läuft ein Timer, erscheint seine Anzeige von selbst über den Faces. Antippen schließt sie
-            // bis zum nächsten Start; der Timer läuft weiter.
-            AnimatedVisibility(
-                visible = timerShowing,
-                enter = fadeIn(tween(400)) + scaleIn(tween(400), initialScale = 1.04f),
-                exit = fadeOut(tween(500)),
-            ) {
-                TimerFace(
-                    timer,
-                    Modifier
-                        .pointerInput(Unit) { detectTapGestures { dismissedTimerRun = timer.runId } }
-                        .windowInsetsPadding(WindowInsets.safeDrawing),
-                )
-            }
-        }
-
-        if (launcherVisible) {
+            // Faces bleiben sichtbar und werden hinter dem Startbildschirm unscharf – wie das Foto hinter dem Glas bei Apple.
             Box(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        // Starke Unschärfe verteilt helle Flächen (eingeschaltete Kacheln) so weit, dass kein Glow bleibt.
+                        val radius = launcher.value * 90.dp.toPx()
+                        renderEffect = when {
+                            radius > 0.5f -> BlurEffect(radius, radius, TileMode.Clamp)
+                            dim > 0.01f -> nightFilter(dim)
+                            else -> null
+                        }
+                        val (dx, dy) = if (dimmed) BurnInShift[burnInStep % BurnInShift.size] else 0 to 0
+                        translationX = dx.dp.toPx()
+                        translationY = dy.dp.toPx()
+                    }
+                    // Hintergrundbild im selben Layer zeichnen, damit es mit unscharf wird; darüber eine leichte Abdunklung.
+                    .drawBehind { backdrop.sharp?.let { drawImage(it) } }
+                    .drawWithContent {
+                        drawContent()
                         val p = launcher.value
-                        alpha = p
-                        if (launcherAxis == Axis.Horizontal) {
-                            translationX = (1f - p) * size.width * 0.35f
-                        } else {
-                            translationY = (1f - p) * 120.dp.toPx()
-                            scaleX = 0.96f + 0.04f * p
-                            scaleY = 0.96f + 0.04f * p
+                        if (p > 0f) drawRect(Color.Black.copy(alpha = 0.22f * p))
+                    }
+                    // Über das letzte Face hinaus gewischt: der Finger zieht den Startbildschirm von rechts herein.
+                    .swipePastEnd(
+                        active = {
+                            !editingFaces && !launcherVisible &&
+                                pager.currentPage == faces.lastIndex && abs(pager.currentPageOffsetFraction) < 0.05f
+                        },
+                        onDrag = { dx ->
+                            launcherAxis = Axis.Horizontal
+                            launcher.snapNow(scope, (launcher.value - dx / (rootWidth * 0.6f)).coerceIn(0f, 1f))
+                        },
+                        onEnd = { vx ->
+                            val target = when {
+                                vx < -600f -> 1f
+                                vx > 600f -> 0f
+                                else -> if (launcher.value > 0.4f) 1f else 0f
+                            }
+                            launcher.settle(target, -vx / (rootWidth * 0.6f))
+                        },
+                    )
+                    .longPressAnywhere(enabled = !editingFaces && !launcherVisible) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        editingFaces = true
+                    },
+            ) {
+                HorizontalPager(
+                    state = pager,
+                    userScrollEnabled = !launcherVisible,
+                    // Nachbarn bleiben komponiert, damit sie im Bearbeiten-Modus hervorschauen können.
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier.fillMaxSize(),
+                ) { page ->
+                    Box(Modifier.fillMaxSize()) {
+                        val shape = RoundedCornerShape(44.dp)
+                        // Beim Bearbeiten rücken die Nachbarn heran und schauen links und rechts hervor.
+                        fun Modifier.carousel() = graphicsLayer {
+                            val s = 1f - 0.34f * edit
+                            val offset = page - pager.currentPage - pager.currentPageOffsetFraction
+                            scaleX = s
+                            scaleY = s
+                            translationX = -offset * size.width * 0.29f * edit
+                            alpha = 1f - 0.35f * edit * abs(offset).coerceAtMost(1f)
+                            clip = edit > 0f
+                            this.shape = shape
+                        }
+                        if (page >= faces.size) {
+                            NewFaceCard(onClick = { addingFace = true }, Modifier.fillMaxSize().carousel())
+                            return@Box
+                        }
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .carousel()
+                                .then(if (edit > 0f) Modifier.border(2.dp, Color.White.copy(alpha = 0.5f * edit), shape) else Modifier)
+                                .windowInsetsPadding(WindowInsets.safeDrawing),
+                        ) {
+                            faces.getOrNull(page)?.let { config ->
+                                FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it })
+                            }
+                        }
+                        if (editingFaces) {
+                            // Antippen wählt das Face; Wischen bleibt beim Pager.
+                            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { editingFaces = false } })
                         }
                     }
-                    .background(Color.Black.copy(alpha = 0.12f))
-                    // Tippen auf leere Flächen nicht an die Faces darunter durchreichen.
-                    .pointerInput(Unit) { detectTapGestures { } },
-            ) {
-                SharedTransitionLayout {
-                    AnimatedContent(
-                        targetState = openApp,
-                        transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(160)) },
-                        label = "app",
-                    ) { app ->
-                        if (app == null) {
-                            AppGrid(
-                                home = home,
-                                onOpen = ::open,
-                                pull = launcherPull,
-                                nativeApps = nativeApps,
-                                widgets = widgets,
-                                onAddApps = { pickingApps = true },
-                                sharedScope = this@SharedTransitionLayout,
-                                animatedScope = this@AnimatedContent,
-                                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
-                            )
-                        } else {
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .sharedBounds(
-                                        rememberSharedContentState(key = "app-${app.name}"),
-                                        animatedVisibilityScope = this@AnimatedContent,
-                                        boundsTransform = appBoundsTransform,
-                                    )
-                                    .graphicsLayer {
-                                        val d = appDismiss.value
-                                        scaleX = 1f - 0.18f * d
-                                        scaleY = 1f - 0.18f * d
-                                        translationY = -d * 80.dp.toPx()
-                                        clip = d > 0f
-                                        shape = RoundedCornerShape(48.dp * d)
+                }
+                val now by rememberNow()
+                val current = faces.getOrNull(pager.currentPage)
+                val dark = current?.isLight(now) == true && !editingFaces
+                if (editingFaces) {
+                    FaceGalleryControls(
+                        config = current,
+                        canRemove = faces.size > 1,
+                        onCustomize = { current?.let { customizing = it } },
+                        onRemove = { current?.let { faceStore.remove(it.id) } },
+                        onDone = { editingFaces = false },
+                        modifier = Modifier.graphicsLayer { alpha = edit },
+                    )
+                }
+                // Die Punkte erscheinen nur beim Wischen und Bearbeiten und blenden danach ruhig aus.
+                var dotsShown by remember { mutableStateOf(true) }
+                LaunchedEffect(pager.currentPage, pager.isScrollInProgress, editingFaces) {
+                    dotsShown = true
+                    if (!pager.isScrollInProgress && !editingFaces) {
+                        delay(1800)
+                        dotsShown = false
+                    }
+                }
+                val dotsAlpha by animateFloatAsState(if (dotsShown && faces.size > 1) 1f else 0f, tween(if (dotsShown) 200 else 700), label = "dots")
+                PageDots(
+                    count = faces.size + if (editingFaces) 1 else 0,
+                    current = pager.currentPage,
+                    color = if (dark) Color(0xFF1D2B53) else Color.White,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).graphicsLayer { alpha = dotsAlpha },
+                )
+                // Läuft ein Timer, erscheint seine Anzeige von selbst über den Faces. Antippen schließt sie
+                // bis zum nächsten Start; der Timer läuft weiter.
+                AnimatedVisibility(
+                    visible = timerShowing,
+                    enter = fadeIn(tween(400)) + scaleIn(tween(400), initialScale = 1.04f),
+                    exit = fadeOut(tween(500)),
+                ) {
+                    TimerFace(
+                        timer,
+                        Modifier
+                            .pointerInput(Unit) { detectTapGestures { dismissedTimerRun = timer.runId } }
+                            .windowInsetsPadding(WindowInsets.safeDrawing),
+                    )
+                }
+            }
+
+            if (launcherVisible) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = launcher.value
+                            alpha = p
+                            if (launcherAxis == Axis.Horizontal) {
+                                translationX = (1f - p) * size.width * 0.35f
+                            } else {
+                                translationY = (1f - p) * 120.dp.toPx()
+                                scaleX = 0.96f + 0.04f * p
+                                scaleY = 0.96f + 0.04f * p
+                            }
+                        }
+                        .background(Color.Black.copy(alpha = 0.12f))
+                        // Tippen auf leere Flächen nicht an die Faces darunter durchreichen.
+                        .pointerInput(Unit) { detectTapGestures { } },
+                ) {
+                    SharedTransitionLayout {
+                        AnimatedContent(
+                            targetState = openApp,
+                            transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(160)) },
+                            label = "app",
+                        ) { app ->
+                            if (app == null) {
+                                AppGrid(
+                                    home = home,
+                                    onOpen = ::open,
+                                    pull = launcherPull,
+                                    nativeApps = nativeApps,
+                                    widgets = widgets,
+                                    onAddApps = { pickingApps = true },
+                                    sharedScope = this@SharedTransitionLayout,
+                                    animatedScope = this@AnimatedContent,
+                                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                                )
+                            } else {
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .sharedBounds(
+                                            rememberSharedContentState(key = "app-${app.name}"),
+                                            animatedVisibilityScope = this@AnimatedContent,
+                                            boundsTransform = appBoundsTransform,
+                                        )
+                                        .graphicsLayer {
+                                            val d = appDismiss.value
+                                            scaleX = 1f - 0.18f * d
+                                            scaleY = 1f - 0.18f * d
+                                            translationY = -d * 80.dp.toPx()
+                                            clip = d > 0f
+                                            shape = RoundedCornerShape(48.dp * d)
+                                        }
+                                        .frostedBackground()
+                                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                                ) {
+                                    when (app) {
+                                        AppId.Home -> HomeScreen(home, onOpenLevel = { levelId = it })
+                                        AppId.Weather -> WeatherApp()
+                                        AppId.Settings -> SettingsApp(nativeApps, widgets, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
+                                        AppId.Timer -> TimerApp(timer)
+                                        AppId.Music -> MusicApp()
+                                        AppId.Calendar -> CalendarApp()
+                                        AppId.WorldClock -> WorldClockFace()
+                                        AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null })
+                                        else -> ComingSoon(app)
                                     }
-                                    .frostedBackground()
-                                    .windowInsetsPadding(WindowInsets.safeDrawing),
-                            ) {
-                                when (app) {
-                                    AppId.Home -> HomeScreen(home, onOpenLevel = { levelId = it })
-                                    AppId.Weather -> WeatherApp()
-                                    AppId.Settings -> SettingsApp(nativeApps, widgets, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
-                                    AppId.Timer -> TimerApp(timer)
-                                    AppId.Music -> MusicApp()
-                                    AppId.Calendar -> CalendarApp()
-                                    AppId.WorldClock -> WorldClockFace()
-                                    AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null })
-                                    else -> ComingSoon(app)
+                                    // Die Kamera-App hat oben eigene Knöpfe.
+                                    if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar)
                                 }
-                                // Die Kamera-App hat oben eigene Knöpfe.
-                                if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar)
                             }
                         }
                     }
                 }
             }
-        }
 
-        AnimatedVisibility(
-            visible = levelId != null,
-            enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.9f),
-            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.95f),
-        ) {
-            // Beim Ausblenden ist levelId schon null: das zuletzt gezeigte Gerät bleibt bis zum Ende stehen.
-            var shown by remember { mutableStateOf<String?>(null) }
-            if (levelId != null) shown = levelId
-            shown?.let(home::device)?.let { device ->
-                LevelView(
-                    device = device,
-                    onLevel = { home.setLevel(device.id, it) },
-                    onToggle = { home.toggle(device.id) },
-                    onClose = { levelId = null },
-                )
-            }
-        }
-
-        AnimatedVisibility(
-            visible = cameraId != null,
-            enter = fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.94f),
-            exit = fadeOut(tween(200)),
-        ) {
-            var shown by remember { mutableStateOf("door") }
-            cameraId?.let { shown = it }
-            CameraBrowser(home, initial = shown, onClose = { cameraId = null }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
-        }
-
-        if (addingFace) {
-            AddFaceSheet(
-                home = home,
-                screen = with(LocalDensity.current) { DpSize(rootWidth.toDp(), rootHeight.toDp()) },
-                onPick = { kind ->
-                    addingFace = false
-                    val index = faceStore.add(kind, pager.currentPage + 1)
-                    scope.launch { pager.animateScrollToPage(index) }
-                },
-                onDismiss = { addingFace = false },
-            )
-        }
-
-        AnimatedVisibility(
-            visible = customizing != null,
-            enter = fadeIn(tween(200)) + scaleIn(tween(250), initialScale = 1.05f),
-            exit = fadeOut(tween(180)),
-        ) {
-            var shown by remember { mutableStateOf<FaceConfig?>(null) }
-            customizing?.let { shown = it }
-            shown?.let { config ->
-                key(config.id) {
-                    FaceEditor(
-                        config, home,
-                        onDone = {
-                            faceStore.update(it)
-                            customizing = null
-                        },
-                        onCancel = { customizing = null },
+            AnimatedVisibility(
+                visible = levelId != null,
+                enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.9f),
+                exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.95f),
+            ) {
+                // Beim Ausblenden ist levelId schon null: das zuletzt gezeigte Gerät bleibt bis zum Ende stehen.
+                var shown by remember { mutableStateOf<String?>(null) }
+                if (levelId != null) shown = levelId
+                shown?.let(home::device)?.let { device ->
+                    LevelView(
+                        device = device,
+                        onLevel = { home.setLevel(device.id, it) },
+                        onToggle = { home.toggle(device.id) },
+                        onClose = { levelId = null },
                     )
                 }
             }
-        }
 
-        if (pickingApps) {
-            AppPicker(nativeApps, widgets, onDone = { pickingApps = false }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
-        }
+            AnimatedVisibility(
+                visible = cameraId != null,
+                enter = fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.94f),
+                exit = fadeOut(tween(200)),
+            ) {
+                var shown by remember { mutableStateOf("door") }
+                cameraId?.let { shown = it }
+                CameraBrowser(home, initial = shown, onClose = { cameraId = null }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
+            }
 
-        if (showSetup) {
-            SetupScreen(
-                onDone = ::closeSetup,
-                Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
-                // Nach der Einrichtung startet HeimDash im App-Raster; es liegt beim Aufdecken schon darunter.
-                onReveal = {
-                    openApp = null
-                    launcher.settle(1f)
-                },
-            )
+            if (addingFace) {
+                AddFaceSheet(
+                    home = home,
+                    screen = with(LocalDensity.current) { DpSize(rootWidth.toDp(), rootHeight.toDp()) },
+                    onPick = { kind ->
+                        addingFace = false
+                        val index = faceStore.add(kind, pager.currentPage + 1)
+                        scope.launch { pager.animateScrollToPage(index) }
+                    },
+                    onDismiss = { addingFace = false },
+                )
+            }
+
+            AnimatedVisibility(
+                visible = customizing != null,
+                enter = fadeIn(tween(200)) + scaleIn(tween(250), initialScale = 1.05f),
+                exit = fadeOut(tween(180)),
+            ) {
+                var shown by remember { mutableStateOf<FaceConfig?>(null) }
+                customizing?.let { shown = it }
+                shown?.let { config ->
+                    key(config.id) {
+                        FaceEditor(
+                            config, home,
+                            onDone = {
+                                faceStore.update(it)
+                                customizing = null
+                            },
+                            onCancel = { customizing = null },
+                        )
+                    }
+                }
+            }
+
+            if (pickingApps) {
+                AppPicker(nativeApps, widgets, onDone = { pickingApps = false }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
+            }
+
+            if (showSetup) {
+                SetupScreen(
+                    onDone = ::closeSetup,
+                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                    // Nach der Einrichtung startet HeimDash im App-Raster; es liegt beim Aufdecken schon darunter.
+                    onReveal = {
+                        openApp = null
+                        launcher.settle(1f)
+                    },
+                )
+            }
+
         }
 
         if (panelVisible) {
@@ -825,7 +836,7 @@ private fun HeimDashContent(homePresses: Int) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .then(if (controls) Modifier.drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * panel.value)) } else Modifier)
+                    .then(if (controls) Modifier.drawBehind { drawRect(Color.Black.copy(alpha = 0.35f * panel.value)) } else Modifier)
                     .pointerInput(Unit) { detectTapGestures { panel.settle(0f) } }
                     .pointerInput(Unit) {
                         val tracker = VelocityTracker()

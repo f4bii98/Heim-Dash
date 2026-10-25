@@ -59,20 +59,25 @@ fun ControlCenter(onOpenSettings: () -> Unit, onEditFaces: () -> Unit, onRingDoo
     val now by rememberNow()
     val brightness = rememberBrightness()
     val volume = rememberVolume()
-    Column(modifier.width(500.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    // Raster wie im iOS-Kontrollzentrum: quadratische Zellen, runde Knöpfe, hohe Regler über zwei Zeilen.
+    val cell = 108.dp
+    val gap = 14.dp
+    Column(modifier.width(cell * 4 + gap * 3), verticalArrangement = Arrangement.spacedBy(gap)) {
         Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.Bottom) {
             Text(now.format(headerTime), fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.width(12.dp))
             Text(now.format(headerDate), Modifier.padding(bottom = 5.dp), fontSize = 17.sp, color = HdColors.TextSecondary)
         }
-        Row(Modifier.height(280.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LevelSlider(brightness, R.drawable.ic_wb_sunny, "Helligkeit", Modifier.weight(1f).fillMaxHeight())
-            LevelSlider(volume, R.drawable.ic_speaker, "Lautstärke", Modifier.weight(1f).fillMaxHeight())
-            Column(Modifier.weight(1.6f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ControlButton(R.drawable.ic_settings, "Einstellungen", onOpenSettings, Modifier.weight(1f).fillMaxWidth())
-                ControlButton(R.drawable.ic_faces, "Faces anpassen", onEditFaces, Modifier.weight(1f).fillMaxWidth())
-                ControlButton(R.drawable.ic_videocam, "Klingel testen", onRingDoorbell, Modifier.weight(1f).fillMaxWidth())
+        Row(Modifier.height(cell * 2 + gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Column(Modifier.width(cell * 2 + gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    RoundButton(R.drawable.ic_settings, "Einstellungen", onOpenSettings, Modifier.size(cell))
+                    RoundButton(R.drawable.ic_faces, "Faces anpassen", onEditFaces, Modifier.size(cell))
+                }
+                WideButton(R.drawable.ic_videocam, "Klingel testen", onRingDoorbell, Modifier.fillMaxWidth().height(cell))
             }
+            LevelSlider(brightness, R.drawable.ic_wb_sunny, "Helligkeit", Modifier.width(cell).fillMaxHeight())
+            LevelSlider(volume, R.drawable.ic_speaker, "Lautstärke", Modifier.width(cell).fillMaxHeight())
         }
     }
 }
@@ -120,7 +125,7 @@ private fun rememberVolume(): Level {
 private fun LevelSlider(level: Level, @DrawableRes icon: Int, label: String, modifier: Modifier) {
     Box(
         modifier
-            .glass(RoundedCornerShape(30.dp))
+            .glass(RoundedCornerShape(36.dp))
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(level.value, 0f..1f)
@@ -144,27 +149,42 @@ private fun LevelSlider(level: Level, @DrawableRes icon: Int, label: String, mod
             painterResource(icon),
             contentDescription = null,
             tint = if (level.value > 0.16f) HdColors.TextOnLight else Color.White,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).size(30.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).size(32.dp),
         )
     }
 }
 
+/** Runder Knopf ohne Beschriftung, wie die 1×1-Steuerelemente in iOS. */
 @Composable
-private fun ControlButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier) {
+private fun RoundButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier) {
+    Box(
+        modifier
+            .pressable(onClick = onClick)
+            .glass(CircleShape)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
+    }
+}
+
+/** Breites Steuerelement über zwei Zellen: Symbol im Kreis, daneben die Beschriftung. */
+@Composable
+private fun WideButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier) {
     Row(
         modifier
             .pressable(onClick = onClick)
-            .glass(RoundedCornerShape(26.dp))
+            .glass(RoundedCornerShape(36.dp))
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
+            Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
     }
 }
