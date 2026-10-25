@@ -56,7 +56,7 @@ Spotify wird über die offizielle Web API angebunden. Bibliothek und Suche laufe
 ### Einrichtung
 
 1. Auf [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) eine App anlegen und **Web API** auswählen.
-2. Als Redirect URI `de.homedash://spotify-callback` eintragen.
+2. Als Redirect URI `de.heimdash://spotify-callback` eintragen.
 3. Unter **User Management** das eigene Spotify-Konto hinzufügen (Entwicklungsmodus: bis zu fünf Konten, der App-Besitzer braucht Premium).
 4. In HeimDash unter **Einrichtung → Musik**, **Einstellungen → Musik** oder in der Musik-App **Spotify verbinden** wählen, die Client ID eintragen und auf Spotifys Seite anmelden. Alternativ `spotify.clientId=…` in `local.properties` setzen, dann entfällt die Eingabe.
 

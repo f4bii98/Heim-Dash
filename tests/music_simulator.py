@@ -68,10 +68,10 @@ async def session(ws, *args):
                 result = []
             elif kind == "get_states":
                 result = [{"entity_id": ENTITY, "state": "idle", "attributes": {"friendly_name": "Test YouTube", "supported_features": 65535, "source_list": ["Test Tablet"]}}]
-            elif kind == "homedash_player/subscribe":
+            elif kind == "heimdash_player/subscribe":
                 receiver = msg["id"]
                 result = {"tablet_id": msg["tablet_id"]}
-            elif kind == "homedash_player/state":
+            elif kind == "heimdash_player/state":
                 # A provider would advance its playlist after the receiver reports track completion.
                 if started and not advanced and msg["state"] == "idle" and msg.get("position", 0) > 1:
                     advanced = True

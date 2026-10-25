@@ -66,7 +66,7 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 1. **Repository klonen**
 
    ```bash
-   git clone https://github.com/f4bii98/Home-Dash.git
+   git clone https://github.com/f4bii98/Heim-Dash.git
    ```
 
 2. **Auf das Tablet installieren** – Tablet per USB oder WLAN-Debugging verbinden, dann:
@@ -98,7 +98,7 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 Eine native Android-App in **Kotlin** mit **Jetpack Compose**.
 
 ```text
-app/src/main/java/de/homedash/
+app/src/main/java/de/heimdash/
 ├── data/      Home Assistant, Musik, Kalender, gespeicherte Einstellungen
 └── ui/        Faces, App-Raster, Geräte, Musik, Einstellungen …
 docs/          Hintergrund zu Design, Musik und geplanten Features

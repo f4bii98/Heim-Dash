@@ -40,7 +40,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.HomeDash">
+        android:theme="@style/Theme.HeimDash">
 
         <activity
             android:name=".MainActivity"
@@ -52,7 +52,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Kann als Startbildschirm gewählt werden: Home-Knopf und Home-Geste führen dann zu Home-Dash -->
+            <!-- Kann als Startbildschirm gewählt werden: Home-Knopf und Home-Geste führen dann zu HeimDash -->
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />

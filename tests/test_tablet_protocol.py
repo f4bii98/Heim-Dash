@@ -3,7 +3,7 @@ import importlib.util
 from pathlib import Path
 import unittest
 
-spec = importlib.util.spec_from_file_location("tablet_protocol", Path(__file__).resolve().parents[1] / "custom_components/homedash_player/protocol.py")
+spec = importlib.util.spec_from_file_location("tablet_protocol", Path(__file__).resolve().parents[1] / "custom_components/heimdash_player/protocol.py")
 protocol = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(protocol)
 

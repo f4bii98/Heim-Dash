@@ -27,6 +27,6 @@ Die Gradle-Abhängigkeiten sind keine Kontozugangsdaten. Die öffentlichen Clien
 
 ## Optionale externe Home-Assistant-Integration
 
-[KoljaWindeler/ytube_music_player](https://github.com/KoljaWindeler/ytube_music_player) ist eine separat zu installierende Serverintegration. Ihr Code und ihre Abhängigkeiten werden hier nicht ausgeliefert oder unter die HeimDash-Lizenz gestellt. Im geprüften Snapshot `8aa412fb8b87552fdb594d9cd5db15f342c83a39` wurde keine Lizenzdatei gefunden. Details: [docs/MUSIC-HA.md](docs/MUSIC-HA.md). Der generische Home-Dash Tablet Player ist eigener Code.
+[KoljaWindeler/ytube_music_player](https://github.com/KoljaWindeler/ytube_music_player) ist eine separat zu installierende Serverintegration. Ihr Code und ihre Abhängigkeiten werden hier nicht ausgeliefert oder unter die HeimDash-Lizenz gestellt. Im geprüften Snapshot `8aa412fb8b87552fdb594d9cd5db15f342c83a39` wurde keine Lizenzdatei gefunden. Details: [docs/MUSIC-HA.md](docs/MUSIC-HA.md). Der generische HeimDash Tablet Player ist eigener Code.
 
 Der lokale Testserver benötigt das separat installierte, nur für Tests verwendete Python-Paket [websockets](https://github.com/python-websockets/websockets) (BSD 3-Clause); es wird nicht in die App oder HA-Integration eingebunden.

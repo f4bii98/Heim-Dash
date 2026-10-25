@@ -9,7 +9,7 @@ Ziel: Das Projekt soll jederzeit öffentlich auf GitHub stehen können, in Deuts
 | SF Pro, SF Compact, New York (Apple-Schriften) | Inter (SIL OFL 1.1) |
 | SF Symbols oder nachgezeichnete SF Symbols | Material Symbols Rounded (Apache 2.0) oder eigene Icons |
 | Apple-Hintergrundbilder, Screenshots, Fotos, Sounds | eigene oder frei lizenzierte Bilder (CC0) |
-| Apple-Namen und -Logos im Projektnamen, App-Icon, Store-Eintrag | eigener Name „Home-Dash“ |
+| Apple-Namen und -Logos im Projektnamen, App-Icon, Store-Eintrag | eigener Name „HeimDash“ |
 | Kopierte Grafiken, Pixel-genaue Nachbauten einzelner Apple-Bildschirme | eigene Gestaltung, die dem Stil folgt |
 
 **Ideen und Bedienkonzepte** (Kacheln, Wischgesten, Glas-Look, Raster) sind nicht geschützt. Geschützt sind konkrete Gestaltungen, Grafiken, Schriften, Marken und unter Umständen die Gesamtaufmachung („Trade Dress“, vgl. Apple gegen Samsung 2012). Deshalb: im Stil ähnlich, im Detail eigenständig.

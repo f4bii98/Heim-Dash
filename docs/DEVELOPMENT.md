@@ -18,7 +18,7 @@ brew install scrcpy
 
 ## Projekt öffnen
 
-In Android Studio *File → Open* und den Ordner `Home-Dash` wählen. Oben in der Geräteauswahl „Home-Dash Tablet 12 Zoll“ wählen (2560 × 1600, 320 dpi, quer) und auf ▶ klicken.
+In Android Studio *File → Open* und den Ordner `HeimDash` wählen. Oben in der Geräteauswahl „HeimDash Tablet 12 Zoll“ wählen (2560 × 1600, 320 dpi, quer) und auf ▶ klicken.
 
 Ohne Android Studio, aus dem Terminal:
 

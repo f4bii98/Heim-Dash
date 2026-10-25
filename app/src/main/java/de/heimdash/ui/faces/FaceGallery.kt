@@ -1,0 +1,385 @@
+package de.heimdash.ui.faces
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import de.heimdash.R
+import de.heimdash.data.ColorAuto
+import de.heimdash.data.ColorOriginal
+import de.heimdash.data.FaceColors
+import de.heimdash.data.FaceConfig
+import de.heimdash.data.FaceFont
+import de.heimdash.data.FaceKind
+import de.heimdash.data.HomeState
+import de.heimdash.data.WidgetKind
+import de.heimdash.data.WidgetSlots
+import de.heimdash.data.resolveFaceColor
+import de.heimdash.ui.cameras.CamerasFace
+import de.heimdash.ui.components.glass
+import de.heimdash.ui.components.pressable
+import de.heimdash.ui.theme.HdColors
+import java.time.LocalDateTime
+import java.util.Locale
+
+/** Zeichnet ein Face nach seiner Konfiguration. Im Editor macht [onWidgetSlot] die Widget-Plätze antippbar. */
+@Composable
+fun FaceContent(
+    config: FaceConfig,
+    home: HomeState,
+    onOpenLevel: (String) -> Unit = {},
+    onOpenCamera: (String) -> Unit = {},
+    widgetSlot: Int? = null,
+    onWidgetSlot: ((Int) -> Unit)? = null,
+) {
+    val now by rememberNow()
+    val color = resolveFaceColor(config.color, now)
+    when (config.kind) {
+        FaceKind.Home -> ModularFace(home, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera)
+        FaceKind.Widgets -> WidgetsFace(home, config.widgets, color, selected = widgetSlot, onSlot = onWidgetSlot)
+        FaceKind.Digital -> DigitalFace(color = color, font = config.font)
+        FaceKind.Stacked -> StackedFace(color = color, font = config.font)
+        FaceKind.Analog -> AnalogFace(color = color, style = config.style)
+        FaceKind.Sculpted -> SculptedFace(color = color)
+        FaceKind.Weather -> WeatherFace()
+        FaceKind.WorldClock -> WorldClockFace()
+        FaceKind.Music -> MusicFace()
+        FaceKind.Photos -> PhotoFace(style = config.style, color = color, font = config.font)
+        FaceKind.Calendar -> CalendarFace()
+        FaceKind.Cameras -> CamerasFace(home, onOpen = { onOpenCamera(it.id) })
+    }
+}
+
+/** Ob auf dem Face dunkle Bedienelemente (Seitenpunkte) besser lesbar sind. */
+fun FaceConfig.isLight(now: LocalDateTime): Boolean = when (kind) {
+    FaceKind.Analog, FaceKind.Sculpted -> resolveFaceColor(color, now)?.isLight ?: kind.lightBackground
+    else -> kind.lightBackground
+}
+
+/** Farbe des Punkts „Original“ in der Farbauswahl. */
+private fun FaceKind.originalSwatch(): Color = when (this) {
+    FaceKind.Widgets -> Color(0xFFFFD60A)
+    FaceKind.Stacked -> Color(0xFFB9EDC7)
+    FaceKind.Analog -> Color(0xFF3E9B66)
+    FaceKind.Sculpted -> Color(0xFFE0BCB9)
+    else -> Color.White
+}
+
+/** Ein Face in klein, gerendert in voller Bildschirmgröße [screen] und verkleinert auf [size]. */
+@Composable
+fun FaceThumbnail(
+    config: FaceConfig,
+    home: HomeState,
+    screen: DpSize,
+    size: DpSize,
+    modifier: Modifier = Modifier,
+    widgetSlot: Int? = null,
+    onWidgetSlot: ((Int) -> Unit)? = null,
+) {
+    val scale = minOf(size.width / screen.width, size.height / screen.height)
+    Box(modifier.size(size).clip(RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .requiredSize(screen)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .background(Color.Black),
+        ) {
+            FaceContent(config, home, widgetSlot = widgetSlot, onWidgetSlot = onWidgetSlot)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Galerie
+
+/**
+ * Bedienelemente der Face-Galerie (langer Druck auf ein Face): oben der Name, unten „Anpassen“
+ * und „Entfernen“, rechts unten das Plus zum Hinzufügen. Gewischt wird weiter im Pager darunter.
+ */
+@Composable
+fun FaceGalleryControls(
+    config: FaceConfig,
+    canRemove: Boolean,
+    onCustomize: () -> Unit,
+    onRemove: () -> Unit,
+    onAdd: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 28.dp, vertical = 18.dp)) {
+        AnimatedContent(config.kind, Modifier.align(Alignment.TopCenter), transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) }, label = "faceName") { kind ->
+            Text(kind.label.uppercase(Locale.GERMAN), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.em)
+        }
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (canRemove) GalleryPill("Entfernen", onRemove, danger = true)
+            if (config.kind.customizable) GalleryPill("Anpassen", onCustomize)
+            GalleryPill("Fertig", onDone)
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).size(64.dp).pressable(pressedScale = 0.9f, onClick = onAdd).glass(CircleShape, HdColors.GlassFillStrong, useBackdrop = false),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_add), "Face hinzufügen", tint = Color.White, modifier = Modifier.size(34.dp))
+        }
+    }
+}
+
+@Composable
+private fun GalleryPill(label: String, onClick: () -> Unit, danger: Boolean = false) {
+    Text(
+        label,
+        Modifier
+            .height(60.dp)
+            .pressable(pressedScale = 0.93f, onClick = onClick)
+            .glass(RoundedCornerShape(30.dp), if (danger) Color(0x55FF453A) else HdColors.GlassFillStrong, useBackdrop = false)
+            .padding(horizontal = 34.dp, vertical = 16.dp),
+        fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (danger) Color(0xFFFFD6D3) else Color.White,
+    )
+}
+
+/** Auswahl zum Hinzufügen: alle Face-Arten als kleine Live-Vorschau zum Durchwischen. */
+@Composable
+fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+    ) {
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(20.dp)
+                .glass(RoundedCornerShape(40.dp), Color(0xE61C1F26), useBackdrop = false)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(vertical = 26.dp),
+        ) {
+            Text("Face hinzufügen", Modifier.padding(horizontal = 32.dp), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Antippen fügt es hinter dem aktuellen Face ein.", Modifier.padding(horizontal = 32.dp), fontSize = 16.sp, color = HdColors.TextSecondary)
+            Spacer(Modifier.height(20.dp))
+            val card = DpSize(300.dp, 300.dp * screen.height.value / screen.width.value)
+            LazyRow(contentPadding = PaddingValues(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                items(FaceKind.entries) { kind ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.95f) { onPick(kind) }) {
+                        FaceThumbnail(FaceConfig(-1, kind), home, screen, card, Modifier.border(1.5.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(22.dp)))
+                        Spacer(Modifier.height(10.dp))
+                        Text(kind.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Editor
+
+private enum class EditTab(val label: String) { Style("STIL"), Color("FARBE"), Font("SCHRIFT"), Widgets("WIDGETS") }
+
+/**
+ * Anpassen-Editor wie bei HomeView: oben die Reiter, in der Mitte die Vorschau mit weißem Rahmen,
+ * rechts die Auswahl (Farbpunkte, Stile, Schriften oder Widgets), unten „Automatisch“ für die
+ * tageszeitabhängige Farbe, links unten Abbrechen und rechts unten Übernehmen.
+ */
+@Composable
+fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    var draft by remember { mutableStateOf(initial) }
+    val kind = initial.kind
+    val tabs = buildList {
+        if (kind.styles.isNotEmpty()) add(EditTab.Style)
+        if (kind.colors) add(EditTab.Color)
+        if (kind.fonts) add(EditTab.Font)
+        if (kind.widgets) add(EditTab.Widgets)
+    }
+    var tab by remember { mutableStateOf(tabs.first()) }
+    // Im Widgets-Reiter zuerst der erste freie Platz, dort will man meist etwas hinzufügen.
+    var slot by remember { mutableIntStateOf(initial.widgets.indexOfFirst { it == null }.coerceAtLeast(0)) }
+
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .background(Color(0xFF0C0E12))
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        val screen = DpSize(maxWidth, maxHeight)
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 28.dp, vertical = 18.dp)) {
+            Row(Modifier.align(Alignment.TopCenter), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                tabs.forEach { t ->
+                    val alpha by animateFloatAsState(if (t == tab) 1f else 0.45f, tween(180), label = "tab")
+                    Text(
+                        t.label,
+                        Modifier.graphicsLayer { this.alpha = alpha }.pressable(pressedScale = 0.92f) { tab = t }.padding(8.dp),
+                        fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em,
+                    )
+                }
+            }
+            val preview = DpSize(screen.width * 0.6f, screen.height * 0.6f)
+            Box(
+                Modifier
+                    .align(Alignment.Center)
+                    .padding(end = 90.dp)
+                    .border(3.dp, Color.White, RoundedCornerShape(30.dp))
+                    .padding(6.dp),
+            ) {
+                FaceThumbnail(
+                    draft, home, screen, preview,
+                    widgetSlot = if (tab == EditTab.Widgets) slot else null,
+                    onWidgetSlot = if (tab == EditTab.Widgets) { s -> slot = s } else null,
+                )
+            }
+            Column(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(top = 50.dp, bottom = 90.dp)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when (tab) {
+                    EditTab.Color -> {
+                        ColorDot(kind.originalSwatch(), draft.color == ColorOriginal, split = true) { draft = draft.copy(color = ColorOriginal) }
+                        FaceColors.forEachIndexed { i, c -> ColorDot(c.base, draft.color == i) { draft = draft.copy(color = i) } }
+                    }
+                    EditTab.Style -> kind.styles.forEachIndexed { i, name -> OptionPill(name, draft.style == i) { draft = draft.copy(style = i) } }
+                    EditTab.Font -> FaceFont.entries.forEach { f ->
+                        OptionPill(f.label, draft.font == f, sample = f) { draft = draft.copy(font = f) }
+                    }
+                    EditTab.Widgets -> {
+                        Text("Platz ${slot + 1}", fontSize = 15.sp, color = HdColors.TextSecondary)
+                        (listOf(null) + WidgetKind.entries).forEach { w ->
+                            OptionPill(w?.label ?: "Leer", draft.widgets.getOrNull(slot) == w) {
+                                draft = draft.copy(widgets = List(WidgetSlots) { if (it == slot) w else draft.widgets.getOrNull(it) })
+                                slot = (slot + 1) % WidgetSlots
+                            }
+                        }
+                    }
+                }
+            }
+            if (tab == EditTab.Color) {
+                val auto = draft.color == ColorAuto
+                val ring by animateColorAsState(if (auto) Color.White else Color.White.copy(alpha = 0.4f), tween(180), label = "auto")
+                Row(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 6.dp)
+                        .height(60.dp)
+                        .pressable(pressedScale = 0.94f) { draft = draft.copy(color = if (auto) ColorOriginal else ColorAuto) }
+                        .border(2.dp, ring, RoundedCornerShape(30.dp))
+                        .background(if (auto) Color.White.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(30.dp))
+                        .padding(horizontal = 26.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Canvas(Modifier.size(22.dp)) {
+                        drawCircle(Color.White, size.width / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(size.width * 0.12f))
+                        drawArc(Color.White, 90f, 180f, true)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text("Automatisch", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            EditorButton(R.drawable.ic_close, "Abbrechen", Color.White.copy(alpha = 0.16f), Modifier.align(Alignment.BottomStart), onCancel)
+            EditorButton(R.drawable.ic_check, "Übernehmen", Color(0xFF0A84FF), Modifier.align(Alignment.BottomEnd)) { onDone(draft) }
+        }
+    }
+}
+
+@Composable
+private fun ColorDot(color: Color, selected: Boolean, split: Boolean = false, onClick: () -> Unit) {
+    val ring by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.6f), label = "ring")
+    Box(Modifier.size(56.dp).pressable(pressedScale = 0.85f, onClick = onClick), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = size.minDimension / 2
+            if (ring > 0f) drawCircle(Color.White.copy(alpha = ring), r * (0.86f + 0.14f * ring), style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.1f))
+            drawCircle(color, r * 0.62f)
+            // „Original“ als halb geteilter Punkt, wie die gemischten Farben bei Apple
+            if (split) drawArc(Color(0xFF8E8E93), -45f, 180f, true, topLeft = Offset(r * 0.38f, r * 0.38f), size = androidx.compose.ui.geometry.Size(r * 1.24f, r * 1.24f))
+        }
+    }
+}
+
+@Composable
+private fun OptionPill(label: String, selected: Boolean, sample: FaceFont? = null, onClick: () -> Unit) {
+    val fill by animateColorAsState(if (selected) Color.White else Color.White.copy(alpha = 0.12f), tween(180), label = "option")
+    Row(
+        Modifier
+            .width(190.dp)
+            .height(56.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(fill)
+            .pressable(pressedScale = 0.94f, onClick = onClick)
+            .padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val ink = if (selected) Color(0xFF111114) else Color.White
+        if (sample != null) {
+            Text("12", fontFamily = sample.family(), fontWeight = sample.weight(FontWeight.SemiBold), fontSize = 26.sp, color = ink)
+            Spacer(Modifier.width(14.dp))
+        }
+        Text(label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = ink)
+    }
+}
+
+@Composable
+private fun EditorButton(icon: Int, label: String, fill: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.size(72.dp).pressable(pressedScale = 0.88f, onClick = onClick).clip(CircleShape).background(fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), label, tint = Color.White, modifier = Modifier.size(36.dp))
+    }
+}

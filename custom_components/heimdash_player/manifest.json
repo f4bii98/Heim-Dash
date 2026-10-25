@@ -1,0 +1,12 @@
+{
+  "domain": "heimdash_player",
+  "name": "HeimDash Tablet Player",
+  "version": "0.1.0",
+  "config_flow": true,
+  "documentation": "https://github.com/f4bii98/Heim-Dash/blob/main/docs/MUSIC.md",
+  "issue_tracker": "https://github.com/f4bii98/Heim-Dash/issues",
+  "codeowners": ["@f4bii98"],
+  "dependencies": ["websocket_api"],
+  "iot_class": "local_push",
+  "requirements": []
+}

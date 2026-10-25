@@ -1,1 +1,0 @@
-{"title":"Home-Dash Tablet Player","config":{"step":{"user":{"title":"Pair Home-Dash tablet","description":"Copy the tablet ID from Home-Dash → Music → Tablet playback.","data":{"name":"Name","tablet_id":"Tablet ID"}}},"error":{"invalid_id":"Copy the full tablet ID from Home-Dash."},"abort":{"already_configured":"This tablet is already configured."}}}

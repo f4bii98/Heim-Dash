@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Home-Dash"
+rootProject.name = "HeimDash"
 include(":app")

@@ -4,7 +4,7 @@ Vorbild für Bedienung und Anmutung ist Apples Home-Hub **HomeView** (vorgestell
 
 ## Bedienkonzept
 
-| HomeView | Home-Dash |
+| HomeView | HeimDash |
 | --- | --- |
 | **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Home-Mosaik (Datum, Uhrzeit, Thermostat, Uhr, Live-Kamera, Wetter, Geräte), Widgets (sechs Plätze ohne Kästen, belegt über Anpassen → Widgets), Digitaluhr, gestapelte Digitaluhr, Analoguhr, Relief-Analoguhr, animiertes Wetter, Weltuhr, Musik-Cover, Fotos (mit Tiefeneffekt), Kalender, Kameras. Timer und Türklingel erscheinen von selbst darüber |
 | Faces anpassen: langer Druck, „Customize“ mit Stil, Farbe, Schrift, Widgets | Langer Druck öffnet die Galerie mit „Anpassen“, „Entfernen“ und „+“. Der Editor hat Reiter für Stil, Farbe (Punkte rechts, „Automatisch“ nach Tageszeit), Schrift und Widgets; gespeichert wird in `FaceStore` |

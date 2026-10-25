@@ -1,0 +1,214 @@
+package de.heimdash.data
+
+import androidx.annotation.DrawableRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import de.heimdash.R
+import de.heimdash.ui.theme.HdColors
+
+enum class DeviceKind(@DrawableRes val icon: Int, val color: Color, val hasLevel: Boolean) {
+    Light(R.drawable.ic_lightbulb, HdColors.Light, hasLevel = true),
+    Climate(R.drawable.ic_thermostat, HdColors.Climate, hasLevel = false),
+    Lock(R.drawable.ic_lock, HdColors.Lock, hasLevel = false),
+    Blinds(R.drawable.ic_blinds, HdColors.Blinds, hasLevel = true),
+    Fan(R.drawable.ic_mode_fan, HdColors.Fan, hasLevel = false),
+    Plug(R.drawable.ic_power, HdColors.Plug, hasLevel = false),
+    Tv(R.drawable.ic_tv, HdColors.Media, hasLevel = false),
+    Speaker(R.drawable.ic_speaker, HdColors.Media, hasLevel = false),
+}
+
+data class Room(val id: String, val name: String)
+
+data class Device(
+    val id: String,
+    val name: String,
+    val roomId: String,
+    val kind: DeviceKind,
+    val isOn: Boolean,
+    val level: Int = 100,
+    val reading: String? = null,
+    val target: Float = 21f,
+    val favorite: Boolean = false,
+)
+
+data class Scene(val id: String, val name: String, @DrawableRes val icon: Int)
+
+fun Device.statusText(): String = when (kind) {
+    DeviceKind.Light -> if (isOn) "$level %" else "Aus"
+    DeviceKind.Blinds -> when {
+        !isOn -> "Geschlossen"
+        level >= 100 -> "Offen"
+        else -> "$level % offen"
+    }
+    DeviceKind.Climate -> if (isOn) "Heizen auf ${formatTemp(target)}" else "Aus · ${reading ?: ""}"
+    DeviceKind.Lock -> if (isOn) "Verriegelt" else "Entriegelt"
+    else -> if (isOn) "Ein" else "Aus"
+}
+
+fun formatTemp(value: Float): String = if (value % 1f == 0f) "${value.toInt()}°" else "%.1f°".format(java.util.Locale.GERMAN, value)
+
+/**
+ * Gegenstelle für Befehle, sobald ein echtes Zuhause verbunden ist (siehe [HomeAssistant]).
+ * [HomeState] zeigt jede Änderung sofort an; die Gegenstelle meldet danach den echten Zustand zurück.
+ */
+interface HomeRemote {
+    fun toggle(device: Device)
+    fun setLevel(device: Device, level: Int)
+    fun setTarget(device: Device, target: Float)
+    fun activate(scene: Scene)
+}
+
+/** Das Zuhause der Oberfläche: Demo-Daten, bis [HomeAssistant] es mit echten Geräten füllt. */
+class HomeState {
+    val rooms = mutableStateListOf(
+        Room("living", "Wohnzimmer"),
+        Room("kitchen", "Küche"),
+        Room("bedroom", "Schlafzimmer"),
+        Room("office", "Büro"),
+        Room("hall", "Flur"),
+        Room("outside", "Außen"),
+    )
+
+    val scenes = mutableStateListOf(
+        Scene("morning", "Guten Morgen", R.drawable.ic_wb_sunny),
+        Scene("cooking", "Kochen", R.drawable.ic_restaurant),
+        Scene("movie", "Film", R.drawable.ic_tv),
+        Scene("night", "Gute Nacht", R.drawable.ic_lock),
+    )
+
+    val devices = mutableStateListOf(
+        Device("l1", "Deckenlicht", "living", DeviceKind.Light, isOn = true, level = 80, favorite = true),
+        Device("l2", "Stehlampe", "living", DeviceKind.Light, isOn = false, level = 40),
+        Device("c1", "Heizung", "living", DeviceKind.Climate, isOn = true, reading = "20,4°", target = 21.5f, favorite = true),
+        Device("b1", "Rollladen", "living", DeviceKind.Blinds, isOn = true, level = 100, favorite = true),
+        Device("t1", "Fernseher", "living", DeviceKind.Tv, isOn = false),
+        Device("s1", "Lautsprecher", "living", DeviceKind.Speaker, isOn = true, favorite = true),
+        Device("l3", "Arbeitsplatte", "kitchen", DeviceKind.Light, isOn = true, level = 100, favorite = true),
+        Device("l4", "Esstisch", "kitchen", DeviceKind.Light, isOn = false, level = 70),
+        Device("p1", "Kaffeemaschine", "kitchen", DeviceKind.Plug, isOn = false, favorite = true),
+        Device("f1", "Dunstabzug", "kitchen", DeviceKind.Fan, isOn = false, favorite = true),
+        Device("l5", "Nachttisch", "bedroom", DeviceKind.Light, isOn = false, level = 30, favorite = true),
+        Device("c2", "Heizung", "bedroom", DeviceKind.Climate, isOn = false, reading = "19,0°", target = 19f),
+        Device("b2", "Rollladen", "bedroom", DeviceKind.Blinds, isOn = false, level = 0),
+        Device("l6", "Schreibtisch", "office", DeviceKind.Light, isOn = false, level = 100),
+        Device("p2", "Monitor", "office", DeviceKind.Plug, isOn = false),
+        Device("k1", "Haustür", "hall", DeviceKind.Lock, isOn = true, favorite = true),
+        Device("l7", "Flurlicht", "hall", DeviceKind.Light, isOn = false, level = 60, favorite = true),
+        Device("l8", "Außenlicht", "outside", DeviceKind.Light, isOn = false, level = 100),
+        Device("l9", "Gartenlicht", "outside", DeviceKind.Light, isOn = false, level = 70),
+    )
+
+    private val demoRooms = rooms.toList()
+    private val demoScenes = scenes.toList()
+    private val demoDevices = devices.toList()
+
+    /** Gesetzt, solange Home Assistant verbunden ist; sonst steuert die Oberfläche die Demo. */
+    var remote: HomeRemote? = null
+        private set
+
+    /** Ersetzt die Demo durch das echte Zuhause. Leere Räume werden ausgeblendet. */
+    fun replaceWith(remote: HomeRemote, rooms: List<Room>, devices: List<Device>, scenes: List<Scene>) {
+        this.remote = remote
+        this.rooms.setAll(rooms.filter { r -> devices.any { it.roomId == r.id } })
+        this.devices.setAll(devices)
+        this.scenes.setAll(scenes)
+    }
+
+    /** Neuer Zustand eines einzelnen Geräts, z. B. weil jemand am Schalter gedrückt hat. */
+    fun updateDevice(device: Device) {
+        val i = devices.indexOfFirst { it.id == device.id }
+        if (i >= 0 && devices[i] != device) devices[i] = device
+    }
+
+    /** Zurück zur Demo, z. B. nach dem Trennen von Home Assistant. */
+    fun resetToDemo() {
+        remote = null
+        rooms.setAll(demoRooms)
+        devices.setAll(demoDevices)
+        scenes.setAll(demoScenes)
+    }
+
+    val timer = KitchenTimer()
+
+    val music = NowPlaying()
+
+    /** Türsummer: bis zu diesem Zeitpunkt (uptime ms) summt er. */
+    var buzzingUntil by mutableLongStateOf(0L)
+        private set
+
+    fun buzz(nowMs: Long, durationMs: Long = 3_000) {
+        buzzingUntil = nowMs + durationMs
+    }
+
+    fun devicesIn(roomId: String?) = if (roomId == null) devices.toList() else devices.filter { it.roomId == roomId }
+
+    fun device(id: String) = devices.firstOrNull { it.id == id }
+
+    fun roomName(roomId: String) = rooms.firstOrNull { it.id == roomId }?.name ?: ""
+
+    fun adjustTarget(id: String, delta: Float) {
+        val before = device(id) ?: return
+        update(id) { it.copy(target = (it.target + delta).coerceIn(5f, 30f), isOn = true) }
+        remote?.setTarget(before, device(id)!!.target)
+    }
+
+    fun toggle(id: String) {
+        val before = device(id) ?: return
+        update(id) {
+            val turningOn = !it.isOn
+            it.copy(isOn = turningOn, level = if (turningOn && it.level == 0) 100 else it.level)
+        }
+        remote?.toggle(before)
+    }
+
+    fun setLevel(id: String, level: Int) {
+        val before = device(id) ?: return
+        update(id) { it.copy(level = level, isOn = level > 0) }
+        remote?.setLevel(before, level)
+    }
+
+    fun activate(scene: Scene) {
+        remote?.let { return it.activate(scene) }
+        when (scene.id) {
+            "morning" -> devices.indices.forEach { i ->
+                val d = devices[i]
+                if (d.kind == DeviceKind.Blinds) devices[i] = d.copy(isOn = true, level = 100)
+                if (d.kind == DeviceKind.Climate) devices[i] = d.copy(isOn = true)
+            }
+            "cooking" -> devices.indices.forEach { i ->
+                val d = devices[i]
+                if (d.roomId == "kitchen" && d.kind == DeviceKind.Light) devices[i] = d.copy(isOn = true, level = 100)
+            }
+            "movie" -> devices.indices.forEach { i ->
+                val d = devices[i]
+                if (d.roomId == "living") when (d.kind) {
+                    DeviceKind.Light -> devices[i] = d.copy(isOn = true, level = 15)
+                    DeviceKind.Tv -> devices[i] = d.copy(isOn = true)
+                    DeviceKind.Blinds -> devices[i] = d.copy(isOn = false, level = 0)
+                    else -> Unit
+                }
+            }
+            "night" -> devices.indices.forEach { i ->
+                val d = devices[i]
+                when (d.kind) {
+                    DeviceKind.Light, DeviceKind.Tv, DeviceKind.Plug -> devices[i] = d.copy(isOn = false)
+                    DeviceKind.Lock -> devices[i] = d.copy(isOn = true)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun <T> MutableList<T>.setAll(items: List<T>) {
+        clear()
+        addAll(items)
+    }
+
+    private inline fun update(id: String, transform: (Device) -> Device) {
+        val i = devices.indexOfFirst { it.id == id }
+        if (i >= 0) devices[i] = transform(devices[i])
+    }
+}

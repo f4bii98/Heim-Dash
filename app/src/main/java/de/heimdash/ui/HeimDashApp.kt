@@ -1,0 +1,940 @@
+package de.heimdash.ui
+
+import androidx.activity.compose.BackHandler
+import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import de.heimdash.data.TimerPhase
+import de.heimdash.ui.components.LocalReducedMotion
+import de.heimdash.ui.components.rememberReducedMotion
+import de.heimdash.ui.faces.MusicFace
+import de.heimdash.ui.faces.PhotoFace
+import de.heimdash.ui.faces.SculptedFace
+import de.heimdash.ui.faces.StackedFace
+import de.heimdash.ui.faces.TimerApp
+import de.heimdash.ui.faces.TimerFace
+import de.heimdash.ui.faces.WorldClockFace
+import de.heimdash.ui.home.LevelView
+import de.heimdash.ui.panels.DoorbellView
+import kotlinx.coroutines.delay
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
+import de.heimdash.R
+import de.heimdash.data.HomeAssistant
+import de.heimdash.data.HomeState
+import de.heimdash.data.HostedWidgets
+import de.heimdash.data.NativeApps
+import de.heimdash.ui.components.BackdropHost
+import de.heimdash.ui.components.Edge
+import de.heimdash.ui.components.edgeSwipe
+import de.heimdash.ui.components.frostedBackground
+import de.heimdash.ui.components.glass
+import de.heimdash.ui.components.longPressAnywhere
+import de.heimdash.ui.components.pressable
+import de.heimdash.ui.components.rememberBackdrop
+import de.heimdash.ui.components.snapNow
+import de.heimdash.ui.components.swipePastEnd
+import de.heimdash.ui.faces.AnalogFace
+import de.heimdash.ui.faces.CalendarFace
+import de.heimdash.ui.faces.DigitalFace
+import de.heimdash.ui.faces.ModularFace
+import de.heimdash.ui.faces.WeatherFace
+import de.heimdash.ui.faces.rememberNow
+import de.heimdash.ui.home.HomeScreen
+import de.heimdash.ui.launcher.AppGrid
+import de.heimdash.ui.launcher.AppId
+import de.heimdash.ui.launcher.ComingSoon
+import de.heimdash.ui.launcher.appBoundsTransform
+import de.heimdash.ui.weather.WeatherApp
+import de.heimdash.ui.panels.ControlCenter
+import de.heimdash.ui.panels.VoiceOverlay
+import de.heimdash.ui.settings.AppPicker
+import de.heimdash.ui.settings.SettingsApp
+import de.heimdash.ui.settings.SetupPrefs
+import de.heimdash.ui.settings.SetupScreen
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.key
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.Velocity
+import de.heimdash.data.FaceConfig
+import de.heimdash.data.FaceStore
+import de.heimdash.ui.calendar.CalendarApp
+import de.heimdash.ui.cameras.CameraBrowser
+import de.heimdash.ui.faces.AddFaceSheet
+import de.heimdash.ui.faces.FaceContent
+import de.heimdash.ui.faces.FaceEditor
+import de.heimdash.ui.faces.FaceGalleryControls
+import de.heimdash.ui.faces.isLight
+import de.heimdash.ui.music.MusicApp
+import java.time.format.DateTimeFormatter
+import kotlin.math.abs
+
+/** Ohne Berührung: nach dieser Zeit schließen Apps und Panels, die Faces kommen zurück. */
+private const val ReturnAfterMs = 120_000L
+
+/** Ohne Berührung auf den Faces: danach dunkelt der Bildschirm gegen Einbrennen ab. */
+private const val DimAfterMs = 60_000L
+
+/** Leichter Versatz im abgedunkelten Zustand, jede Minute ein Schritt, damit keine Pixel dauerhaft gleich leuchten. */
+private val BurnInShift = listOf(0 to 0, 3 to 2, 0 to 4, -3 to 2)
+
+/**
+ * Nachtmodus gegen Einbrennen: Farben werden über [dim] (0..1) entsättigt und abgedunkelt,
+ * wie bei HouseView, wo die Uhr nach einer Minute zu weichem Grau auf Schwarz wechselt.
+ */
+private fun nightFilter(dim: Float): androidx.compose.ui.graphics.RenderEffect {
+    val matrix = android.graphics.ColorMatrix().apply {
+        setSaturation(1f - dim)
+        val k = 1f - 0.6f * dim
+        postConcat(android.graphics.ColorMatrix().apply { setScale(k, k, k, 1f) })
+    }
+    return android.graphics.RenderEffect
+        .createColorFilterEffect(android.graphics.ColorMatrixColorFilter(matrix))
+        .asComposeRenderEffect()
+}
+
+/** Woher der Startbildschirm kommt: von unten hochgewischt oder seitlich hinter dem letzten Face. */
+private enum class Axis { Vertical, Horizontal }
+
+private enum class TopPanel { Voice, Controls }
+
+/** Randzone, in der Wischgesten vom oberen oder unteren Rand beginnen. */
+private val EdgeZone = 56.dp
+
+/**
+ * Oberste Ebene nach dem Vorbild von HomeView:
+ * - Faces links/rechts wischen, über das letzte Face hinaus folgt der Startbildschirm
+ * - nach oben wischen öffnet den Startbildschirm, in einer App führt Wischen vom unteren Rand zurück
+ * - von oben herunterziehen öffnet die Sprachsteuerung, von der rechten oberen Ecke das Kontrollzentrum
+ * - langer Druck auf ein Face öffnet die Face-Auswahl
+ * Alle Übergänge folgen direkt dem Finger.
+ */
+@Composable
+fun HeimDashApp(homePresses: Int = 0) {
+    CompositionLocalProvider(LocalReducedMotion provides rememberReducedMotion()) { HeimDashContent(homePresses) }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun HeimDashContent(homePresses: Int) {
+    val home = remember { HomeState() }
+    // Mit gespeichertem Zugang füllt Home Assistant das Zuhause, sonst bleibt die Demo.
+    DisposableEffect(home) {
+        HomeAssistant.attach(home)
+        onDispose { HomeAssistant.detach(home) }
+    }
+    val nativeApps = rememberNativeApps()
+    val widgets = rememberHostedWidgets()
+    var pickingApps by remember { mutableStateOf(false) }
+    val appContext = LocalContext.current.applicationContext
+    // Beim allerersten Start: alle Freigaben auf einmal, danach fragt nichts mehr nach.
+    var showSetup by remember { mutableStateOf(!SetupPrefs.isDone(appContext)) }
+    // Face-Editor, Auswahl zum Hinzufügen und Kamera-Vollansicht liegen ebenfalls über allem.
+    var customizing by remember { mutableStateOf<FaceConfig?>(null) }
+    var addingFace by remember { mutableStateOf(false) }
+    var cameraId by remember { mutableStateOf<String?>(null) }
+    val overlayOpen = pickingApps || showSetup || customizing != null || addingFace || cameraId != null
+    fun closeSetup() {
+        SetupPrefs.markDone(appContext)
+        showSetup = false
+    }
+    val reducedMotion = LocalReducedMotion.current
+    val backdrop = rememberBackdrop()
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val faceStore = remember { FaceStore(appContext) }
+    val faces = faceStore.faces
+    val pager = rememberPagerState { faces.size }
+    val settleSpec = spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+
+    val launcher = remember { Animatable(0f) }
+    var launcherAxis by remember { mutableStateOf(Axis.Vertical) }
+    var openApp by remember { mutableStateOf<AppId?>(null) }
+    val appDismiss = remember { Animatable(0f) }
+    val panel = remember { Animatable(0f) }
+    var panelKind by remember { mutableStateOf(TopPanel.Controls) }
+    var activeEdge by remember { mutableStateOf(Edge.Top) }
+    var editingFaces by remember { mutableStateOf(false) }
+    var rootWidth by remember { mutableFloatStateOf(1f) }
+    var rootHeight by remember { mutableFloatStateOf(1f) }
+
+    // Vollbild-Regler (Halten auf Licht oder Rollladen), Türklingel und geschlossener Timer-Lauf
+    var levelId by remember { mutableStateOf<String?>(null) }
+    var ringing by remember { mutableStateOf(false) }
+    var dismissedTimerRun by remember { mutableIntStateOf(-1) }
+    var lastTouch by remember { mutableLongStateOf(0L) }
+    var dimmed by remember { mutableStateOf(false) }
+
+    val launcherVisible by remember { derivedStateOf { launcher.value > 0.001f } }
+    val onHomeScreen by remember { derivedStateOf { launcher.value > 0.999f && openApp == null } }
+    val panelVisible by remember { derivedStateOf { panel.value > 0.001f } }
+    val edit by animateFloatAsState(if (editingFaces) 1f else 0f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow), label = "edit")
+    val dim by animateFloatAsState(
+        if (dimmed) 1f else 0f,
+        if (reducedMotion) snap() else tween(if (dimmed) 2_000 else 300),
+        label = "dim",
+    )
+    val burnInStep by produceState(0, dimmed) {
+        value = 0
+        while (dimmed) {
+            delay(60_000)
+            value++
+        }
+    }
+    val timer = home.timer
+    val timerShowing = timer.phase != TimerPhase.Idle && timer.runId != dismissedTimerRun
+
+    fun Animatable<Float, AnimationVector1D>.settle(target: Float, velocity: Float = 0f) {
+        scope.launch { animateTo(target, settleSpec, initialVelocity = velocity) }
+    }
+
+    fun open(app: AppId) {
+        appDismiss.snapNow(scope, 0f)
+        openApp = app
+    }
+
+    // Auf der ersten Seite des Startbildschirms nach unten ziehen schließt ihn, dem Finger folgend.
+    val launcherPull = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // Schon halb zugezogen und der Finger geht wieder hoch: erst den Startbildschirm zurückholen.
+                if (source != NestedScrollSource.UserInput || available.y >= 0f || launcher.value >= 1f) return Offset.Zero
+                launcher.snapNow(scope, (launcher.value - available.y / (rootHeight * 0.6f)).coerceIn(0f, 1f))
+                return Offset(0f, available.y)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                launcherAxis = Axis.Vertical
+                launcher.snapNow(scope, (launcher.value - available.y / (rootHeight * 0.6f)).coerceIn(0f, 1f))
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (launcher.value >= 1f) return Velocity.Zero
+                val vy = available.y
+                val target = when {
+                    vy > 600f -> 0f
+                    vy < -600f -> 1f
+                    else -> if (launcher.value > 0.5f) 1f else 0f
+                }
+                launcher.animateTo(target, settleSpec, initialVelocity = -vy / (rootHeight * 0.6f))
+                return available
+            }
+        }
+    }
+
+    // Ruhe: erst zurück zu den Faces, dann abdunkeln. Jede Berührung startet die Zählung neu.
+    LaunchedEffect(lastTouch) {
+        dimmed = false
+        if (openApp != null || launcherVisible || panelVisible || editingFaces || levelId != null || overlayOpen) {
+            delay(ReturnAfterMs)
+            panel.settle(0f)
+            customizing = null
+            addingFace = false
+            cameraId = null
+            editingFaces = false
+            levelId = null
+            openApp = null
+            launcher.settle(0f)
+        }
+        delay(DimAfterMs)
+        if (!ringing) dimmed = true
+    }
+
+    // Die Demo-Musik läuft weiter, egal welche Ansicht gerade offen ist.
+    LaunchedEffect(home.music.playing) {
+        while (home.music.playing) {
+            delay(1000)
+            home.music.tick()
+        }
+    }
+
+    // Der Timer läuft auch, wenn gerade keine Anzeige zu sehen ist, und endet pünktlich.
+    LaunchedEffect(timer.phase) {
+        while (timer.phase == TimerPhase.Active) {
+            timer.tick()
+            delay(250)
+        }
+    }
+
+    // Als Startbildschirm gibt es kein „dahinter“: Zurück auf den Faces bewirkt nichts.
+    BackHandler {}
+
+    // Home-Knopf bei geöffnetem HeimDash: alles schließen, zurück zu den Faces.
+    LaunchedEffect(homePresses) {
+        if (homePresses == 0) return@LaunchedEffect
+        pickingApps = false
+        customizing = null
+        addingFace = false
+        cameraId = null
+        panel.settle(0f)
+        editingFaces = false
+        levelId = null
+        openApp = null
+        launcher.settle(0f)
+    }
+
+    BackHandler(enabled = overlayOpen || ringing || levelId != null || panelVisible || editingFaces || openApp != null || launcherVisible) {
+        when {
+            // Die Einrichtung endet nur über „Los geht's“; Zurück blättert darin.
+            showSetup -> Unit
+            pickingApps -> pickingApps = false
+            customizing != null -> customizing = null
+            addingFace -> addingFace = false
+            cameraId != null -> cameraId = null
+            ringing -> ringing = false
+            levelId != null -> levelId = null
+            panelVisible -> panel.settle(0f)
+            editingFaces -> editingFaces = false
+            openApp != null -> openApp = null
+            else -> launcher.settle(0f)
+        }
+    }
+
+    BackdropHost(
+        backdrop,
+        Modifier
+            .fillMaxSize()
+            // Jede Berührung zählt als Aktivität. Im abgedunkelten Zustand weckt die erste Berührung nur auf,
+            // damit kein Licht aus Versehen schaltet.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    lastTouch = down.uptimeMillis
+                    if (!dimmed) return@awaitEachGesture
+                    down.consume()
+                    do {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        event.changes.forEach { it.consume() }
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .onSizeChanged {
+                rootWidth = it.width.toFloat().coerceAtLeast(1f)
+                rootHeight = it.height.toFloat().coerceAtLeast(1f)
+            }
+            .edgeSwipe(
+                key = Unit,
+                zone = EdgeZone,
+                accept = { edge, start ->
+                    when {
+                        editingFaces || panelVisible || levelId != null || ringing || overlayOpen -> false
+                        edge == Edge.Top -> {
+                            panelKind = if (start.x > rootWidth * 0.66f) TopPanel.Controls else TopPanel.Voice
+                            activeEdge = Edge.Top
+                            true
+                        }
+                        openApp != null -> {
+                            activeEdge = Edge.Bottom
+                            true
+                        }
+                        else -> false
+                    }
+                },
+                onDrag = { dy ->
+                    if (activeEdge == Edge.Top) {
+                        panel.snapNow(scope, (panel.value + dy / (rootHeight * 0.45f)).coerceIn(0f, 1f))
+                    } else {
+                        appDismiss.snapNow(scope, (appDismiss.value - dy / (rootHeight * 0.4f)).coerceIn(0f, 1f))
+                    }
+                },
+                onEnd = { vy ->
+                    if (activeEdge == Edge.Top) {
+                        val target = when {
+                            vy > 600f -> 1f
+                            vy < -600f -> 0f
+                            else -> if (panel.value > 0.4f) 1f else 0f
+                        }
+                        panel.settle(target, vy / (rootHeight * 0.45f))
+                    } else if (vy < -600f || (vy < 600f && appDismiss.value > 0.3f)) {
+                        // Die App fliegt im aktuellen, verkleinerten Zustand zurück zu ihrem Icon.
+                        openApp = null
+                    } else {
+                        appDismiss.settle(0f)
+                    }
+                },
+            )
+            // panelVisible ist bewusst kein Schlüssel: Das Sprach-Overlay öffnet sich mitten in dieser Geste.
+            .pointerInput(openApp, editingFaces, levelId, ringing, overlayOpen) {
+                if (openApp != null || editingFaces || levelId != null || ringing || overlayOpen) return@pointerInput
+                val tracker = VelocityTracker()
+                // Auf den Faces nach unten gewischt: Sprach-Overlay statt Startbildschirm. Entschieden beim ersten Schritt.
+                var voice: Boolean? = null
+                var tracking = false
+                detectVerticalDragGestures(
+                    onDragStart = {
+                        tracker.resetTracking()
+                        voice = null
+                        tracking = !panelVisible
+                    },
+                    onVerticalDrag = { change, dy ->
+                        if (!tracking) return@detectVerticalDragGestures
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        change.consume()
+                        val toVoice = voice ?: (dy > 0f && !launcherVisible).also {
+                            voice = it
+                            if (it) panelKind = TopPanel.Voice else launcherAxis = Axis.Vertical
+                        }
+                        if (toVoice) {
+                            panel.snapNow(scope, (panel.value + dy / (size.height * 0.45f)).coerceIn(0f, 1f))
+                        } else {
+                            launcher.snapNow(scope, (launcher.value - dy / (size.height * 0.6f)).coerceIn(0f, 1f))
+                        }
+                    },
+                    onDragEnd = {
+                        if (!tracking) return@detectVerticalDragGestures
+                        val vy = tracker.calculateVelocity().y
+                        if (voice == true) {
+                            val target = when {
+                                vy > 600f -> 1f
+                                vy < -600f -> 0f
+                                else -> if (panel.value > 0.4f) 1f else 0f
+                            }
+                            panel.settle(target, vy / (size.height * 0.45f))
+                            return@detectVerticalDragGestures
+                        }
+                        val target = when {
+                            vy < -600f -> 1f
+                            vy > 600f -> 0f
+                            else -> if (launcher.value > 0.5f) 1f else 0f
+                        }
+                        launcher.settle(target, -vy / (size.height * 0.6f))
+                    },
+                    onDragCancel = {
+                        if (!tracking) return@detectVerticalDragGestures
+                        if (voice == true) panel.settle(if (panel.value > 0.5f) 1f else 0f)
+                        else launcher.settle(if (launcher.value > 0.5f) 1f else 0f)
+                    },
+                )
+            }
+            // Auf dem Startbildschirm nach rechts wischen führt zurück zum letzten Face.
+            .pointerInput(openApp, panelVisible, overlayOpen) {
+                if (openApp != null || panelVisible || overlayOpen) return@pointerInput
+                val tracker = VelocityTracker()
+                // Nur Gesten, die auf dem fertig geöffneten Startbildschirm beginnen. Bewusst nicht als
+                // Schlüssel, sonst bricht ein Neustart die Geste ab, sobald der Bildschirm sich bewegt.
+                var tracking = false
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        tracker.resetTracking()
+                        tracking = onHomeScreen
+                        if (tracking) launcherAxis = Axis.Horizontal
+                    },
+                    onHorizontalDrag = { change, dx ->
+                        if (!tracking) return@detectHorizontalDragGestures
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        change.consume()
+                        launcher.snapNow(scope, (launcher.value - dx / (size.width * 0.6f)).coerceIn(0f, 1f))
+                    },
+                    onDragEnd = {
+                        if (!tracking) return@detectHorizontalDragGestures
+                        val vx = tracker.calculateVelocity().x
+                        val target = when {
+                            vx > 600f -> 0f
+                            vx < -600f -> 1f
+                            else -> if (launcher.value > 0.5f) 1f else 0f
+                        }
+                        launcher.settle(target, -vx / (size.width * 0.6f))
+                    },
+                    onDragCancel = { if (tracking) launcher.settle(if (launcher.value > 0.5f) 1f else 0f) },
+                )
+            },
+    ) {
+        // Faces bleiben sichtbar und werden hinter dem Startbildschirm unscharf – wie das Foto hinter dem Glas bei Apple.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // Starke Unschärfe verteilt helle Flächen (eingeschaltete Kacheln) so weit, dass kein Glow bleibt.
+                    val radius = launcher.value * 90.dp.toPx()
+                    renderEffect = when {
+                        radius > 0.5f -> BlurEffect(radius, radius, TileMode.Clamp)
+                        dim > 0.01f -> nightFilter(dim)
+                        else -> null
+                    }
+                    val (dx, dy) = if (dimmed) BurnInShift[burnInStep % BurnInShift.size] else 0 to 0
+                    translationX = dx.dp.toPx()
+                    translationY = dy.dp.toPx()
+                }
+                // Hintergrundbild im selben Layer zeichnen, damit es mit unscharf wird; darüber eine leichte Abdunklung.
+                .drawBehind { backdrop.sharp?.let { drawImage(it) } }
+                .drawWithContent {
+                    drawContent()
+                    val p = launcher.value
+                    if (p > 0f) drawRect(Color.Black.copy(alpha = 0.22f * p))
+                }
+                // Über das letzte Face hinaus gewischt: der Finger zieht den Startbildschirm von rechts herein.
+                .swipePastEnd(
+                    active = {
+                        !editingFaces && !launcherVisible &&
+                            pager.currentPage == faces.lastIndex && abs(pager.currentPageOffsetFraction) < 0.05f
+                    },
+                    onDrag = { dx ->
+                        launcherAxis = Axis.Horizontal
+                        launcher.snapNow(scope, (launcher.value - dx / (rootWidth * 0.6f)).coerceIn(0f, 1f))
+                    },
+                    onEnd = { vx ->
+                        val target = when {
+                            vx < -600f -> 1f
+                            vx > 600f -> 0f
+                            else -> if (launcher.value > 0.4f) 1f else 0f
+                        }
+                        launcher.settle(target, -vx / (rootWidth * 0.6f))
+                    },
+                )
+                .longPressAnywhere(enabled = !editingFaces && !launcherVisible) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    editingFaces = true
+                },
+        ) {
+            HorizontalPager(
+                state = pager,
+                userScrollEnabled = !launcherVisible,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                Box(Modifier.fillMaxSize()) {
+                    val shape = RoundedCornerShape(44.dp)
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val s = 1f - 0.3f * edit
+                                scaleX = s
+                                scaleY = s
+                                clip = edit > 0f
+                                this.shape = shape
+                            }
+                            .then(if (edit > 0f) Modifier.border(2.dp, Color.White.copy(alpha = 0.5f * edit), shape) else Modifier)
+                            .windowInsetsPadding(WindowInsets.safeDrawing),
+                    ) {
+                        faces.getOrNull(page)?.let { config ->
+                            FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it })
+                        }
+                    }
+                    if (editingFaces) {
+                        // Antippen wählt das Face; Wischen bleibt beim Pager.
+                        Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { editingFaces = false } })
+                    }
+                }
+            }
+            val now by rememberNow()
+            val current = faces.getOrNull(pager.currentPage)
+            val dark = current?.isLight(now) == true && !editingFaces
+            if (editingFaces && current != null) {
+                FaceGalleryControls(
+                    config = current,
+                    canRemove = faces.size > 1,
+                    onCustomize = { customizing = current },
+                    onRemove = { faceStore.remove(current.id) },
+                    onAdd = { addingFace = true },
+                    onDone = { editingFaces = false },
+                    modifier = Modifier.graphicsLayer { alpha = edit },
+                )
+            }
+            PageDots(
+                count = faces.size,
+                current = pager.currentPage,
+                color = if (dark) Color(0xFF1D2B53) else Color.White,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp),
+            )
+            // Läuft ein Timer, erscheint seine Anzeige von selbst über den Faces. Antippen schließt sie
+            // bis zum nächsten Start; der Timer läuft weiter.
+            AnimatedVisibility(
+                visible = timerShowing,
+                enter = fadeIn(tween(400)) + scaleIn(tween(400), initialScale = 1.04f),
+                exit = fadeOut(tween(500)),
+            ) {
+                TimerFace(
+                    timer,
+                    Modifier
+                        .pointerInput(Unit) { detectTapGestures { dismissedTimerRun = timer.runId } }
+                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                )
+            }
+        }
+
+        if (launcherVisible) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = launcher.value
+                        alpha = p
+                        if (launcherAxis == Axis.Horizontal) {
+                            translationX = (1f - p) * size.width * 0.35f
+                        } else {
+                            translationY = (1f - p) * 120.dp.toPx()
+                            scaleX = 0.96f + 0.04f * p
+                            scaleY = 0.96f + 0.04f * p
+                        }
+                    }
+                    .background(Color.Black.copy(alpha = 0.12f))
+                    // Tippen auf leere Flächen nicht an die Faces darunter durchreichen.
+                    .pointerInput(Unit) { detectTapGestures { } },
+            ) {
+                SharedTransitionLayout {
+                    AnimatedContent(
+                        targetState = openApp,
+                        transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(160)) },
+                        label = "app",
+                    ) { app ->
+                        if (app == null) {
+                            AppGrid(
+                                home = home,
+                                onOpen = ::open,
+                                pull = launcherPull,
+                                nativeApps = nativeApps,
+                                widgets = widgets,
+                                onAddApps = { pickingApps = true },
+                                sharedScope = this@SharedTransitionLayout,
+                                animatedScope = this@AnimatedContent,
+                                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                            )
+                        } else {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .sharedBounds(
+                                        rememberSharedContentState(key = "app-${app.name}"),
+                                        animatedVisibilityScope = this@AnimatedContent,
+                                        boundsTransform = appBoundsTransform,
+                                    )
+                                    .graphicsLayer {
+                                        val d = appDismiss.value
+                                        scaleX = 1f - 0.18f * d
+                                        scaleY = 1f - 0.18f * d
+                                        translationY = -d * 80.dp.toPx()
+                                        clip = d > 0f
+                                        shape = RoundedCornerShape(48.dp * d)
+                                    }
+                                    .frostedBackground()
+                                    .windowInsetsPadding(WindowInsets.safeDrawing),
+                            ) {
+                                when (app) {
+                                    AppId.Home -> HomeScreen(home, onOpenLevel = { levelId = it })
+                                    AppId.Weather -> WeatherApp()
+                                    AppId.Settings -> SettingsApp(nativeApps, widgets, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
+                                    AppId.Timer -> TimerApp(timer)
+                                    AppId.Music -> MusicApp()
+                                    AppId.Calendar -> CalendarApp()
+                                    AppId.WorldClock -> WorldClockFace()
+                                    AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null })
+                                    else -> ComingSoon(app)
+                                }
+                                // Die Kamera-App hat oben eigene Knöpfe.
+                                if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = levelId != null,
+            enter = fadeIn(tween(180)) + scaleIn(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.9f),
+            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 0.95f),
+        ) {
+            // Beim Ausblenden ist levelId schon null: das zuletzt gezeigte Gerät bleibt bis zum Ende stehen.
+            var shown by remember { mutableStateOf<String?>(null) }
+            if (levelId != null) shown = levelId
+            shown?.let(home::device)?.let { device ->
+                LevelView(
+                    device = device,
+                    onLevel = { home.setLevel(device.id, it) },
+                    onToggle = { home.toggle(device.id) },
+                    onClose = { levelId = null },
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = cameraId != null,
+            enter = fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.94f),
+            exit = fadeOut(tween(200)),
+        ) {
+            var shown by remember { mutableStateOf("door") }
+            cameraId?.let { shown = it }
+            CameraBrowser(home, initial = shown, onClose = { cameraId = null }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
+        }
+
+        if (addingFace) {
+            AddFaceSheet(
+                home = home,
+                screen = with(LocalDensity.current) { DpSize(rootWidth.toDp(), rootHeight.toDp()) },
+                onPick = { kind ->
+                    addingFace = false
+                    val index = faceStore.add(kind, pager.currentPage + 1)
+                    scope.launch { pager.animateScrollToPage(index) }
+                },
+                onDismiss = { addingFace = false },
+            )
+        }
+
+        AnimatedVisibility(
+            visible = customizing != null,
+            enter = fadeIn(tween(200)) + scaleIn(tween(250), initialScale = 1.05f),
+            exit = fadeOut(tween(180)),
+        ) {
+            var shown by remember { mutableStateOf<FaceConfig?>(null) }
+            customizing?.let { shown = it }
+            shown?.let { config ->
+                key(config.id) {
+                    FaceEditor(
+                        config, home,
+                        onDone = {
+                            faceStore.update(it)
+                            customizing = null
+                        },
+                        onCancel = { customizing = null },
+                    )
+                }
+            }
+        }
+
+        if (pickingApps) {
+            AppPicker(nativeApps, widgets, onDone = { pickingApps = false }, Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
+        }
+
+        if (showSetup) {
+            SetupScreen(
+                onDone = ::closeSetup,
+                Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                // Nach der Einrichtung startet HeimDash im App-Raster; es liegt beim Aufdecken schon darunter.
+                onReveal = {
+                    openApp = null
+                    launcher.settle(1f)
+                },
+            )
+        }
+
+        if (panelVisible) {
+            val controls = panelKind == TopPanel.Controls
+            // Das Sprach-Overlay zieht seine Abdunklung selbst vom oberen Rand herunter.
+            if (!controls) VoiceOverlay(progress = { panel.value })
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(if (controls) Modifier.drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * panel.value)) } else Modifier)
+                    .pointerInput(Unit) { detectTapGestures { panel.settle(0f) } }
+                    .pointerInput(Unit) {
+                        val tracker = VelocityTracker()
+                        detectVerticalDragGestures(
+                            onDragStart = { tracker.resetTracking() },
+                            onVerticalDrag = { change, dy ->
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                change.consume()
+                                panel.snapNow(scope, (panel.value + dy / (size.height * 0.45f)).coerceIn(0f, 1f))
+                            },
+                            onDragEnd = {
+                                val vy = tracker.calculateVelocity().y
+                                val target = when {
+                                    vy > 600f -> 1f
+                                    vy < -600f -> 0f
+                                    else -> if (panel.value > 0.6f) 1f else 0f
+                                }
+                                panel.settle(target, vy / (size.height * 0.45f))
+                            },
+                            onDragCancel = { panel.settle(if (panel.value > 0.5f) 1f else 0f) },
+                        )
+                    }
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(24.dp),
+            ) {
+                if (controls) Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .graphicsLayer {
+                            val p = panel.value
+                            alpha = p
+                            scaleX = 0.92f + 0.08f * p
+                            scaleY = 0.92f + 0.08f * p
+                            translationY = -(1f - p) * 120.dp.toPx()
+                            transformOrigin = TransformOrigin(1f, 0f)
+                        }
+                        // Tippen im Panel schließt es nicht.
+                        .pointerInput(Unit) { detectTapGestures { } },
+                ) {
+                    ControlCenter(
+                        onOpenSettings = {
+                            panel.settle(0f)
+                            editingFaces = false
+                            launcher.settle(1f)
+                            open(AppId.Settings)
+                        },
+                        onEditFaces = {
+                            panel.settle(0f)
+                            openApp = null
+                            launcher.settle(0f)
+                            editingFaces = true
+                        },
+                        onRingDoorbell = {
+                            panel.settle(0f)
+                            ringing = true
+                            lastTouch = SystemClock.uptimeMillis()
+                        },
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = ringing,
+            enter = slideInVertically(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) { -it / 3 } + fadeIn(),
+            exit = fadeOut(tween(300)),
+        ) {
+            DoorbellView(home, onClose = { ringing = false })
+        }
+    }
+}
+
+private val chromeTime = DateTimeFormatter.ofPattern("HH:mm")
+
+@Composable
+private fun rememberHostedWidgets(): HostedWidgets {
+    val context = LocalContext.current.applicationContext
+    val widgets = remember { HostedWidgets(context) }
+    // Widgets bekommen nur Aktualisierungen, solange HeimDash sichtbar ist.
+    LifecycleStartEffect(widgets) {
+        widgets.host.startListening()
+        onStopOrDispose { widgets.host.stopListening() }
+    }
+    return widgets
+}
+
+@Composable
+private fun rememberNativeApps(): NativeApps {
+    val context = LocalContext.current.applicationContext
+    val apps = remember { NativeApps(context) }
+    val scope = rememberCoroutineScope()
+    // Bei jeder Rückkehr neu einlesen, z. B. nachdem im Play Store eine App installiert wurde
+    LifecycleResumeEffect(apps) {
+        val job = scope.launch { apps.refresh() }
+        onPauseOrDispose { job.cancel() }
+    }
+    return apps
+}
+
+/** Schließen-Knopf oben links, Uhrzeit oben rechts und unten ein Griff als Hinweis auf die Wischgeste. */
+@Composable
+private fun AppChrome(onClose: () -> Unit, light: Boolean = false) {
+    val now by rememberNow()
+    val ink = if (light) Color(0xFF1C2433) else Color.White
+    Box(Modifier.fillMaxSize().padding(20.dp)) {
+        Box(
+            Modifier
+                .size(52.dp)
+                .pressable(pressedScale = 0.9f, onClick = onClose)
+                .then(if (light) Modifier.clip(CircleShape).background(Color.White) else Modifier.glass(CircleShape)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = "Schließen", tint = ink, modifier = Modifier.size(26.dp))
+        }
+        Text(
+            now.format(chromeTime),
+            Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 8.dp),
+            fontSize = 24.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = ink,
+        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .size(width = 140.dp, height = 5.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(ink.copy(alpha = 0.45f)),
+        )
+    }
+}
+
+@Composable
+private fun PageDots(count: Int, current: Int, color: Color, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(count) { i ->
+            Box(
+                Modifier
+                    .size(width = if (i == current) 20.dp else 7.dp, height = 7.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color.copy(alpha = if (i == current) 0.95f else 0.4f)),
+            )
+        }
+    }
+}

@@ -6,7 +6,7 @@ import types
 import unittest
 from unittest.mock import Mock, patch
 
-ROOT = Path(__file__).resolve().parents[1] / "custom_components/homedash_player"
+ROOT = Path(__file__).resolve().parents[1] / "custom_components/heimdash_player"
 
 
 class Error(Exception):
@@ -47,7 +47,7 @@ with patch.dict(sys.modules, {**modules, "bridge_under_test": bridge}):
 class BridgeTests(unittest.TestCase):
     def setUp(self):
         self.tablet = bridge.Tablet("tablet-id", "Test Tablet")
-        self.hass = types.SimpleNamespace(data={"homedash_player": {"entry": self.tablet}})
+        self.hass = types.SimpleNamespace(data={"heimdash_player": {"entry": self.tablet}})
         self.connection = Mock()
         self.connection.subscriptions = {}
         self.connection.user.permissions.check_entity.return_value = True

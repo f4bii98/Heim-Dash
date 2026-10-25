@@ -6,16 +6,16 @@ plugins {
 }
 
 android {
-    namespace = "de.homedash"
+    namespace = "de.heimdash"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "de.homedash"
+        applicationId = "de.heimdash"
         minSdk = 31
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
-        testInstrumentationRunner = "de.homedash.MusicIntegrationTest"
+        testInstrumentationRunner = "de.heimdash.MusicIntegrationTest"
         // Optional: Client ID der eigenen Spotify-App, sonst wird sie in der Einrichtung eingegeben.
         val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${local.getProperty("spotify.clientId", "")}\"")
