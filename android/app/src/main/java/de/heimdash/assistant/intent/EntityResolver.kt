@@ -1,6 +1,7 @@
 package de.heimdash.assistant.intent
 
 import java.time.Duration
+import kotlin.math.sqrt
 
 /** Was die Sprache sehen darf: Räume, Geräte und Szenen in der Form, die der Resolver braucht. */
 data class Catalog(
@@ -162,11 +163,14 @@ object EntityResolver {
         var best: Triple<Catalog.Room, Double, IntRange>? = null
         for (room in catalog.rooms) {
             for (name in listOf(room.name) + room.aliases) {
-                val tokens = Normalizer.name(name).filter { it !in Ignored }
-                if (tokens.isEmpty() || tokens.size > words.size) continue
-                for (start in 0..words.size - tokens.size) {
-                    val score = tokens.indices.minOf { similarity(tokens[it], words[start + it]) }
-                    if (score >= Threshold && score > (best?.second ?: 0.0)) best = Triple(room, score, start until start + tokens.size)
+                val joined = Normalizer.name(name).filter { it !in Ignored }.joinToString("")
+                if (joined.isEmpty()) continue
+                // Auch über mehrere gesagte Wörter, falls die Erkennung trennt: „Kinder Zimmer“.
+                for (start in words.indices) {
+                    for (end in start until minOf(words.size, start + 3)) {
+                        val score = similarity(joined, words.subList(start, end + 1).joinToString(""))
+                        if (score >= Threshold && score > (best?.second ?: 0.0)) best = Triple(room, score, start..end)
+                    }
                 }
             }
         }
@@ -228,7 +232,10 @@ object EntityResolver {
         val m = matches.toDouble()
         val jaro = (m / a.length + m / b.length + (m - transpositions / 2.0) / m) / 3
         val prefix = a.zip(b).take(4).takeWhile { (x, y) -> x == y }.size
-        return jaro + prefix * 0.1 * (1 - jaro)
+        val score = jaro + prefix * 0.1 * (1 - jaro)
+        // Gleicher Anfang allein reicht nicht: „Party“ ist nicht „Partymodus“.
+        val (short, long) = minOf(a.length, b.length) to maxOf(a.length, b.length)
+        return if (long - short > 3) score * sqrt(short.toDouble() / long) else score
     }
 
     private const val Threshold = 0.88

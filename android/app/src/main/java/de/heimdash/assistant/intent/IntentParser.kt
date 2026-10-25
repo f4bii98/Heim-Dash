@@ -86,8 +86,8 @@ object IntentParser {
         val on = words.indexOf("an")
         val off = words.indexOf("aus")
         val activate = words.indexOfFirst { it in ActivateWords }
-        listOf(brighter, darker, on, off, activate).filter { it >= 0 }.forEach(::take)
-        words.indexOf("dimmen").takeIf { it >= 0 }?.let(::take)
+        // Alle Vorkommen, z. B. „aktiviere die Szene …“
+        words.indices.filter { words[it] in ActionWords }.forEach(::take)
 
         val action = when {
             level != null -> if (level == 0) HomeAction.Off else HomeAction.Level(level!!)
@@ -159,6 +159,7 @@ object IntentParser {
     private val BrighterWords = setOf("heller", "hoch", "aufhellen", "mehr")
     private val DarkerWords = setOf("dunkler", "runter", "weniger", "abdunkeln")
     private val ActivateWords = setOf("szene", "aktivieren", "starten")
+    private val ActionWords = BrighterWords + DarkerWords + ActivateWords + setOf("an", "aus", "dimmen")
     private val Articles = setOf("ein", "eine", "einen", "einer")
     private val FractionWords = mapOf("halbe" to 0.5, "halben" to 0.5, "viertel" to 0.25, "dreiviertel" to 0.75)
     private val Compact = mapOf("viertelstunde" to 900.0, "dreiviertelstunde" to 2700.0, "halbestunde" to 1800.0)
