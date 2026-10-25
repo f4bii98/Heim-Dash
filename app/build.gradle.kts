@@ -13,16 +13,30 @@ android {
         applicationId = "de.heimdash"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // Im Release-Workflow kommt die Version aus dem Git-Tag (v1.2.3 → 1.2.3 / 10203).
+        val release = System.getenv("RELEASE_VERSION")
+        versionName = release ?: "0.1.0"
+        versionCode = release?.split(".")?.map(String::toInt)?.let { (a, b, c) -> a * 10000 + b * 100 + c } ?: 1
         testInstrumentationRunner = "de.heimdash.MusicIntegrationTest"
         // Optional: Client ID der eigenen Spotify-App, sonst wird sie in der Einrichtung eingegeben.
         val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${local.getProperty("spotify.clientId", "")}\"")
     }
 
+    // Alle Releases müssen mit demselben Schlüssel signiert sein, sonst lässt Android kein Update zu.
+    val keystore = System.getenv("KEYSTORE_FILE")?.let(::file)
+    signingConfigs {
+        if (keystore != null) create("release") {
+            storeFile = keystore
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
+            if (keystore != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

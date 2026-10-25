@@ -126,6 +126,7 @@ import de.heimdash.ui.panels.ControlCenter
 import de.heimdash.ui.panels.VoiceOverlay
 import de.heimdash.ui.settings.AppPicker
 import de.heimdash.ui.settings.SettingsApp
+import de.heimdash.data.AppUpdate
 import de.heimdash.ui.settings.SetupPrefs
 import de.heimdash.ui.settings.SetupScreen
 import kotlinx.coroutines.launch
@@ -341,6 +342,13 @@ private fun HeimDashContent(homePresses: Int) {
 
     // Als Startbildschirm gibt es kein „dahinter“: Zurück auf den Faces bewirkt nichts.
     BackHandler {}
+
+    // Tipp auf die Update-Benachrichtigung: Einstellungen öffnen, dort steht das Update unter „System“.
+    LaunchedEffect(AppUpdate.openRequests) {
+        if (AppUpdate.openRequests == 0) return@LaunchedEffect
+        launcher.settle(1f)
+        open(AppId.Settings)
+    }
 
     // Home-Knopf bei geöffnetem HeimDash: alles schließen, zurück zu den Faces.
     LaunchedEffect(homePresses) {

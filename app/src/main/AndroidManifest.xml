@@ -13,6 +13,10 @@
     <!-- Termine aus den Kalendern, die Android synchronisiert (siehe data/DeviceCalendar.kt) -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <!-- Updates aus den GitHub-Releases installieren (siehe data/AppUpdate.kt) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <!-- Musik-Apps, die das Musik-Widget öffnen kann -->
     <queries>
         <package android:name="com.spotify.music" />
@@ -63,6 +67,8 @@
         <service android:name=".data.ytmusic.DirectMusicService" android:exported="false" android:foregroundServiceType="mediaPlayback">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>
+
+        <receiver android:name=".data.InstallResultReceiver" android:exported="false" />
 
         <service android:name=".data.TabletAudioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 

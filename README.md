@@ -61,23 +61,19 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 
 ## Loslegen
 
-**Du brauchst:** ein Android-Tablet mit Android 12 oder neuer und [Android Studio](https://developer.android.com/studio).
+**Du brauchst:** ein Android-Tablet mit Android 12 oder neuer.
 
-1. **Repository klonen**
+1. **APK herunterladen** – Öffne diesen Link direkt auf dem Tablet:
 
-   ```bash
-   git clone https://github.com/f4bii98/Heim-Dash.git
-   ```
+   <a href="https://github.com/f4bii98/Heim-Dash/releases/latest/download/HeimDash.apk"><img src="https://img.shields.io/badge/HeimDash-APK%20herunterladen-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="APK herunterladen"></a>
 
-2. **Auf das Tablet installieren** – Tablet per USB oder WLAN-Debugging verbinden, dann:
-
-   ```bash
-   ./gradlew :app:installDebug
-   ```
+2. **Installieren** – Die Datei antippen. Beim ersten Mal fragt Android, ob der Browser Apps installieren darf: erlauben, fertig.
 
 3. **Einrichtung durchlaufen** – Ein Assistent führt dich Schritt für Schritt durch Sprache, Home Assistant, Musik, Kalender und Widgets. Alles lässt sich überspringen und später in den **Einstellungen** nachholen.
 
 4. **Home Assistant verbinden** – Server wird im Heimnetz automatisch gefunden (oder Adresse eingeben), dann mit Benutzername & Passwort oder einem Token anmelden. Fertig – Räume, Geräte und Szenen erscheinen von selbst.
+
+**Updates** findet HeimDash selbst: Gibt es eine neue Version, erscheint eine Benachrichtigung, und unter **Einstellungen → System** genügt ein Tipp auf „Installieren“. Deine Einstellungen bleiben erhalten.
 
 > 💡 **Tipp:** Wähle HeimDash in Android als Standard-Startbildschirm. Dann bringt dich die Home-Taste immer zurück zum Dashboard.
 
@@ -111,6 +107,16 @@ Mehr Details für Entwickler:
 - [Design & Bedienkonzept](docs/DESIGN.md)
 - [Entwicklungsumgebung einrichten](docs/DEVELOPMENT.md)
 - [Musik-Integration](docs/MUSIC.md)
+
+## Selbst bauen
+
+Mit [Android Studio](https://developer.android.com/studio) und einem per USB oder WLAN-Debugging verbundenen Tablet:
+
+```bash
+./gradlew :app:installDebug
+```
+
+Neue Versionen erscheinen über einen Git-Tag: `git tag v0.2.0 && git push origin v0.2.0`. Der Workflow in `.github/workflows/release.yml` baut dann die signierte APK und veröffentlicht sie als Release.
 
 ## Mitmachen
 

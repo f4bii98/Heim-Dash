@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,7 +58,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
+import de.heimdash.data.AppUpdate
 import de.heimdash.data.HomeAssistant
+import de.heimdash.data.UpdateState
 import de.heimdash.data.MusicService
 import de.heimdash.data.MusicServices
 import de.heimdash.data.spotify.Spotify
@@ -99,6 +102,9 @@ fun SettingsApp(
 ) {
     var selected by rememberSaveable { mutableStateOf(SettingsPage.HomeAssistant) }
     var detailOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(AppUpdate.openRequests) {
+        if (AppUpdate.openRequests > 0) { selected = SettingsPage.System; detailOpen = true }
+    }
     BoxWithConstraints(modifier.fillMaxSize().padding(top = 84.dp)) {
         val wide = maxWidth >= 900.dp
         if (!wide) BackHandler(enabled = detailOpen) { detailOpen = false }
@@ -184,6 +190,7 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
 
 private fun sidebarStatus(page: SettingsPage): String? = when (page) {
     SettingsPage.HomeAssistant -> if (HomeAssistant.configured) HomeAssistant.status.label else "Nicht verbunden"
+    SettingsPage.System -> if (AppUpdate.state is UpdateState.Available) "Update verfügbar" else null
     SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { "Nicht verbunden" }
     else -> null
 }
@@ -336,6 +343,7 @@ private fun PermissionSettings(onOpenSetup: () -> Unit) {
 
 @Composable
 private fun SystemSettings(nativeApps: NativeApps) {
+    UpdateSettings()
     InsetGroup {
         SettingsRow(R.drawable.ic_logout, "Zu Android wechseln", "Öffnet den normalen Android-Startbildschirm", nativeApps::exitToAndroid)
         GroupDivider(inset = 78.dp)
@@ -541,6 +549,45 @@ private fun PinnedApp(app: NativeApp, onRemove: () -> Unit) {
         }
         Spacer(Modifier.height(6.dp))
         Text(app.label, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Software-Update aus den GitHub-Releases: anzeigen, laden und installieren. */
+@Composable
+private fun UpdateSettings() {
+    val context = LocalContext.current
+    val state = AppUpdate.state
+    LaunchedEffect(Unit) { if (state is UpdateState.Idle) AppUpdate.check() }
+    Section("Software-Update") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                val title = when (state) {
+                    is UpdateState.Available -> "HeimDash ${state.release.version} ist verfügbar"
+                    is UpdateState.Downloading -> "Wird geladen … ${(state.progress * 100).toInt()} %"
+                    UpdateState.Installing -> "Wird installiert …"
+                    UpdateState.Checking -> "Suche nach Updates …"
+                    UpdateState.UpToDate -> "HeimDash ist auf dem neuesten Stand"
+                    is UpdateState.Failed -> state.message
+                    UpdateState.Idle -> "HeimDash"
+                }
+                Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("Installiert: Version ${AppUpdate.currentVersion}", fontSize = 15.sp, color = HdColors.TextSecondary)
+            }
+            Spacer(Modifier.width(12.dp))
+            when (state) {
+                // Fehlt noch die Freigabe, führt der erste Tipp in die Android-Einstellung, der zweite installiert.
+                is UpdateState.Available -> PillButton(null, "Installieren", highlighted = true, onClick = {
+                    if (AppUpdate.canInstall()) AppUpdate.install(state.release) else AppUpdate.openInstallPermission(context)
+                })
+                is UpdateState.Downloading, UpdateState.Installing, UpdateState.Checking -> Unit
+                else -> PillButton(null, "Prüfen", onClick = { AppUpdate.check() })
+            }
+        }
+        if (state is UpdateState.Available) {
+            state.release.notes.takeIf { it.isNotBlank() }?.let {
+                Text(it.trim(), fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 12, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
