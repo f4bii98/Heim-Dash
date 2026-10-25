@@ -354,7 +354,8 @@ private fun HomeDashContent(homePresses: Int) {
 
     BackHandler(enabled = overlayOpen || ringing || levelId != null || panelVisible || editingFaces || openApp != null || launcherVisible) {
         when {
-            showSetup -> closeSetup()
+            // Die Einrichtung endet nur über „Los geht's“; Zurück blättert darin.
+            showSetup -> Unit
             pickingApps -> pickingApps = false
             customizing != null -> customizing = null
             addingFace -> addingFace = false

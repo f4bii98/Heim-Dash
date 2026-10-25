@@ -13,6 +13,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import de.homedash.ui.components.LocalReducedMotion
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -25,9 +41,15 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -158,13 +180,16 @@ internal fun rememberPermissionSteps(): List<SetupStep> {
 
 private sealed interface SetupPage {
     data object Welcome : SetupPage
+    data object Language : SetupPage
     data class Permission(val index: Int) : SetupPage
     data object HomeAssistant : SetupPage
     data object Music : SetupPage
     data object Finish : SetupPage
 }
 
-private val haColors = listOf(Color(0xFF5FD3FF), Color(0xFF1A8AD4))
+/** Home-Assistant-Logo im Original: blau auf Weiß. */
+internal val haColors = listOf(Color.White, Color.White)
+internal val HaBlue = Color(0xFF18BCF2)
 private val musicColors = listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))
 
 /**
@@ -176,7 +201,7 @@ private val musicColors = listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))
 fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
     val permissions = rememberPermissionSteps()
     val pages = remember {
-        listOf(SetupPage.Welcome, SetupPage.Permission(0), SetupPage.HomeAssistant, SetupPage.Music, SetupPage.Permission(1), SetupPage.Permission(2), SetupPage.Finish)
+        listOf(SetupPage.Welcome, SetupPage.Language, SetupPage.Permission(0), SetupPage.HomeAssistant, SetupPage.Music, SetupPage.Permission(1), SetupPage.Permission(2), SetupPage.Finish)
     }
     var index by rememberSaveable { mutableIntStateOf(0) }
     var forward by remember { mutableStateOf(true) }
@@ -205,7 +230,8 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    BackHandler(enabled = connecting == null && index > 0) { goTo(index - 1) }
+    // Die Einrichtung lässt sich nicht als Ganzes überspringen: Zurück blättert nur, auf der ersten Seite passiert nichts.
+    BackHandler(enabled = connecting == null) { if (index > 0) goTo(index - 1) }
 
     when (connecting) {
         MusicService.YouTubeMusic -> {
@@ -223,11 +249,23 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
         modifier
             .fillMaxSize()
             .frostedBackground(Color.Black.copy(alpha = 0.45f))
-            .pointerInput(Unit) { detectTapGestures { } },
+            .pointerInput(Unit) { detectTapGestures { } }
+            // Wischen blättert wie bei iOS: nach links weiter, nach rechts zurück. Über die letzte Seite hinaus geht es nicht.
+            .pointerInput(index) {
+                var dx = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dx = 0f },
+                    onDragEnd = {
+                        val threshold = 96.dp.toPx()
+                        if (dx < -threshold && index < pages.lastIndex) goTo(index + 1)
+                        else if (dx > threshold && index > 0 && page != SetupPage.Finish) goTo(index - 1)
+                    },
+                ) { change, amount -> change.consume(); dx += amount }
+            },
     ) {
         // Oben: Zurück links, Fortschritt in der Mitte.
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(160.dp)) {
+            Box(Modifier.width(380.dp)) {
                 if (index > 0 && page != SetupPage.Finish) {
                     Row(
                         Modifier.clip(CircleShape).pressable(onClick = { goTo(index - 1) }).padding(start = 6.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
@@ -241,7 +279,24 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
             Spacer(Modifier.weight(1f))
             if (page != SetupPage.Welcome && page != SetupPage.Finish) ProgressDots(count = pages.size - 2, current = index - 1)
             Spacer(Modifier.weight(1f))
-            Spacer(Modifier.width(160.dp))
+            // „Später einrichten“ oben rechts, gegenüber von Zurück; nur für einzelne, noch offene Schritte.
+            Box(Modifier.width(380.dp), contentAlignment = Alignment.CenterEnd) {
+                val skippable = page is SetupPage.Permission || page == SetupPage.HomeAssistant || page == SetupPage.Music
+                if (skippable && !done) {
+                    val name = when (page) {
+                        is SetupPage.Permission -> permissions[page.index].title
+                        SetupPage.HomeAssistant -> "Home Assistant"
+                        else -> "Musik"
+                    }
+                    Row(
+                        Modifier.clip(CircleShape).pressable(onClick = { goTo(index + 1) }).padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("$name später einrichten", fontSize = 19.sp, color = SetupBlue)
+                        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = SetupBlue, modifier = Modifier.size(30.dp))
+                    }
+                }
+            }
         }
 
         AnimatedContent(
@@ -256,7 +311,14 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
         ) { shown ->
             val next = { goTo(shown + 1) }
             when (val p = pages[shown]) {
-                SetupPage.Welcome -> WelcomePage(onStart = next, onLater = onDone)
+                SetupPage.Welcome -> WelcomePage(onStart = next)
+                SetupPage.Language -> SetupPageLayout(
+                    icon = { Image(painterResource(R.drawable.app_worldclock), contentDescription = null, modifier = Modifier.size(104.dp).clip(RoundedCornerShape(28.dp))) },
+                    title = "Sprache",
+                    description = "In welcher Sprache soll HeimDash mit dir sprechen?",
+                    primary = "Weiter",
+                    onPrimary = next,
+                ) { LanguageList() }
                 is SetupPage.Permission -> {
                     val step = permissions[p.index]
                     SetupPageLayout(
@@ -265,18 +327,14 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
                         description = step.description,
                         primary = if (step.done) "Weiter" else step.actionLabel,
                         onPrimary = if (step.done) next else step.action,
-                        secondary = if (step.done) null else "Später einrichten",
-                        onSecondary = next,
-                    )
+                    ) { PermissionStatus(step) }
                 }
                 SetupPage.HomeAssistant -> SetupPageLayout(
-                    icon = { IconTile(R.drawable.ic_lightbulb, haColors, 104.dp, done = HomeAssistant.configured) },
+                    icon = { IconTile(R.drawable.ic_logo_homeassistant, haColors, 104.dp, tint = HaBlue, done = HomeAssistant.configured) },
                     title = "Home Assistant",
                     description = "Lichter, Heizung, Rollläden und Szenen aus deinem Zuhause.",
                     primary = if (HomeAssistant.configured) "Weiter" else null,
                     onPrimary = next,
-                    secondary = if (HomeAssistant.configured) null else "Später einrichten",
-                    onSecondary = next,
                 ) {
                     InsetGroup { Box(Modifier.padding(20.dp)) { HomeAssistantConnect() } }
                 }
@@ -288,20 +346,15 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier) {
                         description = "Verbinde deine Musikdienste. Suche, Playlists und Steuerung bleiben in HeimDash.",
                         primary = if (any) "Weiter" else null,
                         onPrimary = next,
-                        secondary = if (any) null else "Später einrichten",
-                        onSecondary = next,
                     ) {
                         InsetGroup {
                             MusicService.entries.forEachIndexed { i, service ->
                                 if (i > 0) GroupDivider(inset = 84.dp)
                                 MusicServiceRow(service, onConnect = { connecting = service })
                             }
+                            GroupDivider(inset = 84.dp)
+                            AppleMusicRow()
                         }
-                        Text(
-                            "Spotify spielt per Spotify Connect auf Tablet, Echo oder Lautsprecher und braucht Premium.",
-                            fontSize = 15.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, start = 12.dp, end = 12.dp),
-                        )
                     }
                 }
                 SetupPage.Finish -> FinishPage(
@@ -324,55 +377,171 @@ private fun SetupPageLayout(
     description: String,
     primary: String?,
     onPrimary: () -> Unit,
-    secondary: String?,
-    onSecondary: () -> Unit,
     content: (@Composable () -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(
-            Modifier.weight(1f).widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(if (content == null) 72.dp else 12.dp))
-            icon()
-            Spacer(Modifier.height(24.dp))
-            Text(title, fontSize = 38.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(10.dp))
-            Text(description, fontSize = 19.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
-            if (content != null) {
-                Spacer(Modifier.height(28.dp))
-                content()
-            }
-            Spacer(Modifier.height(24.dp))
-        }
-        Column(Modifier.padding(bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    @Composable
+    fun Buttons() {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (primary != null) PrimaryButton(primary, onPrimary, wide = true)
-            if (secondary != null) {
-                Text(
-                    secondary,
-                    fontSize = 18.sp, fontWeight = FontWeight.Medium, color = SetupBlue,
-                    modifier = Modifier.padding(top = 6.dp).clip(CircleShape).pressable(onClick = onSecondary).padding(horizontal = 24.dp, vertical = 14.dp),
-                )
-            } else if (primary != null) {
-                Spacer(Modifier.height(58.dp))
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Querformat-Tablet: Seiten mit Inhalt zweispaltig, damit Formulare ganz sichtbar bleiben.
+        if (content != null && maxWidth >= 900.dp) {
+            Row(Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp, bottom = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(0.42f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    icon()
+                    Spacer(Modifier.height(24.dp))
+                    Text(title, fontSize = 38.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(10.dp))
+                    Text(description, fontSize = 19.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(36.dp))
+                    Buttons()
+                }
+                Spacer(Modifier.width(56.dp))
+                Column(
+                    Modifier.weight(0.58f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Spacer(Modifier.weight(1f, fill = false))
+                    content()
+                }
             }
+            return@BoxWithConstraints
+        }
+        Column(Modifier.fillMaxSize().padding(horizontal = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                Modifier.weight(1f).widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.height(if (content == null) 72.dp else 12.dp))
+                icon()
+                Spacer(Modifier.height(24.dp))
+                Text(title, fontSize = 38.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                Text(description, fontSize = 19.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
+                if (content != null) {
+                    Spacer(Modifier.height(28.dp))
+                    content()
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+            Box(Modifier.padding(bottom = 28.dp).heightIn(min = 122.dp), contentAlignment = Alignment.TopCenter) { Buttons() }
         }
     }
 }
 
+/** Begrüßungen, die nacheinander erscheinen; die letzte bleibt stehen. */
+private class Greeting(val hello: String, val language: String, val welcome: String, val start: String, val available: Boolean = false)
+
+private val greetings = listOf(
+    Greeting("Hello", "English", "Welcome to HeimDash. Your home will be ready in a few steps.", "Get started"),
+    Greeting("Bonjour", "Français", "Bienvenue dans HeimDash. Votre maison sera prête en quelques étapes.", "Commencer"),
+    Greeting("Hola", "Español", "Te damos la bienvenida a HeimDash. Tu hogar estará listo en unos pasos.", "Empezar"),
+    Greeting("Ciao", "Italiano", "Benvenuto in HeimDash. La tua casa sarà pronta in pochi passaggi.", "Inizia"),
+    Greeting("Hej", "Svenska", "Välkommen till HeimDash. Ditt hem är klart på några steg.", "Kom igång"),
+    Greeting("Olá", "Português", "Bem-vindo ao HeimDash. Sua casa estará pronta em poucos passos.", "Começar"),
+    Greeting("Merhaba", "Türkçe", "HeimDash'e hoş geldin. Evin birkaç adımda hazır.", "Başla"),
+    Greeting("こんにちは", "日本語", "HeimDashへようこそ。数ステップで準備が整います。", "はじめる"),
+    Greeting("Hallo", "Deutsch", "Willkommen bei HeimDash. In ein paar Schritten ist dein Zuhause bereit.", "Los geht's", available = true),
+)
+
+/**
+ * Auftakt wie beim ersten Einschalten eines iPhones: erst Dunkelheit, dann leuchtet das Symbol auf,
+ * „Hallo“ wandert durch die Sprachen, erst danach erscheinen Text und Knopf. Ein Tippen spult vor;
+ * überspringen lässt sich die Einrichtung hier nicht.
+ */
 @Composable
-private fun WelcomePage(onStart: () -> Unit, onLater: () -> Unit) {
-    SetupPageLayout(
-        icon = {
-            Image(painterResource(R.drawable.app_home), contentDescription = null, modifier = Modifier.size(132.dp).clip(RoundedCornerShape(32.dp)))
-        },
-        title = "Hallo",
-        description = "Richte HeimDash in wenigen Schritten ein. Alles lässt sich später in den Einstellungen ändern.",
-        primary = "Weiter",
-        onPrimary = onStart,
-        secondary = "Später in den Einstellungen",
-        onSecondary = onLater,
-    )
+private fun WelcomePage(onStart: () -> Unit) {
+    val reduced = LocalReducedMotion.current
+    // 0 dunkel, 1 Symbol, 2 Begrüßungen, 3 bereit
+    var stage by rememberSaveable { mutableIntStateOf(if (reduced) 3 else 0) }
+    var greeting by rememberSaveable { mutableIntStateOf(if (reduced) greetings.lastIndex else 0) }
+    LaunchedEffect(Unit) {
+        if (stage < 3) {
+            delay(600); stage = 1
+            delay(1400); stage = 2
+            while (stage < 3 && greeting < greetings.lastIndex) {
+                delay(if (greeting == 0) 1300 else 820)
+                greeting++
+            }
+            delay(900); stage = 3
+        }
+        if (reduced) return@LaunchedEffect
+        // Danach wechselt „Hallo“ ruhig weiter durch die Sprachen – auch wenn man später hierher zurückblättert.
+        while (true) {
+            delay(2400)
+            greeting = (greeting + 1) % greetings.size
+        }
+    }
+    fun fastForward() { greeting = greetings.lastIndex; stage = 3 }
+
+    val light by animateFloatAsState(if (stage >= 1) 1f else 0f, tween(2200), label = "light")
+    val iconIn by animateFloatAsState(if (stage >= 1) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessVeryLow), label = "icon")
+    val lift by animateDpAsState(if (stage >= 3) 0.dp else 70.dp, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessVeryLow), label = "lift")
+    val drift = rememberInfiniteTransition(label = "aurora")
+    val phase by drift.animateFloat(0f, 1f, infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Reverse), label = "phase")
+    val pulse by drift.animateFloat(0.85f, 1.15f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
+
+    Box(
+        Modifier.fillMaxSize().pointerInput(stage) { detectTapGestures { if (stage < 3) fastForward() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Polarlicht: drei weiche Farbflecken, die langsam wandern und mit dem Symbol aufleuchten.
+        Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = light }) {
+            val w = size.width
+            val h = size.height
+            fun blob(color: Color, x: Float, y: Float, r: Float) =
+                drawCircle(Brush.radialGradient(listOf(color, Color.Transparent), Offset(x, y), r), r, Offset(x, y))
+            blob(Color(0x806AB8FF), w * (0.25f + 0.15f * phase), h * (0.35f - 0.1f * phase), w * 0.45f)
+            blob(Color(0x70C39BFF), w * (0.78f - 0.12f * phase), h * (0.3f + 0.2f * phase), w * 0.4f)
+            blob(Color(0x60FFA25C), w * (0.5f + 0.1f * phase), h * (0.9f - 0.15f * phase), w * 0.38f)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = lift).padding(horizontal = 40.dp)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.graphicsLayer {
+                alpha = iconIn.coerceIn(0f, 1f)
+                scaleX = 0.55f + 0.45f * iconIn
+                scaleY = 0.55f + 0.45f * iconIn
+            }) {
+                // Leuchten hinter dem Symbol, das ruhig atmet.
+                Box(
+                    Modifier
+                        .size(260.dp)
+                        .graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 0.9f }
+                        .background(Brush.radialGradient(listOf(Color(0x66FFC34D), Color.Transparent)), CircleShape),
+                )
+                Image(painterResource(R.drawable.app_home), contentDescription = null, modifier = Modifier.size(140.dp).clip(RoundedCornerShape(34.dp)))
+            }
+            Spacer(Modifier.height(30.dp))
+            Box(Modifier.height(96.dp), contentAlignment = Alignment.Center) {
+                AnimatedContent(
+                    targetState = if (stage >= 2) greeting else -1,
+                    transitionSpec = {
+                        (fadeIn(tween(520)) + scaleIn(tween(620), initialScale = 0.9f)) togetherWith (fadeOut(tween(300)) + scaleOut(tween(300), targetScale = 1.06f))
+                    },
+                    label = "greeting",
+                ) { i ->
+                    if (i >= 0) Text(greetings[i].hello, fontSize = 72.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                }
+            }
+            // Text und Knopf sprechen dieselbe Sprache wie die Begrüßung darüber.
+            AnimatedVisibility(stage >= 3, enter = fadeIn(tween(700, delayMillis = 150)) + slideInVertically(tween(700, delayMillis = 150)) { it / 2 }) {
+                AnimatedContent(greeting, transitionSpec = { fadeIn(tween(520)) togetherWith fadeOut(tween(300)) }, label = "welcome") { i ->
+                    Text(
+                        greetings[i].welcome,
+                        fontSize = 21.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(max = 560.dp).heightIn(min = 64.dp).padding(top = 8.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(48.dp))
+            AnimatedVisibility(stage >= 3, enter = fadeIn(tween(600, delayMillis = 650)) + scaleIn(tween(600, delayMillis = 650), initialScale = 0.9f)) {
+                AnimatedContent(greeting, transitionSpec = { fadeIn(tween(520)) togetherWith fadeOut(tween(300)) }, label = "start") { i ->
+                    PrimaryButton(greetings[i].start, onStart, wide = true)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -383,8 +552,6 @@ private fun FinishPage(open: Int, onDone: () -> Unit) {
         description = if (open == 0) "Viel Spaß mit HeimDash." else "Offene Schritte findest du jederzeit unter Einstellungen.",
         primary = "Los geht's",
         onPrimary = onDone,
-        secondary = null,
-        onSecondary = {},
     )
 }
 
@@ -403,14 +570,86 @@ internal fun MusicServiceRow(service: MusicService, onConnect: () -> Unit, trail
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Text(service.label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                account ?: if (service == MusicService.Spotify) "Spotify Connect · Premium" else "Wiedergabe direkt auf dem Tablet",
-                fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            if (account != null) Text(account, fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        var info by remember { mutableStateOf(false) }
+        Box(
+            Modifier.padding(end = 14.dp).size(34.dp).clip(CircleShape).border(1.5.dp, SetupBlue, CircleShape).pressable(onClick = { info = true }),
+            contentAlignment = Alignment.Center,
+        ) { Text("i", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SetupBlue) }
+        if (info) AlertDialog(
+            onDismissRequest = { info = false },
+            title = { Text(service.label) },
+            text = { Text(service.info) },
+            confirmButton = { TextButton(onClick = { info = false }) { Text("OK") } },
+        )
         if (trailing != null) trailing()
         else if (account == null) Text("Verbinden", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = SetupBlue)
         else Text("Verbunden", fontSize = 16.sp, color = HdColors.TextSecondary)
+    }
+}
+
+private val MusicService.info get() = when (this) {
+    MusicService.YouTubeMusic -> "Melde dich mit deinem Google-Konto an. Die Musik spielt direkt auf dem Tablet oder einem verbundenen Bluetooth-Lautsprecher. " +
+        "Es ist ein inoffizieller Client; Google kann gelegentlich eine erneute Anmeldung verlangen."
+    MusicService.Spotify -> "Spotify spielt per Spotify Connect auf dem Tablet, einem Echo oder einem anderen Lautsprecher und braucht Premium. " +
+        "Einmalig ist eine kostenlose Spotify-Entwickler-App nötig; die Anleitung erscheint beim Verbinden."
+}
+
+/** Rechte Spalte einer Freigabe: aktueller Stand und was als Nächstes passiert. */
+@Composable
+private fun PermissionStatus(step: SetupStep) {
+    InsetGroup {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTile(step.icon, step.colors, 48.dp)
+            Spacer(Modifier.width(18.dp))
+            Text(step.title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (step.done) CheckBadge(size = 30.dp)
+            else Text("Noch nicht erlaubt", fontSize = 16.sp, color = HdColors.TextSecondary)
+        }
+        GroupDivider(inset = 86.dp)
+        Text(
+            if (step.done) "Erledigt. Du kannst das jederzeit unter Einstellungen → Freigaben ändern."
+            else "Android fragt gleich in einem eigenen Fenster nach. Danach geht es hier automatisch weiter.",
+            fontSize = 16.sp, color = HdColors.TextSecondary,
+            modifier = Modifier.padding(start = 86.dp, end = 20.dp, top = 14.dp, bottom = 18.dp),
+        )
+    }
+}
+
+/** Sprachauswahl: Deutsch ist gewählt, die übrigen Sprachen folgen später. */
+@Composable
+private fun LanguageList() {
+    InsetGroup {
+        greetings.sortedByDescending { it.available }.forEachIndexed { i, language ->
+            if (i > 0) GroupDivider()
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 12.dp)
+                    .graphicsLayer { alpha = if (language.available) 1f else 0.5f },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(language.language, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                if (language.available) Icon(painterResource(R.drawable.ic_check), "Ausgewählt", tint = SetupBlue, modifier = Modifier.size(26.dp))
+                else Text("Noch nicht verfügbar", fontSize = 16.sp, color = HdColors.TextSecondary)
+            }
+        }
+    }
+}
+
+/** Apple Music ist angekündigt, aber noch nicht anbindbar; die Zeile ist ausgegraut. */
+@Composable
+internal fun AppleMusicRow() {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 18.dp, vertical = 14.dp).graphicsLayer { alpha = 0.55f },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(RoundedCornerShape(13.dp)).background(Brush.verticalGradient(listOf(Color(0xFFFF5E7A), Color(0xFFFA233B)))),
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(R.drawable.ic_logo_applemusic), "Apple Music", tint = Color.White, modifier = Modifier.size(30.dp)) }
+        Spacer(Modifier.width(18.dp))
+        Text("Apple Music", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text("Noch nicht verfügbar", fontSize = 16.sp, color = HdColors.TextSecondary)
     }
 }
 
@@ -439,7 +678,7 @@ internal fun GroupDivider(inset: Dp = 18.dp) {
 
 /** Icon-Kachel im Stil eines App-Icons: weiche Ecken, Verlauf, weißes Symbol; erledigt mit grünem Haken. */
 @Composable
-internal fun IconTile(@DrawableRes icon: Int, colors: List<Color>, size: Dp, modifier: Modifier = Modifier, done: Boolean = false) {
+internal fun IconTile(@DrawableRes icon: Int, colors: List<Color>, size: Dp, modifier: Modifier = Modifier, done: Boolean = false, tint: Color = Color.White) {
     Box(modifier) {
         Box(
             Modifier
@@ -448,7 +687,7 @@ internal fun IconTile(@DrawableRes icon: Int, colors: List<Color>, size: Dp, mod
                 .background(Brush.verticalGradient(colors)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.56f))
+            Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(size * if (tint == Color.White) 0.56f else 0.66f))
         }
         if (done) CheckBadge(Modifier.align(Alignment.BottomEnd), size = size * 0.34f)
     }

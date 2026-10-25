@@ -76,8 +76,8 @@ import de.homedash.ui.components.pressable
 import de.homedash.ui.launcher.NativeAppImage
 import de.homedash.ui.theme.HdColors
 
-private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, val colors: List<Color>) {
-    HomeAssistant("Home Assistant", R.drawable.ic_lightbulb, listOf(Color(0xFF5FD3FF), Color(0xFF1A8AD4))),
+private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, val colors: List<Color>, val tint: Color = Color.White) {
+    HomeAssistant("Home Assistant", R.drawable.ic_logo_homeassistant, haColors, HaBlue),
     Music("Musik", R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))),
     Apps("Apps", R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
     Widgets("Widgets", R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0))),
@@ -166,7 +166,7 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        IconTile(page.icon, page.colors, 38.dp)
+                        IconTile(page.icon, page.colors, 38.dp, tint = page.tint)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(page.title, fontSize = 18.sp, fontWeight = FontWeight.Medium)
@@ -220,11 +220,9 @@ private fun MusicSettings() {
                     }
                 }
             }
+            GroupDivider(inset = 84.dp)
+            AppleMusicRow()
         }
-        Text(
-            "YouTube Music spielt direkt auf dem Tablet. Spotify spielt per Spotify Connect auf Tablet, Echo oder Lautsprecher und braucht Premium.",
-            fontSize = 15.sp, color = HdColors.TextSecondary,
-        )
     }
     if (MusicServices.connected.size > 1) {
         Section("Standard in Musik, Kachel und Face") {

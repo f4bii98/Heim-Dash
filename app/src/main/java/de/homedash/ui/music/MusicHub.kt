@@ -25,16 +25,26 @@ import de.homedash.ui.settings.Segmented
 import de.homedash.ui.theme.HdColors
 
 /** Verlauf der Icon-Kachel je Dienst, hell oben, dunkel unten. */
-internal val MusicService.colors get() = when (this) {
-    MusicService.YouTubeMusic -> listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))
-    MusicService.Spotify -> listOf(Color(0xFF4BE88A), Color(0xFF14A84B))
+/** Originallogo: Hintergrund und Farbe des Zeichens, wie der Dienst es selbst zeigt. */
+internal val MusicService.logoBackground get() = when (this) {
+    MusicService.YouTubeMusic -> Color.White
+    MusicService.Spotify -> Color.Black
+}
+internal val MusicService.logoColor get() = when (this) {
+    MusicService.YouTubeMusic -> Color(0xFFFF0000)
+    MusicService.Spotify -> Color(0xFF1ED760)
+}
+
+internal val MusicService.logo get() = when (this) {
+    MusicService.YouTubeMusic -> R.drawable.ic_logo_youtubemusic
+    MusicService.Spotify -> R.drawable.ic_logo_spotify
 }
 
 /** Icon-Kachel eines Musikdienstes im Stil eines App-Icons. */
 @Composable
 fun MusicServiceIcon(service: MusicService, size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.27f)).background(Brush.verticalGradient(service.colors)), contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.ic_music_note), null, tint = Color.White, modifier = Modifier.size(size * 0.56f))
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.27f)).background(service.logoBackground), contentAlignment = Alignment.Center) {
+        Icon(painterResource(service.logo), service.label, tint = service.logoColor, modifier = Modifier.size(size * 0.7f))
     }
 }
 
