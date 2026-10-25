@@ -272,7 +272,7 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onReveal: () 
             // Beim allerersten Start ist der unscharfe Hintergrund noch nicht berechnet; bis dahin deckt die
             // Fensterfarbe ab, damit der Homescreen darunter nicht kurz durchscheint.
             .drawBehind { if (backdrop?.blurred == null) drawRect(Color(0xFF0B0E14)) }
-            .frostedBackground(Color.Black.copy(alpha = 0.45f))
+            .frostedBackground(Color(0xFF0B1A33).copy(alpha = 0.45f))
             .pointerInput(Unit) { detectTapGestures { } }
             // Wischen blättert wie bei iOS: nach links weiter, nach rechts zurück. Über die letzte Seite hinaus geht es nicht.
             .pointerInput(index) {
@@ -400,7 +400,7 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onReveal: () 
 }
 
 /** Systemblau für Textknöpfe wie „Zurück“ und „Verbinden“. */
-internal val SetupBlue = Color(0xFF4DA3FF)
+internal val SetupBlue = Color(0xFF7CC0FF)
 
 /** Gemeinsamer Aufbau jeder Seite: Symbol, Titel, Text, optional Inhalt, unten die Knöpfe. */
 @Composable

@@ -7,6 +7,21 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import de.heimdash.ui.components.LocalReducedMotion
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,7 +163,7 @@ fun HomeAssistantConnect(modifier: Modifier = Modifier) {
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!searching) {
-            PillButton(R.drawable.ic_near_me, "Automatisch im Netzwerk suchen", onClick = ::search)
+            SearchButton(::search)
         } else if (discovery.servers.isEmpty()) {
             Text(if (localNetwork) "Suche Home Assistant im WLAN …" else "Erlaube den Zugriff aufs Heimnetz, um zu suchen.", fontSize = 16.sp, color = HdColors.TextSecondary)
         }
@@ -233,3 +248,47 @@ private fun statusColor(status: HaStatus) = when (status) {
     else -> HdColors.TextSecondary
 }
 
+
+/**
+ * Knopf für die Suche im WLAN. Er wippt zu Beginn zwei-, dreimal leicht und der Standortpfeil stupst nach vorn,
+ * damit man sieht, dass man ihn antippen kann. Danach bleibt er ruhig.
+ */
+@Composable
+private fun SearchButton(onClick: () -> Unit) {
+    val reduced = LocalReducedMotion.current
+    val bounce = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        if (reduced) return@LaunchedEffect
+        delay(700)
+        repeat(3) {
+            bounce.animateTo(1f, tween(260, easing = FastOutSlowInEasing))
+            bounce.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMediumLow))
+            delay(650)
+        }
+    }
+    Row(
+        Modifier
+            .graphicsLayer {
+                val s = 1f + 0.05f * bounce.value
+                scaleX = s
+                scaleY = s
+            }
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.16f + 0.08f * bounce.value))
+            .pressable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_near_me), contentDescription = null, tint = Color.White,
+            modifier = Modifier.size(20.dp).graphicsLayer {
+                // Der Pfeil zeigt nach rechts oben und stupst in diese Richtung.
+                translationX = 4.dp.toPx() * bounce.value
+                translationY = -4.dp.toPx() * bounce.value
+                rotationZ = 8f * bounce.value
+            },
+        )
+        Spacer(Modifier.width(8.dp))
+        Text("Automatisch im Netzwerk suchen", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+    }
+}
