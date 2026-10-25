@@ -52,6 +52,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import de.homedash.data.HomeAssistant
+import de.homedash.data.MusicService
+import de.homedash.data.MusicServices
+import de.homedash.data.spotify.Spotify
+import de.homedash.data.spotify.SpotifyAuth
+import de.homedash.data.ytmusic.DirectMusic
+import de.homedash.ui.music.SpotifyConnect
+import de.homedash.ui.music.YouTubeLogin
 import de.homedash.R
 import de.homedash.data.HostedWidgets
 import de.homedash.data.LaunchMode
@@ -63,8 +76,19 @@ import de.homedash.ui.components.pressable
 import de.homedash.ui.launcher.NativeAppImage
 import de.homedash.ui.theme.HdColors
 
-/** Einstellungen: Android-Apps im Raster, wie sie sich öffnen, und der Weg zurück ins normale Android. */
-@OptIn(ExperimentalLayoutApi::class)
+private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, val colors: List<Color>) {
+    HomeAssistant("Home Assistant", R.drawable.ic_lightbulb, listOf(Color(0xFF5FD3FF), Color(0xFF1A8AD4))),
+    Music("Musik", R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))),
+    Apps("Apps", R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
+    Widgets("Widgets", R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0))),
+    Permissions("Freigaben", R.drawable.ic_check, listOf(Color(0xFFFFA25C), Color(0xFFF0532B))),
+    System("System", R.drawable.ic_settings, listOf(Color(0xFFA7ADB8), Color(0xFF636A76))),
+}
+
+/**
+ * Einstellungen wie auf dem iPad: links die Bereiche als gruppierte Liste, rechts der gewählte Bereich.
+ * Auf schmalen Bildschirmen öffnet ein Bereich als eigene Seite mit „Zurück“.
+ */
 @Composable
 fun SettingsApp(
     nativeApps: NativeApps,
@@ -73,76 +97,253 @@ fun SettingsApp(
     onOpenSetup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 40.dp, end = 40.dp, top = 90.dp, bottom = 40.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-            Text("Einstellungen", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-
-            Section("Home Assistant") {
-                HomeAssistantConnect()
+    var selected by rememberSaveable { mutableStateOf(SettingsPage.HomeAssistant) }
+    var detailOpen by rememberSaveable { mutableStateOf(false) }
+    BoxWithConstraints(modifier.fillMaxSize().padding(top = 84.dp)) {
+        val wide = maxWidth >= 900.dp
+        if (!wide) BackHandler(enabled = detailOpen) { detailOpen = false }
+        Row(Modifier.fillMaxSize()) {
+            if (wide || !detailOpen) {
+                SettingsSidebar(
+                    selected = selected.takeIf { wide },
+                    onSelect = { selected = it; detailOpen = true },
+                    modifier = if (wide) Modifier.width(340.dp).fillMaxHeight() else Modifier.fillMaxSize(),
+                )
             }
-
-            Section("Android-Apps auf dem Startbildschirm") {
-                if (nativeApps.pinned.isEmpty()) {
-                    Text(
-                        "Noch keine. Installiere eine App wie Spotify im Play Store und füge sie hier hinzu.",
-                        fontSize = 16.sp, color = HdColors.TextSecondary,
-                    )
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        nativeApps.pinned.forEach { app -> PinnedApp(app, onRemove = { nativeApps.toggle(app) }) }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PillButton(R.drawable.ic_add, "Apps hinzufügen", onAddApps)
-                    PillButton(null, "Play Store", nativeApps::openStore)
-                }
-            }
-
-            Section("Widgets anderer Apps") {
-                if (widgets.ids.isEmpty()) {
-                    Text(
-                        "Z. B. Google Kalender, Gmail oder Spotify. Sie bleiben mit der Anmeldung ihrer App verbunden.",
-                        fontSize = 16.sp, color = HdColors.TextSecondary,
-                    )
-                }
-                widgets.ids.forEach { id ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(widgets.label(id), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                            Text(widgets.appLabel(id), fontSize = 15.sp, color = HdColors.TextSecondary)
+            if (wide || detailOpen) {
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = if (wide) 12.dp else 32.dp, end = 40.dp, bottom = 40.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                        if (!wide) {
+                            Row(
+                                Modifier.clip(CircleShape).pressable(onClick = { detailOpen = false }).padding(end = 16.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(painterResource(R.drawable.ic_chevron_left), null, tint = SetupBlue, modifier = Modifier.size(28.dp))
+                                Text("Einstellungen", fontSize = 18.sp, color = SetupBlue)
+                            }
                         }
-                        PillButton(R.drawable.ic_close, "Entfernen", onClick = { widgets.remove(id) })
+                        Text(selected.title, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                        when (selected) {
+                            SettingsPage.HomeAssistant -> Section(null) { HomeAssistantConnect() }
+                            SettingsPage.Music -> MusicSettings()
+                            SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
+                            SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
+                            SettingsPage.Permissions -> PermissionSettings(onOpenSetup)
+                            SettingsPage.System -> SystemSettings(nativeApps)
+                        }
                     }
                 }
-                PillButton(R.drawable.ic_add, "Widget hinzufügen", onAddApps)
-            }
-
-            Section("Android-Apps öffnen als") {
-                Segmented(
-                    LaunchMode.entries.map { it.label },
-                    nativeApps.launchMode.ordinal,
-                    onSelect = { nativeApps.updateLaunchMode(LaunchMode.entries[it]) },
-                )
-                Text(
-                    "„Neben Home-Dash“ und „Fenster“ brauchen ein Tablet mit geteiltem Bildschirm bzw. Fenstermodus, sonst öffnet die App im Vollbild. " +
-                        "Zurück zu Home-Dash geht es immer über die Android-Navigation.",
-                    fontSize = 15.sp, color = HdColors.TextSecondary,
-                )
-            }
-
-            Section("System") {
-                SettingsRow(R.drawable.ic_check, "Freigaben", "Home Assistant, Startbildschirm, Musik, Kalender und Widgets auf einen Blick", onOpenSetup)
-                SettingsRow(R.drawable.ic_logout, "Zu Android wechseln", "Öffnet den normalen Android-Startbildschirm", nativeApps::exitToAndroid)
-                SettingsRow(R.drawable.ic_settings, "Android-Einstellungen", "WLAN, Bluetooth, Apps und mehr", nativeApps::openAndroidSettings)
-                SettingsRow(R.drawable.ic_home, "Standard-Startbildschirm", "Festlegen, ob Home-Dash beim Home-Knopf startet", nativeApps::openHomeSettings)
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) -> Unit, modifier: Modifier) {
+    Column(modifier.verticalScroll(rememberScrollState()).padding(start = 32.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        Text("Einstellungen", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        listOf(
+            listOf(SettingsPage.HomeAssistant, SettingsPage.Music),
+            listOf(SettingsPage.Apps, SettingsPage.Widgets),
+            listOf(SettingsPage.Permissions, SettingsPage.System),
+        ).forEach { group ->
+            InsetGroup {
+                group.forEachIndexed { i, page ->
+                    if (i > 0) GroupDivider(inset = 68.dp)
+                    val active = page == selected
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (active) SetupBlue else Color.Transparent)
+                            .pressable(pressedScale = 0.98f, onClick = { onSelect(page) })
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconTile(page.icon, page.colors, 38.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(page.title, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                            sidebarStatus(page)?.let {
+                                Text(it, fontSize = 14.sp, color = if (active) Color.White.copy(alpha = 0.85f) else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (selected == null) Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun sidebarStatus(page: SettingsPage): String? = when (page) {
+    SettingsPage.HomeAssistant -> if (HomeAssistant.configured) HomeAssistant.status.label else "Nicht verbunden"
+    SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { "Nicht verbunden" }
+    else -> null
+}
+
+/** Musikdienste verbinden und trennen, Standarddienst und Spotify-Client-ID. */
+@Composable
+private fun MusicSettings() {
+    var connecting by remember { mutableStateOf<MusicService?>(null) }
+    var editClientId by remember { mutableStateOf(false) }
+    var signOut by remember { mutableStateOf<MusicService?>(null) }
+    when (connecting) {
+        MusicService.YouTubeMusic -> {
+            YouTubeLogin(onDone = { connecting = null }, Modifier.fillMaxWidth().height(680.dp))
+            return
+        }
+        MusicService.Spotify -> {
+            SpotifyConnect(onDone = { connecting = null; editClientId = false }, Modifier.fillMaxWidth().height(720.dp), editClientId = editClientId)
+            return
+        }
+        null -> Unit
+    }
+    Section("Dienste") {
+        InsetGroup {
+            MusicService.entries.forEachIndexed { i, service ->
+                if (i > 0) GroupDivider(inset = 84.dp)
+                MusicServiceRow(service, onConnect = { if (!service.connected) connecting = service }) {
+                    if (service.connected) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PillButton(null, "Neu anmelden", onClick = { connecting = service })
+                            PillButton(R.drawable.ic_logout, "Abmelden", onClick = { signOut = service })
+                        }
+                    } else {
+                        PillButton(null, "Verbinden", onClick = { connecting = service }, highlighted = true)
+                    }
+                }
+            }
+        }
+        Text(
+            "YouTube Music spielt direkt auf dem Tablet. Spotify spielt per Spotify Connect auf Tablet, Echo oder Lautsprecher und braucht Premium.",
+            fontSize = 15.sp, color = HdColors.TextSecondary,
+        )
+    }
+    if (MusicServices.connected.size > 1) {
+        Section("Standard in Musik, Kachel und Face") {
+            val services = MusicService.entries
+            Segmented(services.map { it.label }, services.indexOf(MusicServices.preferred), onSelect = { MusicServices.select(services[it]) })
+        }
+    }
+    Section("Spotify-Entwickler-App") {
+        InsetGroup {
+            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Client ID", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        Spotify.clientId.takeIf { it.isNotBlank() }?.let { it.take(6) + "…" + it.takeLast(4) } ?: "Noch nicht eingetragen",
+                        fontSize = 15.sp, color = HdColors.TextSecondary,
+                    )
+                }
+                PillButton(null, if (Spotify.clientId.isBlank()) "Eintragen" else "Ändern", onClick = { editClientId = true; connecting = MusicService.Spotify })
+            }
+        }
+        Text("Redirect URI in der Spotify-App: ${SpotifyAuth.REDIRECT_URI}", fontSize = 15.sp, color = HdColors.TextSecondary)
+    }
+    signOut?.let { service ->
+        AlertDialog(
+            onDismissRequest = { signOut = null },
+            title = { Text("${service.label} abmelden?") },
+            text = { Text("Der gespeicherte Kontozugang wird von diesem Tablet gelöscht.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (service == MusicService.YouTubeMusic) DirectMusic.logout() else Spotify.logout()
+                    signOut = null
+                }) { Text("Abmelden") }
+            },
+            dismissButton = { TextButton(onClick = { signOut = null }) { Text("Abbrechen") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppSettings(nativeApps: NativeApps, onAddApps: () -> Unit) {
+    Section("Android-Apps auf dem Startbildschirm") {
+        if (nativeApps.pinned.isEmpty()) {
+            Text("Noch keine. Installiere eine App im Play Store und füge sie hier hinzu.", fontSize = 16.sp, color = HdColors.TextSecondary)
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                nativeApps.pinned.forEach { app -> PinnedApp(app, onRemove = { nativeApps.toggle(app) }) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillButton(R.drawable.ic_add, "Apps hinzufügen", onAddApps)
+            PillButton(null, "Play Store", nativeApps::openStore)
+        }
+    }
+    Section("Android-Apps öffnen als") {
+        Segmented(
+            LaunchMode.entries.map { it.label },
+            nativeApps.launchMode.ordinal,
+            onSelect = { nativeApps.updateLaunchMode(LaunchMode.entries[it]) },
+        )
+        Text(
+            "„Neben HeimDash“ und „Fenster“ brauchen ein Tablet mit geteiltem Bildschirm bzw. Fenstermodus, sonst öffnet die App im Vollbild. " +
+                "Zurück zu HeimDash geht es immer über die Android-Navigation.",
+            fontSize = 15.sp, color = HdColors.TextSecondary,
+        )
+    }
+}
+
+@Composable
+private fun WidgetSettings(widgets: HostedWidgets, onAddApps: () -> Unit) {
+    Section("Widgets anderer Apps") {
+        if (widgets.ids.isEmpty()) {
+            Text("Z. B. Google Kalender oder Gmail. Sie bleiben mit der Anmeldung ihrer App verbunden.", fontSize = 16.sp, color = HdColors.TextSecondary)
+        }
+        widgets.ids.forEach { id ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(widgets.label(id), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(widgets.appLabel(id), fontSize = 15.sp, color = HdColors.TextSecondary)
+                }
+                PillButton(R.drawable.ic_close, "Entfernen", onClick = { widgets.remove(id) })
+            }
+        }
+        PillButton(R.drawable.ic_add, "Widget hinzufügen", onAddApps)
+    }
+}
+
+/** Systemfreigaben mit Stand und direktem Knopf, dazu der Weg zurück in die Einrichtung. */
+@Composable
+private fun PermissionSettings(onOpenSetup: () -> Unit) {
+    val steps = rememberPermissionSteps()
+    InsetGroup {
+        steps.forEachIndexed { i, step ->
+            if (i > 0) GroupDivider(inset = 76.dp)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconTile(step.icon, step.colors, 42.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(step.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(step.description, fontSize = 15.sp, color = HdColors.TextSecondary)
+                }
+                Spacer(Modifier.width(12.dp))
+                if (step.done) CheckBadge(size = 30.dp) else PillButton(null, "Erlauben", onClick = step.action, highlighted = true)
+            }
+        }
+    }
+    InsetGroup {
+        SettingsRow(R.drawable.ic_checklist, "Einrichtung erneut starten", "Alle Schritte noch einmal der Reihe nach", onOpenSetup)
+    }
+}
+
+@Composable
+private fun SystemSettings(nativeApps: NativeApps) {
+    InsetGroup {
+        SettingsRow(R.drawable.ic_logout, "Zu Android wechseln", "Öffnet den normalen Android-Startbildschirm", nativeApps::exitToAndroid)
+        GroupDivider(inset = 78.dp)
+        SettingsRow(R.drawable.ic_settings, "Android-Einstellungen", "WLAN, Bluetooth, Apps und mehr", nativeApps::openAndroidSettings)
+        GroupDivider(inset = 78.dp)
+        SettingsRow(R.drawable.ic_home, "Standard-Startbildschirm", "Festlegen, ob HeimDash beim Home-Knopf startet", nativeApps::openHomeSettings)
     }
 }
 
@@ -346,9 +547,9 @@ private fun PinnedApp(app: NativeApp, onRemove: () -> Unit) {
 }
 
 @Composable
-internal fun Section(title: String, content: @Composable () -> Unit) {
+internal fun Section(title: String?, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
+        if (title != null) Text(title.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, modifier = Modifier.padding(start = 6.dp))
         Column(
             Modifier.fillMaxWidth().glass(RoundedCornerShape(28.dp)).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -358,7 +559,7 @@ internal fun Section(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun SettingsRow(@DrawableRes icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().pressable(pressedScale = 0.98f, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().pressable(pressedScale = 0.98f, onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
             Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
         }
@@ -367,6 +568,7 @@ private fun SettingsRow(@DrawableRes icon: Int, title: String, subtitle: String,
             Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, fontSize = 15.sp, color = HdColors.TextSecondary)
         }
+        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(22.dp))
     }
 }
 

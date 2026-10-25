@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -14,6 +16,9 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "de.homedash.MusicIntegrationTest"
+        // Optional: Client ID der eigenen Spotify-App, sonst wird sie in der Einrichtung eingegeben.
+        val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
+        buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${local.getProperty("spotify.clientId", "")}\"")
     }
 
     buildTypes {
@@ -26,6 +31,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

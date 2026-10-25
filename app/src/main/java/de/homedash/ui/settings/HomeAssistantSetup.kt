@@ -174,7 +174,7 @@ fun HomeAssistantConnect(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     value: String,
     onValue: (String) -> Unit,
     placeholder: String,

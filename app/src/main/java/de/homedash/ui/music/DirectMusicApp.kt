@@ -35,8 +35,9 @@ import java.util.concurrent.TimeUnit
 
 private data class MusicRoute(val title: String, val id: String = "FEmusic_library_landing", val params: String? = null, val query: String? = null)
 
+/** YouTube Music direkt auf dem Tablet; [switcher] ersetzt den Titel, wenn mehrere Dienste verbunden sind. */
 @Composable
-fun MusicApp(modifier: Modifier = Modifier) {
+fun YouTubeMusicApp(modifier: Modifier = Modifier, switcher: (@Composable () -> Unit)? = null) {
     var login by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var route by remember { mutableStateOf(MusicRoute("Bibliothek")) }
@@ -69,7 +70,7 @@ fun MusicApp(modifier: Modifier = Modifier) {
             YouTubeLogin(onDone = { login = false; refresh++ }, Modifier.weight(1f))
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("YouTube Music", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Box(Modifier.weight(1f)) { switcher?.invoke() ?: Text("YouTube Music", fontSize = 28.sp, fontWeight = FontWeight.Bold) }
                 if (account != null) Box {
                     var profile by remember { mutableStateOf(false) }
                     Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFFB04FD8)).clickable { profile = true }, contentAlignment = Alignment.Center) {
@@ -154,7 +155,7 @@ fun MusicApp(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MusicEntryRow(entry: MusicEntry, selected: Boolean, onOpen: () -> Unit) {
+internal fun MusicEntryRow(entry: MusicEntry, selected: Boolean, onOpen: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = if (selected) 0.12f else 0.04f)).clickable(onClick = onOpen).padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         DirectArtwork(entry.artwork, Modifier.size(52.dp))
         Column(Modifier.weight(1f)) { Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium); Text(entry.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, color = Color.White.copy(alpha = 0.6f)) }
@@ -193,7 +194,7 @@ fun DirectMusicWidget(modifier: Modifier = Modifier) {
         DirectArtwork(DirectMusic.current?.artwork, Modifier.fillMaxSize())
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).padding(16.dp)) {
             Text(DirectMusic.current?.title ?: "YouTube Music", fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text(DirectMusic.error ?: if (DirectMusic.loading) "Wird geladen …" else DirectMusic.current?.subtitle ?: if (DirectMusic.connected) "Musik auswählen" else "Konto direkt am Tablet verbinden", fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(DirectMusic.error ?: if (DirectMusic.loading) "Wird geladen …" else DirectMusic.current?.subtitle ?: if (DirectMusic.connected) "Musik auswählen" else "Musikdienst in der Musik-App verbinden", fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (DirectMusic.current != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { NativeTransport() }
         }
     }
@@ -202,14 +203,15 @@ fun DirectMusicWidget(modifier: Modifier = Modifier) {
 private val artworkClient = OkHttpClient.Builder().followRedirects(false).callTimeout(12, TimeUnit.SECONDS).build()
 private val artworkCache = android.util.LruCache<String, ImageBitmap>(24)
 @Composable
-private fun DirectArtwork(url: String?, modifier: Modifier) {
+internal fun DirectArtwork(url: String?, modifier: Modifier) {
     val artwork by produceState<ImageBitmap?>(null, url) {
         value = null
         if (url != null) value = withContext(Dispatchers.IO) {
             artworkCache.get(url) ?: runCatching {
                 val request = Request.Builder().url(url).build()
                 val host = request.url.host
-                require(request.url.isHttps && (host.endsWith(".googleusercontent.com") || host.endsWith(".ytimg.com") || host == "yt3.ggpht.com"))
+                require(request.url.isHttps && (host.endsWith(".googleusercontent.com") || host.endsWith(".ytimg.com") || host == "yt3.ggpht.com" ||
+                    host.endsWith(".scdn.co") || host.endsWith(".spotifycdn.com")))
                 artworkClient.newCall(request).execute().use { response ->
                     check(response.isSuccessful)
                     val bytes = response.body.byteStream().readBounded(2 * 1024 * 1024)

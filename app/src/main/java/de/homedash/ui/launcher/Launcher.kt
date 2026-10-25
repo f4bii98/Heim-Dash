@@ -660,7 +660,7 @@ private fun HomeSummaryWidget(home: HomeState, modifier: Modifier) {
 /** Shares the app-owned player; no notification-listener permission or HA required. */
 @Composable
 private fun NowPlayingWidget(modifier: Modifier) {
-    de.homedash.ui.music.DirectMusicWidget(modifier)
+    de.homedash.ui.music.MusicWidget(modifier)
 }
 
 /**

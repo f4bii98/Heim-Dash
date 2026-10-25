@@ -1,4 +1,4 @@
-# YouTube Music direkt auf dem Tablet
+# Musik: YouTube Music und Spotify
 
 Die Musikansicht verwendet einen lokalen YouTube-Music-Client. Home Assistant, ein eigener Server und die YouTube-Music-App sind dafür nicht erforderlich.
 
@@ -48,6 +48,34 @@ Lokale Prüfungen:
 Die JVM-Tests prüfen echte Renderer-Strukturen als synthetische Fixtures: Titel, Album-/Playlistnavigation, Fortsetzungstokens, wiederholte Titel sowie fehlende Einträge. Weitere Tests prüfen die Origin-/Stream-URL-Grenzen und begrenztes Einlesen von Netzwerkantworten.
 
 **Noch erforderlich:** reale Google-Anmeldung einschließlich möglicher Zwei-Faktor-Prüfung, Bibliothek mit dem eigenen Konto, Audioausgabe, Playlistfortsetzung und Gerätelebenszyklus auf dem Zieltablet. Die lokalen Prüfungen ersetzen diese Kontoprüfung nicht.
+
+## Spotify
+
+Spotify wird über die offizielle Web API angebunden. Bibliothek und Suche laufen nativ in HeimDash; den Ton spielt Spotify selbst per **Spotify Connect** ab – auf der Spotify-App des Tablets, einem Echo oder einem anderen Lautsprecher des Kontos.
+
+### Einrichtung
+
+1. Auf [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) eine App anlegen und **Web API** auswählen.
+2. Als Redirect URI `de.homedash://spotify-callback` eintragen.
+3. Unter **User Management** das eigene Spotify-Konto hinzufügen (Entwicklungsmodus: bis zu fünf Konten, der App-Besitzer braucht Premium).
+4. In HeimDash unter **Einrichtung → Musik**, **Einstellungen → Musik** oder in der Musik-App **Spotify verbinden** wählen, die Client ID eintragen und auf Spotifys Seite anmelden. Alternativ `spotify.clientId=…` in `local.properties` setzen, dann entfällt die Eingabe.
+
+### Technischer Aufbau
+
+- Authorization Code mit PKCE: kein Client Secret auf dem Tablet. Die Anmeldung läuft in einer kurzlebigen WebView, die nur Spotifys Anmeldeseiten öffnet und die Weiterleitung mit dem Einmalcode abfängt. Die Anmeldung über Google funktioniert in der WebView nicht.
+- Access- und Refresh-Token werden wie bei YouTube Music mit AES-GCM und einem Android-Keystore-Schlüssel verschlüsselt (`SecretStore`).
+- Der Wiedergabestatus wird nur abgefragt, solange Musik-App, Kachel oder Face sichtbar sind (alle 4 s, kurz nach einem Befehl sofort); dazwischen läuft die Position lokal weiter.
+- Ohne aktives Gerät startet die Wiedergabe bevorzugt auf dem Tablet. Taucht kein Gerät auf, kann man die Spotify-App aus HeimDash heraus starten, damit sie sich als Connect-Gerät meldet.
+
+### Grenzen
+
+- Wiedergabesteuerung erfordert Spotify Premium.
+- Seit den API-Änderungen vom Februar 2026 liefern nur eigene oder gemeinsame Playlists ihre Titelliste; fremde Playlists lassen sich trotzdem als Ganzes abspielen. Die Suche liefert höchstens zehn Treffer pro Typ und Seite.
+- Ist Spotify Premium, Client ID oder User-Management-Eintrag nicht vorhanden, meldet die App das als Fehler. Eine echte Kontoanmeldung und Connect-Wiedergabe wurden lokal nicht geprüft.
+
+## Einrichtung und Einstellungen
+
+Beide Dienste lassen sich im Einrichtungsassistenten (Schritt **Musik**) und unter **Einstellungen → Musik** verbinden, neu anmelden oder abmelden. Sind beide verbunden, wählt man dort den Standarddienst für Musik-App, Kachel und Face; in der Musik-App wechselt ein Umschalter oben zwischen ihnen.
 
 ## Lizenz und Herkunft
 
