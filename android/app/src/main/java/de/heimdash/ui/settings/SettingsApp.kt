@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import de.heimdash.data.AppUpdate
+import de.heimdash.data.Calendars
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.WeatherService
 import de.heimdash.data.UpdateState
@@ -83,6 +84,7 @@ import de.heimdash.ui.theme.HdColors
 private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, val colors: List<Color>, val tint: Color = Color.White) {
     HomeAssistant("Home Assistant", R.drawable.ic_logo_homeassistant, haColors, HaBlue),
     Weather("Wetter", R.drawable.ic_partly_cloudy_day, listOf(Color(0xFF6FC3FF), Color(0xFF2F7BEA))),
+    Calendar("Kalender", R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B))),
     Music("Musik", R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))),
     Apps("Apps", R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
     Widgets("Widgets", R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0))),
@@ -141,6 +143,7 @@ fun SettingsApp(
                         when (selected) {
                             SettingsPage.HomeAssistant -> Section(null) { HomeAssistantConnect() }
                             SettingsPage.Weather -> WeatherSettings()
+                            SettingsPage.Calendar -> CalendarSettings()
                             SettingsPage.Music -> MusicSettings()
                             SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
                             SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
@@ -159,7 +162,7 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
     Column(modifier.verticalScroll(rememberScrollState()).padding(start = 32.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Text("Einstellungen", fontSize = 34.sp, fontWeight = FontWeight.Bold)
         listOf(
-            listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Music),
+            listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Calendar, SettingsPage.Music),
             listOf(SettingsPage.Apps, SettingsPage.Widgets),
             listOf(SettingsPage.Permissions, SettingsPage.System),
         ).forEach { group ->
@@ -194,6 +197,7 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
 private fun sidebarStatus(page: SettingsPage): String? = when (page) {
     SettingsPage.HomeAssistant -> if (HomeAssistant.configured) HomeAssistant.status.label else "Nicht verbunden"
     SettingsPage.Weather -> if (WeatherService.isDemo) "Demo-Daten" else WeatherService.provider?.label
+    SettingsPage.Calendar -> if (Calendars.live) "${Calendars.sources.size} Kalender" else "Demo-Daten"
     SettingsPage.System -> if (AppUpdate.state is UpdateState.Available) "Update verfügbar" else null
     SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { "Nicht verbunden" }
     else -> null

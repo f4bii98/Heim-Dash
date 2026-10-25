@@ -8,7 +8,8 @@ import java.time.LocalTime
 import java.time.MonthDay
 import java.time.temporal.TemporalAdjusters
 
-data class CalendarSource(val name: String, val color: Color)
+/** Ein Kalender; [id] bleibt gleich, auch wenn Name oder Farbe wechseln, [account] gruppiert in den Einstellungen. */
+data class CalendarSource(val name: String, val color: Color, val id: String = "demo:$name", val account: String = "")
 
 /** Ein Termin; ohne [start] ist er ganztägig. */
 data class CalEvent(
@@ -22,7 +23,7 @@ data class CalEvent(
 }
 
 /**
- * Demo-Kalender, solange keine `calendar.*`-Entitäten aus Home Assistant kommen.
+ * Demo-Kalender, solange weder Android-Kalender noch `calendar.*`-Entitäten aus Home Assistant da sind.
  * Die Termine entstehen aus Regeln und sind für jedes Datum gleich, damit Blättern nichts verändert.
  */
 object DemoCalendar {

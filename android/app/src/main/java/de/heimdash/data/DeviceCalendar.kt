@@ -1,35 +1,66 @@
 package de.heimdash.data
 
 import android.Manifest
+import android.accounts.Account
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.database.ContentObserver
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.CalendarContract
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 
+/** Wie der Sprachassistent mit Terminen umgeht, bevor er sie an den KI-Anbieter schickt. */
+enum class AiCalendarAccess(val label: String, val description: String) {
+    Off("Aus", "Der Assistent liest keine Termine."),
+    AlwaysAsk("Immer fragen", "Vor jedem Lesen fragt der Assistent nach."),
+    AskOnChange("Bei Änderungen", "Gefragt wird nur, wenn neue oder geänderte Termine dabei sind."),
+    NeverAsk("Ohne Fragen", "Der Assistent liest die angezeigten Kalender ohne Rückfrage."),
+}
+
+/** Ergebnis von [Calendars.aiGate]: was der Assistent vor dem Lesen tun muss. */
+enum class AiCalendarGate { Denied, Ask, Allowed }
+
+/** Ein Android-Konto, das Kalender synchronisiert, z. B. ein Google-Konto. */
+data class CalendarAccount(val name: String, val type: String, val calendars: List<CalendarSource>) {
+    val isGoogle get() = type == "com.google"
+}
+
 /**
  * Termine für Kalender-App, Kalender-Face und Termine-Widget.
- * Mit Freigabe kommen sie aus den Kalendern, die Android synchronisiert (z. B. Google Kalender
- * über das Konto in den Android-Einstellungen) – HeimDash braucht dafür keine eigene Anmeldung.
- * Ohne Freigabe oder ohne Kalender bleibt es beim Demo-Kalender.
+ * Sie kommen aus den Kalendern, die Android synchronisiert (z. B. ein oder mehrere Google-Konten
+ * aus den Android-Einstellungen – HeimDash braucht dafür keine eigene Anmeldung), und aus den
+ * `calendar.*`-Entitäten von Home Assistant. Jeder Kalender lässt sich einzeln ausblenden.
+ * Ohne Freigabe und ohne Home Assistant bleibt es beim Demo-Kalender.
  */
 object Calendars {
+    private const val TAG = "Calendars"
     private var device: DeviceCalendar? = null
+    private val ha = HaCalendar { version++ }
+    private lateinit var prefs: SharedPreferences
 
     /** Ändert sich bei jeder Kalender-Änderung, damit Anzeigen neu lesen. */
     private var version by mutableIntStateOf(0)
@@ -38,8 +69,32 @@ object Calendars {
     var live by mutableStateOf(false)
         private set
 
+    /** Ob HeimDash die Kalender von Android lesen darf. */
+    var granted by mutableStateOf(false)
+        private set
+
+    /** Android-Konten mit ihren Kalendern, auch ausgeblendete. */
+    var accounts by mutableStateOf<List<CalendarAccount>>(emptyList())
+        private set
+
+    /** Ausgeblendete Kalender als [CalendarSource.id]; neue Kalender erscheinen so von selbst. */
+    var hidden by mutableStateOf<Set<String>>(emptySet())
+        private set
+
+    var aiAccess by mutableStateOf(AiCalendarAccess.Off)
+        private set
+
     fun init(context: Context) {
-        if (device == null) device = DeviceCalendar(context.applicationContext) { version++ }
+        if (device == null) {
+            prefs = context.applicationContext.getSharedPreferences("calendars", Context.MODE_PRIVATE)
+            hidden = prefs.getStringSet("hidden", null).orEmpty()
+            aiAccess = runCatching { AiCalendarAccess.valueOf(prefs.getString("ai_access", null) ?: "") }.getOrDefault(AiCalendarAccess.Off)
+            device = DeviceCalendar(context.applicationContext) {
+                accounts = device?.accounts().orEmpty()
+                updateLive()
+                version++
+            }
+        }
         refresh()
     }
 
@@ -47,19 +102,66 @@ object Calendars {
     fun refresh() {
         val d = device ?: return
         d.reload()
-        live = d.hasCalendars()
+        granted = d.granted()
+        accounts = d.accounts()
+        ha.clear()
+        updateLive()
         version++
+    }
+
+    /** Kalender aus Home Assistant, als Quellen mit fester Farbe je Entität. */
+    val haCalendars: List<CalendarSource>
+        get() = HomeAssistant.calendarEntities.mapIndexed { i, (id, name) ->
+            CalendarSource(name, HaPalette[i % HaPalette.size], id = "ha:$id", account = "Home Assistant")
+        }
+
+    /** Von Home Assistant aufgerufen, wenn sich Kalender-Entitäten oder ihr Zustand ändern. */
+    internal fun onHomeAssistantChanged() {
+        ha.clear()
+        updateLive()
+        version++
+    }
+
+    fun isShown(source: CalendarSource) = source.id !in hidden
+
+    fun setShown(source: CalendarSource, shown: Boolean) {
+        hidden = if (shown) hidden - source.id else hidden + source.id
+        prefs.edit().putStringSet("hidden", hidden).apply()
+        ha.clear()
+        version++
+    }
+
+    fun selectAiAccess(access: AiCalendarAccess) {
+        aiAccess = access
+        prefs.edit().putString("ai_access", access.name).apply()
+    }
+
+    /** Stößt bei allen Android-Konten eine Synchronisation der Kalender an. */
+    fun syncNow() {
+        val extras = Bundle().apply {
+            putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
+            putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+        }
+        accounts.forEach { runCatching { ContentResolver.requestSync(Account(it.name, it.type), CalendarContract.AUTHORITY, extras) } }
+    }
+
+    private fun updateLive() {
+        live = accounts.isNotEmpty() || HomeAssistant.calendarEntities.isNotEmpty()
     }
 
     val sources: List<CalendarSource>
         get() {
             version
-            return if (live) device!!.sources() else DemoCalendar.sources
+            if (!live) return DemoCalendar.sources
+            return (accounts.flatMap { it.calendars } + haCalendars).filter(::isShown)
         }
 
     fun eventsOn(date: LocalDate): List<CalEvent> {
         version
-        return if (live) device!!.eventsOn(date) else DemoCalendar.eventsOn(date)
+        if (!live) return DemoCalendar.eventsOn(date)
+        val shownHa = haCalendars.filter(::isShown)
+        val events = device!!.eventsOn(date).filter { isShown(it.calendar) } + ha.eventsOn(date, shownHa)
+        return events.sortedWith(compareBy({ !it.allDay }, { it.start }))
     }
 
     /** Die nächsten Termine ab jetzt, höchstens [count], gesucht über die nächsten zwei Wochen. */
@@ -75,12 +177,140 @@ object Calendars {
             .take(count)
             .toList()
     }
+
+    /**
+     * Ob der Sprachassistent [events] an den KI-Anbieter geben darf. Bei [AiCalendarGate.Ask] zeigt er
+     * die Rückfrage und meldet eine Zustimmung mit [aiApproved]; bei „Bei Änderungen“ zählt dann jeder
+     * dieser Termine als bekannt, bis er sich ändert.
+     */
+    fun aiGate(events: List<CalEvent>): AiCalendarGate = when (aiAccess) {
+        AiCalendarAccess.Off -> AiCalendarGate.Denied
+        AiCalendarAccess.AlwaysAsk -> AiCalendarGate.Ask
+        AiCalendarAccess.NeverAsk -> AiCalendarGate.Allowed
+        AiCalendarAccess.AskOnChange -> {
+            val seen = prefs.getStringSet("ai_seen", null).orEmpty()
+            if (events.all { aiKey(it) in seen }) AiCalendarGate.Allowed else AiCalendarGate.Ask
+        }
+    }
+
+    fun aiApproved(events: List<CalEvent>) {
+        // Schlüssel beginnen mit dem Datum; Vergangenes fällt nach einer Woche heraus.
+        val cutoff = LocalDate.now().minusDays(7).toString()
+        val seen = prefs.getStringSet("ai_seen", null).orEmpty().filter { it.substringBefore('|') >= cutoff }.toSet()
+        prefs.edit().putStringSet("ai_seen", seen + events.map(::aiKey)).apply()
+    }
+
+    /** Vergisst alle bestätigten Termine, damit „Bei Änderungen“ wieder fragt. */
+    fun resetAiApprovals() {
+        prefs.edit().remove("ai_seen").apply()
+    }
+
+    private fun aiKey(e: CalEvent) = "${e.date}|" + "${e.calendar.id}|${e.start}|${e.end}|${e.title}".hashCode().toUInt().toString(36)
+
+    private val HaPalette = listOf(
+        Color(0xFF34C759), Color(0xFF0A84FF), Color(0xFFFF9F0A), Color(0xFFBF5AF2),
+        Color(0xFF5AC8C8), Color(0xFFFF375F), Color(0xFFFFCC00), Color(0xFF8E8E93),
+    )
+
+    /** Termine aus Home Assistant über `calendar.get_events`, monatsweise im Hintergrund geladen. */
+    private class HaCalendar(private val notifyChange: () -> Unit) {
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        private val months = HashMap<YearMonth, Map<LocalDate, List<CalEvent>>>()
+        private val loading = HashSet<YearMonth>()
+        private var generation = 0
+
+        fun clear() {
+            months.clear()
+            loading.clear()
+            generation++
+        }
+
+        fun eventsOn(date: LocalDate, sources: List<CalendarSource>): List<CalEvent> {
+            if (sources.isEmpty() || HomeAssistant.status != HaStatus.Connected) return emptyList()
+            val month = YearMonth.from(date)
+            months[month]?.let { return it[date].orEmpty() }
+            if (loading.add(month)) load(month, sources)
+            return emptyList()
+        }
+
+        private fun load(month: YearMonth, sources: List<CalendarSource>) {
+            val started = generation
+            scope.launch {
+                val zone = ZoneId.systemDefault()
+                val from = month.atDay(1).atStartOfDay(zone).toOffsetDateTime()
+                val to = month.atEndOfMonth().plusDays(1).atStartOfDay(zone).toOffsetDateTime()
+                val byId = sources.associateBy { it.id.removePrefix("ha:") }
+                val result = runCatching { HomeAssistant.calendarEvents(byId.keys.toList(), from, to) }
+                    .onFailure { Log.w(TAG, "Termine aus Home Assistant nicht geladen", it) }
+                    .getOrNull()
+                if (started != generation) return@launch
+                if (result == null) {
+                    // Später erneut versuchen, statt den Monat leer zu merken.
+                    loading.remove(month)
+                    delay(30_000)
+                    if (started == generation) notifyChange()
+                    return@launch
+                }
+                val byDay = HashMap<LocalDate, MutableList<CalEvent>>()
+                result.forEach { (id, events) ->
+                    val source = byId[id] ?: return@forEach
+                    for (i in 0 until events.length()) {
+                        val e = events.optJSONObject(i) ?: continue
+                        val begin = parseHaTime(e.optString("start"), zone) ?: continue
+                        val end = parseHaTime(e.optString("end"), zone) ?: begin
+                        val allDay = e.optString("start").length == 10
+                        val title = e.optString("summary").takeIf { it.isNotBlank() } ?: "(Ohne Titel)"
+                        addSpanning(byDay, month, title, source, begin, end, allDay)
+                    }
+                }
+                months[month] = byDay
+                notifyChange()
+            }
+        }
+
+        /** HA liefert ganztägige Termine als Datum („2026-10-25“), sonst als Zeitpunkt mit Zone. */
+        private fun parseHaTime(text: String, zone: ZoneId): LocalDateTime? = runCatching {
+            when {
+                text.length == 10 -> LocalDate.parse(text).atStartOfDay()
+                else -> runCatching { OffsetDateTime.parse(text).atZoneSameInstant(zone).toLocalDateTime() }
+                    .getOrElse { LocalDateTime.parse(text) }
+            }
+        }.getOrNull()
+    }
+}
+
+/**
+ * Trägt einen Termin an jedem Tag von [month] ein, den er berührt; ein Ende um Mitternacht zählt zum Vortag.
+ * Zwischentage mehrtägiger Termine erscheinen ganztägig.
+ */
+private fun addSpanning(
+    byDay: HashMap<LocalDate, MutableList<CalEvent>>, month: YearMonth,
+    title: String, source: CalendarSource, begin: LocalDateTime, end: LocalDateTime, allDay: Boolean,
+) {
+    val firstDay = begin.toLocalDate()
+    val endsAtMidnight = end.toLocalTime() == LocalTime.MIDNIGHT && end.isAfter(begin)
+    val lastDay = maxOf(firstDay, if (endsAtMidnight) end.toLocalDate().minusDays(1) else end.toLocalDate())
+    var day = firstDay
+    while (!day.isAfter(lastDay)) {
+        if (YearMonth.from(day) == month) {
+            byDay.getOrPut(day) { mutableListOf() } += when {
+                allDay || (day != firstDay && day != lastDay) -> CalEvent(title, day, source)
+                else -> CalEvent(
+                    title, day, source,
+                    start = if (day == firstDay) begin.toLocalTime() else LocalTime.MIDNIGHT,
+                    end = if (day == lastDay && !endsAtMidnight) end.toLocalTime() else LocalTime.of(23, 59),
+                )
+            }
+        }
+        day = day.plusDays(1)
+    }
 }
 
 /** Liest Termine monatsweise über CalendarContract und hält sie, bis sich ein Kalender ändert. */
 private class DeviceCalendar(private val context: Context, private val notifyChange: () -> Unit) {
     private val months = HashMap<YearMonth, Map<LocalDate, List<CalEvent>>>()
-    private var calendars: List<CalendarSource> = emptyList()
+    private var accounts: List<CalendarAccount> = emptyList()
+    private var byId: Map<Long, CalendarSource> = emptyMap()
 
     // Synchronisiert Android neue Termine, wird der Zwischenspeicher verworfen.
     private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -91,7 +321,7 @@ private class DeviceCalendar(private val context: Context, private val notifyCha
     }
     private var observing = false
 
-    private fun granted() =
+    fun granted() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
     fun reload() {
@@ -102,28 +332,44 @@ private class DeviceCalendar(private val context: Context, private val notifyCha
             context.contentResolver.registerContentObserver(CalendarContract.CONTENT_URI, true, observer)
             observing = true
         }
-        calendars = if (granted) loadCalendars() else emptyList()
+        accounts = if (granted) loadAccounts() else emptyList()
+        byId = accounts.flatMap { it.calendars }.associateBy { it.id.removePrefix("android:").toLong() }
     }
 
-    fun hasCalendars() = calendars.isNotEmpty()
-
-    fun sources() = calendars
+    fun accounts() = accounts
 
     fun eventsOn(date: LocalDate): List<CalEvent> =
         months.getOrPut(YearMonth.from(date)) { loadMonth(YearMonth.from(date)) }[date].orEmpty()
 
-    private fun loadCalendars(): List<CalendarSource> {
-        val projection = arrayOf(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, CalendarContract.Calendars.CALENDAR_COLOR)
-        return context.contentResolver.query(
+    private fun loadAccounts(): List<CalendarAccount> {
+        val projection = arrayOf(
+            CalendarContract.Calendars._ID,
+            CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Calendars.CALENDAR_COLOR,
+            CalendarContract.Calendars.ACCOUNT_NAME,
+            CalendarContract.Calendars.ACCOUNT_TYPE,
+        )
+        val rows = context.contentResolver.query(
             CalendarContract.Calendars.CONTENT_URI, projection,
-            "${CalendarContract.Calendars.VISIBLE} = 1", null, null,
+            "${CalendarContract.Calendars.SYNC_EVENTS} = 1", null,
+            "${CalendarContract.Calendars.ACCOUNT_NAME} ASC, ${CalendarContract.Calendars.CALENDAR_DISPLAY_NAME} ASC",
         )?.use { c ->
-            buildList { while (c.moveToNext()) add(CalendarSource(c.getString(0).orEmpty(), Color(c.getInt(1) or 0xFF000000.toInt()))) }
+            buildList {
+                while (c.moveToNext()) {
+                    val account = c.getString(3).orEmpty()
+                    add(c.getString(4).orEmpty() to CalendarSource(
+                        c.getString(1).orEmpty(), Color(c.getInt(2) or 0xFF000000.toInt()),
+                        id = "android:${c.getLong(0)}", account = account,
+                    ))
+                }
+            }
         }.orEmpty()
+        return rows.groupBy({ it.second.account to it.first }, { it.second })
+            .map { (key, calendars) -> CalendarAccount(key.first, key.second, calendars) }
     }
 
     private fun loadMonth(month: YearMonth): Map<LocalDate, List<CalEvent>> {
-        if (!granted()) return emptyMap()
+        if (!granted() || byId.isEmpty()) return emptyMap()
         val zone = ZoneId.systemDefault()
         // Einen Tag Rand, damit ganztägige Termine (in UTC gespeichert) an den Monatsgrenzen nicht fehlen.
         val from = month.atDay(1).minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
@@ -140,40 +386,23 @@ private class DeviceCalendar(private val context: Context, private val notifyCha
             CalendarContract.Instances.END,
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.DISPLAY_COLOR,
-            CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
+            CalendarContract.Instances.CALENDAR_ID,
         )
         val byDay = HashMap<LocalDate, MutableList<CalEvent>>()
-        context.contentResolver.query(
-            uri, projection, "${CalendarContract.Instances.VISIBLE} = 1", null, "${CalendarContract.Instances.BEGIN} ASC",
-        )?.use { c ->
+        context.contentResolver.query(uri, projection, null, null, "${CalendarContract.Instances.BEGIN} ASC")?.use { c ->
             while (c.moveToNext()) {
+                val calendar = byId[c.getLong(5)] ?: continue
                 val title = c.getString(0)?.takeIf { it.isNotBlank() } ?: "(Ohne Titel)"
                 val allDay = c.getInt(3) == 1
-                val source = CalendarSource(c.getString(5).orEmpty(), Color(c.getInt(4) or 0xFF000000.toInt()))
+                // Termine können eine eigene Farbe haben; die Quelle bleibt für das Ausblenden dieselbe.
+                val source = calendar.copy(color = Color(c.getInt(4) or 0xFF000000.toInt()))
                 // Ganztägige Termine liegen in UTC, zeitgebundene in der lokalen Zone.
                 val eventZone = if (allDay) ZoneOffset.UTC else zone
                 val begin = Instant.ofEpochMilli(c.getLong(1)).atZone(eventZone).toLocalDateTime()
                 val end = Instant.ofEpochMilli(c.getLong(2)).atZone(eventZone).toLocalDateTime()
-                // Mehrtägige Termine erscheinen an jedem Tag, den sie berühren; ein Ende um Mitternacht zählt zum Vortag.
-                val firstDay = begin.toLocalDate()
-                val endsAtMidnight = end.toLocalTime() == LocalTime.MIDNIGHT && end.isAfter(begin)
-                val lastDay = maxOf(firstDay, if (endsAtMidnight) end.toLocalDate().minusDays(1) else end.toLocalDate())
-                var day = firstDay
-                while (!day.isAfter(lastDay)) {
-                    if (YearMonth.from(day) == month) {
-                        byDay.getOrPut(day) { mutableListOf() } += when {
-                            allDay || (day != firstDay && day != lastDay) -> CalEvent(title, day, source)
-                            else -> CalEvent(
-                                title, day, source,
-                                start = if (day == firstDay) begin.toLocalTime() else LocalTime.MIDNIGHT,
-                                end = if (day == lastDay && !endsAtMidnight) end.toLocalTime() else LocalTime.of(23, 59),
-                            )
-                        }
-                    }
-                    day = day.plusDays(1)
-                }
+                addSpanning(byDay, month, title, source, begin, end, allDay)
             }
         }
-        return byDay.mapValues { (_, list) -> list.sortedWith(compareBy({ !it.allDay }, { it.start })) }
+        return byDay
     }
 }

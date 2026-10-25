@@ -28,6 +28,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.OffsetDateTime
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -68,6 +69,10 @@ object HomeAssistant : HomeRemote {
 
     /** `weather.*`-Entitäten als (Entity-ID, Name), z. B. aus der Met.no-Integration. */
     var weatherEntities by mutableStateOf<List<Pair<String, String>>>(emptyList())
+        private set
+
+    /** `calendar.*`-Entitäten als (Entity-ID, Name), z. B. aus Google Kalender, CalDAV oder Local Calendar. */
+    var calendarEntities by mutableStateOf<List<Pair<String, String>>>(emptyList())
         private set
 
     /** Echos aus der Alexa-Integration, an die das Tablet per Bluetooth Ton schicken kann. */
@@ -127,6 +132,8 @@ object HomeAssistant : HomeRemote {
         locationName = null
         coordinates = null
         weatherEntities = emptyList()
+        calendarEntities = emptyList()
+        Calendars.onHomeAssistantChanged()
         echos = emptyList()
         HaMusic.clear()
         TabletAudio.stop()
@@ -177,6 +184,22 @@ object HomeAssistant : HomeRemote {
                 .put("return_response", true),
         )
         return result.optJSONObject("result")?.optJSONObject("response")?.optJSONObject(entityId)?.optJSONArray("forecast") ?: JSONArray()
+    }
+
+    /** Termine der Kalender [entityIds] zwischen [from] und [to] über `calendar.get_events`, je Entität. */
+    suspend fun calendarEvents(entityIds: List<String>, from: OffsetDateTime, to: OffsetDateTime): Map<String, JSONArray> {
+        if (entityIds.isEmpty()) return emptyMap()
+        val result = musicRequest(
+            JSONObject()
+                .put("type", "call_service")
+                .put("domain", "calendar")
+                .put("service", "get_events")
+                .put("target", JSONObject().put("entity_id", JSONArray(entityIds)))
+                .put("service_data", JSONObject().put("start_date_time", from.toString()).put("end_date_time", to.toString()))
+                .put("return_response", true),
+        )
+        val response = result.optJSONObject("result")?.optJSONObject("response") ?: return emptyMap()
+        return entityIds.associateWith { response.optJSONObject(it)?.optJSONArray("events") ?: JSONArray() }
     }
 
     suspend fun musicArtwork(path: String): ImageBitmap? {
@@ -528,6 +551,14 @@ object HomeAssistant : HomeRemote {
                 .filter { it.getString("entity_id").startsWith("weather.") }
                 .map { it.getString("entity_id") to friendlyName(it) }
                 .sortedBy { it.second }
+            val calendars = states.values
+                .filter { it.getString("entity_id").startsWith("calendar.") && registry.visible(it.getString("entity_id")) }
+                .map { it.getString("entity_id") to friendlyName(it) }
+                .sortedBy { it.second }
+            if (calendars != calendarEntities) {
+                calendarEntities = calendars
+                Calendars.onHomeAssistantChanged()
+            }
             target.replaceWith(
                 HomeAssistant,
                 rooms = registry.rooms + Room(NO_ROOM, "Weitere Geräte"),
@@ -547,6 +578,8 @@ object HomeAssistant : HomeRemote {
             val known = states.containsKey(id)
             states[id] = newState
             if (id.startsWith("media_player.")) HaMusic.publish(states.values, registry.platforms)
+            // Der Zustand wechselt, wenn ein Termin beginnt oder endet – oft auch nach Änderungen.
+            if (id.startsWith("calendar.") && known) Calendars.onHomeAssistantChanged()
             if (!known) return publish()
             val target = home ?: return
             val previous = target.device(id) ?: return
