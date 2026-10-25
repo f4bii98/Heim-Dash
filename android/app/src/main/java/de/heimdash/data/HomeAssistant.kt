@@ -62,6 +62,14 @@ object HomeAssistant : HomeRemote {
 
     val configured get() = credentials != null
 
+    /** Standort des Zuhauses aus Home Assistant, als (Breite, Länge). */
+    var coordinates by mutableStateOf<Pair<Double, Double>?>(null)
+        private set
+
+    /** `weather.*`-Entitäten als (Entity-ID, Name), z. B. aus der Met.no-Integration. */
+    var weatherEntities by mutableStateOf<List<Pair<String, String>>>(emptyList())
+        private set
+
     /** Echos aus der Alexa-Integration, an die das Tablet per Bluetooth Ton schicken kann. */
     var echos by mutableStateOf<List<Echo>>(emptyList())
         private set
@@ -117,6 +125,8 @@ object HomeAssistant : HomeRemote {
         store.clear()
         stopSession()
         locationName = null
+        coordinates = null
+        weatherEntities = emptyList()
         echos = emptyList()
         HaMusic.clear()
         TabletAudio.stop()
@@ -150,6 +160,23 @@ object HomeAssistant : HomeRemote {
     suspend fun musicRequest(message: JSONObject): JSONObject {
         check(status == HaStatus.Connected) { "Home Assistant ist nicht verbunden." }
         return (session ?: error("Home Assistant ist nicht verbunden.")).request(message)
+    }
+
+    /** Aktueller Zustand einer Entität, solange die Verbindung steht. */
+    fun entityState(entityId: String): JSONObject? = session?.state(entityId)
+
+    /** Vorhersage einer `weather.*`-Entität über `weather.get_forecasts`; [type] ist „hourly“ oder „daily“. */
+    suspend fun weatherForecast(entityId: String, type: String): JSONArray {
+        val result = musicRequest(
+            JSONObject()
+                .put("type", "call_service")
+                .put("domain", "weather")
+                .put("service", "get_forecasts")
+                .put("target", JSONObject().put("entity_id", entityId))
+                .put("service_data", JSONObject().put("type", type))
+                .put("return_response", true),
+        )
+        return result.optJSONObject("result")?.optJSONObject("response")?.optJSONObject(entityId)?.optJSONArray("forecast") ?: JSONArray()
     }
 
     suspend fun musicArtwork(path: String): ImageBitmap? {
@@ -460,6 +487,7 @@ object HomeAssistant : HomeRemote {
         private suspend fun load() {
             val config = request(JSONObject().put("type", "get_config")).optJSONObject("result")
             locationName = config?.optString("location_name")?.takeIf { it.isNotBlank() }
+            coordinates = config?.takeIf { it.has("latitude") && it.has("longitude") }?.let { it.getDouble("latitude") to it.getDouble("longitude") }
             stateChangedSub = send(JSONObject().put("type", "subscribe_events").put("event_type", "state_changed"))
             RegistryEvents.forEach { registrySubs += send(JSONObject().put("type", "subscribe_events").put("event_type", it)) }
             reload()
@@ -496,6 +524,10 @@ object HomeAssistant : HomeRemote {
                 .map { Scene(it.getString("entity_id"), friendlyName(it), sceneIcon(friendlyName(it))) }
                 .sortedBy { it.name }
             echos = states.values.mapNotNull { registry.echo(it) }.sortedBy { it.name }
+            weatherEntities = states.values
+                .filter { it.getString("entity_id").startsWith("weather.") }
+                .map { it.getString("entity_id") to friendlyName(it) }
+                .sortedBy { it.second }
             target.replaceWith(
                 HomeAssistant,
                 rooms = registry.rooms + Room(NO_ROOM, "Weitere Geräte"),

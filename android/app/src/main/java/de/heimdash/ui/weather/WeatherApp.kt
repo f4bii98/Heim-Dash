@@ -68,7 +68,10 @@ import de.heimdash.data.DayForecast
 import de.heimdash.data.HourEntry
 import de.heimdash.data.WeatherReport
 import de.heimdash.data.airQualityLabel
-import de.heimdash.data.demoWeather
+import de.heimdash.data.WeatherService
+import de.heimdash.data.WeatherSource
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalUriHandler
 import de.heimdash.data.uvLabel
 import de.heimdash.data.windDirection
 import de.heimdash.ui.faces.rememberNow
@@ -101,7 +104,7 @@ private val headerShadow = Shadow(Color.Black.copy(alpha = 0.18f), Offset(0f, 1f
 @Composable
 fun WeatherApp(modifier: Modifier = Modifier) {
     val now by rememberNow()
-    val report = remember(now) { demoWeather(now) }
+    val report = WeatherService.current(now)
     val sky = skyFor(report.condition, report.night)
     val dimens = LocalDimens.current
     val density = LocalDensity.current
@@ -160,6 +163,7 @@ fun WeatherApp(modifier: Modifier = Modifier) {
                         DailyCard(report, sky)
                         Tiles(report, sky, now, gap)
                     }
+                    SourceNote()
                 }
             }
         }
@@ -651,4 +655,25 @@ private fun WeatherAppPreview() {
 @Composable
 private fun WeatherAppPortraitPreview() {
     HeimDashTheme { WeatherApp() }
+}
+
+/** Quellenangabe; Open-Meteo verlangt sie (CC BY 4.0). */
+@Composable
+private fun SourceNote() {
+    val uriHandler = LocalUriHandler.current
+    val text = when {
+        WeatherService.isDemo -> "Demo-Daten · Wetterquelle in den Einstellungen wählen"
+        WeatherService.provider == WeatherSource.OpenMeteo -> "Wetterdaten von Open-Meteo.com (CC BY 4.0)"
+        else -> "Wetterdaten aus Home Assistant"
+    }
+    Text(
+        text,
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp)
+            .then(if (WeatherService.provider == WeatherSource.OpenMeteo && !WeatherService.isDemo) Modifier.clickable { uriHandler.openUri("https://open-meteo.com/") } else Modifier),
+        fontSize = 14.sp,
+        color = Color.White.copy(alpha = 0.7f),
+        textAlign = TextAlign.Center,
+    )
 }

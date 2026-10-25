@@ -51,7 +51,7 @@ import de.heimdash.data.HomeState
 import de.heimdash.data.TimerPhase
 import de.heimdash.data.WidgetKind
 import de.heimdash.data.clockText
-import de.heimdash.data.demoWeather
+import de.heimdash.data.WeatherService
 import de.heimdash.data.formatTemp
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.theme.HeimDashTheme
@@ -229,7 +229,7 @@ private fun MusicWidget(home: HomeState, accent: Color, h: Float) {
 @Composable
 private fun WeatherWidget(accent: Color, h: Float) {
     val now by rememberNow()
-    val weather = demoWeather(now)
+    val weather = WeatherService.current(now)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Zuhause", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)

@@ -90,7 +90,7 @@ import de.heimdash.ui.home.DeviceGlyph
 import de.heimdash.data.NativeApps
 import de.heimdash.data.Playback
 import de.heimdash.data.ProfileStore
-import de.heimdash.data.demoWeather
+import de.heimdash.data.WeatherService
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.rememberNow
@@ -591,7 +591,7 @@ private fun WidgetFrame(label: String, width: Dp, height: Dp, onClick: (() -> Un
 @Composable
 private fun WeatherWidget(modifier: Modifier) {
     val now by rememberNow()
-    val weather = demoWeather(now)
+    val weather = WeatherService.current(now)
     Column(
         modifier
             .background(Brush.verticalGradient(listOf(Color(0xFF1F57AE), Color(0xFF3D82D6))))

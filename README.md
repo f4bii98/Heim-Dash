@@ -127,11 +127,12 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 
 | ✅ Funktioniert | 🚧 In Arbeit |
 | --- | --- |
-| Faces, App-Raster, Gesten & Animationen | Echte Wetterdaten (aktuell Beispieldaten) |
-| Home Assistant: Live-Status, Räume, Szenen | Kamerastreams & Türklingel |
-| Licht, Schalter, Heizung, Rollläden, Schlösser, Lüfter, Media-Player | Sprachsteuerung & KI-Assistent |
-| YouTube Music & Spotify | Kiosk-Modus mit PIN-Schutz |
+| Faces, App-Raster, Gesten & Animationen | Kamerastreams & Türklingel |
+| Home Assistant: Live-Status, Räume, Szenen | Sprachsteuerung & KI-Assistent |
+| Licht, Schalter, Heizung, Rollläden, Schlösser, Lüfter, Media-Player | Kiosk-Modus mit PIN-Schutz |
+| YouTube Music & Spotify | |
 | Kalender (nur lesen) & Android-Widgets | |
+| Wetter aus Home Assistant oder Open-Meteo | |
 
 > ⚠️ HeimDash schickt Befehle direkt an Home Assistant – eine zusätzliche Sicherheitsabfrage (z. B. für Türschlösser) gibt es noch nicht.
 
@@ -179,5 +180,7 @@ Ideen, Fehlerberichte und Pull Requests sind herzlich willkommen! Bei Bugs hilft
 HeimDash steht unter der [GPLv3](LICENSE). Eingebundene Schriften, Grafiken und Bibliotheken haben eigene Lizenzen – siehe [THIRD_PARTY_NOTICES.md](licenses/THIRD_PARTY_NOTICES.md).
 
 Danke an **HouseView** von dandoingdev, dessen Hintergrund-Design ([MIT](licenses/HouseView-MIT.txt)) nach Kotlin portiert wurde.
+
+Wetterdaten von [Open-Meteo.com](https://open-meteo.com/), lizenziert unter [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 <sub>HeimDash ist ein unabhängiges Community-Projekt und steht in keiner Verbindung zu Home Assistant, Google oder Spotify.</sub>

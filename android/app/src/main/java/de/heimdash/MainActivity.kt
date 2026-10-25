@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
         de.heimdash.ui.components.WallpaperRenderer.glass = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.wallpaper_glass)
         Calendars.init(this)
         HomeAssistant.init(this)
+        de.heimdash.data.WeatherService.init(this)
         AppUpdate.init(this)
         if (intent.getBooleanExtra(AppUpdate.EXTRA_OPEN_UPDATE, false)) AppUpdate.openRequests++
         enableEdgeToEdge()

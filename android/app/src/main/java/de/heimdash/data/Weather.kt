@@ -83,8 +83,7 @@ fun airQualityLabel(index: Int) = when {
 }
 
 /**
- * Demo-Wetter, solange keine Home-Assistant-Verbindung besteht. Später kommen die Werte aus einer
- * `weather.*`-Entität (`weather.get_forecasts` für stündlich und täglich).
+ * Demo-Wetter, solange [WeatherService] noch keine echten Werte hat (kein Ort, keine Verbindung).
  * Die Werte hängen nur von der Uhrzeit ab, damit Face, Widget und App dasselbe zeigen.
  */
 fun demoWeather(now: LocalDateTime = LocalDateTime.now()): WeatherReport {

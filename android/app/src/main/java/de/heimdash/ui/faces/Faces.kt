@@ -46,7 +46,7 @@ import de.heimdash.data.DeviceKind
 import de.heimdash.data.FaceColor
 import de.heimdash.data.FaceFont
 import de.heimdash.data.HomeState
-import de.heimdash.data.demoWeather
+import de.heimdash.data.WeatherService
 import de.heimdash.ui.components.BackdropHost
 import de.heimdash.ui.cameras.CameraFeed
 import de.heimdash.ui.cameras.camera
@@ -203,7 +203,7 @@ private fun CameraTile(home: HomeState, modifier: Modifier, onClick: () -> Unit)
 @Composable
 private fun WeatherTile(wide: Boolean, modifier: Modifier) {
     val now by rememberNow()
-    val weather = demoWeather(now)
+    val weather = WeatherService.current(now)
     Box(modifier.glass(RoundedCornerShape(LocalDimens.current.tileRadius)).padding(20.dp)) {
         Column(Modifier.align(Alignment.TopStart)) {
             Text("Zuhause", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -321,7 +321,7 @@ fun AnalogFace(modifier: Modifier = Modifier, color: FaceColor? = null, style: I
 @Composable
 fun WeatherFace(modifier: Modifier = Modifier) {
     val now by rememberNow()
-    val weather = demoWeather(now)
+    val weather = WeatherService.current(now)
     Box(modifier.fillMaxSize()) {
         // Der Himmel folgt Wetter und Tageszeit: Wolken ziehen, Regen fällt, nachts funkeln Sterne.
         WeatherSky(weather.condition, weather.night)
@@ -330,7 +330,7 @@ fun WeatherFace(modifier: Modifier = Modifier) {
             Modifier.align(Alignment.Center).padding(bottom = 120.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Zuhause", fontSize = 44.sp, fontWeight = FontWeight.SemiBold)
+            Text(weather.location, fontSize = 44.sp, fontWeight = FontWeight.SemiBold)
             Text("${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Thin, fontSize = 150.sp, lineHeight = 150.sp)
             Text(weather.condition.label, fontSize = 26.sp, fontWeight = FontWeight.Medium)
             Text("H: ${weather.high}°   T: ${weather.low}°", fontSize = 24.sp, fontWeight = FontWeight.Medium)
@@ -344,12 +344,12 @@ fun WeatherFace(modifier: Modifier = Modifier) {
                 .padding(vertical = 22.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            WeatherStat(R.drawable.ic_wb_twilight, "18:12", "Sonnenuntergang")
-            WeatherStat(R.drawable.ic_air, "12 km/h", "Wind")
-            WeatherStat(R.drawable.ic_water_drop, "76 %", "Feuchte")
-            WeatherStat(R.drawable.ic_eco, "21", "Luftqualität")
+            WeatherStat(R.drawable.ic_wb_twilight, weather.sunset.format(timeFormat), "Sonnenuntergang")
+            WeatherStat(R.drawable.ic_air, "${weather.windSpeed} km/h", "Wind")
+            WeatherStat(R.drawable.ic_water_drop, "${weather.humidity} %", "Feuchte")
+            WeatherStat(R.drawable.ic_eco, "${weather.airQuality}", "Luftqualität")
         }
-        Text("Demo-Daten", Modifier.align(Alignment.TopStart).padding(28.dp), fontSize = 15.sp, color = Color.White.copy(alpha = 0.7f))
+        if (WeatherService.isDemo) Text("Demo-Daten", Modifier.align(Alignment.TopStart).padding(28.dp), fontSize = 15.sp, color = Color.White.copy(alpha = 0.7f))
     }
 }
 
