@@ -106,7 +106,7 @@ class ActionDispatcherTest {
     @Test fun timer() = runBlocking {
         val home = demo()
         val d = ActionDispatcher(home)
-        assertEquals(Outcome.Done("Es läuft kein Timer"), d.run(Command.QueryTimer, 1))
+        assertEquals(Outcome.Done("Es läuft kein Timer", answer = true), d.run(Command.QueryTimer, 1))
         assertEquals(Outcome.Failed("Es läuft kein Timer"), d.run(Command.PauseTimer, 2))
         assertEquals(Outcome.Done("Timer 5 Minuten"), d.run(Command.StartTimer(Duration.ofMinutes(5)), 3))
         assertEquals(TimerPhase.Active, home.timer.phase)
@@ -114,7 +114,7 @@ class ActionDispatcherTest {
         assertTrue(replace is Outcome.Confirm && replace.question.startsWith("Es läuft noch ein Timer (5 Minuten)"))
         assertEquals(Outcome.Done("Timer 10 Minuten"), d.run((replace as Outcome.Confirm).command, 5))
         assertEquals(Outcome.Done("Timer pausiert"), d.run(Command.PauseTimer, 6))
-        assertEquals(Outcome.Done("Pausiert, noch 10 Minuten"), d.run(Command.QueryTimer, 7))
+        assertEquals(Outcome.Done("Pausiert, noch 10 Minuten", answer = true), d.run(Command.QueryTimer, 7))
         assertEquals(Outcome.Done("Timer läuft weiter"), d.run(Command.ResumeTimer, 8))
         assertEquals(Outcome.Done("Timer beendet"), d.run(Command.CancelTimer, 9))
         assertEquals(TimerPhase.Idle, home.timer.phase)

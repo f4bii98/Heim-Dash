@@ -125,6 +125,7 @@ import de.heimdash.ui.weather.WeatherApp
 import de.heimdash.ui.panels.ControlCenter
 import de.heimdash.ui.panels.VoiceOverlay
 import de.heimdash.assistant.AndroidSpeechToText
+import de.heimdash.assistant.AndroidVoiceOutput
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.VoicePrefs
 import de.heimdash.ui.settings.AppPicker
@@ -227,7 +228,11 @@ private fun HeimDashContent(homePresses: Int) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val assistant = remember {
-        AssistantCoordinator(home, AndroidSpeechToText(appContext), scope, hereRoomId = { VoicePrefs.hereRoom(appContext) })
+        AssistantCoordinator(
+            home, AndroidSpeechToText(appContext), scope,
+            hereRoomId = { VoicePrefs.hereRoom(appContext) },
+            output = AndroidVoiceOutput(appContext) { VoicePrefs.feedback(appContext) },
+        )
     }
     val faceStore = remember { FaceStore(appContext) }
     val faces = faceStore.faces

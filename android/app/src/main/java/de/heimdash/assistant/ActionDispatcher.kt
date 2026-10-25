@@ -19,8 +19,8 @@ fun HomeState.voiceCatalog(hereRoomId: String? = null) = Catalog(
 )
 
 sealed interface Outcome {
-    /** Ausgeführt; [text] steht in der Blase, z. B. „Wohnzimmer · 40 %“. */
-    data class Done(val text: String) : Outcome
+    /** Ausgeführt; [text] steht in der Blase, z. B. „Wohnzimmer · 40 %“. [answer]: eine Auskunft statt einer Aktion. */
+    data class Done(val text: String, val answer: Boolean = false) : Outcome
     /** Nicht ausgeführt; [text] erklärt warum. */
     data class Failed(val text: String) : Outcome
     /** Erst nach Zustimmung: [command] ausführen, wenn der Nutzer „Ja“ wählt. */
@@ -63,9 +63,9 @@ class ActionDispatcher(private val home: HomeState) {
                 Outcome.Done("Timer ${spoken(command.duration)}")
             }
             Command.QueryTimer -> when (timer.phase) {
-                TimerPhase.Idle -> Outcome.Done("Es läuft kein Timer")
-                TimerPhase.Active -> Outcome.Done("Noch ${spoken(timer.remaining())}")
-                TimerPhase.Paused -> Outcome.Done("Pausiert, noch ${spoken(timer.remaining())}")
+                TimerPhase.Idle -> Outcome.Done("Es läuft kein Timer", answer = true)
+                TimerPhase.Active -> Outcome.Done("Noch ${spoken(timer.remaining())}", answer = true)
+                TimerPhase.Paused -> Outcome.Done("Pausiert, noch ${spoken(timer.remaining())}", answer = true)
             }
             Command.PauseTimer -> {
                 if (timer.phase != TimerPhase.Active) return Outcome.Failed("Es läuft kein Timer")

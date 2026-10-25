@@ -11,4 +11,10 @@ object VoicePrefs {
     /** Raum, in dem dieses Tablet hängt; Ziel von „Licht an“ ohne Ortsangabe. */
     fun hereRoom(context: Context): String? = prefs(context).getString(KEY_ROOM, null)
     fun setHereRoom(context: Context, roomId: String?) = prefs(context).edit { putString(KEY_ROOM, roomId) }
+
+    fun feedback(context: Context): FeedbackMode =
+        prefs(context).getString(KEY_FEEDBACK, null)?.let { name -> FeedbackMode.entries.firstOrNull { it.name == name } } ?: FeedbackMode.Auto
+    fun setFeedback(context: Context, mode: FeedbackMode) = prefs(context).edit { putString(KEY_FEEDBACK, mode.name) }
+
+    private const val KEY_FEEDBACK = "feedback"
 }

@@ -30,7 +30,8 @@ sealed interface AssistantState {
     data class Unavailable(val canDownload: Boolean) : AssistantState
     data class Listening(val partial: String = "", val level: Float = 0f) : AssistantState
     data class Working(val transcript: String) : AssistantState
-    data class Done(val transcript: String, val text: String) : AssistantState
+    /** [answer]: eine Auskunft („Noch 3 Minuten“) statt einer ausgeführten Aktion. */
+    data class Done(val transcript: String, val text: String, val answer: Boolean = false) : AssistantState
     data class Choose(val transcript: String, val question: String, val options: List<Interpretation.Option>) : AssistantState
     data class NotUnderstood(val transcript: String) : AssistantState
     data class Failed(val transcript: String?, val text: String) : AssistantState
@@ -46,6 +47,7 @@ class AssistantCoordinator(
     private val scope: CoroutineScope,
     /** Raum dieses Tablets, bei jeder Anfrage neu gelesen, damit eine geänderte Einstellung sofort gilt. */
     private val hereRoomId: () -> String? = { null },
+    private val output: VoiceOutput = SilentOutput,
     private val silenceLimit: Long = SilenceLimit,
     private val listenLimit: Long = ListenLimit,
 ) {
@@ -68,18 +70,41 @@ class AssistantCoordinator(
                 SpeechAvailability.NeedsDownload -> { state = AssistantState.Unavailable(canDownload = true); return@launch }
                 SpeechAvailability.Ready, SpeechAvailability.Unknown -> Unit
             }
-            state = AssistantState.Listening()
-            when (val heard = listen()) {
-                is Hearing.Final -> understand(heard.text)
-                is Hearing.Error -> state = when (heard.reason) {
-                    HearingError.NothingHeard -> AssistantState.Failed(null, "Ich habe nichts gehört")
-                    HearingError.LanguageMissing -> AssistantState.Unavailable(canDownload = false)
-                    HearingError.NoPermission -> AssistantState.NeedsPermission
-                    HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
-                    HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
+            withFeedback {
+                // Startton vor dem Zuhören, damit die Erkennung ihn nicht mithört.
+                output.beginListening()
+                state = AssistantState.Listening()
+                when (val heard = listen()) {
+                    is Hearing.Final -> understand(heard.text)
+                    is Hearing.Error -> state = when (heard.reason) {
+                        HearingError.NothingHeard -> AssistantState.Failed(null, "Ich habe nichts gehört")
+                        HearingError.LanguageMissing -> AssistantState.Unavailable(canDownload = false)
+                        HearingError.NoPermission -> AssistantState.NeedsPermission
+                        HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
+                        HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
+                    }
+                    else -> Unit
                 }
+            }
+        }
+    }
+
+    /**
+     * Führt [block] aus und meldet das Ergebnis per Ton oder Sprache. Musik bleibt bis zum Ende der Rückmeldung
+     * leiser; bei Abbruch endet die Ausgabe sofort.
+     */
+    private suspend fun withFeedback(block: suspend () -> Unit) {
+        try {
+            block()
+            when (val s = state) {
+                is AssistantState.Done -> output.respond(if (s.answer) Cue.Answer else Cue.Done, s.text)
+                is AssistantState.Choose -> output.respond(Cue.Question, s.question)
+                is AssistantState.NotUnderstood -> output.respond(Cue.Problem, "Das kann ich noch nicht")
+                is AssistantState.Failed -> output.respond(Cue.Problem, s.text)
                 else -> Unit
             }
+        } finally {
+            output.end()
         }
     }
 
@@ -87,12 +112,15 @@ class AssistantCoordinator(
     fun choose(option: Interpretation.Option) {
         val transcript = (state as? AssistantState.Choose)?.transcript ?: return
         job?.cancel()
-        job = scope.launch { execute(transcript, option.command) }
+        job = scope.launch { withFeedback { execute(transcript, option.command) } }
     }
 
     fun cancel() {
-        job?.cancel()
+        val running = job ?: return run { state = AssistantState.Idle }
+        running.cancel()
         job = null
+        // Sofort still, nicht erst wenn der abgebrochene Ablauf aufgeräumt hat.
+        output.end()
         state = AssistantState.Idle
     }
 
@@ -161,7 +189,7 @@ class AssistantCoordinator(
     private suspend fun execute(transcript: String, command: Command) {
         state = AssistantState.Working(transcript)
         state = when (val outcome = dispatcher.run(command, nextRequest++)) {
-            is Outcome.Done -> AssistantState.Done(transcript, outcome.text)
+            is Outcome.Done -> AssistantState.Done(transcript, outcome.text, outcome.answer)
             is Outcome.Failed -> AssistantState.Failed(transcript, outcome.text)
             is Outcome.Confirm -> AssistantState.Choose(
                 transcript, outcome.question, listOf(Interpretation.Option("Ja", outcome.command)),
