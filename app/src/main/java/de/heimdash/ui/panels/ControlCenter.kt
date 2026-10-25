@@ -125,7 +125,7 @@ private fun rememberVolume(): Level {
 private fun LevelSlider(level: Level, @DrawableRes icon: Int, label: String, modifier: Modifier) {
     Box(
         modifier
-            .glass(RoundedCornerShape(36.dp))
+            .glass(RoundedCornerShape(50))
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(level.value, 0f..1f)
@@ -174,7 +174,7 @@ private fun WideButton(@DrawableRes icon: Int, label: String, onClick: () -> Uni
     Row(
         modifier
             .pressable(onClick = onClick)
-            .glass(RoundedCornerShape(36.dp))
+            .glass(RoundedCornerShape(50))
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
