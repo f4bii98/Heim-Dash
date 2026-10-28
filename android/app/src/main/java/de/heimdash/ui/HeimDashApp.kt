@@ -290,6 +290,21 @@ private fun HeimDashContent(homePresses: Int) {
         openApp = app
     }
 
+    // Aus einem Face geöffnete Apps kommen mit dem Startbildschirm-Übergang und schließen zurück zum Face.
+    var appFromFace by remember { mutableStateOf(false) }
+    fun openFromFace(app: AppId) {
+        open(app)
+        appFromFace = true
+        launcherAxis = Axis.Vertical
+        launcher.settle(1f)
+    }
+    LaunchedEffect(openApp) {
+        if (openApp == null && appFromFace) {
+            appFromFace = false
+            launcher.settle(0f)
+        }
+    }
+
     // Auf der ersten Seite des Startbildschirms nach unten ziehen schließt ihn, dem Finger folgend.
     val launcherPull = remember {
         object : NestedScrollConnection {
@@ -661,7 +676,7 @@ private fun HeimDashContent(homePresses: Int) {
                                 // Kamerabilder laden nur nach, solange dieses Face zu sehen und der Bildschirm nicht abgedunkelt ist.
                                 val camerasLive = page == pager.settledPage && !dimmed && !launcherVisible && !overlayOpen && openApp == null
                                 CompositionLocalProvider(LocalCamerasLive provides camerasLive) {
-                                    FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it })
+                                    FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it }, onOpenApp = ::openFromFace)
                                 }
                             }
                         }

@@ -74,11 +74,15 @@ import de.heimdash.ui.cameras.CamerasFace
 import de.heimdash.ui.cameras.LocalCamerasLive
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.launcher.AppId
 import de.heimdash.ui.theme.HdColors
 import java.time.LocalDateTime
 import java.util.Locale
 
-/** Zeichnet ein Face nach seiner Konfiguration. Im Editor macht [onWidgetSlot] die Widget-Plätze antippbar. */
+/**
+ * Zeichnet ein Face nach seiner Konfiguration. Im Editor macht [onWidgetSlot] die Widget-Plätze antippbar,
+ * sonst öffnen die Widgets über [onOpenApp] ihre App.
+ */
 @Composable
 fun FaceContent(
     config: FaceConfig,
@@ -87,12 +91,13 @@ fun FaceContent(
     onOpenCamera: (String) -> Unit = {},
     widgetSlot: Int? = null,
     onWidgetSlot: ((Int) -> Unit)? = null,
+    onOpenApp: (AppId) -> Unit = {},
 ) {
     val now by rememberNow()
     val color = resolveFaceColor(config.color, now)
     when (config.kind) {
         FaceKind.Home -> ModularFace(home, selection = config.devices, cameraIds = config.cameras, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera)
-        FaceKind.Widgets -> WidgetsFace(home, config.widgets, color, selected = widgetSlot, onSlot = onWidgetSlot)
+        FaceKind.Widgets -> WidgetsFace(home, config.widgets, color, selected = widgetSlot, onSlot = onWidgetSlot, onOpenApp = onOpenApp)
         FaceKind.Digital -> DigitalFace(color = color, font = config.font)
         FaceKind.Stacked -> StackedFace(color = color, font = config.font)
         FaceKind.Analog -> AnalogFace(color = color, style = config.style)

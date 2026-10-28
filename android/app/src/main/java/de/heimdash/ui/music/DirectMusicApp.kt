@@ -190,8 +190,9 @@ private fun NativeTransport() {
 
 private val artworkClient = OkHttpClient.Builder().followRedirects(false).callTimeout(12, TimeUnit.SECONDS).build()
 private val artworkCache = android.util.LruCache<String, ImageBitmap>(24)
+/** Cover von YouTube Music oder Spotify; ohne Bild (fehlt, lädt noch, Fehler) zeigt es [fallback] oder eine Note. */
 @Composable
-internal fun DirectArtwork(url: String?, modifier: Modifier) {
+internal fun DirectArtwork(url: String?, modifier: Modifier, fallback: (@Composable () -> Unit)? = null) {
     val artwork by produceState<ImageBitmap?>(null, url) {
         value = null
         if (url != null) value = withContext(Dispatchers.IO) {
@@ -215,6 +216,7 @@ internal fun DirectArtwork(url: String?, modifier: Modifier) {
     }
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF292239)), contentAlignment = Alignment.Center) {
         artwork?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+            ?: fallback?.invoke()
             ?: Icon(painterResource(R.drawable.ic_music_note), null, tint = Color.White.copy(alpha = 0.4f))
     }
 }
