@@ -117,6 +117,8 @@ class FaceIdentity private constructor(private val context: Context) {
 
     private val main = Handler(Looper.getMainLooper())
     private val tracker = IdentityTracker()
+    private var lastSighting: Sighting = Sighting.Nobody
+    private var lastSightingAt = Long.MIN_VALUE / 2
     private var visible = false
     private var dimmedPause = false
     private val pauseWhileDimmed = Runnable {
@@ -273,7 +275,22 @@ class FaceIdentity private constructor(private val context: Context) {
 
     private fun onSighting(sighting: Sighting) {
         if (mode != Mode.Recognize) return
-        tracker.offer(sighting, SystemClock.uptimeMillis())?.let(::apply)
+        val now = SystemClock.uptimeMillis()
+        lastSighting = sighting
+        lastSightingAt = now
+        tracker.offer(sighting, now)?.let(::apply)
+    }
+
+    /** Was die Kamera gerade stabil sieht; für den Identitätskontext eines Gesprächs. */
+    fun presence(): FacePresence {
+        if (mode != Mode.Recognize || SystemClock.uptimeMillis() - lastSightingAt > PresenceMaxAgeMs) return FacePresence.Off
+        if (lastSighting == Sighting.Nobody) return FacePresence.Nobody
+        return when (val stable = tracker.stable) {
+            is Sighting.Known -> FacePresence.Known(stable.profileId)
+            Sighting.Several -> FacePresence.Several
+            Sighting.Unknown -> FacePresence.Unknown
+            else -> FacePresence.Unclear
+        }
     }
 
     private fun apply(decision: IdentityDecision) {
@@ -460,6 +477,8 @@ class FaceIdentity private constructor(private val context: Context) {
         private const val FastIntervalMs = 200L
         /** Abgedunkelt so lange, bis die Kamera pausiert. */
         private const val PauseWhenDimmedMs = 2 * 60_000L
+        /** Ältere Bilder zählen für den Identitätskontext nicht mehr. */
+        private const val PresenceMaxAgeMs = 2_000L
 
         // Qualitätsgrenzen als Startwerte für ein Bild von etwa 640×480.
         private const val MinFaceWidth = 80

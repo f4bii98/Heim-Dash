@@ -141,3 +141,17 @@ class IdentityTrackerTest {
         assertEquals(SignIn("anna"), t.current)
     }
 }
+
+class IdentityTrackerStableTest {
+    @Test
+    fun stableNeedsThreeHitsAndResetsOnNobody() {
+        val t = IdentityTracker()
+        t.offer(Sighting.Known("anna"), 0)
+        t.offer(Sighting.Known("anna"), 200)
+        assertNull(t.stable)
+        t.offer(Sighting.Known("anna"), 400)
+        assertEquals(Sighting.Known("anna"), t.stable)
+        t.offer(Sighting.Nobody, 600)
+        assertNull(t.stable)
+    }
+}

@@ -58,6 +58,15 @@ class WakeWordEngine(private val context: Context) {
     /** Wird beim erkannten Wort aufgerufen, außer im Test. Startet denselben Ablauf wie die Geste. */
     var onWake: () -> Unit = {}
 
+    /**
+     * Bekommt beim erkannten Wort, noch auf dem Aufnahme-Thread, die letzten [RingSamples] Samples als Ringpuffer und
+     * die Schreibposition (ältestes Sample). Für die Sprechererkennung; muss sofort kopieren und zurückkehren.
+     */
+    @Volatile var onWakeAudio: ((ring: ShortArray, head: Int) -> Unit)? = null
+
+    /** Rohaudio für das Einlernen der Stimme, auf dem Aufnahme-Thread; dabei wird nicht auf das Wort gehört. */
+    private var captureSink: ((samples: ShortArray, count: Int) -> Unit)? = null
+
     private var visible = false
     private var assistantBusy = false
     private var holdUntil = 0L
@@ -101,6 +110,16 @@ class WakeWordEngine(private val context: Context) {
         refresh()
     }
 
+    /**
+     * Gibt die Frames des einen Recorders an [sink] weiter (Einlernen der Stimme), auch bei ausgeschaltetem Wakeword.
+     * `null` beendet das und das Wakeword hört wieder zu. So bleibt es bei genau einem Recorder.
+     */
+    fun capture(sink: ((samples: ShortArray, count: Int) -> Unit)?) {
+        captureSink = sink
+        stopListener()
+        refresh()
+    }
+
     fun micAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /** Prüft alle Bedingungen und startet oder stoppt den Zuhörer. Auch nach geänderter Mikrofonfreigabe aufrufen. */
@@ -108,13 +127,14 @@ class WakeWordEngine(private val context: Context) {
         main.removeCallbacks(recheck)
         val now = SystemClock.uptimeMillis()
         val s = settings
+        val capture = captureSink
         val should = WakeGate.shouldListen(
             enabled = s.enabled, testing = testing, micAllowed = micAllowed(), modelsReady = store.isReady(s.word),
             visible = visible, assistantBusy = assistantBusy, nowMs = now, holdUntilMs = holdUntil,
-        )
+        ) || (capture != null && micAllowed() && visible && !assistantBusy)
         if (should) {
             if (listener == null) {
-                listener = Listener(s.word, s.sensitivity.threshold, testing, lastThread).also {
+                listener = Listener(s.word, s.sensitivity.threshold, testing, capture, lastThread).also {
                     lastThread = it
                     it.start()
                 }
@@ -177,6 +197,7 @@ class WakeWordEngine(private val context: Context) {
         private val word: WakeWord,
         threshold: Float,
         val testing: Boolean,
+        private val capture: ((ShortArray, Int) -> Unit)?,
         private var previous: Listener?,
     ) : Thread("HeimDash-Wakeword") {
         @Volatile var active = true
@@ -197,14 +218,17 @@ class WakeWordEngine(private val context: Context) {
             // Nicht die ganze Kette alter Threads festhalten.
             previous = null
             if (!active) return
-            val wakeModels = try {
-                loadModels()
+            // Beim Einlernen der Stimme braucht es kein Wortmodell.
+            val features = if (capture != null) null else try {
+                WakeFeatures(loadModels())
             } catch (e: Exception) {
                 Log.w(Tag, "Wakeword-Modell lässt sich nicht laden", e)
                 main.post { onFailed(this) }
                 return
             }
-            val features = WakeFeatures(wakeModels)
+            // Kurzer RAM-Ringpuffer für die Sprechererkennung; nur gefüllt, wenn jemand ihn haben will.
+            val ring = ShortArray(RingSamples)
+            var head = 0
             val minBuffer = AudioRecord.getMinBufferSize(WakeFeatures.SampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val recorder = try {
                 AudioRecord(
@@ -228,7 +252,21 @@ class WakeWordEngine(private val context: Context) {
                 while (active) {
                     val n = recorder.read(buffer, 0, buffer.size)
                     if (n < 0) { failed = true; break }
-                    val s = features.accept(buffer, n)
+                    if (capture != null) {
+                        capture(buffer, n)
+                        continue
+                    }
+                    val sink = onWakeAudio
+                    if (sink != null && !testing) {
+                        var i = 0
+                        while (i < n) {
+                            val m = minOf(n - i, RingSamples - head)
+                            System.arraycopy(buffer, i, ring, head, m)
+                            head = (head + m) % RingSamples
+                            i += m
+                        }
+                    }
+                    val s = features!!.accept(buffer, n)
                     if (testing) {
                         lastLevel = audioLevel(buffer, n)
                         if (s != WakeFeatures.NoScore) lastScore = s
@@ -236,6 +274,7 @@ class WakeWordEngine(private val context: Context) {
                     }
                     if (s != WakeFeatures.NoScore && trigger.offer(s, SystemClock.uptimeMillis())) {
                         detected = true
+                        if (!testing) sink?.invoke(ring, head)
                         break
                     }
                 }
@@ -268,5 +307,7 @@ class WakeWordEngine(private val context: Context) {
         const val ResumeAfterAssistantMs = 1_000L
         const val TestHoldMs = 1_200L
         const val RetryAfterFailureMs = 10_000L
+        /** 2 s bei 16 kHz: das Wakeword und was kurz davor kam. */
+        const val RingSamples = 32_000
     }
 }

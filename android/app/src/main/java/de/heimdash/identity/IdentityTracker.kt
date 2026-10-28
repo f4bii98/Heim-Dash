@@ -44,6 +44,9 @@ class IdentityTracker(
     var locked = false
         private set
 
+    /** Was gerade stabil (mindestens `stableHits` gleiche Treffer in Folge) zu sehen ist, sonst `null`. */
+    val stable: Sighting? get() = candidate.takeIf { hits >= stableHits }
+
     private var candidate: Sighting? = null
     private var hits = 0
     private var lastSightingAt = Long.MIN_VALUE

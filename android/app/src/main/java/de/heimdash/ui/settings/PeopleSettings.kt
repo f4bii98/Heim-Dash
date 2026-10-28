@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.data.Profile
 import de.heimdash.data.ProfileStore
 import de.heimdash.identity.EnrollmentState
@@ -53,9 +54,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-/** Personen: Gesichtserkennung an/aus, Kamera und Modell, Strenge und Einlernen pro Profil. */
+/** Personen: Gesichts- und Stimmerkennung an/aus, Kamera und Modelle, Strenge und Einlernen pro Profil. */
 @Composable
-internal fun PeopleSettings() {
+internal fun PeopleSettings(wake: WakeWordEngine) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val identity = remember { FaceIdentity.of(context) }
@@ -175,7 +176,7 @@ internal fun PeopleSettings() {
         )
     }
 
-    Section("Personen") {
+    Section("Gesichter") {
         if (identity.outdated) {
             Text("Das Gesichtsmodell hat sich geändert. Bitte alle Personen neu einlernen.", fontSize = 15.sp, color = HdColors.Accent)
         }
@@ -203,6 +204,8 @@ internal fun PeopleSettings() {
             fontSize = 13.sp, color = HdColors.TextSecondary,
         )
     }
+
+    VoiceIdentitySettings(wake, checks)
 }
 
 @Composable

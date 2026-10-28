@@ -178,7 +178,7 @@ fun SettingsApp(
                             SettingsPage.Calendar -> CalendarSettings()
                             SettingsPage.Music -> MusicSettings()
                             SettingsPage.Voice -> VoiceSettings(home, assistant, wake)
-                            SettingsPage.People -> PeopleSettings()
+                            SettingsPage.People -> PeopleSettings(wake)
                             SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
                             SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
                             SettingsPage.Permissions -> PermissionSettings(onOpenSetup)

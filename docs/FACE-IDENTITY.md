@@ -1,4 +1,4 @@
-# Gesichtserkennung: Profil automatisch wählen
+# Gesichts- und Stimmerkennung: Profil automatisch wählen
 
 Stand 28.10.2026. Umsetzung der Identitäts-Schritte 4 und 5 aus dem [KI- und Sprachplan](AI-VOICE-IDENTITY-PLAN.md), Abschnitt 7. Auf dem Honor Pad noch nicht abgenommen.
 
@@ -64,13 +64,57 @@ Wie die Wakeword-Modelle liegt es nicht in der APK. Es wird beim Einschalten ode
 
 **ML Kit Face Detection** (gebündelt, `com.google.mlkit:face-detection:16.1.7`) arbeitet offline. Es ist nicht quelloffen und steht unter den ML-Kit-Nutzungsbedingungen von Google, siehe Drittanbieter-Hinweise. Der Detektor sitzt an einer Stelle im `Analyzer` von `FaceIdentity`. Ein freier Ersatz wäre YuNet aus demselben Model Zoo (MIT, ONNX, liefert ebenfalls fünf Punkte).
 
+## Stimmerkennung
+
+Einstellungen → Personen → **Stimmerkennung** (Standard aus) und Abschnitt „Stimmen“ mit Einlernen, Neu einlernen und Löschen pro Profil.
+
+**Audioquelle: kein eigener Recorder.** Das Mikrofon gehört weiter `WakeWordEngine`. Sie hält einen RAM-Ringpuffer mit den letzten 2 s (nur, wenn die Stimmerkennung ihn abnimmt). Beim erkannten Wakeword übergibt sie ihn noch auf dem Aufnahme-Thread an `SpeakerIdentity.onWakeAudio`, die ihn in einen festen Puffer kopiert. Ausgewertet wird also die Äußerung „Hey Jarvis“ samt dem, was unmittelbar davor kam.
+
+Abweichung vom Auftrag: Die 2–3 s *nach* dem Wakeword bis Satzende sind nicht erreichbar. Danach gibt die Engine das Mikrofon an Androids `SpeechRecognizer` ab, der es selbst öffnet und kein Audio herausgibt. Das ginge erst, wenn HeimDash den Recorder behält und die Erkennung über `RecognizerIntent.EXTRA_AUDIO_SOURCE` (ab Android 13) speist. Das ist ein Umbau des Sprachablaufs und gehört nicht in diesen Schritt.
+
+**Pipeline**: höchstens 30 % der 2 s still → Kaldi-Fbank (80 Bänder, wie sherpa-onnx) → ERes2Net (ONNX Runtime) → Kosinus gegen die gemittelte Vorlage je Profil. Einmal pro Äußerung, auf einem eigenen Hintergrund-Thread. Läuft noch eine Auswertung, wird die nächste Äußerung übersprungen. Merkmale, Tensoren und Audio liegen fest im Objekt.
+
+**Einlernen**: vier vorgegebene Sätze, zusammen etwa 15 s, der erste enthält das Wakeword. Jeder Satz wird bis zu 6 s aufgenommen, mit Pegelanzeige und „Fertig gelesen“. Die Frames liefert dieselbe `WakeWordEngine` (`capture`), solange hört sie nicht auf das Wort. Aus jeder Aufnahme zählen die mindestens halb gesprochenen 2-s-Fenster (alle 0,5 s), damit die Vorlage zur kurzen Äußerung beim Wakeword passt. Zu leise oder zu kurz: derselbe Satz noch einmal. Gespeichert wird nur der Mittelwert, verschlüsselt im eigenen Eintrag `voice_templates`, mit Modellversion.
+
+**Schwelle**: 0,60 mit mindestens 0,10 Abstand zum zweitbesten Profil (`VoiceThresholds`). Das ist bewusst höher als beim Gesicht. In einer kleinen Stichprobe mit den sherpa-onnx-Testaufnahmen lagen bei 2 s gleiche Sprecher im Median bei 0,66 (Minimum 0,52), fremde höchstens bei 0,38. Mit Aufnahmen am Gerät nachzustellen.
+
+### Gesicht und Stimme kombiniert
+
+`IdentityResolver`, einmal pro Gespräch (`PersonIdentity.resolve`, aufgerufen von `AssistantCoordinator` beim ersten Verstehen):
+
+1. Bekanntes Gesicht stabil erkannt (3 Treffer, Bild höchstens 2 s alt): dieses Profil, auch gegen eine abweichende Stimme.
+2. Sonst ein von Hand gewähltes Profil.
+3. Mehrere oder eine unbekannte Person vor der Kamera: unsicher, auch bei passender Stimme.
+4. Ohne verwertbares Gesicht (aus, niemand, unklar): die Stimme, aber nur über der sicheren Schwelle.
+5. Sonst unsicher.
+
+Das Ergebnis steht als `AssistantCoordinator.identity` (`Identified(profil, via)` oder `Uncertain(grund)`) bis zum nächsten Gespräch fest, auch wenn die Kamera inzwischen jemand anderen sieht. Die Stimme zu einem Wakeword wird beim Abholen verbraucht und gilt höchstens 20 s. Ein später angetipptes Gespräch bekommt sie nicht.
+
+Persönliche Befehle (Kalender, Favoriten) gibt es im Sprachablauf noch nicht. Wer sie baut, liest `assistant.identity`. Bei `Uncertain` gibt es keine persönlichen Daten, sondern eine kurze Rückfrage („Für wen?“ mit Profilwahl über `AssistantState.Choose`).
+
+### Modell: Auswahl und Lizenz
+
+**3D-Speaker ERes2Net, VoxCeleb, 16 kHz** (Alibaba DAMO, [ModelScope iic/speech_eres2net_sv_en_voxceleb_16k](https://www.modelscope.cn/models/iic/speech_eres2net_sv_en_voxceleb_16k/summary), Apache 2.0), in der ONNX-Fassung von sherpa-onnx.
+
+| | |
+| --- | --- |
+| Quelle | `https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx` |
+| SHA-256 | `c59158379255ad66e161679cca6af8d52d51e389e3224ab7d7a7baae295c2db5` (gleich der `checksum.txt` des Release) |
+| Größe | 26 485 263 Bytes |
+| Ein-/Ausgabe | `x` [N, T, 80] Fbank → `embedding` [N, 192]; Metadaten `normalize_samples=1`, `feature_normalize_type=global-mean` |
+
+Warum dieses Modell: Es ist das kleinste Modell im Release mit klarer Apache-2.0-Lizenz. Es wurde auf VoxCeleb trainiert, also auf vielen Sprachen und nicht nur Chinesisch. Mit 26,5 MB liegt es knapp über dem Ziel von 25 MB. Kleiner sind nur NeMo SpeakerNet (23 MB, andere Lizenzlage) und selbst quantisierte Fassungen, die man selbst hosten müsste. Es wird beim Einschalten geladen, nicht mit der APK ausgeliefert.
+
+**sherpa-onnx als Bibliothek nicht eingebunden, nur seine Modelle und seine Merkmalsberechnung.** Das sherpa-onnx-AAR bringt eine eigene `libonnxruntime.so` mit. Sie kollidiert mit der von `onnxruntime-android` 1.31.1, die das Wakeword schon nutzt (gleicher Dateiname, andere Version). Dazu kämen je Architektur weitere native MB. Stattdessen ist die Fbank von kaldi-native-fbank, die sherpa-onnx verwendet, in Kotlin nachgebaut (`SpeakerFeatures`, etwa 150 Zeilen). Das Modell läuft über die vorhandene ONNX Runtime. Geprüft wurde zweifach: In Python liefert die nachgebaute Kette dasselbe Embedding wie `sherpa_onnx.SpeakerEmbeddingExtractor` (Kosinus 0,99999999). Der Unit-Test vergleicht die Kotlin-Merkmale mit kaldi-native-fbank (Abweichung unter 0,002).
+
 ## Offen
 
 - Abnahme am Gerät (Plan, Abschnitt 11): je Person 20 Annäherungen bei verschiedenem Licht, Unbekannte und Gruppen, Schwellen nachstellen. Leistungsaufnahme und Temperatur im Dauerbetrieb messen.
 - „Profil mit einer neuen Aufnahme prüfen“ (Plan, Abschnitt 3, Punkt 8) gibt es noch nicht.
 - Persönliche Inhalte pro Profil verbergen, wenn die Person 5 s verschwunden ist. Dafür fehlen noch Profilinhalte.
 - Kamera in der Einrichtung und unter „Freigaben“ anbieten (`Setup.kt`).
-- Identitätskontext an laufende Sprachsitzungen binden (Plan, Abschnitt 4).
+- Stimme: Abnahme am Gerät (Schwelle, Abstand, Lautstärke, Musik im Hintergrund). Audio nach dem Wakeword nutzen, sobald HeimDash den Recorder für die Erkennung behält.
+- Persönliche Sprachbefehle mit Rückfrage bei `Uncertain`.
 
 ## Dateien
 
@@ -86,3 +130,12 @@ Wie die Wakeword-Modelle liegt es nicht in der APK. Es wird beim Einschalten ode
 | `ui/settings/PeopleSettings.kt` | Einstellungsseite „Personen“ |
 | `ui/components/CameraIndicator.kt` | Hinweis bei laufender Kamera |
 | `data/Profiles.kt` | `HouseholdProfile`, `ProfileStore.showHousehold()` |
+| `identity/IdentityResolver.kt` | Kombination Gesicht/Stimme/manuell, Stimmschwellen |
+| `identity/PersonIdentity.kt` | Liest alle Quellen für ein Gespräch |
+| `identity/voice/SpeakerFeatures.kt` | Kaldi-Fbank wie sherpa-onnx |
+| `identity/voice/SpeakerModel.kt` | Modelldatei, Download, `SpeakerEmbedder` |
+| `identity/voice/SpeakerIdentity.kt` | Wakeword-Ringpuffer auswerten, Einlernen über `WakeWordEngine.capture` |
+| `identity/voice/VoiceEnrollment.kt` | Sprachaktivität, 2-s-Fenster, Sätze |
+| `ui/settings/VoiceIdentitySettings.kt` | Stimmerkennung und Stimmen in „Personen“ |
+| `assistant/wake/WakeWordEngine.kt` | Ringpuffer (`onWakeAudio`) und `capture` |
+| `assistant/AssistantCoordinator.kt` | `identity` pro Gespräch |

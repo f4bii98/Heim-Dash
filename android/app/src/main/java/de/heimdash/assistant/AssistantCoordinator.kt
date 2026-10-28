@@ -8,6 +8,7 @@ import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.assistant.intent.VoiceCommands
 import de.heimdash.data.HomeState
 import kotlinx.coroutines.CancellationException
+import de.heimdash.identity.ConversationIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -50,6 +51,8 @@ class AssistantCoordinator(
     private val output: VoiceOutput = SilentOutput,
     private val silenceLimit: Long = SilenceLimit,
     private val listenLimit: Long = ListenLimit,
+    /** Wer spricht (Gesicht, Stimme, manuelle Wahl); einmal pro Gespräch abgefragt. */
+    private val identify: () -> ConversationIdentity = { ConversationIdentity.Uncertain("Keine Erkennung") },
 ) {
     var state by mutableStateOf<AssistantState>(AssistantState.Idle)
         private set
@@ -58,12 +61,21 @@ class AssistantCoordinator(
     var active by mutableStateOf(false)
         private set
 
+    /**
+     * Identitätskontext des laufenden Gesprächs, festgehalten beim ersten Verstehen und bis zum nächsten Gespräch
+     * gleich, auch wenn die Kamera inzwischen jemand anderen sieht. [ConversationIdentity.Uncertain] heißt: keine
+     * persönlichen Daten, sondern nachfragen oder Profil wählen lassen.
+     */
+    var identity by mutableStateOf<ConversationIdentity?>(null)
+        private set
+
     private val dispatcher = ActionDispatcher(home)
     private var job: Job? = null
     private var nextRequest = 1L
 
     fun start(micAllowed: Boolean) {
         cancel()
+        identity = null
         if (!micAllowed) {
             state = AssistantState.NeedsPermission
             return
@@ -194,6 +206,7 @@ class AssistantCoordinator(
 
     private suspend fun understand(transcript: String) {
         state = AssistantState.Working(transcript)
+        if (identity == null) identity = identify()
         state = when (val meaning = VoiceCommands.interpret(transcript, home.voiceCatalog(hereRoomId()))) {
             is Interpretation.Run -> return execute(transcript, meaning.command)
             is Interpretation.Clarify -> AssistantState.Choose(transcript, meaning.question, meaning.options)

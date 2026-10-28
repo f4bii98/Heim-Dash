@@ -132,6 +132,8 @@ import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.VoicePrefs
 import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.identity.FaceIdentity
+import de.heimdash.identity.PersonIdentity
+import de.heimdash.identity.voice.SpeakerIdentity
 import de.heimdash.ui.components.CameraIndicator
 import de.heimdash.ui.settings.AppPicker
 import de.heimdash.ui.settings.SettingsApp
@@ -238,6 +240,7 @@ private fun HeimDashContent(homePresses: Int) {
             home, AndroidSpeechToText(appContext), scope,
             hereRoomId = { VoicePrefs.hereRoom(appContext) },
             output = AndroidVoiceOutput(appContext, mode = { VoicePrefs.feedback(appContext) }, voiceName = { VoicePrefs.voice(appContext) }),
+            identify = { PersonIdentity.resolve(appContext) },
         )
     }
     val faceStore = remember { FaceStore(appContext) }
@@ -336,6 +339,8 @@ private fun HeimDashContent(homePresses: Int) {
         onPauseOrDispose { }
     }
     LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active }.collect(wake::setAssistantBusy) }
+    // Sprechererkennung: bekommt die Wakeword-Äußerung aus dem Ringpuffer, kein eigener Recorder.
+    LaunchedEffect(wake) { wake.onWakeAudio = SpeakerIdentity.of(appContext)::onWakeAudio }
     // Erkanntes Wort: derselbe Ablauf wie die Geste. Das Overlay startet beim Öffnen Startton und Zuhören.
     wake.onWake = {
         lastTouch = SystemClock.uptimeMillis()
