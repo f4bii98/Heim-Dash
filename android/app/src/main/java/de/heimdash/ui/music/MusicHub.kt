@@ -95,5 +95,5 @@ private fun MusicWelcome(onConnect: (MusicService) -> Unit, modifier: Modifier) 
 /** Kachel und Face: zeigen den aktiven Dienst. */
 @Composable
 fun MusicWidget(modifier: Modifier = Modifier) {
-    if (MusicServices.active == MusicService.Spotify) SpotifyWidget(modifier) else DirectMusicWidget(modifier)
+    NowPlayingCard(modifier)
 }

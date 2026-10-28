@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -67,7 +66,9 @@ import kotlin.math.sin
 
 private val DefaultAccent = Color(0xFFFFD60A)
 private val hm = DateTimeFormatter.ofPattern("HH:mm")
-private val SlotShape = RoundedCornerShape(34.dp)
+private val SlotRadius = 34.dp
+private val SlotInset = 16.dp
+private val SlotShape = RoundedCornerShape(SlotRadius)
 
 /**
  * Face aus sechs Plätzen im 3×2-Raster, ohne Kästen: die Widgets stehen frei auf dem Hintergrundbild,
@@ -113,11 +114,11 @@ fun WidgetsFace(
                                 else if (kind == null) Modifier.dashed(outline)
                                 else Modifier.border(3.dp, outline, SlotShape),
                             )
-                            .padding(if (editing) 16.dp else 0.dp),
+                            .padding(if (editing) SlotInset else 0.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
-                            kind != null -> FaceWidget(kind, home, accent, Modifier.fillMaxSize())
+                            kind != null -> FaceWidget(kind, home, accent, Modifier.fillMaxSize(), editing)
                             editing -> Icon(painterResource(R.drawable.ic_add), "Widget hinzufügen", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(56.dp))
                         }
                     }
@@ -131,20 +132,20 @@ fun WidgetsFace(
 private fun Modifier.dashed(color: Color) = drawBehind {
     drawRoundRect(
         color,
-        cornerRadius = CornerRadius(34.dp.toPx()),
+        cornerRadius = CornerRadius(SlotRadius.toPx()),
         style = Stroke(width = 3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(16.dp.toPx(), 10.dp.toPx()))),
     )
 }
 
 /** Ein Widget ohne eigene Fläche, groß und gut lesbar; die Schriftgrößen folgen der Platzhöhe. */
 @Composable
-fun FaceWidget(kind: WidgetKind, home: HomeState, accent: Color, modifier: Modifier = Modifier) {
+fun FaceWidget(kind: WidgetKind, home: HomeState, accent: Color, modifier: Modifier = Modifier, editing: Boolean = false) {
     BoxWithConstraints(modifier) {
         val h = maxHeight.value
         when (kind) {
             WidgetKind.Date -> DateWidget(accent, h)
             WidgetKind.Clock -> NumberedClock(Modifier.fillMaxHeight().aspectRatio(1f).align(Alignment.Center), accent)
-            WidgetKind.Music -> MusicWidget(home, accent, h)
+            WidgetKind.Music -> MusicWidget(h, editing)
             WidgetKind.Weather -> WeatherWidget(accent, h)
             WidgetKind.Events -> EventsWidget(accent, h)
             WidgetKind.Home -> HomeWidget(home, accent, h)
@@ -189,41 +190,14 @@ private fun NumberedClock(modifier: Modifier, accent: Color) {
     }
 }
 
+/**
+ * Dieselbe Musikkachel wie auf dem Startbildschirm, mit Spotify oder YouTube Music. Als einziges Widget
+ * mit eigener Fläche: gerundet wie die Platzrahmen im Editor, dort konzentrisch innerhalb des Rahmens.
+ */
 @Composable
-private fun MusicWidget(home: HomeState, accent: Color, h: Float) {
-    if (de.heimdash.data.HaMusic.dashboardMode) {
-        de.heimdash.ui.music.HomeAssistantMusicWidget(Modifier.fillMaxSize())
-        return
-    }
-    val playback = de.heimdash.ui.music.rememberDevicePlayback()
-    val info = playback.current
-    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
-        Column(Modifier.weight(1f)) {
-            Box(Modifier.size((h * 0.5f).dp).clip(RoundedCornerShape((h * 0.04f).dp)).background(accent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                val art = info?.art
-                if (art != null) androidx.compose.foundation.Image(art, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                else Icon(painterResource(R.drawable.ic_music_note), null, tint = accent)
-            }
-            Spacer(Modifier.height((h * 0.04f).dp))
-            Text((info?.title ?: "Musik").uppercase(Locale.GERMAN), fontSize = (h * 0.085f).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(info?.artist ?: "YouTube Music · Spotify", fontSize = (h * 0.075f).sp, color = Color.White.copy(alpha = 0.75f), maxLines = 1)
-            Spacer(Modifier.height((h * 0.04f).dp))
-            Row(
-                Modifier
-                    .height((h * 0.15f).dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.16f))
-                    .pressable(pressedScale = 0.92f, onClick = { if (!playback.hasAccess) playback.requestAccess() else playback.toggle() })
-                    .padding(horizontal = (h * 0.06f).dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(if (info?.playing == true) R.drawable.ic_pause else R.drawable.ic_play_arrow), null, tint = Color.White, modifier = Modifier.size((h * 0.09f).dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (info?.playing == true) "Pause" else "Abspielen", fontSize = (h * 0.07f).sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-        Icon(painterResource(R.drawable.ic_music_note), null, tint = accent, modifier = Modifier.align(Alignment.Top).size((h * 0.16f).dp))
-    }
+private fun MusicWidget(h: Float, editing: Boolean) {
+    val shape = if (editing) RoundedCornerShape(SlotRadius - SlotInset) else SlotShape
+    de.heimdash.ui.music.NowPlayingCard(Modifier.fillMaxSize().clip(shape), scale = (h / 300f).coerceIn(0.85f, 1.35f))
 }
 
 @Composable

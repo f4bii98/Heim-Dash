@@ -188,18 +188,6 @@ private fun NativeTransport() {
     IconButton(onClick = { DirectMusic.next() }, enabled = DirectMusic.hasNext) { Icon(painterResource(R.drawable.ic_skip_next), "Nächster Titel") }
 }
 
-@Composable
-fun DirectMusicWidget(modifier: Modifier = Modifier) {
-    Box(modifier.background(Color(0xFF24243C))) {
-        DirectArtwork(DirectMusic.current?.artwork, Modifier.fillMaxSize())
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).padding(16.dp)) {
-            Text(DirectMusic.current?.title ?: "YouTube Music", fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text(DirectMusic.error ?: if (DirectMusic.loading) "Wird geladen …" else DirectMusic.current?.subtitle ?: if (DirectMusic.connected) "Musik auswählen" else "Musikdienst in der Musik-App verbinden", fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (DirectMusic.current != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { NativeTransport() }
-        }
-    }
-}
-
 private val artworkClient = OkHttpClient.Builder().followRedirects(false).callTimeout(12, TimeUnit.SECONDS).build()
 private val artworkCache = android.util.LruCache<String, ImageBitmap>(24)
 @Composable
