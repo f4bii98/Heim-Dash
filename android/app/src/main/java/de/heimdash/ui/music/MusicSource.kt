@@ -1,0 +1,160 @@
+package de.heimdash.ui.music
+
+import de.heimdash.data.MusicService
+import de.heimdash.data.spotify.Spotify
+import de.heimdash.data.spotify.SpotifyClient
+import de.heimdash.data.ytmusic.DirectMusic
+import de.heimdash.data.ytmusic.MusicEntry
+import de.heimdash.data.ytmusic.MusicPage
+import de.heimdash.data.ytmusic.QueueTail
+
+/** Eine Seite der Musik-App: Bibliotheksbereich, geöffnetes Album bzw. Playlist oder Suchergebnis. */
+internal data class MusicRoute(
+    val title: String,
+    val id: String,
+    val params: String? = null,
+    val query: String? = null,
+    val subtitle: String = "",
+    val artwork: String? = null,
+)
+
+/**
+ * YouTube Music und Spotify hinter einer Schnittstelle, damit „Jetzt läuft“, Bibliothek und Suche
+ * für beide Dienste dieselbe Oberfläche nutzen. Alle Werte lesen den Compose-Zustand der Datenschicht.
+ */
+internal sealed interface MusicSource {
+    val service: MusicService
+    val current: MusicEntry?
+    val playing: Boolean
+    val loading: Boolean
+    val position: Long
+    val duration: Long
+    val shuffle: Boolean
+    val repeat: Boolean
+    val error: String?
+    val hasNext: Boolean
+    /** Titel nach dem laufenden, in Abspielreihenfolge, mit der Position zum Anspringen (null: nicht anspringbar). */
+    val upNext: List<Pair<Int?, MusicEntry>>
+    /** Zeilen auf „Entdecken“, je ein Karussell. */
+    val discover: List<MusicRoute>
+    /** Bereiche der Bibliothek, oben als Auswahl. */
+    val library: List<MusicRoute>
+
+    fun toggle()
+    fun next()
+    fun previous()
+    fun seek(ms: Long)
+    fun toggleShuffle()
+    fun toggleRepeat()
+    fun jumpTo(index: Int)
+    fun refreshQueue() {}
+    suspend fun load(route: MusicRoute, continuation: String? = null): MusicPage
+    fun isTrack(entry: MusicEntry): Boolean
+    /** Spielt [entry] und reiht die übrigen Titel der Seite dahinter ein. */
+    fun play(entry: MusicEntry, page: MusicPage, route: MusicRoute)
+    /** Ganze Seite abspielen; ohne Titel (z. B. fremde Spotify-Playlists) der Kontext selbst. */
+    fun playAll(page: MusicPage, route: MusicRoute, shuffled: Boolean)
+    fun canPlayAll(page: MusicPage, route: MusicRoute): Boolean
+
+    data object YouTube : MusicSource {
+        override val service = MusicService.YouTubeMusic
+        override val current get() = DirectMusic.current
+        override val playing get() = DirectMusic.playing
+        override val loading get() = DirectMusic.loading
+        override val position get() = DirectMusic.position
+        override val duration get() = DirectMusic.duration
+        override val shuffle get() = DirectMusic.shuffle
+        override val repeat get() = DirectMusic.repeat
+        override val error get() = DirectMusic.error
+        override val hasNext get() = DirectMusic.hasNext
+        override val upNext get() = DirectMusic.queue.withIndex().drop(DirectMusic.index + 1).map { (i, e) -> i to e }
+        override val discover = listOf(
+            MusicRoute("Zuletzt gespielt", "FEmusic_history"),
+            MusicRoute("Für dich", "FEmusic_home"),
+            MusicRoute("Deine Playlists", "FEmusic_liked_playlists"),
+        )
+        override val library = listOf(
+            MusicRoute("Playlists", "FEmusic_liked_playlists"),
+            MusicRoute("Alben", "FEmusic_liked_albums"),
+            MusicRoute("Lieblingstitel", "VLLM"),
+            MusicRoute("Bibliothek", "FEmusic_library_landing"),
+        )
+        override fun toggle() = DirectMusic.toggle()
+        override fun next() = DirectMusic.next()
+        override fun previous() = DirectMusic.previous()
+        override fun seek(ms: Long) = DirectMusic.seek(ms)
+        override fun toggleShuffle() = DirectMusic.toggleShuffle()
+        override fun toggleRepeat() = DirectMusic.toggleRepeat()
+        override fun jumpTo(index: Int) = DirectMusic.select(index)
+        override suspend fun load(route: MusicRoute, continuation: String?) =
+            if (route.query != null) DirectMusic.client.search(route.query, continuation) else DirectMusic.client.browse(route.id, route.params, continuation)
+        override fun isTrack(entry: MusicEntry) = entry.video
+        private fun tail(page: MusicPage, route: MusicRoute) = page.continuation?.let { QueueTail(route.id, route.params, route.query, it) }
+        override fun play(entry: MusicEntry, page: MusicPage, route: MusicRoute) = DirectMusic.play(entry, page.entries, tail(page, route))
+        override fun canPlayAll(page: MusicPage, route: MusicRoute) = page.entries.any { it.video }
+        override fun playAll(page: MusicPage, route: MusicRoute, shuffled: Boolean) {
+            val tracks = page.entries.filter { it.video }.ifEmpty { return }
+            DirectMusic.play(if (shuffled) tracks.random() else tracks.first(), tracks, tail(page, route))
+            if (shuffled) DirectMusic.toggleShuffle()
+        }
+    }
+
+    data object SpotifyConnect : MusicSource {
+        override val service = MusicService.Spotify
+        override val current get() = Spotify.current
+        override val playing get() = Spotify.playing
+        override val loading get() = Spotify.busy && Spotify.current == null
+        override val position get() = Spotify.position
+        override val duration get() = Spotify.duration
+        override val shuffle get() = Spotify.shuffle
+        override val repeat get() = Spotify.repeat
+        override val error get() = Spotify.error
+        override val hasNext get() = Spotify.current != null
+        // Die Spotify-API kann die Warteschlange nur zeigen, nicht anspringen.
+        override val upNext get() = Spotify.queue.map { null to it }
+        override val discover = listOf(
+            MusicRoute("Zuletzt gehört", SpotifyClient.RECENT),
+            MusicRoute("Deine Playlists", SpotifyClient.PLAYLISTS),
+            MusicRoute("Deine Alben", SpotifyClient.ALBUMS),
+        )
+        override val library = listOf(
+            MusicRoute("Playlists", SpotifyClient.PLAYLISTS),
+            MusicRoute("Alben", SpotifyClient.ALBUMS),
+            MusicRoute("Lieblingssongs", SpotifyClient.LIKED),
+            MusicRoute("Zuletzt gehört", SpotifyClient.RECENT),
+        )
+        override fun toggle() = Spotify.toggle()
+        override fun next() = Spotify.next()
+        override fun previous() = Spotify.previous()
+        override fun seek(ms: Long) = Spotify.seek(ms)
+        override fun toggleShuffle() = Spotify.toggleShuffle()
+        override fun toggleRepeat() = Spotify.toggleRepeat()
+        override fun jumpTo(index: Int) = Unit
+        override fun refreshQueue() = Spotify.loadQueue()
+        override suspend fun load(route: MusicRoute, continuation: String?): MusicPage {
+            val client = Spotify.client ?: return MusicPage(emptyList())
+            return if (route.query != null) client.search(route.query, continuation) else client.browse(route.id, continuation)
+        }
+        override fun isTrack(entry: MusicEntry) = entry.id.startsWith("spotify:track:")
+        /** Playlists und Alben spielt Spotify als Kontext mit eigener Warteschlange. */
+        private fun contextOf(route: MusicRoute) = route.id.takeIf { it.startsWith("spotify:playlist:") || it.startsWith("spotify:album:") }
+        override fun play(entry: MusicEntry, page: MusicPage, route: MusicRoute) =
+            Spotify.play(entry.copy(video = true), page.entries.map { if (isTrack(it)) it.copy(video = true) else it }, contextOf(route))
+        override fun canPlayAll(page: MusicPage, route: MusicRoute) =
+            contextOf(route) != null || route.id.startsWith("spotify:artist:") || page.entries.any(::isTrack)
+        override fun playAll(page: MusicPage, route: MusicRoute, shuffled: Boolean) {
+            if (shuffled != Spotify.shuffle) Spotify.toggleShuffle()
+            val context = contextOf(route) ?: route.id.takeIf { it.startsWith("spotify:artist:") }
+            if (context != null) { Spotify.playContext(context); return }
+            val tracks = page.entries.filter(::isTrack).map { it.copy(video = true) }.ifEmpty { return }
+            Spotify.play(if (shuffled) tracks.random() else tracks.first(), tracks, null)
+        }
+    }
+
+    companion object {
+        fun of(service: MusicService): MusicSource = when (service) {
+            MusicService.YouTubeMusic -> YouTube
+            MusicService.Spotify -> SpotifyConnect
+        }
+    }
+}
