@@ -17,6 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.sync.Mutex
@@ -75,6 +77,10 @@ object HomeAssistant : HomeRemote {
     var calendarEntities by mutableStateOf<List<Pair<String, String>>>(emptyList())
         private set
 
+    /** Alle Räume, Geräte und Entitäten für die Geräte-Freigabe; null, solange nichts geladen ist. */
+    var accessCatalog by mutableStateOf<AccessCatalog?>(null)
+        private set
+
     /** Echos aus der Alexa-Integration, an die das Tablet per Bluetooth Ton schicken kann. */
     var echos by mutableStateOf<List<Echo>>(emptyList())
         private set
@@ -97,8 +103,16 @@ object HomeAssistant : HomeRemote {
         if (::store.isInitialized) return
         store = HaCredentialStore(context.applicationContext)
         credentials = store.load()
+        EntityAccess.init(context)
         HaMusic.init(context)
         TabletAudio.init(context)
+        // Eine geänderte Freigabe gilt sofort; beim schnellen Abhaken vieler Häkchen nur einmal neu aufbauen.
+        scope.launch {
+            EntityAccess.rules.drop(1).collectLatest {
+                delay(400)
+                session?.publish()
+            }
+        }
     }
 
     /** Verbindet das Zuhause der Oberfläche; ohne gespeicherten Zugang bleibt die Demo. */
@@ -135,6 +149,7 @@ object HomeAssistant : HomeRemote {
         calendarEntities = emptyList()
         Calendars.onHomeAssistantChanged()
         echos = emptyList()
+        accessCatalog = null
         HaMusic.clear()
         TabletAudio.stop()
         status = HaStatus.Off
@@ -169,8 +184,9 @@ object HomeAssistant : HomeRemote {
         return (session ?: error("Home Assistant ist nicht verbunden.")).request(message)
     }
 
-    /** Aktueller Zustand einer Entität, solange die Verbindung steht. */
-    fun entityState(entityId: String): JSONObject? = session?.state(entityId)
+    /** Aktueller Zustand einer Entität, solange die Verbindung steht und sie freigegeben ist (der Sonnenstand immer). */
+    fun entityState(entityId: String): JSONObject? =
+        if (entityId == SUN || EntityAccess.isAllowed(entityId)) session?.state(entityId) else null
 
     /** Vorhersage einer `weather.*`-Entität über `weather.get_forecasts`; [type] ist „hourly“ oder „daily“. */
     suspend fun weatherForecast(entityId: String, type: String): JSONArray {
@@ -490,13 +506,19 @@ object HomeAssistant : HomeRemote {
             finish()
         }
 
+        /** Nicht freigegebene Befehle gehen gar nicht erst raus; die schon gezeigte Änderung wird zurückgenommen. */
         fun send(message: JSONObject): Int {
             val id = nextId.getAndIncrement()
+            if (!EntityAccess.permits(message)) {
+                publish()
+                return id
+            }
             socket?.send(message.put("id", id).toString())
             return id
         }
 
         suspend fun request(message: JSONObject): JSONObject {
+            check(EntityAccess.permits(message)) { "Dieses Gerät ist für das Tablet nicht freigegeben." }
             val result = CompletableDeferred<JSONObject>()
             val id = nextId.getAndIncrement()
             pending[id] = result
@@ -549,15 +571,24 @@ object HomeAssistant : HomeRemote {
 
         private suspend fun reload() {
             val entities = request(JSONObject().put("type", "config/entity_registry/list")).array()
+            val areas = request(JSONObject().put("type", "config/area_registry/list")).array()
+            val devices = request(JSONObject().put("type", "config/device_registry/list")).array()
+            // Etagen gibt es erst seit Home Assistant 2024.4.
+            val floors = runCatching { request(JSONObject().put("type", "config/floor_registry/list")).array() }.getOrDefault(JSONArray())
             registry = Registry(
-                areas = request(JSONObject().put("type", "config/area_registry/list")).array(),
-                devices = request(JSONObject().put("type", "config/device_registry/list")).array(),
+                areas = areas,
+                devices = devices,
                 entities = entities,
                 labels = runCatching { request(JSONObject().put("type", "config/label_registry/list")).array() }.getOrDefault(JSONArray()),
                 details = runCatching { aliasDetails(entities) }.getOrDefault(JSONObject()),
             )
             states.clear()
             request(JSONObject().put("type", "get_states")).array().forEachObject { states[it.getString("entity_id")] = it }
+            // Bei Tausenden Entitäten im Hintergrund aufbauen; die Freigabe kennt danach Raum und Gerät jeder Entität.
+            val snapshot = HashMap(states)
+            val catalog = withContext(Dispatchers.Default) { accessCatalog(floors, areas, devices, entities, snapshot) }
+            EntityAccess.onRegistry(catalog.index)
+            accessCatalog = catalog
             publish()
         }
 
@@ -585,21 +616,25 @@ object HomeAssistant : HomeRemote {
             }
         }
 
+        /** Nur freigegebene Zustände erreichen Kacheln, Faces, Auswahllisten und die Sprachsteuerung. */
+        private fun allowedStates() = states.values.filter { EntityAccess.isAllowed(it.getString("entity_id")) }
+
         fun publish() {
-            HaMusic.publish(states.values, registry.platforms)
+            val states = allowedStates()
+            HaMusic.publish(states, registry.platforms)
             val target = home ?: return
-            val devices = states.values.mapNotNull { registry.device(it) }.sortedWith(compareBy({ it.roomId }, { it.kind.ordinal }, { it.name }))
+            val devices = states.mapNotNull { registry.device(it) }.sortedWith(compareBy({ it.roomId }, { it.kind.ordinal }, { it.name }))
             val favorites = registry.favoriteIds.takeIf { it.isNotEmpty() } ?: defaultFavorites(devices)
-            val scenes = states.values
+            val scenes = states
                 .filter { it.getString("entity_id").startsWith("scene.") && registry.visible(it.getString("entity_id")) }
                 .map { Scene(it.getString("entity_id"), friendlyName(it), sceneIcon(friendlyName(it)), registry.aliases(it.getString("entity_id"))) }
                 .sortedBy { it.name }
-            echos = states.values.mapNotNull { registry.echo(it) }.sortedBy { it.name }
-            weatherEntities = states.values
+            echos = states.mapNotNull { registry.echo(it) }.sortedBy { it.name }
+            weatherEntities = states
                 .filter { it.getString("entity_id").startsWith("weather.") }
                 .map { it.getString("entity_id") to friendlyName(it) }
                 .sortedBy { it.second }
-            val calendars = states.values
+            val calendars = states
                 .filter { it.getString("entity_id").startsWith("calendar.") && registry.visible(it.getString("entity_id")) }
                 .map { it.getString("entity_id") to friendlyName(it) }
                 .sortedBy { it.second }
@@ -625,7 +660,8 @@ object HomeAssistant : HomeRemote {
             }
             val known = states.containsKey(id)
             states[id] = newState
-            if (id.startsWith("media_player.")) HaMusic.publish(states.values, registry.platforms)
+            if (!EntityAccess.isAllowed(id)) return
+            if (id.startsWith("media_player.")) HaMusic.publish(allowedStates(), registry.platforms)
             // Der Zustand wechselt, wenn ein Termin beginnt oder endet – oft auch nach Änderungen.
             if (id.startsWith("calendar.") && known) Calendars.onHomeAssistantChanged()
             if (!known) return publish()
@@ -729,9 +765,56 @@ object HomeAssistant : HomeRemote {
         fun aliases(entityId: String): List<String> = details.optJSONObject(entityId)?.optJSONArray("aliases").strings()
     }
 
+    /**
+     * Rohdaten der Registry für die Geräte-Freigabe. Entitäten ohne Registry-Eintrag (z. B. aus YAML ohne
+     * unique_id) kommen aus den Zuständen dazu, ohne Raum.
+     */
+    private fun accessCatalog(floors: JSONArray, areas: JSONArray, devices: JSONArray, entities: JSONArray, states: Map<String, JSONObject>): AccessCatalog {
+        val deviceList = buildList {
+            devices.forEachObject { d ->
+                val name = d.optStringOrNull("name_by_user") ?: d.optStringOrNull("name") ?: d.getString("id")
+                add(AccessDevice(d.getString("id"), name, d.optStringOrNull("area_id")))
+            }
+        }
+        val deviceNames = deviceList.associate { it.id to it.name }
+        val sources = LinkedHashMap<String, AccessEntitySource>()
+        entities.forEachObject { e ->
+            val id = e.getString("entity_id")
+            val deviceId = e.optStringOrNull("device_id")
+            val own = e.optStringOrNull("name") ?: e.optStringOrNull("original_name")
+            val name = states[id]?.let(::friendlyName)
+                ?: listOfNotNull(deviceId?.let(deviceNames::get).takeIf { e.optBoolean("has_entity_name") }, own).joinToString(" ").ifBlank { id.substringAfter('.') }
+            sources[id] = AccessEntitySource(
+                id = id,
+                name = name,
+                areaId = e.optStringOrNull("area_id"),
+                deviceId = deviceId,
+                deviceClass = e.optStringOrNull("device_class") ?: e.optStringOrNull("original_device_class")
+                    ?: states[id]?.optJSONObject("attributes")?.optStringOrNull("device_class"),
+                hidden = !e.isNull("hidden_by"),
+                disabled = !e.isNull("disabled_by"),
+                category = e.optStringOrNull("entity_category"),
+            )
+        }
+        states.forEach { (id, state) ->
+            if (id !in sources) {
+                sources[id] = AccessEntitySource(id, friendlyName(state), deviceClass = state.optJSONObject("attributes")?.optStringOrNull("device_class"))
+            }
+        }
+        return AccessCatalog(
+            floors = buildList {
+                floors.forEachObject { f -> add(AccessFloor(f.getString("floor_id"), f.getString("name"), if (f.isNull("level")) null else f.optInt("level"))) }
+            },
+            areas = buildList { areas.forEachObject { add(AccessArea(it.getString("area_id"), it.getString("name"), it.optStringOrNull("floor_id"))) } },
+            devices = deviceList,
+            entities = sources.values.toList(),
+        )
+    }
+
     /** Raum für Geräte ohne Bereich in Home Assistant („Weitere Geräte“). */
     const val NO_ROOM = "_none"
     private const val CONFIRM_TIMEOUT_MS = 5_000L
+    private const val SUN = "sun.sun"
     private val RegistryEvents = listOf("area_registry_updated", "device_registry_updated", "entity_registry_updated", "label_registry_updated")
     private const val COVER_SET_POSITION = 4
     private val FavoriteLabelNames = setOf("favorit", "favoriten", "favorite", "favorites", "home-dash", "homedash", "heimdash")
