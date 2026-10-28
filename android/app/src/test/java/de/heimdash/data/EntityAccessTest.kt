@@ -83,8 +83,24 @@ class EntityAccessTest {
     @Test
     fun `Suche über Name, Entity-ID und Gerät`() {
         assertEquals(listOf("light.decke"), catalog.filter("decken", emptySet(), false).flatMap { it.entries }.map { it.id })
-        assertEquals(listOf("weather.home"), catalog.filter("weather.", emptySet(), false).flatMap { it.entries }.map { it.id })
-        assertEquals(setOf("media_player.tv", "sensor.tv_temperatur"), catalog.filter("fernseher", emptySet(), false).flatMap { it.entries }.map { it.id }.toSet())
+        assertEquals(listOf("weather.home"), catalog.filter("weather.", emptySet(), true).flatMap { it.entries }.map { it.id })
+        assertEquals(setOf("media_player.tv", "sensor.tv_temperatur"), catalog.filter("fernseher", emptySet(), true).flatMap { it.entries }.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `Standardmäßig nur steuerbare Typen, Sensoren und Wetter erst mit Alle anzeigen`() {
+        val ids = catalog.filter("", emptySet(), showAll = false).flatMap { it.entries }.map { it.id }
+        assertFalse("sensor.tv_temperatur" in ids || "weather.home" in ids)
+        assertTrue("light.decke" in ids && "scene.abend" in ids)
+    }
+
+    @Test
+    fun `Technische Namen werden lesbar, Gerätename nur bei mehreren Entitäten`() {
+        assertEquals("Kueche licht 2", AccessCatalog.readableName("", "light.kueche_licht_2", null))
+        assertEquals("Stehlampe", AccessCatalog.readableName("light.x", "light.x", "Stehlampe"))
+        assertEquals("Deckenlicht", AccessCatalog.readableName("Deckenlicht", "light.decke", null))
+        assertEquals("Fernseher", catalog.entries.single { it.id == "sensor.tv_temperatur" }.deviceName)
+        assertEquals(null, catalog.entries.single { it.id == "light.hub" }.deviceName)
     }
 
     @Test

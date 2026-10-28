@@ -149,7 +149,7 @@ private fun JSONObject.ids(key: String): List<String> = when (val v = opt(key)) 
 // region Katalog für die Auswahl
 
 /** Typen für die Filter-Chips, nach Domain und device_class. */
-enum class AccessType(val label: String) {
+enum class AccessType(val label: String, val controllable: Boolean = true) {
     Light("Lichter"),
     Switch("Schalter"),
     Outlet("Steckdosen"),
@@ -159,9 +159,9 @@ enum class AccessType(val label: String) {
     Media("Medienplayer"),
     Lock("Schlösser"),
     Scene("Szenen"),
-    Sensor("Sensoren"),
-    Info("Wetter & Kalender"),
-    Other("Sonstiges");
+    Sensor("Sensoren", controllable = false),
+    Info("Wetter & Kalender", controllable = false),
+    Other("Sonstiges", controllable = false);
 
     companion object {
         fun of(domain: String, deviceClass: String?): AccessType = when (domain) {
@@ -209,6 +209,9 @@ data class AccessEntry(
     val secondary: Boolean,
 ) {
     val domain get() = id.substringBefore('.')
+
+    /** Ohne „Alle anzeigen“ nur Steuerbares, nichts Verstecktes oder Diagnostisches. */
+    val shownByDefault get() = !secondary && type.controllable
     internal val searchKey = "${name.lowercase(Locale.GERMAN)} ${id.lowercase(Locale.ROOT)} ${deviceName.orEmpty().lowercase(Locale.GERMAN)}"
 }
 
@@ -241,16 +244,21 @@ class AccessCatalog(
         )
         .map { AccessRoom(it.id, it.name, floorById[it.floorId]?.name) } + AccessRoom(NoRoom, "Ohne Raum")
 
+    private val perDevice = entities.groupingBy { it.deviceId }.eachCount()
+
     val entries: List<AccessEntry> = entities.map { e ->
         val device = e.deviceId?.let(deviceById::get)
         // Wie in Home Assistant: die Zuordnung der Entität hat Vorrang vor der ihres Geräts.
         val area = (e.areaId ?: device?.areaId)?.takeIf { it in areaIds } ?: NoRoom
         AccessEntry(
             id = e.id,
-            name = e.name,
+            name = readableName(e.name, e.id, device?.name),
             roomId = area,
             type = AccessType.of(e.id.substringBefore('.'), e.deviceClass),
-            deviceName = device?.name?.takeIf { it.isNotBlank() && it != e.name },
+            // Gerätename nur als Kontext, wenn das Gerät mehrere Entitäten hat und der Name ihn nicht schon nennt.
+            deviceName = device?.name?.takeIf { d ->
+                d.isNotBlank() && (perDevice[device.id] ?: 0) > 1 && !e.name.contains(d, ignoreCase = true)
+            },
             secondary = e.hidden || e.disabled || e.category != null,
         )
     }.sortedWith(compareBy<AccessEntry, String>(String.CASE_INSENSITIVE_ORDER) { it.deviceName ?: it.name }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
@@ -275,7 +283,7 @@ class AccessCatalog(
         val words = query.trim().lowercase(Locale.GERMAN).split(' ').filter { it.isNotEmpty() }
         return rooms.mapNotNull { room ->
             val shown = entriesIn(room.id).filter { e ->
-                (showAll || !e.secondary) && (types.isEmpty() || e.type in types) && words.all { it in e.searchKey }
+                (showAll || e.shownByDefault) && (types.isEmpty() || e.type in types) && words.all { it in e.searchKey }
             }
             shown.takeIf { it.isNotEmpty() }?.let { AccessGroup(room, it) }
         }
@@ -296,6 +304,14 @@ class AccessCatalog(
 
     companion object {
         const val NoRoom = "_none"
+
+        /** Leere oder technische Namen („kueche_licht_2“) lesbar machen, notfalls mit dem Gerätenamen. */
+        fun readableName(name: String, entityId: String, deviceName: String?): String {
+            val objectId = entityId.substringAfter('.')
+            if (name.isNotBlank() && name != objectId && name != entityId) return name
+            if (!deviceName.isNullOrBlank()) return deviceName
+            return objectId.replace('_', ' ').trim().replaceFirstChar { it.titlecase(Locale.GERMAN) }.ifEmpty { entityId }
+        }
         val ControllableDomains = setOf(
             "light", "switch", "input_boolean", "cover", "climate", "fan", "humidifier", "water_heater",
             "lock", "media_player", "camera", "vacuum", "valve", "scene", "script",

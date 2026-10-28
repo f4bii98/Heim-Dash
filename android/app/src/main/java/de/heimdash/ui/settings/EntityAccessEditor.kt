@@ -34,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,6 +48,10 @@ import de.heimdash.data.AccessRules
 import de.heimdash.data.AccessType
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
+import de.heimdash.ui.components.SelectableEntityRow
+import de.heimdash.ui.components.SelectionCheck
+import de.heimdash.ui.components.SelectionChip
+import de.heimdash.ui.components.icon
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.Dispatchers
@@ -84,8 +87,8 @@ fun EntityAccessEditor(modifier: Modifier = Modifier) {
     val groups by produceState(emptyList<AccessGroup>(), catalog, query, types, showAll) {
         value = withContext(Dispatchers.Default) { catalog.filter(query, types, showAll) }
     }
-    val presentTypes = remember(catalog) { AccessType.entries.filter { t -> catalog.entries.any { it.type == t } } }
-    val counted = remember(catalog, showAll) { catalog.entries.filter { showAll || !it.secondary } }
+    val presentTypes = remember(catalog, showAll) { AccessType.entries.filter { t -> (showAll || t.controllable) && catalog.entries.any { it.type == t } } }
+    val counted = remember(catalog, showAll) { catalog.entries.filter { showAll || it.shownByDefault } }
     val allowedCount = remember(counted, rules) { counted.count { rules.allows(it.id, catalog.areaOf(it.id)) } }
 
     // Änderungen lesen die Regeln erst beim Antippen, damit gemerkte Rückrufe nie mit altem Stand arbeiten.
@@ -95,33 +98,35 @@ fun EntityAccessEditor(modifier: Modifier = Modifier) {
     val onWholeRoom = remember(catalog) { { area: String, on: Boolean -> edit { AccessEdits.setWholeRoom(it, catalog, area, on) } } }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Field(query, { query = it.take(80) }, "Suchen nach Name oder Entity-ID", KeyboardType.Text, onDone = {})
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item(key = "_all") { SelectionChip("Alle Typen", types.isEmpty()) { types = emptySet() } }
+            items(presentTypes, key = { it.name }) { t ->
+                SelectionChip(t.label, t in types, icon = t.icon()) { types = if (t in types) types - t else types + t }
+            }
+            item(key = "_hidden") { SelectionChip("Alle anzeigen", showAll, icon = R.drawable.ic_visibility) { showAll = !showAll } }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("$allowedCount von ${counted.size} freigegeben", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                if (!rules.configured) Text("Noch keine Auswahl – das Tablet sieht alles.", fontSize = 15.sp, color = HdColors.TextSecondary)
+                Text("$allowedCount von ${counted.size} ausgewählt", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (!rules.configured) "Noch keine Auswahl – das Tablet sieht alles." else if (showAll) "Alle Typen, auch Sensoren und Verstecktes" else "Nur steuerbare Geräte",
+                    fontSize = 14.sp,
+                    color = HdColors.TextSecondary,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val shown = groups.flatMap { it.entries }
-                AccessChip("Alle", false) { onEntries(shown, true) }
-                AccessChip("Keine", false) { onEntries(shown, false) }
-                AccessChip("Empfohlen", false) { EntityAccess.update(catalog.recommended()) }
+                SelectionChip("Alle", false) { onEntries(shown, true) }
+                SelectionChip("Keine", false) { onEntries(shown, false) }
+                SelectionChip("Empfohlen", false) { EntityAccess.update(catalog.recommended()) }
             }
-        }
-        Field(query, { query = it.take(80) }, "Suchen nach Name oder Entity-ID", KeyboardType.Text, onDone = {})
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "_all") { AccessChip("Alle Typen", types.isEmpty()) { types = emptySet() } }
-            items(presentTypes, key = { it.name }) { t ->
-                AccessChip(t.label, t in types) { types = if (t in types) types - t else types + t }
-            }
-            item(key = "_hidden") { AccessChip("Alle anzeigen", showAll, icon = R.drawable.ic_visibility) { showAll = !showAll } }
         }
         if (groups.isEmpty()) {
             Text("Nichts gefunden.", fontSize = 17.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(8.dp))
         }
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.06f)),
-            contentPadding = PaddingValues(vertical = 6.dp),
-        ) {
+        // Jeder Raum ist eine eigene Karte: Kopf oben gerundet, Einträge darunter, der letzte unten gerundet.
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 12.dp)) {
             var floor: String? = null
             groups.forEach { group ->
                 val room = group.room
@@ -133,7 +138,7 @@ fun EntityAccessEditor(modifier: Modifier = Modifier) {
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = HdColors.TextSecondary,
-                            modifier = Modifier.padding(start = 22.dp, top = 14.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp),
                         )
                     }
                 }
@@ -141,40 +146,44 @@ fun EntityAccessEditor(modifier: Modifier = Modifier) {
                 val isArea = room.id != AccessCatalog.NoRoom
                 val whole = isArea && room.id in rules.areas
                 val selected = group.entries.count { rules.allows(it.id, catalog.areaOf(it.id)) }
+                val all = selected == group.entries.size
                 val open = query.isNotBlank() || expanded[room.id] == true
                 item(key = "room:${room.id}", contentType = "room") {
-                    RoomRow(
+                    RoomHeader(
                         name = room.name,
-                        subtitle = "$selected von ${group.entries.size}" + if (whole) " · ganzer Raum" else "",
-                        state = when (selected) {
-                            0 -> ToggleableState.Off
-                            group.entries.size -> ToggleableState.On
-                            else -> ToggleableState.Indeterminate
-                        },
+                        count = "$selected von ${group.entries.size} ausgewählt" + if (whole) " · ganzer Raum" else "",
+                        checked = all,
                         open = open,
                         onOpen = { expanded[room.id] = !open },
-                        onToggle = { onEntries(group.entries, selected < group.entries.size) },
+                        // Antippen wählt alle an; sind schon alle gewählt, alle ab.
+                        onToggle = { onEntries(group.entries, !all) },
                     )
                 }
                 if (open) {
                     if (isArea) {
                         item(key = "whole:${room.id}", contentType = "whole") {
-                            WholeRoomRow(whole) { onWholeRoom(room.id, !whole) }
+                            Box(Modifier.background(CardFill)) {
+                                SelectableEntityRow(R.drawable.ic_home, "Auch künftige Geräte in diesem Raum", "Neue Geräte aus Home Assistant automatisch freigeben", whole, { onWholeRoom(room.id, !whole) })
+                            }
                         }
                     }
                     items(group.entries, key = { it.id }, contentType = { "entry" }) { e ->
-                        EntryRow(e, rules.allows(e.id, catalog.areaOf(e.id)), onEntity)
+                        EntryRow(e, rules.allows(e.id, catalog.areaOf(e.id)), last = e === group.entries.last(), onToggle = onEntity)
                     }
                 }
+                item(key = "gap:${room.id}", contentType = "gap") { Spacer(Modifier.height(10.dp)) }
             }
         }
     }
 }
 
+private val CardFill = Color.White.copy(alpha = 0.08f)
+
 @Composable
-private fun RoomRow(name: String, subtitle: String, state: ToggleableState, open: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
+private fun RoomHeader(name: String, count: String, checked: Boolean, open: Boolean, onOpen: () -> Unit, onToggle: () -> Unit) {
+    val shape = if (open) RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp) else RoundedCornerShape(22.dp)
     Row(
-        Modifier.fillMaxWidth().pressable(pressedScale = 0.99f, onClick = onOpen).padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().clip(shape).background(CardFill).pressable(pressedScale = 0.99f, onClick = onOpen).padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -185,89 +194,25 @@ private fun RoomRow(name: String, subtitle: String, state: ToggleableState, open
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, fontSize = 14.sp, color = HdColors.TextSecondary)
+            Text(name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(count, fontSize = 14.sp, color = HdColors.TextSecondary)
         }
-        Box(Modifier.clip(CircleShape).pressable(onClick = onToggle).padding(10.dp)) { AccessCheck(state) }
+        Box(Modifier.clip(CircleShape).pressable(onClick = onToggle).padding(10.dp)) { SelectionCheck(checked, 30.dp) }
     }
 }
 
 @Composable
-private fun WholeRoomRow(on: Boolean, onToggle: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().pressable(pressedScale = 0.99f, onClick = onToggle).padding(start = 56.dp, end = 22.dp, top = 6.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Raum komplett freigeben", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            Text("Auch Geräte, die später in Home Assistant dazukommen", fontSize = 14.sp, color = HdColors.TextSecondary)
-        }
-        AccessCheck(if (on) ToggleableState.On else ToggleableState.Off, size = 24)
-    }
-}
-
-@Composable
-private fun EntryRow(entry: AccessEntry, checked: Boolean, onToggle: (String, Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().pressable(pressedScale = 0.99f, onClick = { onToggle(entry.id, !checked) }).padding(start = 56.dp, end = 22.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                entry.name,
-                fontSize = 17.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = if (entry.secondary) HdColors.TextSecondary else Color.White,
-            )
-            Text(
-                listOfNotNull(entry.deviceName, entry.id).joinToString(" · "),
-                fontSize = 13.sp,
-                color = HdColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        AccessCheck(if (checked) ToggleableState.On else ToggleableState.Off, size = 24)
-    }
-}
-
-/** Rundes Häkchen wie bei iOS; [ToggleableState.Indeterminate] als Strich für „teilweise“. */
-@Composable
-private fun AccessCheck(state: ToggleableState, size: Int = 28) {
-    val on = state != ToggleableState.Off
-    Box(
-        Modifier
-            .size(size.dp)
-            .clip(CircleShape)
-            .background(if (on) SetupBlue else Color.White.copy(alpha = 0.14f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        when (state) {
-            ToggleableState.On -> Icon(painterResource(R.drawable.ic_check), contentDescription = "Freigegeben", tint = Color.White, modifier = Modifier.size((size * 0.7f).dp))
-            ToggleableState.Indeterminate -> Box(Modifier.width((size * 0.45f).dp).height(3.dp).clip(CircleShape).background(Color.White))
-            ToggleableState.Off -> Unit
-        }
-    }
-}
-
-@Composable
-private fun AccessChip(label: String, active: Boolean, icon: Int? = null, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .clip(CircleShape)
-            .background(if (active) HdColors.TileOn else Color.White.copy(alpha = 0.12f))
-            .pressable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val color = if (active) HdColors.TextOnLight else Color.White
-        if (icon != null) {
-            Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = color)
+private fun EntryRow(entry: AccessEntry, checked: Boolean, last: Boolean, onToggle: (String, Boolean) -> Unit) {
+    val shape = if (last) RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp) else RoundedCornerShape(0.dp)
+    Box(Modifier.clip(shape).background(CardFill).padding(bottom = if (last) 6.dp else 0.dp)) {
+        SelectableEntityRow(
+            icon = entry.type.icon(),
+            name = entry.name,
+            detail = listOfNotNull(entry.deviceName, entry.id).joinToString(" · "),
+            checked = checked,
+            onClick = { onToggle(entry.id, !checked) },
+            dimmed = entry.secondary,
+        )
     }
 }
 
@@ -276,7 +221,7 @@ internal fun accessSummary(): String {
     val catalog = HomeAssistant.accessCatalog
     if (!EntityAccess.configured) return "Noch keine Auswahl – alle Geräte sichtbar"
     if (catalog == null) return "${EntityAccess.rules.value.entities.size} Entitäten freigegeben"
-    val visible = catalog.entries.filter { !it.secondary }
+    val visible = catalog.entries.filter { it.shownByDefault }
     val allowed = visible.count { EntityAccess.isAllowed(it.id) }
     return "$allowed von ${visible.size} freigegeben"
 }
