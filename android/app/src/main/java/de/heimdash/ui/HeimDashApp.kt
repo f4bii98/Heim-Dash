@@ -558,9 +558,6 @@ private fun HeimDashContent(homePresses: Int) {
                     .fillMaxSize()
                     .graphicsLayer {
                         renderEffect = if (dim > 0.01f && launcher.value < 0.001f) nightFilter(dim) else null
-                        val (dx, dy) = if (dimmed) BurnInShift[burnInStep % BurnInShift.size] else 0 to 0
-                        translationX = dx.dp.toPx()
-                        translationY = dy.dp.toPx()
                     }
                     .drawBehind { backdrop.sharp?.let { drawImage(it) } }
                     .drawWithContent {
@@ -601,7 +598,13 @@ private fun HeimDashContent(homePresses: Int) {
                     userScrollEnabled = !launcherVisible,
                     // Nachbarn bleiben komponiert, damit sie im Bearbeiten-Modus hervorschauen können.
                     beyondViewportPageCount = 1,
-                    modifier = Modifier.fillMaxSize(),
+                    // Gegen Einbrennen wandert nur der Inhalt; der Hintergrund bleibt stehen, sonst blitzt
+                    // am Rand ein ungefilterter Streifen des Hintergrunds hervor.
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        val (dx, dy) = if (dimmed) BurnInShift[burnInStep % BurnInShift.size] else 0 to 0
+                        translationX = dx.dp.toPx()
+                        translationY = dy.dp.toPx()
+                    },
                 ) { page ->
                     Box(Modifier.fillMaxSize()) {
                         val shape = RoundedCornerShape(44.dp)
