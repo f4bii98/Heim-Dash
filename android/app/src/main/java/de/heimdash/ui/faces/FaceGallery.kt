@@ -92,7 +92,6 @@ fun FaceContent(
     onOpenApp: (AppId) -> Unit = {},
     widgetSlot: Int? = null,
     onWidgetSlot: ((Int) -> Unit)? = null,
-    onOpenApp: (AppId) -> Unit = {},
 ) {
     val now by rememberNow()
     val color = resolveFaceColor(config.color, now)
