@@ -53,6 +53,7 @@ import de.heimdash.data.clockText
 import de.heimdash.data.WeatherService
 import de.heimdash.data.formatTemp
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.launcher.AppId
 import de.heimdash.ui.theme.HeimDashTheme
 import de.heimdash.ui.theme.InterDisplay
 import de.heimdash.ui.weather.WeatherGlyph
@@ -75,6 +76,7 @@ private val SlotShape = RoundedCornerShape(SlotRadius)
  * mit einer einstellbaren Akzentfarbe (Standard Gelb). Leere Plätze sind auf dem Face unsichtbar.
  * Belegt werden sie wie bei Apple über langes Drücken → Anpassen → Widgets: dort sind alle Plätze
  * umrandet, leere mit Plus, [selected] ist der gewählte und [onSlot] macht sie antippbar.
+ * Außerhalb des Editors öffnet Antippen eines Widgets die passende App über [onOpenApp].
  */
 @Composable
 fun WidgetsFace(
@@ -84,6 +86,7 @@ fun WidgetsFace(
     modifier: Modifier = Modifier,
     selected: Int? = null,
     onSlot: ((Int) -> Unit)? = null,
+    onOpenApp: (AppId) -> Unit = {},
 ) {
     val accent = color?.base ?: DefaultAccent
     val editing = onSlot != null
@@ -108,7 +111,13 @@ fun WidgetsFace(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .then(if (onSlot != null) Modifier.pressable(pressedScale = 0.97f) { onSlot(slot) } else Modifier)
+                            .then(
+                                when {
+                                    onSlot != null -> Modifier.pressable(pressedScale = 0.97f) { onSlot(slot) }
+                                    kind != null -> Modifier.pressable(pressedScale = 0.97f) { onOpenApp(kind.app) }
+                                    else -> Modifier
+                                },
+                            )
                             .then(
                                 if (!editing) Modifier
                                 else if (kind == null) Modifier.dashed(outline)
@@ -126,6 +135,16 @@ fun WidgetsFace(
             }
         }
     }
+}
+
+/** App, die ein Widget beim Antippen öffnet. */
+private val WidgetKind.app get() = when (this) {
+    WidgetKind.Date, WidgetKind.Events -> AppId.Calendar
+    WidgetKind.Clock, WidgetKind.WorldClock -> AppId.WorldClock
+    WidgetKind.Music -> AppId.Music
+    WidgetKind.Weather -> AppId.Weather
+    WidgetKind.Home -> AppId.Home
+    WidgetKind.Timer -> AppId.Timer
 }
 
 /** Gestrichelter Rahmen für leere Plätze im Editor. */

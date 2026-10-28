@@ -35,6 +35,7 @@ object MusicServices {
         DirectMusic.init(context)
         Spotify.init(context)
         preferred = MusicService.entries.firstOrNull { it.name == prefs.getString("service", null) } ?: MusicService.YouTubeMusic
+        LastPlayed.init(context)
     }
 
     fun select(service: MusicService) {
