@@ -908,8 +908,8 @@ private fun HeimDashContent(homePresses: Int) {
                     )
                 }
             }
-            // Das Sprach-Overlay zieht seine Abdunklung selbst vom oberen Rand herunter. Es liegt oben, damit
-            // Auswahlknöpfe in der Blase Taps bekommen; alles andere geht an die Fläche darunter (Tippen schließt).
+            // Das Sprach-Overlay zeichnet Leuchtrand und Abdunklung selbst. Es liegt oben, damit Text und
+            // Auswahlknöpfe Taps bekommen; alles andere geht an die Fläche darunter (Tippen schließt).
             if (!controls) VoiceOverlay(progress = { panel.value }, assistant = assistant, onClose = { panel.settle(0f) })
         }
 
