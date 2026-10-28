@@ -131,6 +131,8 @@ import de.heimdash.assistant.AndroidVoiceOutput
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.VoicePrefs
 import de.heimdash.assistant.wake.WakeWordEngine
+import de.heimdash.identity.FaceIdentity
+import de.heimdash.ui.components.CameraIndicator
 import de.heimdash.ui.settings.AppPicker
 import de.heimdash.ui.settings.SettingsApp
 import de.heimdash.data.AppUpdate
@@ -344,6 +346,14 @@ private fun HeimDashContent(homePresses: Int) {
             panel.settle(1f)
         }
     }
+
+    // Gesichtserkennung: Kamera nur, solange HeimDash sichtbar ist; abgedunkelt pausiert sie nach einer Weile.
+    val identity = remember { FaceIdentity.of(appContext) }
+    LifecycleStartEffect(identity) {
+        identity.setVisible(true)
+        onStopOrDispose { identity.setVisible(false) }
+    }
+    LaunchedEffect(identity) { snapshotFlow { dimmed }.collect(identity::setDimmed) }
 
     // Ruhe: erst zurück zu den Faces, dann abdunkeln. Jede Berührung startet die Zählung neu.
     LaunchedEffect(lastTouch) {
@@ -954,6 +964,7 @@ private fun HeimDashContent(homePresses: Int) {
         ) {
             DoorbellView(home, onClose = { ringing = false })
         }
+        CameraIndicator(identity.cameraActive)
     }
 }
 
