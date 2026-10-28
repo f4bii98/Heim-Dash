@@ -42,11 +42,11 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
-import de.heimdash.data.DeviceKind
 import de.heimdash.data.FaceColor
 import de.heimdash.data.FaceFont
 import de.heimdash.data.HomeState
 import de.heimdash.data.WeatherService
+import de.heimdash.data.faceDevices
 import de.heimdash.ui.components.BackdropHost
 import de.heimdash.ui.cameras.CameraFeed
 import de.heimdash.ui.cameras.camera
@@ -76,11 +76,13 @@ private data class Cell(val x: Int, val y: Int, val w: Int = 1, val h: Int = 1)
 /**
  * Face mit fester Kachelgröße: Thermostat (2×2), Uhr, Kamera, Wetter, Datum und Lieblingsgeräte.
  * Die Spaltenzahl ergibt sich aus dem Seitenverhältnis, die Zeilen sind immer drei.
+ * [selection] legt die Geräte fest (siehe [faceDevices]); was nicht mehr passt, bleibt weg.
  */
 @Composable
 fun ModularFace(
     home: HomeState,
     modifier: Modifier = Modifier,
+    selection: List<String> = emptyList(),
     onOpenLevel: (String) -> Unit = {},
     onOpenCamera: (String) -> Unit = {},
 ) {
@@ -101,13 +103,12 @@ fun ModularFace(
             for (yy in c.y until c.y + c.h) for (xx in c.x until c.x + c.w) occupied[yy][xx] = true
             return c
         }
-        val thermostat = home.devices.firstOrNull { it.kind == DeviceKind.Climate && it.favorite }
+        val (thermostat, favorites) = faceDevices(home.devices, selection)
         val thermoCell = thermostat?.let { take(Cell(0, 0, 2, 2)) }
         val clockCell = take(Cell(2, 0))
         val cameraCell = take(Cell(2, 1))
         val weatherCell = if (columns >= 5) take(Cell(3, 0, 2, 1)) else take(Cell(columns - 1, 0))
         val dateCell = if (columns >= 6) take(Cell(5, 0)) else null
-        val favorites = home.devices.filter { it.favorite && it.kind != DeviceKind.Climate }
         val favCells = buildList {
             for (yy in 0 until rows) for (xx in 0 until columns) if (!occupied[yy][xx]) add(Cell(xx, yy))
         }.zip(favorites)
