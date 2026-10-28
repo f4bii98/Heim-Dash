@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.data.DeviceKind
+import de.heimdash.data.HaCamera
+import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
 import de.heimdash.data.statusText
 import de.heimdash.ui.components.LocalReducedMotion
@@ -86,7 +88,8 @@ sealed interface CameraShortcut {
 }
 
 /**
- * Demo-Kamera. [lightId] ist das Licht, das im Bild leuchtet, [lamp] seine Lage (Anteile der Bildfläche).
+ * Demo-Kamera oder Kamera aus Home Assistant. Bei der Demo ist [lightId] das Licht, das im Bild leuchtet,
+ * [lamp] seine Lage (Anteile der Bildfläche).
  */
 data class Camera(
     val id: String,
@@ -95,7 +98,10 @@ data class Camera(
     val lightId: String?,
     val lamp: Offset,
     val shortcuts: List<CameraShortcut>,
-)
+) {
+    /** Echte Kamera: das Bild kommt über `camera_proxy` statt gemalt. */
+    val isHomeAssistant get() = id.startsWith("camera.")
+}
 
 val DemoCameras = listOf(
     Camera("door", "Haustür", CameraScene.Porch, "l8", Offset(0.9f, 0.2f), listOf(CameraShortcut.Device("l8"), CameraShortcut.Buzzer, CameraShortcut.Device("k1"))),
@@ -104,7 +110,14 @@ val DemoCameras = listOf(
     Camera("terrace", "Terrasse", CameraScene.Terrace, "l9", Offset(0.5f, 0.12f), listOf(CameraShortcut.Device("l9"), CameraShortcut.Device("b1"))),
 )
 
-fun camera(id: String) = DemoCameras.firstOrNull { it.id == id } ?: DemoCameras.first()
+private fun haCamera(c: HaCamera) = Camera(c.id, c.name, CameraScene.Porch, null, Offset.Zero, emptyList())
+
+/** Kameras für Kacheln und Raster: mit Home Assistant dessen Kameras, sonst die Demo. */
+fun cameraList(): List<Camera> = if (HomeAssistant.configured) HomeAssistant.cameras.map(::haCamera) else DemoCameras
+
+fun camera(id: String) = cameraList().firstOrNull { it.id == id }
+    ?: DemoCameras.firstOrNull { it.id == id }
+    ?: if (id.startsWith("camera.")) haCamera(HaCamera(id, id.substringAfter('.'), true)) else DemoCameras.first()
 
 private val stamp = DateTimeFormatter.ofPattern("dd.MM.yyyy  HH:mm:ss")
 private val Navy = Color(0xFF0D1626)
@@ -117,6 +130,12 @@ private val Navy = Color(0xFF0D1626)
  */
 @Composable
 fun CameraFeed(camera: Camera, home: HomeState, modifier: Modifier = Modifier, showStamp: Boolean = true) {
+    if (camera.isHomeAssistant) {
+        // Vollansicht fast live, Kacheln ruhiger und kleiner dekodiert
+        if (showStamp) CameraSnapshot(camera.id, modifier, refreshMs = 2_000, maxSize = 1600)
+        else CameraSnapshot(camera.id, modifier)
+        return
+    }
     val reduced = LocalReducedMotion.current
     val sway = if (reduced) remember { mutableStateOf(0f) } else
         rememberInfiniteTransition(label = "sway").animateFloat(0f, 1f, infiniteRepeatable(tween(6_000), RepeatMode.Restart), label = "phase")
@@ -286,8 +305,15 @@ private fun DrawScope.drawTerrace(t: Float) {
 /** Raster mit allen Kameras; Antippen öffnet die Vollansicht. */
 @Composable
 fun CameraGrid(home: HomeState, onOpen: (Camera) -> Unit, modifier: Modifier = Modifier, gap: Dp = 14.dp) {
+    val cameras = cameraList()
+    if (cameras.isEmpty()) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("Keine Kameras in Home Assistant", fontSize = 20.sp, color = HdColors.TextSecondary)
+        }
+        return
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-        DemoCameras.chunked(2).forEach { row ->
+        cameras.chunked(2).forEach { row ->
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 row.forEach { cam ->
                     Box(
@@ -342,7 +368,8 @@ fun CameraBrowser(home: HomeState, initial: String?, onClose: () -> Unit, modifi
                         Spacer(Modifier.width(18.dp))
                         Column {
                             Text("Kameras", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                            Text("${DemoCameras.size} Kameras · Demo-Bilder", fontSize = 16.sp, color = HdColors.TextSecondary)
+                            val count = cameraList().size
+                            Text(if (HomeAssistant.configured) "$count Kameras" else "$count Kameras · Demo-Bilder", fontSize = 16.sp, color = HdColors.TextSecondary)
                         }
                     }
                     Spacer(Modifier.height(18.dp))

@@ -146,6 +146,7 @@ import de.heimdash.data.FaceConfig
 import de.heimdash.data.FaceStore
 import de.heimdash.ui.calendar.CalendarApp
 import de.heimdash.ui.cameras.CameraBrowser
+import de.heimdash.ui.cameras.LocalCamerasLive
 import de.heimdash.ui.faces.AddFaceSheet
 import de.heimdash.ui.faces.FaceContent
 import de.heimdash.ui.faces.FaceEditor
@@ -628,7 +629,11 @@ private fun HeimDashContent(homePresses: Int) {
                                 .windowInsetsPadding(WindowInsets.safeDrawing),
                         ) {
                             faces.getOrNull(page)?.let { config ->
-                                FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it })
+                                // Kamerabilder laden nur nach, solange dieses Face zu sehen und der Bildschirm nicht abgedunkelt ist.
+                                val camerasLive = page == pager.settledPage && !dimmed && !launcherVisible && !overlayOpen && openApp == null
+                                CompositionLocalProvider(LocalCamerasLive provides camerasLive) {
+                                    FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it })
+                                }
                             }
                         }
                         if (editingFaces) {

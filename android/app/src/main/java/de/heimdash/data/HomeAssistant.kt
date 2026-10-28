@@ -75,6 +75,10 @@ object HomeAssistant : HomeRemote {
     var calendarEntities by mutableStateOf<List<Pair<String, String>>>(emptyList())
         private set
 
+    /** `camera.*`-Entitäten; bleiben bei kurzen Verbindungsabbrüchen stehen, damit die Kacheln nicht verschwinden. */
+    var cameras by mutableStateOf<List<HaCamera>>(emptyList())
+        private set
+
     /** Echos aus der Alexa-Integration, an die das Tablet per Bluetooth Ton schicken kann. */
     var echos by mutableStateOf<List<Echo>>(emptyList())
         private set
@@ -135,6 +139,7 @@ object HomeAssistant : HomeRemote {
         calendarEntities = emptyList()
         Calendars.onHomeAssistantChanged()
         echos = emptyList()
+        cameras = emptyList()
         HaMusic.clear()
         TabletAudio.stop()
         status = HaStatus.Off
@@ -202,7 +207,18 @@ object HomeAssistant : HomeRemote {
         return entityIds.associateWith { response.optJSONObject(it)?.optJSONArray("events") ?: JSONArray() }
     }
 
-    suspend fun musicArtwork(path: String): ImageBitmap? {
+    suspend fun musicArtwork(path: String): ImageBitmap? = image(path, maxSize = 512, maxBytes = 4 * 1024 * 1024)
+
+    /**
+     * Standbild einer Kamera über `camera_proxy`, auf höchstens [maxSize] Pixel Kantenlänge verkleinert.
+     * Die Breite geht als Wunsch mit, damit Integrationen, die das können, gleich ein kleineres Bild schicken.
+     * Null, wenn die Kamera nicht antwortet.
+     */
+    suspend fun cameraSnapshot(entityId: String, maxSize: Int): ImageBitmap? =
+        image("/api/camera_proxy/$entityId?width=$maxSize", maxSize, maxBytes = 8 * 1024 * 1024, opaque = true)
+
+    /** Lädt ein Bild von Home Assistant und dekodiert es verkleinert; [opaque] spart bei JPEGs die Hälfte des Speichers. */
+    private suspend fun image(path: String, maxSize: Int, maxBytes: Int, opaque: Boolean = false): ImageBitmap? {
         val creds = freshCredentials() ?: return null
         val base = creds.url.toHttpUrlOrNull() ?: return null
         val url = base.resolve(path) ?: return null
@@ -220,14 +236,17 @@ object HomeAssistant : HomeRemote {
                         while (true) {
                             val count = input.read(chunk)
                             if (count < 0) break
-                            if (output.size() + count > 4 * 1024 * 1024) return@stream null
+                            if (output.size() + count > maxBytes) return@stream null
                             output.write(chunk, 0, count)
                         }
                         output.toByteArray()
                     } ?: return@use null
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                    val options = BitmapFactory.Options().apply { inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / 512).coerceAtLeast(1) }
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = (maxOf(bounds.outWidth, bounds.outHeight) / maxSize).coerceAtLeast(1)
+                        if (opaque) inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                    }
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
                 }
             }.getOrNull()
@@ -595,6 +614,7 @@ object HomeAssistant : HomeRemote {
                 .map { Scene(it.getString("entity_id"), friendlyName(it), sceneIcon(friendlyName(it)), registry.aliases(it.getString("entity_id"))) }
                 .sortedBy { it.name }
             echos = states.values.mapNotNull { registry.echo(it) }.sortedBy { it.name }
+            publishCameras()
             weatherEntities = states.values
                 .filter { it.getString("entity_id").startsWith("weather.") }
                 .map { it.getString("entity_id") to friendlyName(it) }
@@ -615,6 +635,14 @@ object HomeAssistant : HomeRemote {
             )
         }
 
+        private fun publishCameras() {
+            val list = states.values
+                .filter { it.getString("entity_id").startsWith("camera.") && registry.visible(it.getString("entity_id")) }
+                .map { HaCamera(it.getString("entity_id"), friendlyName(it), it.optString("state") != "unavailable") }
+                .sortedBy { it.name }
+            if (list != cameras) cameras = list
+        }
+
         private fun onStateChanged(data: JSONObject) {
             val id = data.optString("entity_id")
             val newState = data.optJSONObject("new_state")
@@ -626,6 +654,8 @@ object HomeAssistant : HomeRemote {
             val known = states.containsKey(id)
             states[id] = newState
             if (id.startsWith("media_player.")) HaMusic.publish(states.values, registry.platforms)
+            // Kameras melden sich hier ab und wieder an; das Bild selbst holt die Kachel.
+            if (id.startsWith("camera.") && known) publishCameras()
             // Der Zustand wechselt, wenn ein Termin beginnt oder endet – oft auch nach Änderungen.
             if (id.startsWith("calendar.") && known) Calendars.onHomeAssistantChanged()
             if (!known) return publish()
@@ -771,3 +801,6 @@ private inline fun JSONArray.forEachObject(action: (JSONObject) -> Unit) {
 private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { optString(it) }
 
 private fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
+
+/** Kamera aus Home Assistant; [available] ist falsch, solange sie als „unavailable“ gemeldet wird. */
+data class HaCamera(val id: String, val name: String, val available: Boolean)

@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -48,8 +49,10 @@ import de.heimdash.data.FaceFont
 import de.heimdash.data.HomeState
 import de.heimdash.data.WeatherService
 import de.heimdash.ui.components.BackdropHost
+import de.heimdash.data.MaxFaceCameras
+import de.heimdash.ui.cameras.Camera
 import de.heimdash.ui.cameras.CameraFeed
-import de.heimdash.ui.cameras.camera
+import de.heimdash.ui.cameras.cameraList
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.components.rememberBackdrop
@@ -74,13 +77,15 @@ private val longDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMA
 private data class Cell(val x: Int, val y: Int, val w: Int = 1, val h: Int = 1)
 
 /**
- * Face mit fester Kachelgröße: Thermostat (2×2), Uhr, Kamera, Wetter, Datum und Lieblingsgeräte.
+ * Face mit fester Kachelgröße: Thermostat (2×2), Uhr, Kameras, Wetter, Datum und Lieblingsgeräte.
  * Die Spaltenzahl ergibt sich aus dem Seitenverhältnis, die Zeilen sind immer drei.
+ * [cameraIds] kommt aus der Face-Konfiguration: null heißt die erste Kamera, leer heißt keine.
  */
 @Composable
 fun ModularFace(
     home: HomeState,
     modifier: Modifier = Modifier,
+    cameraIds: List<String>? = null,
     onOpenLevel: (String) -> Unit = {},
     onOpenCamera: (String) -> Unit = {},
 ) {
@@ -104,9 +109,14 @@ fun ModularFace(
         val thermostat = home.devices.firstOrNull { it.kind == DeviceKind.Climate && it.favorite }
         val thermoCell = thermostat?.let { take(Cell(0, 0, 2, 2)) }
         val clockCell = take(Cell(2, 0))
-        val cameraCell = take(Cell(2, 1))
+        val cameras = faceCameras(cameraIds)
+        val firstCameraCell = cameras.firstOrNull()?.let { take(Cell(2, 1)) }
         val weatherCell = if (columns >= 5) take(Cell(3, 0, 2, 1)) else take(Cell(columns - 1, 0))
         val dateCell = if (columns >= 6) take(Cell(5, 0)) else null
+        // Weitere Kameras rücken neben die erste, vor die Lieblingsgeräte: erst mittlere Reihe, dann unten, dann oben.
+        val cameraCells = listOfNotNull(firstCameraCell) + buildList {
+            for (yy in listOf(1, 2, 0)) for (xx in 0 until columns) if (!occupied[yy][xx]) add(Cell(xx, yy))
+        }.take((cameras.size - 1).coerceAtLeast(0)).mapNotNull { take(it) }
         val favorites = home.devices.filter { it.favorite && it.kind != DeviceKind.Climate }
         val favCells = buildList {
             for (yy in 0 until rows) for (xx in 0 until columns) if (!occupied[yy][xx]) add(Cell(xx, yy))
@@ -147,7 +157,9 @@ fun ModularFace(
                 )
             }
             clockCell?.let { c -> Place(c) { ClockTile(it) } }
-            cameraCell?.let { c -> Place(c) { CameraTile(home, it, onClick = { onOpenCamera("door") }) } }
+            cameraCells.zip(cameras).forEach { (c, cam) ->
+                Place(c) { CameraTile(cam, home, it, onClick = { onOpenCamera(cam.id) }) }
+            }
             weatherCell?.let { c -> Place(c) { WeatherTile(wide = c.w > 1, modifier = it) } }
             dateCell?.let { c -> Place(c) { DateTile(it) } }
             favCells.forEach { (c, device) ->
@@ -180,21 +192,30 @@ private fun ClockTile(modifier: Modifier) {
     }
 }
 
-/** Live-Bild der Haustür; Antippen öffnet die Kamera mit Kurzbefehlen. */
+/** Kameras des Home-Faces nach [ids]; unbekannte (etwa in Home Assistant gelöschte) fallen still heraus. */
 @Composable
-private fun CameraTile(home: HomeState, modifier: Modifier, onClick: () -> Unit) {
+private fun faceCameras(ids: List<String>?): List<Camera> {
+    val all = cameraList()
+    return if (ids == null) all.take(1) else ids.mapNotNull { id -> all.firstOrNull { it.id == id } }.take(MaxFaceCameras)
+}
+
+/** Bild einer Kamera; Antippen öffnet die Vollansicht mit Kurzbefehlen. */
+@Composable
+private fun CameraTile(camera: Camera, home: HomeState, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.pressable(pressedScale = 0.96f, onClick = onClick).clip(RoundedCornerShape(LocalDimens.current.tileRadius))) {
-        CameraFeed(camera("door"), home, Modifier.fillMaxSize(), showStamp = false)
+        CameraFeed(camera, home, Modifier.fillMaxSize(), showStamp = false)
         Text(
-            "Haustür",
+            camera.name,
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f))))
-                .padding(top = 18.dp, bottom = 12.dp),
+                .padding(start = 10.dp, end = 10.dp, top = 18.dp, bottom = 12.dp),
             fontSize = 15.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        Box(
+        // Echte Kameras zeigen Laden und Offline selbst; der rote Punkt gehört zum gemalten Demo-Bild.
+        if (!camera.isHomeAssistant) Box(
             Modifier.align(Alignment.TopStart).padding(10.dp).size(10.dp).clip(CircleShape).background(Color(0xFFFF3B30)),
         )
     }

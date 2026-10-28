@@ -16,8 +16,9 @@ enum class FaceKind(
     val colors: Boolean = false,
     val fonts: Boolean = false,
     val widgets: Boolean = false,
+    val cameras: Boolean = false,
 ) {
-    Home("Home"),
+    Home("Home", cameras = true),
     Widgets("Widgets", colors = true, widgets = true),
     Digital("Digital", colors = true, fonts = true),
     Stacked("Gestapelt", colors = true, fonts = true),
@@ -31,7 +32,7 @@ enum class FaceKind(
     Cameras("Kameras"),
     ;
 
-    val customizable get() = styles.isNotEmpty() || colors || fonts || widgets
+    val customizable get() = styles.isNotEmpty() || colors || fonts || widgets || cameras
 }
 
 /** Farbe eines Faces: [base] ist die Fläche oder bei Digitaluhren die Ziffernfarbe, [ink] die Schrift darauf. */
@@ -105,7 +106,23 @@ data class FaceConfig(
     val color: Int = ColorOriginal,
     val font: FaceFont = FaceFont.Standard,
     val widgets: List<WidgetKind?> = DefaultWidgets,
+    /** Kamera-Entitäten auf dem Face; null heißt automatisch (die erste Kamera), leer heißt keine. */
+    val cameras: List<String>? = null,
 )
+
+// ---------------------------------------------------------------- Kameras im Face
+
+/** Mehr Kamerakacheln passen nicht sinnvoll ins Home-Face. */
+const val MaxFaceCameras = 4
+
+/**
+ * Kameras werden als benanntes Zusatzfeld „cameras=a,b“ hinter den festen Feldern gespeichert,
+ * damit weitere Zusatzfelder ohne feste Position dazukommen können. Fehlt es, gilt automatisch.
+ */
+internal fun encodeFaceCameras(cameras: List<String>?): String? = cameras?.let { "cameras=" + it.joinToString(",") }
+
+internal fun decodeFaceCameras(fields: List<String>): List<String>? =
+    fields.firstOrNull { it.startsWith("cameras=") }?.removePrefix("cameras=")?.split(",")?.filter { it.isNotBlank() }?.take(MaxFaceCameras)
 
 /** Reihenfolge und Einstellungen der Faces, gespeichert in den SharedPreferences. */
 class FaceStore(context: Context) {
@@ -139,7 +156,10 @@ class FaceStore(context: Context) {
         prefs.edit().putString(
             "list",
             faces.joinToString(";") { f ->
-                listOf(f.kind.name, f.style, f.color, f.font.name, f.widgets.joinToString(",") { it?.name ?: "-" }).joinToString("|")
+                listOfNotNull(
+                    f.kind.name, f.style, f.color, f.font.name, f.widgets.joinToString(",") { it?.name ?: "-" },
+                    encodeFaceCameras(f.cameras),
+                ).joinToString("|")
             },
         ).apply()
     }
@@ -163,6 +183,7 @@ class FaceStore(context: Context) {
                         else -> null
                     }
                 } ?: DefaultWidgets,
+                cameras = decodeFaceCameras(p.drop(5)),
             )
         }.takeIf { it.isNotEmpty() }
     }
