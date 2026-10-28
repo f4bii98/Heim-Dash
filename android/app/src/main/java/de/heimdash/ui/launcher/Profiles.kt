@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +50,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import de.heimdash.R
+import de.heimdash.data.HouseholdProfile
 import de.heimdash.data.Profile
 import de.heimdash.data.ProfileStore
 import de.heimdash.ui.components.pressable
@@ -101,6 +104,8 @@ fun ProfileAvatar(profile: Profile, size: Dp, modifier: Modifier = Modifier) {
     ) {
         if (profile.avatar != null) {
             Image(painterResource(profile.avatar), contentDescription = profile.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else if (profile.id == HouseholdProfile.id) {
+            Icon(painterResource(R.drawable.ic_home), contentDescription = profile.name, tint = Color.White, modifier = Modifier.size(size * 0.5f))
         } else {
             Text(
                 profile.initials,

@@ -5,8 +5,12 @@
 | Inter | Schrift (`android/app/src/main/res/font/inter.ttf`) | SIL Open Font License 1.1 – Text in [licenses/Inter-OFL.txt](Inter-OFL.txt) | https://github.com/rsms/inter |
 | Material Symbols Rounded | Icons (`android/app/src/main/res/drawable/ic_*.xml`) | Apache License 2.0 | https://github.com/google/material-design-icons |
 | AndroidX / Jetpack Compose | App-Framework | Apache License 2.0 | https://developer.android.com/jetpack/androidx |
-| ONNX Runtime | `1.31.1`, Inferenz für das Wakeword (`assistant/wake/`) | MIT License | https://github.com/microsoft/onnxruntime |
+| ONNX Runtime | `1.31.1`, Inferenz für Wakeword (`assistant/wake/`), Gesichts- und Stimmmerkmale (`identity/`) | MIT License | https://github.com/microsoft/onnxruntime |
 | openWakeWord-Modelle | Melspektrogramm, Embedding und vortrainierte Wörter aus Release `v0.5.1`; **nicht im Repository oder in der APK**, werden beim Einschalten auf das Gerät geladen. Die Pipeline ist eigener Code nach openWakeWord (Apache 2.0) | Wortmodelle CC BY-NC-SA 4.0 (nur nicht kommerziell); siehe [docs/WAKEWORD.md](../docs/WAKEWORD.md) | https://github.com/dscripka/openWakeWord |
+| CameraX | `1.6.2`, Kamerabild für die Gesichtserkennung (`identity/`) | Apache License 2.0 | https://developer.android.com/jetpack/androidx/releases/camera |
+| ML Kit Face Detection | `16.1.7` (gebündelt, offline), findet Gesichter und Augen; Nutzungsstatistik im Manifest abgeschaltet | Proprietär, [ML Kit Terms](https://developers.google.com/ml-kit/terms); nicht quelloffen, siehe [docs/FACE-IDENTITY.md](../docs/FACE-IDENTITY.md) | https://developers.google.com/ml-kit/vision/face-detection |
+| SFace (OpenCV Model Zoo) | `face_recognition_sface_2021dec_int8.onnx`, Commit `088c357`; Merkmalsvektoren fürs Gesicht. **Nicht im Repository oder in der APK**, wird beim Einschalten geladen | Apache License 2.0 | https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface |
+| 3D-Speaker ERes2Net (VoxCeleb) | `3dspeaker_speech_eres2net_sv_en_voxceleb_16k.onnx` aus dem sherpa-onnx-Release `speaker-recongition-models`; Sprecher-Embeddings. **Nicht im Repository oder in der APK**, wird beim Einschalten geladen. Fbank-Berechnung als eigener Code nach kaldi-native-fbank/sherpa-onnx (Apache 2.0) | Apache License 2.0 | https://github.com/modelscope/3D-Speaker, https://github.com/k2-fsa/sherpa-onnx |
 | HouseView | Hintergrund-Geometrie und Farben (`ui/components/Backdrop.kt`), nach Kotlin portiert | MIT License, Copyright (c) 2026 dandoingdev – Text in [licenses/HouseView-MIT.txt](licenses/HouseView-MIT.txt) | https://github.com/dandoingdev/HouseView |
 
 ## Direkte YouTube-Music-Anbindung

@@ -25,6 +25,10 @@
     <!-- Sprachbefehle, erkannt auf dem Gerät (siehe assistant/SpeechToText.kt) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Gesichtserkennung auf dem Gerät, wählt das Profil (siehe identity/FaceIdentity.kt) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+
     <!-- Updates aus den GitHub-Releases installieren (siehe data/AppUpdate.kt) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
@@ -103,5 +107,13 @@
             android:name="ai.onnxruntime.TelemetryInitializer"
             android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
             tools:node="remove" />
+        <!-- ML Kit würde Nutzungsstatistiken an Google senden (Clearcut); ohne Backend werden sie verworfen -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="merge">
+            <meta-data
+                android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+                tools:node="remove" />
+        </service>
     </application>
 </manifest>

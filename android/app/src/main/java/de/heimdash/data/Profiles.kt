@@ -26,6 +26,12 @@ data class Profile(
     val initials: String get() = name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase()
 }
 
+/**
+ * Neutrale Haushaltsansicht ohne persönliches Profil: niemand, eine unbekannte oder mehrere Personen vor dem Tablet.
+ * Gehört nicht zu den wählbaren Profilen, damit die Profilwahl alle Personen als Chips zeigt.
+ */
+val HouseholdProfile = Profile("haushalt", "Zusammen", Color(0xFF8E8E93))
+
 /** Wie das aktive Profil angemeldet wurde. */
 enum class SignInSource { Manual, Face }
 
@@ -48,6 +54,12 @@ class ProfileStore private constructor(context: Context) {
         active = profile
         source = via
         prefs.edit { putString(KEY_ACTIVE, profile.id) }
+    }
+
+    /** Haushaltsansicht zeigen (Gesichtserkennung); wird nicht gespeichert, nach dem Neustart gilt das letzte Profil. */
+    fun showHousehold() {
+        active = HouseholdProfile
+        source = SignInSource.Face
     }
 
     companion object {
