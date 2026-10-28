@@ -661,7 +661,7 @@ private fun HeimDashContent(homePresses: Int) {
                                 // Kamerabilder laden nur nach, solange dieses Face zu sehen und der Bildschirm nicht abgedunkelt ist.
                                 val camerasLive = page == pager.settledPage && !dimmed && !launcherVisible && !overlayOpen && openApp == null
                                 CompositionLocalProvider(LocalCamerasLive provides camerasLive) {
-                                    FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it })
+                                    FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it }, onOpenApp = { open(it) })
                                 }
                             }
                         }
