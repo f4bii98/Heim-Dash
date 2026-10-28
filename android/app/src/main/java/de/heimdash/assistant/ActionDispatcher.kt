@@ -3,6 +3,7 @@ package de.heimdash.assistant
 import de.heimdash.assistant.intent.Catalog
 import de.heimdash.assistant.intent.Command
 import de.heimdash.data.DeviceKind
+import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
 import de.heimdash.data.TimerPhase
@@ -10,7 +11,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import java.time.Duration
 
-/** Das Zuhause so, wie die Sprachsteuerung es sieht. [hereRoomId] ist der Raum dieses Tablets. */
+/**
+ * Das Zuhause so, wie die Sprachsteuerung es sieht. [hereRoomId] ist der Raum dieses Tablets.
+ * [HomeState] enthält mit Home Assistant nur freigegebene Entitäten (siehe [EntityAccess]); mehr bekommt
+ * auch eine KI nicht zu sehen.
+ */
 fun HomeState.voiceCatalog(hereRoomId: String? = null) = Catalog(
     rooms = rooms.filter { it.id != HomeAssistant.NO_ROOM }.map { Catalog.Room(it.id, it.name, it.aliases) },
     devices = devices.map { Catalog.Device(it.id, it.name, it.roomId.takeIf { r -> r != HomeAssistant.NO_ROOM }, it.kind == DeviceKind.Light, it.aliases) },
@@ -53,6 +58,7 @@ class ActionDispatcher(private val home: HomeState) {
     }
 
     private suspend fun execute(command: Command): Outcome {
+        if (command.entityIds().any(::blocked)) return Outcome.Failed("Für dieses Tablet nicht freigegeben")
         val timer = home.timer
         return when (command) {
             is Command.StartTimer -> {
@@ -111,6 +117,17 @@ class ActionDispatcher(private val home: HomeState) {
                 Outcome.Done("${scene.name} aktiviert")
             }
         }
+    }
+
+    /** Mit Home Assistant darf nur Freigegebenes gesteuert werden; die Demo kennt keine Sperren. */
+    private fun blocked(entityId: String) = home.remote != null && !EntityAccess.isAllowed(entityId)
+
+    private fun Command.entityIds(): List<String> = when (this) {
+        is Command.SetPower -> deviceIds
+        is Command.SetLevel -> deviceIds
+        is Command.StepLevel -> deviceIds
+        is Command.ActivateScene -> listOf(sceneId)
+        else -> emptyList()
     }
 
     /** „Wohnzimmer“, wenn alle Lichter eines Raums gemeint sind; „Alle Lichter“ fürs ganze Haus; sonst Gerätenamen. */

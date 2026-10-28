@@ -34,6 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import de.heimdash.data.AppUpdate
 import de.heimdash.data.Calendars
+import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
 import de.heimdash.assistant.AssistantCoordinator
@@ -111,21 +113,40 @@ fun SettingsApp(
 ) {
     var selected by rememberSaveable { mutableStateOf(SettingsPage.HomeAssistant) }
     var detailOpen by rememberSaveable { mutableStateOf(false) }
+    // Unterseite „Freigegebene Geräte“ unter Home Assistant; die Liste scrollt selbst und braucht die volle Höhe.
+    var accessOpen by rememberSaveable { mutableStateOf(false) }
+    val showAccess = accessOpen && selected == SettingsPage.HomeAssistant && HomeAssistant.configured
     LaunchedEffect(AppUpdate.openRequests) {
         if (AppUpdate.openRequests > 0) { selected = SettingsPage.System; detailOpen = true }
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(top = 84.dp)) {
         val wide = maxWidth >= 900.dp
-        if (!wide) BackHandler(enabled = detailOpen) { detailOpen = false }
+        if (!wide) BackHandler(enabled = detailOpen && !showAccess) { detailOpen = false }
+        BackHandler(enabled = showAccess) { accessOpen = false }
         Row(Modifier.fillMaxSize()) {
             if (wide || !detailOpen) {
                 SettingsSidebar(
                     selected = selected.takeIf { wide },
-                    onSelect = { selected = it; detailOpen = true },
+                    onSelect = { selected = it; detailOpen = true; accessOpen = false },
                     modifier = if (wide) Modifier.width(340.dp).fillMaxHeight() else Modifier.fillMaxSize(),
                 )
             }
-            if (wide || detailOpen) {
+            if ((wide || detailOpen) && showAccess) {
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().padding(start = if (wide) 12.dp else 32.dp, end = 40.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    Row(
+                        Modifier.clip(CircleShape).pressable(onClick = { accessOpen = false }).padding(end = 16.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_chevron_left), null, tint = SetupBlue, modifier = Modifier.size(28.dp))
+                        Text("Home Assistant", fontSize = 18.sp, color = SetupBlue)
+                    }
+                    Text("Freigegebene Geräte", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                    EntityAccessEditor(Modifier.weight(1f))
+                }
+            } else if (wide || detailOpen) {
                 Column(
                     Modifier
                         .weight(1f)
@@ -146,7 +167,10 @@ fun SettingsApp(
                         }
                         Text(selected.title, fontSize = 34.sp, fontWeight = FontWeight.Bold)
                         when (selected) {
-                            SettingsPage.HomeAssistant -> Section(null) { HomeAssistantConnect() }
+                            SettingsPage.HomeAssistant -> {
+                                Section(null) { HomeAssistantConnect() }
+                                if (HomeAssistant.configured) AccessSettingsRow(onClick = { accessOpen = true })
+                            }
                             SettingsPage.Weather -> WeatherSettings()
                             SettingsPage.Calendar -> CalendarSettings()
                             SettingsPage.Music -> MusicSettings()
@@ -613,6 +637,23 @@ internal fun Section(title: String?, content: @Composable () -> Unit) {
             Modifier.fillMaxWidth().glass(RoundedCornerShape(28.dp)).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) { content() }
+    }
+}
+
+/** Einstieg zur Geräte-Freigabe mit Zähler. */
+@Composable
+private fun AccessSettingsRow(onClick: () -> Unit) {
+    val rules by EntityAccess.rules.collectAsState()
+    val summary = remember(rules, HomeAssistant.accessCatalog) { accessSummary() }
+    Section("Freigabe") {
+        Text(
+            "Nur ausgewählte Geräte erscheinen auf dem Tablet und lassen sich von hier oder per Sprache steuern.",
+            fontSize = 15.sp,
+            color = HdColors.TextSecondary,
+        )
+        Box(Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.06f))) {
+            SettingsRow(R.drawable.ic_checklist, "Freigegebene Geräte", summary, onClick)
+        }
     }
 }
 
