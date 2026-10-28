@@ -88,7 +88,7 @@ fun FaceContent(
     val now by rememberNow()
     val color = resolveFaceColor(config.color, now)
     when (config.kind) {
-        FaceKind.Home -> ModularFace(home, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera)
+        FaceKind.Home -> ModularFace(home, selection = config.devices, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera)
         FaceKind.Widgets -> WidgetsFace(home, config.widgets, color, selected = widgetSlot, onSlot = onWidgetSlot)
         FaceKind.Digital -> DigitalFace(color = color, font = config.font)
         FaceKind.Stacked -> StackedFace(color = color, font = config.font)
@@ -264,12 +264,13 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
 
 // ---------------------------------------------------------------- Editor
 
-private enum class EditTab(val label: String) { Style("STIL"), Color("FARBE"), Font("SCHRIFT"), Widgets("WIDGETS") }
+private enum class EditTab(val label: String) { Style("STIL"), Color("FARBE"), Font("SCHRIFT"), Widgets("WIDGETS"), Devices("GERÄTE") }
 
 /**
  * Anpassen-Editor wie bei HomeView: oben die Reiter, in der Mitte die Vorschau mit weißem Rahmen,
  * rechts die Auswahl (Farbpunkte, Stile, Schriften oder Widgets), unten „Automatisch“ für die
- * tageszeitabhängige Farbe, links unten Abbrechen und rechts unten Übernehmen.
+ * tageszeitabhängige Farbe, links unten Abbrechen und rechts unten Übernehmen. Für die Geräte des
+ * Home-Faces rückt die Vorschau nach links und macht Platz für die Liste.
  */
 @Composable
 fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
@@ -280,6 +281,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
         if (kind.colors) add(EditTab.Color)
         if (kind.fonts) add(EditTab.Font)
         if (kind.widgets) add(EditTab.Widgets)
+        if (kind.devices) add(EditTab.Devices)
     }
     var tab by remember { mutableStateOf(tabs.first()) }
     // Im Widgets-Reiter zuerst der erste freie Platz, dort will man meist etwas hinzufügen.
@@ -303,11 +305,13 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                     )
                 }
             }
-            val preview = DpSize(screen.width * 0.6f, screen.height * 0.6f)
+            val devicesTab = tab == EditTab.Devices
+            val previewScale = if (devicesTab) 0.48f else 0.6f
+            val preview = DpSize(screen.width * previewScale, screen.height * previewScale)
             Box(
                 Modifier
-                    .align(Alignment.Center)
-                    .padding(end = 90.dp)
+                    .align(if (devicesTab) Alignment.CenterStart else Alignment.Center)
+                    .padding(end = if (devicesTab) 0.dp else 90.dp)
                     .border(3.dp, Color.White, RoundedCornerShape(30.dp))
                     .padding(6.dp),
             ) {
@@ -317,7 +321,15 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                     onWidgetSlot = if (tab == EditTab.Widgets) { s -> slot = s } else null,
                 )
             }
-            Column(
+            if (devicesTab) {
+                FaceDevicePicker(
+                    home, draft.devices, onChange = { draft = draft.copy(devices = it) },
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 64.dp, bottom = 90.dp)
+                        .width(minOf(520.dp, screen.width * 0.42f)),
+                )
+            } else Column(
                 Modifier
                     .align(Alignment.CenterEnd)
                     .padding(top = 50.dp, bottom = 90.dp)
@@ -343,6 +355,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                             }
                         }
                     }
+                    EditTab.Devices -> Unit
                 }
             }
             if (tab == EditTab.Color) {

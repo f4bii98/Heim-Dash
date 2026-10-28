@@ -16,8 +16,9 @@ enum class FaceKind(
     val colors: Boolean = false,
     val fonts: Boolean = false,
     val widgets: Boolean = false,
+    val devices: Boolean = false,
 ) {
-    Home("Home"),
+    Home("Home", devices = true),
     Widgets("Widgets", colors = true, widgets = true),
     Digital("Digital", colors = true, fonts = true),
     Stacked("Gestapelt", colors = true, fonts = true),
@@ -31,7 +32,7 @@ enum class FaceKind(
     Cameras("Kameras"),
     ;
 
-    val customizable get() = styles.isNotEmpty() || colors || fonts || widgets
+    val customizable get() = styles.isNotEmpty() || colors || fonts || widgets || devices
 }
 
 /** Farbe eines Faces: [base] ist die Fläche oder bei Digitaluhren die Ziffernfarbe, [ink] die Schrift darauf. */
@@ -105,7 +106,29 @@ data class FaceConfig(
     val color: Int = ColorOriginal,
     val font: FaceFont = FaceFont.Standard,
     val widgets: List<WidgetKind?> = DefaultWidgets,
+    /** Geräte des Home-Faces in Anzeigereihenfolge; leer heißt automatisch (Favoriten aus Home Assistant). */
+    val devices: List<String> = emptyList(),
 )
+
+/** Was das Home-Face zeigt: das große Thermostat und die übrigen Geräte in Kachelreihenfolge. */
+data class FaceDevices(val thermostat: Device?, val tiles: List<Device>)
+
+/**
+ * Ohne Auswahl die Favoriten, das erste Favoriten-Thermostat bekommt die große Kachel. Mit Auswahl genau
+ * die gewählten Geräte in ihrer Reihenfolge; Geräte, die Home Assistant gerade nicht kennt, fallen weg.
+ */
+fun faceDevices(devices: List<Device>, selection: List<String>): FaceDevices {
+    if (selection.isEmpty()) {
+        return FaceDevices(
+            thermostat = devices.firstOrNull { it.kind == DeviceKind.Climate && it.favorite },
+            tiles = devices.filter { it.favorite && it.kind != DeviceKind.Climate },
+        )
+    }
+    val byId = devices.associateBy { it.id }
+    val chosen = selection.mapNotNull(byId::get)
+    val thermostat = chosen.firstOrNull { it.kind == DeviceKind.Climate }
+    return FaceDevices(thermostat, chosen.filter { it !== thermostat })
+}
 
 /** Reihenfolge und Einstellungen der Faces, gespeichert in den SharedPreferences. */
 class FaceStore(context: Context) {
@@ -136,34 +159,42 @@ class FaceStore(context: Context) {
     }
 
     private fun save() {
-        prefs.edit().putString(
-            "list",
-            faces.joinToString(";") { f ->
-                listOf(f.kind.name, f.style, f.color, f.font.name, f.widgets.joinToString(",") { it?.name ?: "-" }).joinToString("|")
-            },
-        ).apply()
+        prefs.edit().putString("list", encodeFaces(faces)).apply()
     }
 
-    private fun load(): List<FaceConfig>? {
-        val raw = prefs.getString("list", null) ?: return null
-        return raw.split(";").mapNotNull { entry ->
-            val p = entry.split("|")
-            val kind = FaceKind.entries.firstOrNull { it.name == p.getOrNull(0) } ?: return@mapNotNull null
-            FaceConfig(
-                id = nextId++,
-                kind = kind,
-                style = p.getOrNull(1)?.toIntOrNull() ?: 0,
-                color = p.getOrNull(2)?.toIntOrNull() ?: ColorOriginal,
-                font = FaceFont.entries.firstOrNull { it.name == p.getOrNull(3) } ?: FaceFont.Standard,
-                widgets = p.getOrNull(4)?.split(",")?.map { w -> WidgetKind.entries.firstOrNull { it.name == w } }?.let { list ->
-                    when (list.size) {
-                        WidgetSlots -> list
-                        // Früher vier Plätze im 2×2-Raster: die Mitte bleibt frei
-                        4 -> listOf(list[0], null, list[1], list[2], null, list[3])
-                        else -> null
-                    }
-                } ?: DefaultWidgets,
-            )
-        }.takeIf { it.isNotEmpty() }
-    }
+    private fun load(): List<FaceConfig>? = prefs.getString("list", null)?.let { decodeFaces(it) { nextId++ } }
 }
+
+/**
+ * Faces als Text für die SharedPreferences: Faces durch „;“ getrennt, Felder durch „|“, Listen durch „,“.
+ * Neue Felder kommen hinten dazu, damit ältere Einträge lesbar bleiben.
+ */
+internal fun encodeFaces(faces: List<FaceConfig>): String = faces.joinToString(";") { f ->
+    listOf(
+        f.kind.name, f.style, f.color, f.font.name,
+        f.widgets.joinToString(",") { it?.name ?: "-" },
+        f.devices.joinToString(","),
+    ).joinToString("|")
+}
+
+/** Gegenstück zu [encodeFaces]; [newId] vergibt die Laufzeit-IDs. Null, wenn nichts Brauchbares darin steht. */
+internal fun decodeFaces(raw: String, newId: () -> Long): List<FaceConfig>? = raw.split(";").mapNotNull { entry ->
+    val p = entry.split("|")
+    val kind = FaceKind.entries.firstOrNull { it.name == p.getOrNull(0) } ?: return@mapNotNull null
+    FaceConfig(
+        id = newId(),
+        kind = kind,
+        style = p.getOrNull(1)?.toIntOrNull() ?: 0,
+        color = p.getOrNull(2)?.toIntOrNull() ?: ColorOriginal,
+        font = FaceFont.entries.firstOrNull { it.name == p.getOrNull(3) } ?: FaceFont.Standard,
+        widgets = p.getOrNull(4)?.split(",")?.map { w -> WidgetKind.entries.firstOrNull { it.name == w } }?.let { list ->
+            when (list.size) {
+                WidgetSlots -> list
+                // Früher vier Plätze im 2×2-Raster: die Mitte bleibt frei
+                4 -> listOf(list[0], null, list[1], list[2], null, list[3])
+                else -> null
+            }
+        } ?: DefaultWidgets,
+        devices = p.getOrNull(5)?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
+    )
+}.takeIf { it.isNotEmpty() }
