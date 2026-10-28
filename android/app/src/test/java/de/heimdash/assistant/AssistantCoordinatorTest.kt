@@ -53,6 +53,22 @@ class AssistantCoordinatorTest {
         while (c.state is AssistantState.Listening || c.state is AssistantState.Working || c.state == AssistantState.Idle) delay(10)
     }
 
+    @Test fun activeWhileRunningSoTheWakewordPauses() = runBlocking {
+        val c = AssistantCoordinator(HomeState(), FakeSpeech(script = listOf(10L to Hearing.Ready, 0L to null)), this, silenceLimit = 5_000)
+        assertFalse(c.active)
+        c.start(micAllowed = true)
+        assertTrue(c.active)
+        delay(50)
+        assertTrue(c.active)
+        c.cancel()
+        assertFalse(c.active)
+        // Ein beendeter Ablauf gibt das Mikrofon ebenfalls frei.
+        c.start(micAllowed = true)
+        c.cancel()
+        val done = run(FakeSpeech(script = listOf(10L to Hearing.Final("Licht aus"))))
+        assertFalse(done.active)
+    }
+
     @Test fun finalResultIsExecuted() {
         val home = HomeState()
         val c = run(FakeSpeech(script = listOf(10L to Hearing.Partial("Licht"), 10L to Hearing.Final("Licht aus"))), home = home)

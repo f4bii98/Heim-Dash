@@ -36,15 +36,16 @@ import de.heimdash.assistant.AssistantState
 import de.heimdash.assistant.FeedbackMode
 import de.heimdash.assistant.SpeechAvailability
 import de.heimdash.assistant.VoicePrefs
+import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
 import de.heimdash.ui.panels.lines
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.launch
 
-/** Sprachsteuerung: Mikrofon und Erkennung prüfen, Raum des Tablets, Art der Rückmeldung, Stimme. */
+/** Sprachsteuerung: Mikrofon und Erkennung prüfen, Wakeword, Raum des Tablets, Art der Rückmeldung, Stimme. */
 @Composable
-internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator) {
+internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wake: WakeWordEngine) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Nach Rückkehr aus den Android-Einstellungen (Sprachpaket, Stimme, Mikrofon) neu prüfen.
@@ -104,6 +105,8 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator) {
             }
         }
     }
+
+    WakeWordSettings(wake, micAllowed = remember(checks) { micAllowed() }, checks = checks)
 
     Section("Raum dieses Tablets") {
         var here by remember { mutableStateOf(VoicePrefs.hereRoom(context)) }
@@ -183,7 +186,7 @@ private fun voiceLabel(name: String): String {
 
 /** Zeile mit Zustand: Haken wenn [ok], sonst [action]; `null` = noch offen, ohne Zeichen. */
 @Composable
-private fun StatusRow(title: String, value: String, ok: Boolean?, action: @Composable () -> Unit) {
+internal fun StatusRow(title: String, value: String, ok: Boolean?, action: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)

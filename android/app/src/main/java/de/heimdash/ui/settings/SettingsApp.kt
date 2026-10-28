@@ -65,6 +65,7 @@ import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
 import de.heimdash.assistant.AssistantCoordinator
+import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.data.WeatherService
 import de.heimdash.data.UpdateState
 import de.heimdash.data.MusicService
@@ -107,6 +108,7 @@ fun SettingsApp(
     widgets: HostedWidgets,
     home: HomeState,
     assistant: AssistantCoordinator,
+    wake: WakeWordEngine,
     onAddApps: () -> Unit,
     onOpenSetup: () -> Unit,
     modifier: Modifier = Modifier,
@@ -174,7 +176,7 @@ fun SettingsApp(
                             SettingsPage.Weather -> WeatherSettings()
                             SettingsPage.Calendar -> CalendarSettings()
                             SettingsPage.Music -> MusicSettings()
-                            SettingsPage.Voice -> VoiceSettings(home, assistant)
+                            SettingsPage.Voice -> VoiceSettings(home, assistant, wake)
                             SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
                             SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
                             SettingsPage.Permissions -> PermissionSettings(onOpenSetup)
