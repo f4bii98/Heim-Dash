@@ -31,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -94,7 +93,7 @@ fun ProfileAvatar(profile: Profile, size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(size)
-            .shadow(size * 0.18f, CircleShape, ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.45f))
+            .softShadow(corner = size / 2, blur = size * 0.18f, alpha = 0.45f)
             .clip(CircleShape)
             .background(Brush.linearGradient(listOf(lerp(profile.color, Color.White, 0.35f), profile.color, lerp(profile.color, Color.Black, 0.18f))))
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.05f))), CircleShape),
