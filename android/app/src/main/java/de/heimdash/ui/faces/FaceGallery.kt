@@ -39,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -69,6 +71,7 @@ import de.heimdash.data.WidgetKind
 import de.heimdash.data.WidgetSlots
 import de.heimdash.data.resolveFaceColor
 import de.heimdash.ui.cameras.CamerasFace
+import de.heimdash.ui.cameras.LocalCamerasLive
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.theme.HdColors
@@ -88,7 +91,7 @@ fun FaceContent(
     val now by rememberNow()
     val color = resolveFaceColor(config.color, now)
     when (config.kind) {
-        FaceKind.Home -> ModularFace(home, selection = config.devices, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera)
+        FaceKind.Home -> ModularFace(home, selection = config.devices, cameraIds = config.cameras, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera)
         FaceKind.Widgets -> WidgetsFace(home, config.widgets, color, selected = widgetSlot, onSlot = onWidgetSlot)
         FaceKind.Digital -> DigitalFace(color = color, font = config.font)
         FaceKind.Stacked -> StackedFace(color = color, font = config.font)
@@ -140,7 +143,10 @@ fun FaceThumbnail(
                 }
                 .background(Color.Black),
         ) {
-            FaceContent(config, home, widgetSlot = widgetSlot, onWidgetSlot = onWidgetSlot)
+            // Vorschauen zeigen ein Kamerabild, laden aber nicht laufend nach.
+            CompositionLocalProvider(LocalCamerasLive provides false) {
+                FaceContent(config, home, widgetSlot = widgetSlot, onWidgetSlot = onWidgetSlot)
+            }
         }
     }
 }
@@ -264,7 +270,7 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
 
 // ---------------------------------------------------------------- Editor
 
-private enum class EditTab(val label: String) { Style("STIL"), Color("FARBE"), Font("SCHRIFT"), Widgets("WIDGETS"), Devices("GERÄTE") }
+private enum class EditTab(val label: String) { Style("STIL"), Color("FARBE"), Font("SCHRIFT"), Widgets("WIDGETS"), Devices("GERÄTE"), Cameras("KAMERAS") }
 
 /**
  * Anpassen-Editor wie bei HomeView: oben die Reiter, in der Mitte die Vorschau mit weißem Rahmen,
@@ -282,6 +288,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
         if (kind.fonts) add(EditTab.Font)
         if (kind.widgets) add(EditTab.Widgets)
         if (kind.devices) add(EditTab.Devices)
+        if (kind.cameras) add(EditTab.Cameras)
     }
     var tab by remember { mutableStateOf(tabs.first()) }
     // Im Widgets-Reiter zuerst der erste freie Platz, dort will man meist etwas hinzufügen.
@@ -356,6 +363,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                         }
                     }
                     EditTab.Devices -> Unit
+                    EditTab.Cameras -> FaceCameraPicker(draft.cameras) { draft = draft.copy(cameras = it) }
                 }
             }
             if (tab == EditTab.Color) {
@@ -401,7 +409,7 @@ private fun ColorDot(color: Color, selected: Boolean, split: Boolean = false, on
 }
 
 @Composable
-private fun OptionPill(label: String, selected: Boolean, sample: FaceFont? = null, onClick: () -> Unit) {
+internal fun OptionPill(label: String, selected: Boolean, sample: FaceFont? = null, onClick: () -> Unit) {
     val fill by animateColorAsState(if (selected) Color.White else Color.White.copy(alpha = 0.12f), tween(180), label = "option")
     Row(
         Modifier
@@ -418,7 +426,7 @@ private fun OptionPill(label: String, selected: Boolean, sample: FaceFont? = nul
             Text("12", fontFamily = sample.family(), fontWeight = sample.weight(FontWeight.SemiBold), fontSize = 26.sp, color = ink)
             Spacer(Modifier.width(14.dp))
         }
-        Text(label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = ink)
+        Text(label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

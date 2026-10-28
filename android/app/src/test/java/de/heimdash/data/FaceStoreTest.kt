@@ -28,6 +28,14 @@ class FaceStoreTest {
         assertEquals(faces, decoded)
     }
 
+    @Test fun roundTripKeepsDevicesAndCamerasTogether() {
+        val faces = listOf(
+            FaceConfig(1, FaceKind.Home, devices = listOf("light.decke"), cameras = listOf("camera.garten")),
+            FaceConfig(2, FaceKind.Home, cameras = emptyList()),
+        )
+        assertEquals(faces, decodeFaces(encodeFaces(faces), ids()))
+    }
+
     @Test fun emptySelectionStaysAutomatic() {
         val decoded = decodeFaces(encodeFaces(listOf(FaceConfig(1, FaceKind.Home))), ids())!!
         assertEquals(emptyList<String>(), decoded.single().devices)

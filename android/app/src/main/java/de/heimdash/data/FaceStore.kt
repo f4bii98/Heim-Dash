@@ -17,8 +17,9 @@ enum class FaceKind(
     val fonts: Boolean = false,
     val widgets: Boolean = false,
     val devices: Boolean = false,
+    val cameras: Boolean = false,
 ) {
-    Home("Home", devices = true),
+    Home("Home", devices = true, cameras = true),
     Widgets("Widgets", colors = true, widgets = true),
     Digital("Digital", colors = true, fonts = true),
     Stacked("Gestapelt", colors = true, fonts = true),
@@ -32,7 +33,7 @@ enum class FaceKind(
     Cameras("Kameras"),
     ;
 
-    val customizable get() = styles.isNotEmpty() || colors || fonts || widgets || devices
+    val customizable get() = styles.isNotEmpty() || colors || fonts || widgets || devices || cameras
 }
 
 /** Farbe eines Faces: [base] ist die Fläche oder bei Digitaluhren die Ziffernfarbe, [ink] die Schrift darauf. */
@@ -108,7 +109,24 @@ data class FaceConfig(
     val widgets: List<WidgetKind?> = DefaultWidgets,
     /** Geräte des Home-Faces in Anzeigereihenfolge; leer heißt automatisch (Favoriten aus Home Assistant). */
     val devices: List<String> = emptyList(),
+    /** Kamera-Entitäten auf dem Face; null heißt automatisch (die erste Kamera), leer heißt keine. */
+    val cameras: List<String>? = null,
 )
+
+// ---------------------------------------------------------------- Kameras im Face
+
+/** Mehr Kamerakacheln passen nicht sinnvoll ins Home-Face. */
+const val MaxFaceCameras = 4
+
+/**
+ * Kameras werden als benanntes Zusatzfeld „cameras=a,b“ hinter den festen Feldern gespeichert,
+ * damit weitere Zusatzfelder ohne feste Position dazukommen können. Fehlt es, gilt automatisch.
+ */
+internal fun encodeFaceCameras(cameras: List<String>?): String? = cameras?.let { "cameras=" + it.joinToString(",") }
+
+internal fun decodeFaceCameras(fields: List<String>): List<String>? =
+    fields.firstOrNull { it.startsWith("cameras=") }?.removePrefix("cameras=")?.split(",")?.filter { it.isNotBlank() }?.take(MaxFaceCameras)
+
 
 /** Was das Home-Face zeigt: das große Thermostat und die übrigen Geräte in Kachelreihenfolge. */
 data class FaceDevices(val thermostat: Device?, val tiles: List<Device>)
@@ -170,10 +188,11 @@ class FaceStore(context: Context) {
  * Neue Felder kommen hinten dazu, damit ältere Einträge lesbar bleiben.
  */
 internal fun encodeFaces(faces: List<FaceConfig>): String = faces.joinToString(";") { f ->
-    listOf(
+    listOfNotNull(
         f.kind.name, f.style, f.color, f.font.name,
         f.widgets.joinToString(",") { it?.name ?: "-" },
         f.devices.joinToString(","),
+        encodeFaceCameras(f.cameras),
     ).joinToString("|")
 }
 
@@ -195,6 +214,7 @@ internal fun decodeFaces(raw: String, newId: () -> Long): List<FaceConfig>? = ra
                 else -> null
             }
         } ?: DefaultWidgets,
-        devices = p.getOrNull(5)?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
+        devices = p.getOrNull(5)?.takeUnless { it.startsWith("cameras=") }?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
+        cameras = decodeFaceCameras(p.drop(5)),
     )
 }.takeIf { it.isNotEmpty() }
