@@ -155,7 +155,7 @@ Aktuelle fremde/unfertige Änderungen, insbesondere Musik, werden nicht Teil ein
 
 1. **Geräte- und Modellprobe:** tatsächliches Gerät identifizieren; Kamera/Mikrofon, Echo, Offline-Sprachpaket prüfen; Wakeword-/Gesichtsmodellrechte und konkrete Dateien festlegen. Output: reproduzierbare Kandidaten und gemessene Grenzen.
 2. **Assistent per Tippen:** Anbieter/Schlüssel, Transkription, TTS, Overlay, Abbruch, Timer/Licht/Navigation. Fertig, wenn reale Ergebnisse angezeigt, Fehler verständlich behandelt und Aktionen nicht doppelt ausgelöst werden. Aufgeteilt: zuerst rein lokal ohne Cloud, siehe [Sprache Phase 1](VOICE-PHASE1.md), danach Anbieter/Schlüssel und LLM.
-3. **Lokales Wakeword:** exklusiver Audiozugriff, VAD, Musikabsenkung, sichtbares Folgefragefenster. Vor Upload prüfen, dass Bereitschaft keinen Raumton an KI-Anbieter sendet.
+3. **Lokales Wakeword:** exklusiver Audiozugriff, VAD, Musikabsenkung, sichtbares Folgefragefenster. Vor Upload prüfen, dass Bereitschaft keinen Raumton an KI-Anbieter sendet. Wakeword selbst umgesetzt, siehe [Wakeword](WAKEWORD.md); VAD und Folgefragefenster offen.
 4. **Profile und Anwesenheit:** echte Profile, Gastansicht, Kalenderzuordnung, CameraX/ML Kit, Verbergen bei Abwesenheit und mehreren Personen.
 5. **Identität:** Einlernen, verschlüsselte Vorlagen, lokaler Vergleich, unsichere Zuordnung/Gruppen/Profilwechsel. Keine private Antwort an neu auftauchendes Profil fortsetzen.
 6. **Dauerbetrieb:** Ressourcen, Temperatur, WLAN-Abbruch, Bildschirmdimmung, Appwechsel, Neustart, Musikparallelbetrieb; erst danach optional Sprachunterbrechen, eigenes Wakeword und Realtime.

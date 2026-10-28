@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import de.heimdash.data.TimerPhase
@@ -129,6 +130,7 @@ import de.heimdash.assistant.AndroidSpeechToText
 import de.heimdash.assistant.AndroidVoiceOutput
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.VoicePrefs
+import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.ui.settings.AppPicker
 import de.heimdash.ui.settings.SettingsApp
 import de.heimdash.data.AppUpdate
@@ -315,6 +317,30 @@ private fun HeimDashContent(homePresses: Int) {
                 launcher.animateTo(target, settleSpec, initialVelocity = -vy / (rootHeight * 0.6f))
                 return available
             }
+        }
+    }
+
+    // Wakeword: hört nur, solange HeimDash sichtbar ist (auch abgedunkelt) und der Assistent nicht selbst zuhört.
+    val wake = remember { WakeWordEngine(appContext) }
+    DisposableEffect(wake) { onDispose { wake.release() } }
+    LifecycleStartEffect(wake) {
+        wake.setVisible(true)
+        onStopOrDispose { wake.setVisible(false) }
+    }
+    // Zurück aus den Android-Einstellungen: Mikrofonfreigabe kann sich geändert haben.
+    LifecycleResumeEffect(wake) {
+        wake.refresh()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active }.collect(wake::setAssistantBusy) }
+    // Erkanntes Wort: derselbe Ablauf wie die Geste. Das Overlay startet beim Öffnen Startton und Zuhören.
+    wake.onWake = {
+        lastTouch = SystemClock.uptimeMillis()
+        if (panelKind == TopPanel.Voice && panel.value > 0.999f) {
+            assistant.start(wake.micAllowed())
+        } else {
+            panelKind = TopPanel.Voice
+            panel.settle(1f)
         }
     }
 
@@ -745,7 +771,7 @@ private fun HeimDashContent(homePresses: Int) {
                                     when (app) {
                                         AppId.Home -> HomeScreen(home, onOpenLevel = { levelId = it })
                                         AppId.Weather -> WeatherApp()
-                                        AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
+                                        AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
                                         AppId.Timer -> TimerApp(timer)
                                         AppId.Music -> MusicApp()
                                         AppId.Calendar -> CalendarApp()

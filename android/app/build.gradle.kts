@@ -39,7 +39,10 @@ android {
             if (keystore != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Nur 64-Bit-ARM: ONNX Runtime bringt je Architektur 25–40 MB native Bibliothek mit. Debug-Builds
+            // behalten alle, damit der Emulator läuft.
+            ndk { abiFilters += "arm64-v8a" }
         }
     }
 
@@ -59,6 +62,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.okhttp)
+    implementation(libs.onnxruntime.android)
     implementation("com.github.MetrolistGroup.innertubex:innertubex:v0.11.0")
     implementation("io.ktor:ktor-client-okhttp:3.6.0")
     implementation("io.ktor:ktor-client-content-negotiation:3.6.0")

@@ -5,6 +5,8 @@
 | Inter | Schrift (`android/app/src/main/res/font/inter.ttf`) | SIL Open Font License 1.1 – Text in [licenses/Inter-OFL.txt](Inter-OFL.txt) | https://github.com/rsms/inter |
 | Material Symbols Rounded | Icons (`android/app/src/main/res/drawable/ic_*.xml`) | Apache License 2.0 | https://github.com/google/material-design-icons |
 | AndroidX / Jetpack Compose | App-Framework | Apache License 2.0 | https://developer.android.com/jetpack/androidx |
+| ONNX Runtime | `1.31.1`, Inferenz für das Wakeword (`assistant/wake/`) | MIT License | https://github.com/microsoft/onnxruntime |
+| openWakeWord-Modelle | Melspektrogramm, Embedding und vortrainierte Wörter aus Release `v0.5.1`; **nicht im Repository oder in der APK**, werden beim Einschalten auf das Gerät geladen. Die Pipeline ist eigener Code nach openWakeWord (Apache 2.0) | Wortmodelle CC BY-NC-SA 4.0 (nur nicht kommerziell); siehe [docs/WAKEWORD.md](../docs/WAKEWORD.md) | https://github.com/dscripka/openWakeWord |
 | HouseView | Hintergrund-Geometrie und Farben (`ui/components/Backdrop.kt`), nach Kotlin portiert | MIT License, Copyright (c) 2026 dandoingdev – Text in [licenses/HouseView-MIT.txt](licenses/HouseView-MIT.txt) | https://github.com/dandoingdev/HouseView |
 
 ## Direkte YouTube-Music-Anbindung

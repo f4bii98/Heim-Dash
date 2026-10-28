@@ -54,6 +54,10 @@ class AssistantCoordinator(
     var state by mutableStateOf<AssistantState>(AssistantState.Idle)
         private set
 
+    /** Solange zugehört, verarbeitet oder gesprochen wird; dann ruht das Wakeword und gibt das Mikrofon frei. */
+    var active by mutableStateOf(false)
+        private set
+
     private val dispatcher = ActionDispatcher(home)
     private var job: Job? = null
     private var nextRequest = 1L
@@ -64,7 +68,7 @@ class AssistantCoordinator(
             state = AssistantState.NeedsPermission
             return
         }
-        job = scope.launch {
+        track(scope.launch {
             when (speech.availability()) {
                 SpeechAvailability.Unsupported -> { state = AssistantState.Unavailable(canDownload = false); return@launch }
                 SpeechAvailability.NeedsDownload -> { state = AssistantState.Unavailable(canDownload = true); return@launch }
@@ -86,7 +90,13 @@ class AssistantCoordinator(
                     else -> Unit
                 }
             }
-        }
+        })
+    }
+
+    private fun track(running: Job) {
+        job = running
+        active = true
+        running.invokeOnCompletion { if (job === running) active = false }
     }
 
     /**
@@ -112,13 +122,14 @@ class AssistantCoordinator(
     fun choose(option: Interpretation.Option) {
         val transcript = (state as? AssistantState.Choose)?.transcript ?: return
         job?.cancel()
-        job = scope.launch { withFeedback { execute(transcript, option.command) } }
+        track(scope.launch { withFeedback { execute(transcript, option.command) } })
     }
 
     fun cancel() {
         val running = job ?: return run { state = AssistantState.Idle }
         running.cancel()
         job = null
+        active = false
         // Sofort still, nicht erst wenn der abgebrochene Ablauf aufgeräumt hat.
         output.end()
         state = AssistantState.Idle

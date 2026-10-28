@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Verbindung zu Home Assistant im Heimnetz (siehe data/HomeAssistant.kt) -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -92,5 +93,10 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- ONNX Runtime würde beim App-Start Nutzungsdaten an Microsoft senden; das Wakeword bleibt ganz lokal -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
     </application>
 </manifest>
