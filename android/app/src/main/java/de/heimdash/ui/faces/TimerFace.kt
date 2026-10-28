@@ -2,61 +2,44 @@ package de.heimdash.ui.faces
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
-import de.heimdash.R
-import de.heimdash.data.KitchenTimer
+import de.heimdash.data.TimerEntry
 import de.heimdash.data.TimerPhase
 import de.heimdash.data.caption
 import de.heimdash.data.clockText
 import de.heimdash.ui.components.LocalReducedMotion
-import de.heimdash.ui.components.glass
-import de.heimdash.ui.components.pressable
 import de.heimdash.ui.theme.HeimDashTheme
 import de.heimdash.ui.theme.InterDisplay
-import kotlinx.coroutines.delay
 import java.time.Duration
+import java.time.Instant
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val TimerOrange = Color(0xFFFF9F0A)
+internal val TimerOrange = Color(0xFFFF9F0A)
 private val TickDim = Color(0xFF2C2C2E)
-private const val TICKS = 60
+internal const val TICKS = 60
 
 /** Ein Teilstrich: äußeres und inneres Ende, in Prozent der Bühnenseite. */
 private data class Tick(val outer: Offset, val inner: Offset)
@@ -106,159 +89,79 @@ private val ring: List<Tick> = run {
 /**
  * Tick-Ring: [lit] Striche (auch gebrochen) leuchten, gezählt von oben im Uhrzeigersinn. Die Zeit
  * verbraucht sich damit gegen den Uhrzeigersinn. Der angebrochene Strich blendet weich aus.
- * [reveal] (0..1) lässt den Ring beim Erscheinen einmal herumlaufen.
+ * [reveal] (0..1) lässt den Ring beim Erscheinen einmal herumlaufen. Beide werden erst beim Zeichnen gelesen.
  */
-@Composable
-private fun TickRing(lit: () -> Float, reveal: () -> Float, modifier: Modifier) {
-    Canvas(modifier) {
-        val unit = size.minDimension / 100f
-        val width = 1.15f * unit
-        val count = lit()
-        val shown = reveal() * TICKS
-        ring.forEachIndexed { i, tick ->
-            val on = (count - i).coerceIn(0f, 1f)
-            val appear = (shown - i).coerceIn(0f, 1f)
-            val color = androidx.compose.ui.graphics.lerp(TickDim, TimerOrange, on)
-            drawLine(
-                color.copy(alpha = appear),
-                tick.outer * unit,
-                tick.inner * unit,
-                strokeWidth = width,
-                cap = StrokeCap.Round,
-            )
-        }
+internal fun DrawScope.drawTickRing(lit: Float, reveal: Float = 1f, color: Color = TimerOrange) {
+    val unit = size.minDimension / 100f
+    val width = 1.15f * unit
+    val shown = reveal * TICKS
+    val origin = Offset((size.width - size.minDimension) / 2f, (size.height - size.minDimension) / 2f)
+    ring.forEachIndexed { i, tick ->
+        val on = (lit - i).coerceIn(0f, 1f)
+        val appear = (shown - i).coerceIn(0f, 1f)
+        drawLine(
+            lerp(TickDim, color, on).copy(alpha = appear),
+            origin + tick.outer * unit,
+            origin + tick.inner * unit,
+            strokeWidth = width,
+            cap = StrokeCap.Round,
+        )
     }
 }
 
 /**
- * Timer-Anzeige wie bei HouseView: schwarz, Tick-Ring im abgerundeten Quadrat, große Restzeit
- * mit festen Ziffernbreiten und darunter die Dauer in kleinen orangen Großbuchstaben.
+ * Timer-Zifferblatt wie bei HouseView: Tick-Ring im abgerundeten Quadrat, große Restzeit mit festen
+ * Ziffernbreiten und darunter die Dauer bzw. der Name in kleinen orangen Großbuchstaben. Restzeit und Ring
+ * werden aus [clock] erst beim Zeichnen gelesen; pro Sekunde wird nur neu gezeichnet, nicht neu komponiert.
  */
 @Composable
-fun TimerFace(timer: KitchenTimer, modifier: Modifier = Modifier, background: Color = Color.Black) {
+fun TimerDial(entry: TimerEntry, clock: State<Long>, modifier: Modifier = Modifier) {
     val reduced = LocalReducedMotion.current
-    var now by remember { mutableStateOf(java.time.Instant.now()) }
-    LaunchedEffect(timer.phase) {
-        while (true) {
-            now = java.time.Instant.now()
-            timer.tick(now)
-            delay(1000L - now.toEpochMilli() % 1000L)
-        }
+    val measurer = rememberTextMeasurer()
+    val reveal = remember(entry.id) { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(entry.id) {
+        if (!reduced) reveal.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
     }
-    val remaining = timer.remaining(now)
-    val total = timer.duration.toMillis().coerceAtLeast(1)
-    val target = when (timer.phase) {
-        TimerPhase.Idle -> 0f
-        // Aufrunden wie bei HouseView: ceil(60 · Rest / Dauer); verlängerte Timer behalten den vollen Ring.
-        else -> (TICKS * remaining.toMillis().toFloat() / total).coerceAtMost(TICKS.toFloat())
+    val caption = when (entry.phase) {
+        TimerPhase.Paused -> "PAUSIERT"
+        TimerPhase.Ringing -> "ABGELAUFEN"
+        TimerPhase.Running -> entry.name?.uppercase() ?: entry.duration.caption()
     }
-    // Zwischen den Sekunden gleitet der Ring linear weiter, statt Strich für Strich zu springen.
-    val lit by animateFloatAsState(target, if (reduced) tween(0) else tween(1000, easing = LinearEasing), label = "lit")
-    val reveal = remember { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(timer.runId) {
-        if (!reduced) {
-            reveal.snapTo(0f)
-            reveal.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
-        }
-    }
-
-    Box(modifier.fillMaxSize().background(background), contentAlignment = Alignment.Center) {
-        BoxWithConstraints(Modifier.padding(24.dp).aspectRatio(1f), contentAlignment = Alignment.Center) {
-            val side = maxWidth.value
-            TickRing({ lit }, { reveal.value }, Modifier.fillMaxSize())
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    remaining.clockText(),
-                    fontFamily = InterDisplay,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = (side * if (remaining.toHours() > 0) 0.2f else 0.27f).sp,
-                    lineHeight = (side * 0.3f).sp,
-                    letterSpacing = (-0.02).em,
-                    style = TextStyle(fontFeatureSettings = "tnum"),
-                    color = Color.White,
-                )
-                Text(
-                    when (timer.phase) {
-                        TimerPhase.Paused -> "PAUSIERT · ${timer.duration.caption()}"
-                        TimerPhase.Idle -> "BEREIT"
-                        TimerPhase.Active -> timer.duration.caption()
-                    },
-                    fontSize = (side * 0.042f).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.12.em,
-                    color = TimerOrange,
-                )
-            }
-        }
-    }
-}
-
-private val presets = listOf(1L, 3L, 5L, 10L, 15L, 30L)
-
-/** Timer-App: Vorwahlen zum Starten, beim Laufen der Ring mit Pause und Abbrechen. */
-@Composable
-fun TimerApp(timer: KitchenTimer, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize()) {
-        if (timer.phase == TimerPhase.Idle) {
-            Column(
-                Modifier.align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(28.dp),
-            ) {
-                Text("Timer stellen", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                presets.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                        row.forEach { minutes ->
-                            Box(
-                                Modifier
-                                    .size(140.dp)
-                                    .pressable(pressedScale = 0.9f) { timer.start(Duration.ofMinutes(minutes)) }
-                                    .glass(CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("$minutes", fontFamily = InterDisplay, fontSize = 48.sp, fontWeight = FontWeight.Medium, lineHeight = 50.sp)
-                                    Text("MIN", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.12.em, color = TimerOrange)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            TimerFace(timer, Modifier.padding(top = 40.dp, bottom = 110.dp), background = Color.Transparent)
-            Row(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                TimerButton("Abbrechen", Color(0xFF3A3A3C)) { timer.cancel() }
-                if (timer.phase == TimerPhase.Active) {
-                    TimerButton("Pause", TimerOrange.copy(alpha = 0.3f), icon = R.drawable.ic_pause) { timer.pause() }
-                } else {
-                    TimerButton("Weiter", TimerOrange.copy(alpha = 0.3f), icon = R.drawable.ic_play_arrow) { timer.resume() }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimerButton(label: String, fill: Color, icon: Int? = null, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .pressable(onClick = onClick)
-            .background(fill, RoundedCornerShape(32.dp))
-            .padding(horizontal = 32.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (icon != null) Icon(painterResource(icon), null, tint = Color.White, modifier = Modifier.size(24.dp))
-        Text(label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    Canvas(modifier.aspectRatio(1f)) {
+        val now = Instant.ofEpochMilli(clock.value)
+        drawTickRing(TICKS * entry.fraction(now), reveal.value, if (entry.phase == TimerPhase.Paused) TimerOrange.copy(alpha = 0.55f) else TimerOrange)
+        val side = size.minDimension
+        val time = measurer.measure(
+            entry.remaining(now).clockText(),
+            TextStyle(
+                fontFamily = InterDisplay,
+                fontWeight = FontWeight.Medium,
+                fontSize = (side * if (entry.remaining(now).toHours() > 0) 0.2f else 0.27f).toSp(),
+                letterSpacing = (-0.02).em,
+                fontFeatureSettings = "tnum",
+                color = Color.White,
+            ),
+        )
+        val label = measurer.measure(
+            caption,
+            TextStyle(fontSize = (side * 0.042f).toSp(), fontWeight = FontWeight.SemiBold, letterSpacing = 0.12.em, color = TimerOrange),
+            maxLines = 1,
+        )
+        val top = (size.height - time.size.height - label.size.height) / 2f
+        drawText(time, topLeft = Offset((size.width - time.size.width) / 2f, top))
+        drawText(label, topLeft = Offset((size.width - label.size.width) / 2f, top + time.size.height))
     }
 }
 
 @Preview(name = "Timer", device = "spec:width=1280dp,height=800dp,dpi=320")
 @Composable
-private fun TimerFacePreview() {
-    HeimDashTheme { TimerFace(KitchenTimer().apply { start(Duration.ofMinutes(15)) }) }
+private fun TimerDialPreview() {
+    val clock = remember { mutableLongStateOf(0L) }
+    HeimDashTheme {
+        TimerDial(
+            TimerEntry(1, "Pizza", Duration.ofMinutes(15), Duration.ofMinutes(15), TimerPhase.Running, Instant.ofEpochMilli(600_000)),
+            clock,
+            Modifier.padding(24.dp),
+        )
+    }
 }

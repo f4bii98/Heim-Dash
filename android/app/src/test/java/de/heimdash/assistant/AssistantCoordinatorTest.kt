@@ -118,14 +118,16 @@ class AssistantCoordinatorTest {
     }
 
     @Test fun timerReplacementAsksFirst() {
-        val home = HomeState().apply { timer.start(java.time.Duration.ofMinutes(3)) }
-        val c = run(FakeSpeech(script = listOf(10L to Hearing.Final("Timer 10 Minuten"))), home = home) { c ->
+        val home = HomeState().apply { timers.start(java.time.Duration.ofMinutes(3), "Pizza") }
+        val said = "Stell den Pizza-Timer auf 10 Minuten"
+        val c = run(FakeSpeech(script = listOf(10L to Hearing.Final(said))), home = home) { c ->
             val confirm = c.state as AssistantState.Choose
-            assertTrue(confirm.question.startsWith("Es läuft noch ein Timer"))
+            assertTrue(confirm.question.startsWith("Es läuft schon ein Pizza-Timer"))
             c.choose(confirm.options.single())
             settle(c)
         }
-        assertEquals(AssistantState.Done("Timer 10 Minuten", "Timer 10 Minuten"), c.state)
+        assertEquals(AssistantState.Done(said, "Pizza-Timer 10 Minuten"), c.state)
+        assertEquals(1, home.timers.entries.size)
     }
 
     @Test fun reportsWhatItCannotDo() {

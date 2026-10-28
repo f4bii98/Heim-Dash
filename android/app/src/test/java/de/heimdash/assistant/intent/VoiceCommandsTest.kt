@@ -50,16 +50,18 @@ class VoiceCommandsTest {
     }
 
     private fun describe(c: Command): String = when (c) {
-        is Command.StartTimer -> "timer ${c.duration.seconds}s"
-        Command.QueryTimer -> "timer?"
-        Command.PauseTimer -> "timer pause"
-        Command.ResumeTimer -> "timer weiter"
-        Command.CancelTimer -> "timer ab"
+        is Command.StartTimer -> "timer ${c.duration.seconds}s" + named(c.name)
+        is Command.QueryTimer -> "timer?" + named(c.name)
+        is Command.PauseTimer -> "timer pause" + named(c.name)
+        is Command.ResumeTimer -> "timer weiter" + named(c.name)
+        is Command.CancelTimer -> (if (c.all) "timer alle ab" else "timer ab") + named(c.name)
         is Command.SetPower -> (if (c.on) "an " else "aus ") + c.deviceIds.joinToString(",")
         is Command.SetLevel -> "${c.percent}% " + c.deviceIds.joinToString(",")
         is Command.StepLevel -> (if (c.delta > 0) "+ " else "- ") + c.deviceIds.joinToString(",")
         is Command.ActivateScene -> "szene ${c.sceneId}"
     }
+
+    private fun named(name: String?) = name?.let { " $it" }.orEmpty()
 
     private fun check(cases: List<Pair<String, String>>, catalog: Catalog = home) {
         val failures = cases.mapNotNull { (said, expected) ->
@@ -101,6 +103,38 @@ class VoiceCommandsTest {
             "Timer 10 min" to "timer 600s",
             "Countdown 45 Sekunden" to "timer 45s",
             "Timer für fünfundvierzig Minuten bitte" to "timer 2700s",
+        ),
+    )
+
+    @Test fun namedTimers() = check(
+        listOf(
+            "Stell einen Pizza-Timer auf 10 Minuten" to "timer 600s Pizza",
+            "Stell einen Pizzatimer auf 10 Minuten" to "timer 600s Pizza",
+            "Stelle einen Timer für die Eier auf 7 Minuten" to "timer 420s Eier",
+            "Timer Nudeln 9 Minuten" to "timer 540s Nudeln",
+            "Brötchen-Timer 12 Minuten" to "timer 720s Brötchen",
+            "Timer namens Tee 3 Minuten" to "timer 180s Tee",
+            "Wie lange läuft der Pizza-Timer noch?" to "timer? Pizza",
+            "Stopp den Pizza-Timer" to "timer ab Pizza",
+            "Pizza-Timer abbrechen" to "timer ab Pizza",
+            "Pausiere den Eier-Timer" to "timer pause Eier",
+            "Eier-Timer fortsetzen" to "timer weiter Eier",
+            "Stopp alle Timer" to "timer alle ab",
+            "Lösche alle Timer" to "timer alle ab",
+            "Pizza-Timer" to "timer? Pizza",
+        ),
+    )
+
+    @Test fun germanDurations() = check(
+        listOf(
+            "Timer anderthalb Stunden" to "timer 5400s",
+            "Timer 1 Stunde 20" to "timer 4800s",
+            "Timer eine Stunde zwanzig" to "timer 4800s",
+            "Timer 90 Sekunden" to "timer 90s",
+            "Timer zwei Stunden fünfzehn Minuten" to "timer 8100s",
+            "Timer dreiviertel Stunde" to "timer 2700s",
+            "Timer eine Minute und dreißig Sekunden" to "timer 90s",
+            "Timer zweieinhalb Stunden" to "timer 9000s",
         ),
     )
 

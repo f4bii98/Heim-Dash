@@ -4,11 +4,13 @@ import java.time.Duration
 
 /** Was der Satz will, noch ohne zu wissen, welches Gerät gemeint ist. */
 sealed interface Intent {
-    data class TimerStart(val duration: Duration) : Intent
-    data object TimerQuery : Intent
-    data object TimerPause : Intent
-    data object TimerResume : Intent
-    data object TimerCancel : Intent
+    /** [name]: normalisiert, z. B. `pizza`; [VoiceCommands] stellt die Schreibweise aus dem Gesagten wieder her. */
+    data class TimerStart(val duration: Duration, val name: String? = null) : Intent
+    data class TimerQuery(val name: String? = null) : Intent
+    data class TimerPause(val name: String? = null) : Intent
+    data class TimerResume(val name: String? = null) : Intent
+    /** [all]: „Stopp alle Timer“ */
+    data class TimerCancel(val name: String? = null, val all: Boolean = false) : Intent
 
     /** Licht oder Szene. [words] sind die übrigen Wörter, aus denen [EntityResolver] Raum, Gerät oder Szene liest. */
     data class Home(val action: HomeAction, val words: List<String>) : Intent
@@ -37,25 +39,47 @@ object IntentParser {
         return home(words)
     }
 
-    private fun timer(words: List<String>): Intent? {
+    private fun timer(said: List<String>): Intent? {
+        // „Pizzatimer“ → `pizza timer`; „Küchentimer“ und Co. sind selbst Timerwörter.
+        val words = said.flatMap { w ->
+            val head = TimerWords.firstOrNull { w.length > it.length + 1 && w.endsWith(it) }?.let { w.removeSuffix(it) }
+            if (head != null && w !in TimerWords) listOf(head, w.removePrefix(head)) else listOf(w)
+        }
         val mentionsTimer = words.any { it in TimerWords }
         val duration = duration(words)
         if (duration != null) {
             // Eine nackte Dauer („fünf Minuten“) ist ein Timer, außer es geht ums Licht.
             val rest = words.filterIndexed { i, w -> i !in duration.second && w !in TimerWords && w !in TimerGlue }
-            if (mentionsTimer || rest.isEmpty()) return Intent.TimerStart(duration.first)
+            if (mentionsTimer || rest.isEmpty()) return Intent.TimerStart(duration.first, name(words, duration.second))
         }
         val asksRemaining = words.containsSequence("wie", "lange") || words.containsSequence("wie", "viel", "zeit") ||
             "restzeit" in words || "wieviel" in words && "zeit" in words
-        if (!mentionsTimer) return if (asksRemaining) Intent.TimerQuery else null
+        if (!mentionsTimer) return if (asksRemaining) Intent.TimerQuery() else null
+        val name = name(words, emptySet())
         return when {
-            asksRemaining -> Intent.TimerQuery
-            words.any { it in CancelWords } -> Intent.TimerCancel
-            words.any { it in PauseWords } -> Intent.TimerPause
-            words.any { it in ResumeWords } -> Intent.TimerResume
-            else -> Intent.TimerQuery
+            asksRemaining -> Intent.TimerQuery(name)
+            words.any { it in CancelWords } -> Intent.TimerCancel(name, all = words.any { it in AllWords })
+            words.any { it in PauseWords } -> Intent.TimerPause(name)
+            words.any { it in ResumeWords } -> Intent.TimerResume(name)
+            else -> Intent.TimerQuery(name)
         }
     }
+
+    /**
+     * Name eines Timers: das Wort direkt vor dem Timerwort („Pizza-Timer“), nach „für“ oder „namens“
+     * („Timer für die Eier“) oder direkt danach („Timer Pizza 10 Minuten“). [used] gehört zur Dauer.
+     */
+    private fun name(words: List<String>, used: Set<Int>): String? {
+        fun at(i: Int) = words.getOrNull(i)?.takeIf { i !in used && isName(it) }
+        val timer = words.indexOfFirst { it in TimerWords }
+        if (timer > 0) at(timer - 1)?.let { return it }
+        words.indices.firstOrNull { words[it] in NameIntro && at(it + 1) != null }?.let { return words[it + 1] }
+        if (timer >= 0) at(timer + 1)?.let { return it }
+        return null
+    }
+
+    private fun isName(word: String) =
+        word.length >= 2 && word.all { it in 'a'..'z' } && word !in NotNames && unitOf(word) == null
 
     private fun home(words: List<String>): Intent? {
         val used = mutableSetOf<Int>()
@@ -153,6 +177,8 @@ object IntentParser {
 
     private val TimerWords = setOf("timer", "wecker", "countdown", "eieruhr", "kurzzeitwecker", "kuechentimer")
     private val TimerGlue = setOf("in", "nach", "fuer", "auf", "von", "ein", "einen", "eine", "neuen", "starten", "noch", "lang")
+    private val AllWords = setOf("alle", "allen", "saemtliche")
+    private val NameIntro = setOf("fuer", "namens", "genannt", "heisst")
     private val CancelWords = setOf("stopp", "abbrechen", "beenden", "beende", "aus", "loeschen", "loesche", "weg", "abbruch", "ende", "stoppen")
     private val PauseWords = setOf("pausieren", "anhalten", "halt", "halte", "warten")
     private val ResumeWords = setOf("weiter", "fortsetzen", "weiterlaufen", "fortfahren")
@@ -163,4 +189,15 @@ object IntentParser {
     private val Articles = setOf("ein", "eine", "einen", "einer")
     private val FractionWords = mapOf("halbe" to 0.5, "halben" to 0.5, "viertel" to 0.25, "dreiviertel" to 0.75)
     private val Compact = mapOf("viertelstunde" to 900.0, "dreiviertelstunde" to 2700.0, "halbestunde" to 1800.0)
+
+    /** Wörter, die in Timersätzen vorkommen, aber nie der Name sind. */
+    private val NotNames: Set<String> by lazy {
+        TimerWords + TimerGlue + CancelWords + PauseWords + ResumeWords + AllWords + NameIntro + Articles +
+            FractionWords.keys + Compact.keys + setOf(
+                "wie", "lange", "viel", "zeit", "restzeit", "wieviel", "laeuft", "laufen", "hat", "ist", "sind",
+                "mit", "mein", "meine", "meinen", "welcher", "welchen", "zweiten", "ersten", "dritten", "kein", "keinen",
+                "an", "ab", "zeig", "zeige", "sag", "sage", "stellen", "setzen", "timers", "uebrig", "verbleibend",
+                "dauert", "braucht", "brauchen", "wann", "fertig", "neu", "neue", "noch", "mehr", "plus", "minus",
+            )
+    }
 }

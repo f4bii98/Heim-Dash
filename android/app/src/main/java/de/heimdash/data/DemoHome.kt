@@ -142,7 +142,7 @@ class HomeState {
         scenes.setAll(demoScenes)
     }
 
-    val timer = KitchenTimer()
+    val timers = Timers()
 
     val music = NowPlaying()
 

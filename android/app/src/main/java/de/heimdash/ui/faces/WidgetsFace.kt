@@ -57,6 +57,7 @@ import de.heimdash.ui.launcher.AppId
 import de.heimdash.ui.theme.HeimDashTheme
 import de.heimdash.ui.theme.InterDisplay
 import de.heimdash.ui.weather.WeatherGlyph
+import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as DateTextStyle
@@ -281,18 +282,25 @@ private fun HomeWidget(home: HomeState, accent: Color, h: Float) {
 
 @Composable
 private fun TimerWidget(home: HomeState, accent: Color, h: Float) {
-    val timer = home.timer
-    val now by rememberNow(everySecond = timer.phase == TimerPhase.Active)
+    // Der Timer, der als nächstes abläuft; klingelnde zuerst.
+    val timer = home.timers.entries.minByOrNull { if (it.phase == TimerPhase.Ringing) Long.MIN_VALUE else it.remaining(Instant.now()).toMillis() }
+    val now by rememberNow(everySecond = timer?.phase == TimerPhase.Running)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Text("Timer", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
-        if (timer.phase == TimerPhase.Idle) {
+        Text(timer?.name ?: "Timer", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
+        if (timer == null) {
             Text("Kein Timer aktiv", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f))
         } else {
             Text(
                 timer.remaining(now.atZone(ZoneId.systemDefault()).toInstant()).clockText(), fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold,
                 fontSize = (h * 0.36f).sp, style = TextStyle(fontFeatureSettings = "tnum"), color = Color(0xFFFF9F0A),
             )
-            if (timer.phase == TimerPhase.Paused) Text("Pausiert", fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))
+            when (timer.phase) {
+                TimerPhase.Paused -> Text("Pausiert", fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))
+                TimerPhase.Ringing -> Text("Abgelaufen", fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))
+                TimerPhase.Running -> if (home.timers.entries.size > 1) {
+                    Text("+${home.timers.entries.size - 1} weitere", fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))
+                }
+            }
         }
     }
 }

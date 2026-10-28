@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- Timer klingeln pünktlich, auch im Doze-Modus und bei ausgeschaltetem Bildschirm (siehe data/TimerAlarm.kt) -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Ab Android 17 nötig, um Geräte im Heimnetz zu erreichen und Home Assistant per mDNS zu finden -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 

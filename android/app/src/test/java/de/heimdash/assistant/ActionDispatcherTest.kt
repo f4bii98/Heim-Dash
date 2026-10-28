@@ -106,18 +106,52 @@ class ActionDispatcherTest {
     @Test fun timer() = runBlocking {
         val home = demo()
         val d = ActionDispatcher(home)
-        assertEquals(Outcome.Done("Es läuft kein Timer", answer = true), d.run(Command.QueryTimer, 1))
-        assertEquals(Outcome.Failed("Es läuft kein Timer"), d.run(Command.PauseTimer, 2))
+        assertEquals(Outcome.Done("Es läuft kein Timer", answer = true), d.run(Command.QueryTimer(), 1))
+        assertEquals(Outcome.Failed("Es läuft kein Timer"), d.run(Command.PauseTimer(), 2))
         assertEquals(Outcome.Done("Timer 5 Minuten"), d.run(Command.StartTimer(Duration.ofMinutes(5)), 3))
-        assertEquals(TimerPhase.Active, home.timer.phase)
-        val replace = d.run(Command.StartTimer(Duration.ofMinutes(10)), 4)
-        assertTrue(replace is Outcome.Confirm && replace.question.startsWith("Es läuft noch ein Timer (5 Minuten)"))
-        assertEquals(Outcome.Done("Timer 10 Minuten"), d.run((replace as Outcome.Confirm).command, 5))
-        assertEquals(Outcome.Done("Timer pausiert"), d.run(Command.PauseTimer, 6))
-        assertEquals(Outcome.Done("Pausiert, noch 10 Minuten", answer = true), d.run(Command.QueryTimer, 7))
-        assertEquals(Outcome.Done("Timer läuft weiter"), d.run(Command.ResumeTimer, 8))
-        assertEquals(Outcome.Done("Timer beendet"), d.run(Command.CancelTimer, 9))
-        assertEquals(TimerPhase.Idle, home.timer.phase)
+        assertEquals(TimerPhase.Running, home.timers.entries.single().phase)
+        assertEquals(Outcome.Done("Timer pausiert"), d.run(Command.PauseTimer(), 6))
+        assertEquals(Outcome.Done("Pausiert, noch 5 Minuten", answer = true), d.run(Command.QueryTimer(), 7))
+        assertEquals(Outcome.Done("Timer läuft weiter"), d.run(Command.ResumeTimer(), 8))
+        assertEquals(Outcome.Done("Timer beendet"), d.run(Command.CancelTimer(), 9))
+        assertTrue(home.timers.entries.isEmpty())
+    }
+
+    @Test fun namedTimers() = runBlocking {
+        val home = demo()
+        val d = ActionDispatcher(home)
+        assertEquals(Outcome.Done("Pizza-Timer 10 Minuten"), d.run(Command.StartTimer(Duration.ofMinutes(10), "Pizza"), 1))
+        assertEquals(Outcome.Done("Eier-Timer 7 Minuten"), d.run(Command.StartTimer(Duration.ofMinutes(7), "Eier"), 2))
+        assertEquals(2, home.timers.entries.size)
+
+        // Gleicher Name: erst fragen, dann ersetzen.
+        val replace = d.run(Command.StartTimer(Duration.ofMinutes(12), "pizza"), 3)
+        assertTrue(replace is Outcome.Confirm && replace.question.startsWith("Es läuft schon ein Pizza-Timer (10 Minuten)"))
+        assertEquals(Outcome.Done("pizza-Timer 12 Minuten"), d.run((replace as Outcome.Confirm).command, 4))
+        assertEquals(2, home.timers.entries.size)
+
+        val query = d.run(Command.QueryTimer("Eier"), 5) as Outcome.Done
+        assertEquals("Eier-Timer: noch 7 Minuten", query.text)
+        val all = d.run(Command.QueryTimer(), 6) as Outcome.Done
+        assertTrue(all.text, all.text.startsWith("Eier noch 7 Minuten, pizza noch 12 Minuten") || all.text.startsWith("Eier noch 7 Minuten, pizza noch 11 Minuten"))
+        assertEquals(Outcome.Failed("Kein Nudeln-Timer"), d.run(Command.CancelTimer("Nudeln"), 7))
+
+        // Ohne Namen und mit zwei Timern: nachfragen, welcher.
+        val which = d.run(Command.CancelTimer(), 8) as Outcome.Choose
+        assertEquals(listOf("Eier", "pizza", "Alle"), which.options.map { it.label.substringBefore(" ·") })
+        assertEquals(Outcome.Done("Eier-Timer beendet"), d.run(which.options.first().command, 9))
+        assertEquals(Outcome.Done("pizza-Timer pausiert"), d.run(Command.PauseTimer(), 10))
+        assertEquals(Outcome.Done("Alle Timer beendet"), d.run(Command.CancelTimer(all = true), 11))
+    }
+
+    @Test fun stopsRingingTimer() = runBlocking {
+        val home = demo()
+        val d = ActionDispatcher(home)
+        home.timers.start(Duration.ofMinutes(1), "Tee")
+        home.timers.start(Duration.ofMinutes(30), "Braten")
+        home.timers.tick(java.time.Instant.now().plusSeconds(61))
+        assertEquals(Outcome.Done("Timer gestoppt"), d.run(Command.CancelTimer(), 1))
+        assertEquals(listOf("Braten"), home.timers.entries.map { it.name })
     }
 
     @Test fun spokenDurations() {

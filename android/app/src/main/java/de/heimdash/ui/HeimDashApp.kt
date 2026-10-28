@@ -18,15 +18,15 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.input.pointer.PointerEventPass
-import de.heimdash.data.TimerPhase
+import de.heimdash.data.TimerAlarm
 import de.heimdash.ui.components.LocalReducedMotion
 import de.heimdash.ui.components.rememberReducedMotion
 import de.heimdash.ui.faces.MusicFace
 import de.heimdash.ui.faces.PhotoFace
 import de.heimdash.ui.faces.SculptedFace
 import de.heimdash.ui.faces.StackedFace
-import de.heimdash.ui.faces.TimerApp
-import de.heimdash.ui.faces.TimerFace
+import de.heimdash.ui.timer.TimerApp
+import de.heimdash.ui.timer.TimerOverlay
 import de.heimdash.ui.faces.WorldClockFace
 import de.heimdash.ui.home.LevelView
 import de.heimdash.ui.panels.DoorbellView
@@ -255,10 +255,9 @@ private fun HeimDashContent(homePresses: Int) {
     var rootWidth by remember { mutableFloatStateOf(1f) }
     var rootHeight by remember { mutableFloatStateOf(1f) }
 
-    // Vollbild-Regler (Halten auf Licht oder Rollladen), Türklingel und geschlossener Timer-Lauf
+    // Vollbild-Regler (Halten auf Licht oder Rollladen) und Türklingel
     var levelId by remember { mutableStateOf<String?>(null) }
     var ringing by remember { mutableStateOf(false) }
-    var dismissedTimerRun by remember { mutableIntStateOf(-1) }
     var lastTouch by remember { mutableLongStateOf(0L) }
     var dimmed by remember { mutableStateOf(false) }
 
@@ -278,8 +277,7 @@ private fun HeimDashContent(homePresses: Int) {
             value++
         }
     }
-    val timer = home.timer
-    val timerShowing = timer.phase != TimerPhase.Idle && timer.runId != dismissedTimerRun
+    val timers = home.timers
 
     fun Animatable<Float, AnimationVector1D>.settle(target: Float, velocity: Float = 0f) {
         scope.launch { animateTo(target, settleSpec, initialVelocity = velocity) }
@@ -386,12 +384,15 @@ private fun HeimDashContent(homePresses: Int) {
         }
     }
 
-    // Der Timer läuft auch, wenn gerade keine Anzeige zu sehen ist, und endet pünktlich.
-    LaunchedEffect(timer.phase) {
-        while (timer.phase == TimerPhase.Active) {
-            timer.tick()
-            delay(250)
-        }
+    // Timer laufen unabhängig von der Anzeige, überstehen Neustarts und klingeln über TimerAlarm.
+    DisposableEffect(timers) {
+        TimerAlarm.attach(appContext, timers)
+        onDispose { TimerAlarm.detach(timers) }
+    }
+    // Ein abgelaufener Timer weckt die abgedunkelte Anzeige.
+    val timerRinging by remember { derivedStateOf { timers.entries.any { it.phase == de.heimdash.data.TimerPhase.Ringing } } }
+    LaunchedEffect(timerRinging) {
+        if (timerRinging) lastTouch = SystemClock.uptimeMillis()
     }
 
     // Als Startbildschirm gibt es kein „dahinter“: Zurück auf den Faces bewirkt nichts.
@@ -716,20 +717,6 @@ private fun HeimDashContent(homePresses: Int) {
                     color = if (dark) Color(0xFF1D2B53) else Color.White,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).graphicsLayer { alpha = dotsAlpha },
                 )
-                // Läuft ein Timer, erscheint seine Anzeige von selbst über den Faces. Antippen schließt sie
-                // bis zum nächsten Start; der Timer läuft weiter.
-                AnimatedVisibility(
-                    visible = timerShowing,
-                    enter = fadeIn(tween(400)) + scaleIn(tween(400), initialScale = 1.04f),
-                    exit = fadeOut(tween(500)),
-                ) {
-                    TimerFace(
-                        timer,
-                        Modifier
-                            .pointerInput(Unit) { detectTapGestures { dismissedTimerRun = timer.runId } }
-                            .windowInsetsPadding(WindowInsets.safeDrawing),
-                    )
-                }
             }
 
             if (launcherVisible) {
@@ -795,7 +782,7 @@ private fun HeimDashContent(homePresses: Int) {
                                         AppId.Home -> HomeScreen(home, onOpenLevel = { levelId = it })
                                         AppId.Weather -> WeatherApp()
                                         AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
-                                        AppId.Timer -> TimerApp(timer)
+                                        AppId.Timer -> TimerApp(timers)
                                         AppId.Music -> MusicApp()
                                         AppId.Calendar -> CalendarApp()
                                         AppId.WorldClock -> WorldClockFace()
@@ -969,6 +956,21 @@ private fun HeimDashContent(homePresses: Int) {
         ) {
             DoorbellView(home, onClose = { ringing = false })
         }
+
+        // Laufende Timer als Bubble oben links über allem, außer in der Timer-App selbst.
+        val inApp = launcherVisible && openApp != null
+        TimerOverlay(
+            timers,
+            appOpen = inApp && openApp == AppId.Timer,
+            chrome = inApp,
+            onOpen = {
+                panel.settle(0f)
+                levelId = null
+                launcher.settle(1f)
+                open(AppId.Timer)
+                lastTouch = SystemClock.uptimeMillis()
+            },
+        )
     }
 }
 
