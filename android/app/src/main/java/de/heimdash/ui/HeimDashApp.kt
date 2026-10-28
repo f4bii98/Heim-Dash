@@ -942,7 +942,7 @@ private fun HeimDashContent(homePresses: Int) {
                     )
                 }
             }
-            // Das Sprach-Overlay zeichnet Leuchtrand und Abdunklung selbst. Es liegt oben, damit Text und
+            // Das Sprach-Overlay zeichnet Tropfen, Bubble und Abdunklung selbst. Es liegt oben, damit Kapsel und
             // Auswahlknöpfe Taps bekommen; alles andere geht an die Fläche darunter (Tippen schließt).
             if (!controls) VoiceOverlay(progress = { panel.value }, assistant = assistant, onClose = { panel.settle(0f) })
         }
