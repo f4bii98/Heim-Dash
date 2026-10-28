@@ -260,16 +260,3 @@ private fun SpotifyTransport() {
     IconButton(onClick = Spotify::toggle, enabled = Spotify.current != null) { Icon(painterResource(if (Spotify.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow), if (Spotify.playing) "Pause" else "Abspielen") }
     IconButton(onClick = Spotify::next, enabled = Spotify.current != null) { Icon(painterResource(R.drawable.ic_skip_next), "Nächster Titel") }
 }
-
-@Composable
-fun SpotifyWidget(modifier: Modifier = Modifier) {
-    WatchSpotify()
-    Box(modifier.background(Color(0xFF16201A))) {
-        DirectArtwork(Spotify.current?.artwork, Modifier.fillMaxSize())
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.7f)).padding(16.dp)) {
-            Text(Spotify.current?.title ?: "Spotify", fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text(Spotify.error ?: Spotify.current?.let { listOfNotNull(it.subtitle, Spotify.device?.name).joinToString(" · ") } ?: "Musik auswählen", fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (Spotify.current != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) { SpotifyTransport() }
-        }
-    }
-}
