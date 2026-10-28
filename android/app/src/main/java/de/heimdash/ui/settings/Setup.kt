@@ -8,7 +8,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
@@ -122,7 +125,7 @@ import kotlinx.coroutines.delay
  * Kommt ein neuer Schritt hinzu, wird [VERSION] erhöht – dann erscheint sie genau einmal wieder.
  */
 object SetupPrefs {
-    private const val VERSION = 5
+    private const val VERSION = 6
     private const val KEY_VERSION = "setup_version"
     private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
     fun isDone(context: Context) = prefs(context).getInt(KEY_VERSION, 0) >= VERSION
@@ -139,10 +142,12 @@ internal class SetupStep(
     val done: Boolean,
     val action: () -> Unit,
     val actionLabel: String = "Erlauben",
+    /** Dauerhaft abgelehnt: Android zeigt keinen Dialog mehr, der Knopf führt in die App-Einstellungen. */
+    val blocked: Boolean = false,
 )
 
 /**
- * Systemfreigaben mit aktuellem Stand: Startbildschirm samt Widgets, Kalender, Standort.
+ * Systemfreigaben mit aktuellem Stand: Startbildschirm samt Widgets, Kalender, Standort, Mikrofon.
  * Prüft bei jeder Rückkehr aus einer Systemseite neu; genutzt von Einrichtung und Einstellungen.
  */
 @Composable
@@ -171,11 +176,18 @@ internal fun rememberPermissionSteps(): List<SetupStep> {
         WeatherService.refresh()
         checks++
     }
+    // Nach „Nicht mehr fragen“ (oder zweimal Ablehnen) kommt sofort eine Absage ohne Dialog und ohne Begründungswunsch.
+    val activity = LocalActivity.current
+    var micBlocked by remember { mutableStateOf(false) }
+    val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micBlocked = !granted && activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == false
+        checks++
+    }
     val requestCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         Calendars.refresh()
         checks++
     }
-    return remember(checks) {
+    return remember(checks, micBlocked) {
         val isHome = roles.isRoleHeld(RoleManager.ROLE_HOME)
         listOf(
             SetupStep(
@@ -201,6 +213,23 @@ internal fun rememberPermissionSteps(): List<SetupStep> {
                 done = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
                 action = { requestLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
                 actionLabel = "Standort erlauben",
+            ),
+            SetupStep(
+                R.drawable.ic_mic, listOf(Color(0xFFFF8A80), Color(0xFFE53935)), "Mikrofon",
+                "Für Sprachbefehle und Gegensprechen. HeimDash hört nur zu, solange das Sprachfenster offen ist.",
+                done = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+                action = {
+                    if (micBlocked) {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    } else {
+                        requestMic.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                },
+                actionLabel = if (micBlocked) "In Einstellungen erlauben" else "Mikrofon erlauben",
+                blocked = micBlocked,
             ),
         )
     }
@@ -233,7 +262,7 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onReveal: () 
     val backdrop = LocalBackdrop.current
     val permissions = rememberPermissionSteps()
     val pages = remember {
-        listOf(SetupPage.Welcome, SetupPage.Language, SetupPage.Permission(0), SetupPage.HomeAssistant, SetupPage.Music, SetupPage.Permission(1), SetupPage.Permission(2), SetupPage.Finish)
+        listOf(SetupPage.Welcome, SetupPage.Language, SetupPage.Permission(0), SetupPage.HomeAssistant, SetupPage.Music, SetupPage.Permission(1), SetupPage.Permission(2), SetupPage.Permission(3), SetupPage.Finish)
     }
     var index by rememberSaveable { mutableIntStateOf(0) }
     var forward by remember { mutableStateOf(true) }
@@ -792,6 +821,7 @@ private fun PermissionStatus(step: SetupStep) {
         GroupDivider(inset = 86.dp)
         Text(
             if (step.done) "Erledigt. Du kannst das jederzeit unter Einstellungen → Freigaben ändern."
+            else if (step.blocked) "Android fragt nicht mehr nach. Erlaube es unter Berechtigungen in den App-Einstellungen, danach geht es hier weiter."
             else "Android fragt gleich in einem eigenen Fenster nach. Danach geht es hier automatisch weiter.",
             fontSize = 16.sp, color = HdColors.TextSecondary,
             modifier = Modifier.padding(start = 86.dp, end = 20.dp, top = 14.dp, bottom = 18.dp),
