@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -723,27 +724,50 @@ internal fun MusicServiceRow(service: MusicService, onConnect: () -> Unit, trail
     ) {
         Box {
             MusicServiceIcon(service, 48.dp)
-            if (account != null) CheckBadge(Modifier.align(Alignment.BottomEnd), size = 20.dp)
+            // Ohne eigenen Status rechts (Einstellungen) zeigt das Symbol die Verbindung.
+            if (account != null && trailing != null) CheckBadge(Modifier.align(Alignment.BottomEnd), size = 20.dp)
         }
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text(service.label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            // Info sitzt direkt am Namen, rechts bleibt Platz für den Verbindungsstatus.
+            var info by remember { mutableStateOf(false) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(service.label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Box(
+                    Modifier.padding(start = 6.dp).size(36.dp).clip(CircleShape).pressable(onClick = { info = true }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(Modifier.size(22.dp).border(1.5.dp, SetupBlue, CircleShape), contentAlignment = Alignment.Center) {
+                        Text("i", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = SetupBlue)
+                    }
+                }
+            }
+            if (info) AlertDialog(
+                onDismissRequest = { info = false },
+                title = { Text(service.label) },
+                text = { Text(service.info) },
+                confirmButton = { TextButton(onClick = { info = false }) { Text("OK") } },
+            )
             if (account != null) Text(account, fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        var info by remember { mutableStateOf(false) }
-        Box(
-            Modifier.padding(end = 14.dp).size(34.dp).clip(CircleShape).border(1.5.dp, SetupBlue, CircleShape).pressable(onClick = { info = true }),
-            contentAlignment = Alignment.Center,
-        ) { Text("i", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SetupBlue) }
-        if (info) AlertDialog(
-            onDismissRequest = { info = false },
-            title = { Text(service.label) },
-            text = { Text(service.info) },
-            confirmButton = { TextButton(onClick = { info = false }) { Text("OK") } },
-        )
         if (trailing != null) trailing()
         else if (account == null) Text("Verbinden", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = SetupBlue)
-        else Text("Verbunden", fontSize = 16.sp, color = HdColors.TextSecondary)
+        else ConnectedStatus()
+    }
+}
+
+/** Grüner Haken, der beim Erscheinen hineinfedert, daneben „Verbunden“. */
+@Composable
+private fun ConnectedStatus() {
+    val shown = remember { MutableTransitionState(false) }.apply { targetState = true }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        AnimatedVisibility(shown, enter = scaleIn(spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) + fadeIn()) {
+            CheckBadge(size = 26.dp)
+        }
+        Spacer(Modifier.width(8.dp))
+        AnimatedVisibility(shown, enter = fadeIn(tween(300, delayMillis = 150)) + slideInHorizontally(tween(300, delayMillis = 150)) { -it / 3 }) {
+            Text("Verbunden", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = HdColors.Lock)
+        }
     }
 }
 

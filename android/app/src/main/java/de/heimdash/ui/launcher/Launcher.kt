@@ -74,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
@@ -276,7 +277,11 @@ fun AppGrid(
                 Box(
                     Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = (-20).dp, y = padTop + (track - thumb) * (scroll.value.toFloat() / scroll.maxValue))
+                        // Position erst beim Platzieren lesen: Scrollen löst so keine Neukomposition des Rasters aus.
+                        .offset {
+                            val y = padTop + (track - thumb) * (scroll.value.toFloat() / scroll.maxValue.coerceAtLeast(1))
+                            IntOffset((-20).dp.roundToPx(), y.roundToPx())
+                        }
                         .size(width = 4.dp, height = thumb)
                         .graphicsLayer { alpha = shown }
                         .clip(CircleShape)
@@ -284,10 +289,10 @@ fun AppGrid(
                 )
             }
 
-            val scrolled = with(LocalDensity.current) { scroll.value.toDp() }
+            val density = LocalDensity.current
             ProfileFan(
                 profiles, choosingProfile, onClose = { choosingProfile = false },
-                anchorEnd = padX - 8.dp + avatarSize / 2, anchorTop = padTop + avatarSize / 2 - scrolled, avatarSize = avatarSize,
+                anchorEnd = padX - 8.dp + avatarSize / 2, anchorTop = { padTop + avatarSize / 2 - with(density) { scroll.value.toDp() } }, avatarSize = avatarSize,
             )
         }
     }

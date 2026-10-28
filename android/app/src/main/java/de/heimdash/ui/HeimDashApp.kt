@@ -79,6 +79,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
@@ -550,28 +551,26 @@ private fun HeimDashContent(homePresses: Int) {
                     renderEffect = if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Clamp) else null
                 },
         ) {
-            // Faces bleiben sichtbar und werden hinter dem Startbildschirm unscharf – wie das Foto hinter dem Glas bei Apple.
+            // Hinter dem Startbildschirm gehen die Faces in den vorab unscharf gerechneten Hintergrund über.
+            // Eine Live-Unschärfe der Faces wäre bei jedem Frame der Geste und beim Scrollen zu teuer.
             Box(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        // Starke Unschärfe verteilt helle Flächen (eingeschaltete Kacheln) so weit, dass kein Glow bleibt.
-                        val radius = launcher.value * 90.dp.toPx()
-                        renderEffect = when {
-                            radius > 0.5f -> BlurEffect(radius, radius, TileMode.Clamp)
-                            dim > 0.01f -> nightFilter(dim)
-                            else -> null
-                        }
+                        renderEffect = if (dim > 0.01f && launcher.value < 0.001f) nightFilter(dim) else null
                         val (dx, dy) = if (dimmed) BurnInShift[burnInStep % BurnInShift.size] else 0 to 0
                         translationX = dx.dp.toPx()
                         translationY = dy.dp.toPx()
                     }
-                    // Hintergrundbild im selben Layer zeichnen, damit es mit unscharf wird; darüber eine leichte Abdunklung.
                     .drawBehind { backdrop.sharp?.let { drawImage(it) } }
                     .drawWithContent {
-                        drawContent()
                         val p = launcher.value
-                        if (p > 0f) drawRect(Color.Black.copy(alpha = 0.22f * p))
+                        // Ganz geöffnet verdeckt der Startbildschirm die Faces: dann gar nicht erst zeichnen.
+                        if (p < 0.999f) drawContent()
+                        if (p > 0f) {
+                            backdrop.blurred?.let { drawImage(it, alpha = p.coerceAtMost(1f)) }
+                            drawRect(Color.Black.copy(alpha = 0.22f * p))
+                        }
                     }
                     // Über das letzte Face hinaus gewischt: der Finger zieht den Startbildschirm von rechts herein.
                     .swipePastEnd(
@@ -690,14 +689,16 @@ private fun HeimDashContent(homePresses: Int) {
                         .fillMaxSize()
                         .graphicsLayer {
                             val p = launcher.value
-                            alpha = p
+                            alpha = (p * 1.6f).coerceAtMost(1f)
+                            // Der Weg entspricht genau der Fingerstrecke der Geste (60 % von Breite bzw. Höhe),
+                            // so klebt der Startbildschirm am Finger.
                             if (launcherAxis == Axis.Horizontal) {
-                                translationX = (1f - p) * size.width * 0.35f
+                                translationX = (1f - p) * size.width * 0.6f
                             } else {
-                                translationY = (1f - p) * 120.dp.toPx()
-                                scaleX = 0.96f + 0.04f * p
-                                scaleY = 0.96f + 0.04f * p
+                                translationY = (1f - p) * size.height * 0.6f
                             }
+                            // Als zwischengespeicherte Textur verschieben und überblenden statt jedes Frame neu zu zeichnen.
+                            compositingStrategy = if (p < 0.999f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                         }
                         .background(Color.Black.copy(alpha = 0.12f))
                         // Tippen auf leere Flächen nicht an die Faces darunter durchreichen.

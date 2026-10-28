@@ -4,6 +4,8 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Geocoder
+import java.util.Locale
 import android.location.LocationManager
 import android.os.CancellationSignal
 import androidx.core.content.ContextCompat
@@ -164,12 +166,14 @@ object WeatherService {
                     WeatherSource.HomeAssistant -> {
                         // Ohne Verbindung (noch) nichts tun; die alten Werte bleiben stehen.
                         val id = haWeatherEntity() ?: return@runCatching
+                        HomeAssistant.coordinates?.let { (lat, lon) -> resolveCity(lat, lon) }
                         publish(loadHomeAssistant(id), WeatherSource.HomeAssistant)
                     }
                     else -> {
                         val target = place ?: HomeAssistant.coordinates?.let { (lat, lon) ->
                             WeatherPlace(HomeAssistant.locationName ?: "Zuhause", "", lat, lon)
                         } ?: deviceLocation() ?: return@runCatching
+                        if (place == null) resolveCity(target.latitude, target.longitude)
                         val raw = loadOpenMeteo(target)
                         prefs.edit().putString("cache", raw.toString()).putLong("cache_time", System.currentTimeMillis()).apply()
                         publish(parseOpenMeteo(raw), WeatherSource.OpenMeteo)
@@ -180,6 +184,28 @@ object WeatherService {
                 error = "Wetter konnte nicht geladen werden."
             }
         }
+    }
+
+    /** Stadt des eigenen Standorts statt des Namens aus Home Assistant (oft nur „Home“). */
+    private val homeLabel get() = city ?: HomeAssistant.locationName ?: "Zuhause"
+    private var city: String? = null
+
+    /** Ermittelt die Stadt zu den Koordinaten über den Geocoder des Systems; gemerkt, bis sich der Ort ändert. */
+    private suspend fun resolveCity(lat: Double, lon: Double) {
+        val key = "%.2f,%.2f".format(Locale.ROOT, lat, lon)
+        if (prefs.getString("city_key", null) == key) {
+            city = prefs.getString("city", null)
+            return
+        }
+        if (!Geocoder.isPresent()) return
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                @Suppress("DEPRECATION")
+                Geocoder(appContext, Locale.getDefault()).getFromLocation(lat, lon, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea }
+            }.getOrNull()
+        } ?: return
+        city = found
+        prefs.edit().putString("city_key", key).putString("city", found).apply()
     }
 
     /** Ungefährer Standort des Tablets, falls freigegeben. */
@@ -210,6 +236,7 @@ object WeatherService {
     }
 
     private fun restoreCache() {
+        city = prefs.getString("city", null)
         val raw = prefs.getString("cache", null) ?: return
         if (System.currentTimeMillis() - prefs.getLong("cache_time", 0) > CACHE_MAX_AGE_MS) return
         runCatching { parseOpenMeteo(JSONObject(raw)) }.onSuccess {
@@ -283,7 +310,7 @@ object WeatherService {
         val place = json.optJSONObject("heimdash_place")?.let(::placeFrom)
 
         return WeatherReport(
-            location = place?.name ?: "Zuhause",
+            location = place?.name ?: homeLabel,
             temp = current.getDouble("temperature_2m").roundToInt(),
             condition = wmoCondition(current.getInt("weather_code")),
             night = current.optInt("is_day", 1) == 0,
@@ -364,7 +391,7 @@ object WeatherService {
         val next24 = hourlyRaw.let { arr -> (0 until minOf(24, arr.length())).sumOf { arr.getJSONObject(it).optDouble("precipitation").takeUnless(Double::isNaN) ?: 0.0 } }
         val gust = attrs.optDouble("wind_gust_speed").takeUnless(Double::isNaN)?.roundToInt() ?: 0
         return WeatherReport(
-            location = HomeAssistant.locationName ?: "Zuhause",
+            location = homeLabel,
             temp = temp,
             condition = haCondition(state.optString("state")),
             night = isNight(now),

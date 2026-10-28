@@ -126,7 +126,7 @@ fun BoxScope.ProfileFan(
     open: Boolean,
     onClose: () -> Unit,
     anchorEnd: Dp,
-    anchorTop: Dp,
+    anchorTop: () -> Dp,
     avatarSize: Dp,
 ) {
     val others = store.profiles.filter { it.id != store.active.id }
@@ -147,6 +147,8 @@ fun BoxScope.ProfileFan(
         }
     }
     if (scrim < 0.01f && !open) return
+    // Erst hier gelesen: Solange die Profilwahl zu ist, hängt nichts an der Scrollposition.
+    val anchorTop = anchorTop()
 
     Box(
         Modifier
