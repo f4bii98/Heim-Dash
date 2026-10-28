@@ -295,7 +295,7 @@ private fun QueueRow(track: Track, current: Boolean, playing: Boolean, modifier:
 
 /** Drei hüpfende Balken auf dem Cover des laufenden Titels. */
 @Composable
-private fun Equalizer(playing: Boolean, modifier: Modifier) {
+internal fun Equalizer(playing: Boolean, modifier: Modifier) {
     val phase = if (playing && !LocalReducedMotion.current) {
         rememberInfiniteTransition(label = "eq").animateFloat(0f, 1f, infiniteRepeatable(tween(800, easing = LinearEasing), RepeatMode.Restart), label = "eqPhase")
     } else remember { mutableStateOf(0.25f) }
