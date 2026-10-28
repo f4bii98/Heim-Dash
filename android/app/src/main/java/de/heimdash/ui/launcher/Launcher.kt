@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -50,8 +51,13 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -92,6 +98,7 @@ import de.heimdash.data.NativeApps
 import de.heimdash.data.Playback
 import de.heimdash.data.ProfileStore
 import de.heimdash.data.WeatherService
+import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.rememberNow
@@ -186,11 +193,12 @@ fun AppGrid(
     val padBottom = 28.dp
     val avatarSize = 60.dp
     val headerH = padTop + 60.dp + 30.dp
+    val panelFill = Color.White.copy(alpha = 0.07f)
     Box(modifier.fillMaxSize().padding(12.dp)) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .glass(panel, Color.White.copy(alpha = 0.07f))
+                .glass(panel, panelFill)
                 // Breiter, kaum sichtbarer Rand innen wie die Kante einer dicken Glasscheibe.
                 .border(10.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))), panel)
                 .nestedScroll(pull),
@@ -210,13 +218,18 @@ fun AppGrid(
             val inset = (cellH - iconSize - labelH) / 2
             val usedRows = (pages.size - 1) * rows + (pages.last().maxOfOrNull { it.y + it.span } ?: 0)
             val scroll = rememberScrollState()
-            // Während der Profilwahl tritt alles dahinter unscharf zurück.
-            val fanBlur by animateDpAsState(if (choosingProfile) 28.dp else 0.dp, tween(320), label = "fanBlur")
+            // Während der Profilwahl tritt alles dahinter unscharf zurück. Erst im Layer gelesen: Die Animation
+            // komponiert das Raster nicht neu, und geschlossen kostet sie keinen Blur.
+            val fanBlur = animateDpAsState(if (choosingProfile) 28.dp else 0.dp, tween(320), label = "fanBlur")
             Box(
                 Modifier
                     .fillMaxSize()
-                    .blur(fanBlur)
-                    .softEdges(fadeStart = 10.dp, fadeEnd = padTop - 4.dp, bottom = padBottom)
+                    .graphicsLayer {
+                        val r = fanBlur.value.toPx()
+                        renderEffect = if (r > 0.5f) BlurEffect(r, r, TileMode.Clamp) else null
+                        clip = true
+                    }
+                    .softEdges(fadeStart = 10.dp, fadeEnd = padTop - 4.dp, bottom = padBottom, fill = panelFill)
                     .verticalScroll(scroll),
             ) {
                 // Begrüßung und Avatar gehören zur ersten Seite und scrollen mit nach oben weg.
@@ -264,30 +277,7 @@ fun AppGrid(
                     }
                 }
             }
-            // Wie bei Apple: ein schmaler Balken erscheint nur beim Scrollen und blendet danach wieder aus.
-            val shown by animateFloatAsState(
-                if (scroll.isScrollInProgress) 1f else 0f,
-                if (scroll.isScrollInProgress) tween(120) else tween(500, delayMillis = 700),
-                label = "scrollbar",
-            )
-            if (scroll.maxValue > 0 && shown > 0f) {
-                val track = maxHeight - padTop - padBottom
-                val content = track + with(LocalDensity.current) { scroll.maxValue.toDp() }
-                val thumb = track * (track / content)
-                Box(
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        // Position erst beim Platzieren lesen: Scrollen löst so keine Neukomposition des Rasters aus.
-                        .offset {
-                            val y = padTop + (track - thumb) * (scroll.value.toFloat() / scroll.maxValue.coerceAtLeast(1))
-                            IntOffset((-20).dp.roundToPx(), y.roundToPx())
-                        }
-                        .size(width = 4.dp, height = thumb)
-                        .graphicsLayer { alpha = shown }
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.55f)),
-                )
-            }
+            ScrollBar(scroll, track = maxHeight - padTop - padBottom, top = padTop, Modifier.align(Alignment.TopEnd))
 
             val density = LocalDensity.current
             ProfileFan(
@@ -301,27 +291,79 @@ fun AppGrid(
 /**
  * Blendet scrollenden Inhalt am Glasrand weich aus statt ihn hart abzuschneiden: oben zwischen [fadeStart]
  * und [fadeEnd], unten über [bottom]. In Ruhe ganz oben bleibt alles voll sichtbar.
+ * Statt den ganzen Inhalt in einen eigenen Puffer zu zeichnen und zu maskieren, legt sich in den beiden
+ * schmalen Randstreifen dasselbe Glas wie bei `glass()` darüber, zum Rand hin immer deckender. Das sieht
+ * gleich aus und kostet nur zwei kleine Puffer. [fill] muss die Tönung des Glases darunter sein.
  */
-private fun Modifier.softEdges(fadeStart: Dp, fadeEnd: Dp, bottom: Dp): Modifier = this
-    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithContent {
-        drawContent()
-        val h = size.height
-        val top0 = (fadeStart.toPx() / h).coerceIn(0f, 1f)
-        val top1 = (fadeEnd.toPx() / h).coerceIn(0f, 1f)
-        val bottom0 = (1f - bottom.toPx() / h).coerceIn(top1, 1f)
-        drawRect(
-            Brush.verticalGradient(
-                0f to Color.Transparent,
-                top0 to Color.Transparent,
-                (top0 + top1) / 2 to Color.Black.copy(alpha = 0.25f),
-                top1 to Color.Black,
-                bottom0 to Color.Black,
-                1f to Color.Transparent,
-            ),
-            blendMode = BlendMode.DstIn,
-        )
-    }
+@Composable
+private fun Modifier.softEdges(fadeStart: Dp, fadeEnd: Dp, bottom: Dp, fill: Color): Modifier {
+    val backdrop = LocalBackdrop.current
+    val origin = remember { mutableStateOf(Offset.Zero) }
+    return this
+        .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.positionInRoot() } else Modifier)
+        .drawWithContent {
+            drawContent()
+            val w = size.width
+            val h = size.height
+            // Derselbe Glanz wie in glass(), über die ganze Höhe gespannt statt nur über den Streifen.
+            val sheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f), Color.Transparent), startY = 0f, endY = h)
+            fun glassStrip(top: Float, bottom: Float, cover: Brush) {
+                if (bottom <= top) return
+                val canvas = drawContext.canvas
+                canvas.saveLayer(Rect(0f, top, w, bottom), Paint())
+                clipRect(0f, top, w, bottom) {
+                    if (backdrop != null) with(backdrop) { drawBlurredAt(origin.value.x, origin.value.y) }
+                    drawRect(fill)
+                    drawRect(sheen)
+                    drawRect(cover, blendMode = BlendMode.DstIn)
+                }
+                canvas.restore()
+            }
+            val top0 = fadeStart.toPx().coerceIn(0f, h)
+            val top1 = fadeEnd.toPx().coerceIn(top0, h)
+            val bottom0 = (h - bottom.toPx()).coerceIn(top1, h)
+            // Deckkraft des Glases = 1 − Sichtbarkeit des Inhalts im alten Verlauf.
+            if (top1 > 0f) glassStrip(
+                0f, top1,
+                Brush.verticalGradient(
+                    0f to Color.Black,
+                    top0 / top1 to Color.Black,
+                    (top0 / top1 + 1f) / 2 to Color.Black.copy(alpha = 0.75f),
+                    1f to Color.Transparent,
+                    startY = 0f, endY = top1,
+                ),
+            )
+            glassStrip(bottom0, h, Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = bottom0, endY = h))
+        }
+}
+
+/**
+ * Wie bei Apple: ein schmaler Balken erscheint nur beim Scrollen und blendet danach wieder aus.
+ * Eigene Funktion, damit Start, Ende und Ausblenden nur ihn neu komponieren und nicht das ganze Raster.
+ */
+@Composable
+private fun ScrollBar(scroll: ScrollState, track: Dp, top: Dp, modifier: Modifier) {
+    val shown = animateFloatAsState(
+        if (scroll.isScrollInProgress) 1f else 0f,
+        if (scroll.isScrollInProgress) tween(120) else tween(500, delayMillis = 700),
+        label = "scrollbar",
+    )
+    if (scroll.maxValue <= 0) return
+    val content = track + with(LocalDensity.current) { scroll.maxValue.toDp() }
+    val thumb = track * (track / content)
+    Box(
+        modifier
+            // Position und Deckkraft erst beim Platzieren bzw. Zeichnen lesen: Scrollen komponiert nichts neu.
+            .offset {
+                val y = top + (track - thumb) * (scroll.value.toFloat() / scroll.maxValue.coerceAtLeast(1))
+                IntOffset((-20).dp.roundToPx(), y.roundToPx())
+            }
+            .size(width = 4.dp, height = thumb)
+            .graphicsLayer { alpha = shown.value }
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.55f)),
+    )
+}
 
 /**
  * Seite 1 und 2 haben eigene Widgets an festen Stellen (Musik und Wetter, Termine und Zuhause),
@@ -383,7 +425,7 @@ private fun AppIcon(
                         animatedVisibilityScope = animatedScope,
                         boundsTransform = appBoundsTransform,
                     )
-                    .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
+                    .softShadow(corner = size * 0.25f, blur = 10.dp, alpha = 0.42f)
                     .clip(shape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -520,7 +562,7 @@ fun NativeAppImage(app: NativeApp, size: Dp, shape: Shape = RoundedCornerShape(s
     Box(
         Modifier
             .size(size)
-            .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.4f), spotColor = Color.Black.copy(alpha = 0.4f))
+            .softShadow(corner = size * 0.25f, blur = 10.dp, alpha = 0.42f)
             .clip(shape)
             .background(Color.White),
         contentAlignment = Alignment.Center,
@@ -587,7 +629,7 @@ private fun WidgetFrame(label: String, width: Dp, height: Dp, onClick: (() -> Un
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier,
     ) {
-        content(Modifier.width(width).height(height).shadow(14.dp, RoundedCornerShape(34.dp)).clip(RoundedCornerShape(34.dp)))
+        content(Modifier.width(width).height(height).softShadow(corner = 34.dp, blur = 14.dp, alpha = 0.3f).clip(RoundedCornerShape(34.dp)))
         Spacer(Modifier.height(7.dp))
         Text(label, style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
