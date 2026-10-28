@@ -24,12 +24,14 @@ data class Catalog(
 
 /** Ein fertig aufgelöster Befehl, den der ActionDispatcher ausführen kann. */
 sealed interface Command {
-    /** [replace]: ein laufender Timer darf ersetzt werden (nach Rückfrage). */
-    data class StartTimer(val duration: Duration, val replace: Boolean = false) : Command
-    data object QueryTimer : Command
-    data object PauseTimer : Command
-    data object ResumeTimer : Command
-    data object CancelTimer : Command
+    /** [name]: z. B. „Pizza“. [replace]: ein laufender Timer gleichen Namens darf ersetzt werden (nach Rückfrage). */
+    data class StartTimer(val duration: Duration, val name: String? = null, val replace: Boolean = false) : Command
+    /** Ohne [name] und [id] alle bzw. der einzige passende Timer; [id] kommt aus einer Auswahl. */
+    data class QueryTimer(val name: String? = null, val id: Long? = null) : Command
+    data class PauseTimer(val name: String? = null, val id: Long? = null) : Command
+    data class ResumeTimer(val name: String? = null, val id: Long? = null) : Command
+    /** Abbrechen bzw. einen klingelnden Timer stoppen; [all]: alle Timer. */
+    data class CancelTimer(val name: String? = null, val id: Long? = null, val all: Boolean = false) : Command
     data class SetPower(val deviceIds: List<String>, val on: Boolean) : Command
     data class SetLevel(val deviceIds: List<String>, val percent: Int) : Command
     data class StepLevel(val deviceIds: List<String>, val delta: Int) : Command
@@ -50,8 +52,30 @@ sealed interface Interpretation {
 /** Vom erkannten Text zum Befehl: [Normalizer] → [IntentParser] → [EntityResolver]. */
 object VoiceCommands {
     fun interpret(transcript: String, catalog: Catalog): Interpretation {
-        val intent = IntentParser.parse(Normalizer.command(transcript)) ?: return Interpretation.NotUnderstood(transcript)
+        val intent = IntentParser.parse(Normalizer.command(transcript))?.let { spelled(it, transcript) }
+            ?: return Interpretation.NotUnderstood(transcript)
         return EntityResolver.resolve(intent, catalog) ?: Interpretation.NotUnderstood(transcript)
+    }
+
+    /** Timernamen so schreiben, wie sie gesagt wurden: `broetchen` → „Brötchen“. */
+    private fun spelled(intent: Intent, transcript: String): Intent = when (intent) {
+        is Intent.TimerStart -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
+        is Intent.TimerQuery -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
+        is Intent.TimerPause -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
+        is Intent.TimerResume -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
+        is Intent.TimerCancel -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
+        is Intent.Home -> intent
+    }
+
+    /** Sucht im Gesagten das Wort (oder den Wortanfang, „Pizzatimer“), das normalisiert [key] ergibt. */
+    internal fun displayName(key: String, transcript: String): String {
+        for (token in transcript.split(Regex("[^\\p{L}\\p{N}]+"))) {
+            for (end in token.length downTo 1) {
+                val part = token.substring(0, end)
+                if (Normalizer.fold(part.lowercase()) == key) return part.replaceFirstChar { it.uppercaseChar() }
+            }
+        }
+        return key.replaceFirstChar { it.uppercaseChar() }
     }
 }
 
@@ -62,11 +86,11 @@ object VoiceCommands {
 object EntityResolver {
 
     fun resolve(intent: Intent, catalog: Catalog): Interpretation? = when (intent) {
-        is Intent.TimerStart -> Interpretation.Run(Command.StartTimer(intent.duration))
-        Intent.TimerQuery -> Interpretation.Run(Command.QueryTimer)
-        Intent.TimerPause -> Interpretation.Run(Command.PauseTimer)
-        Intent.TimerResume -> Interpretation.Run(Command.ResumeTimer)
-        Intent.TimerCancel -> Interpretation.Run(Command.CancelTimer)
+        is Intent.TimerStart -> Interpretation.Run(Command.StartTimer(intent.duration, intent.name))
+        is Intent.TimerQuery -> Interpretation.Run(Command.QueryTimer(intent.name))
+        is Intent.TimerPause -> Interpretation.Run(Command.PauseTimer(intent.name))
+        is Intent.TimerResume -> Interpretation.Run(Command.ResumeTimer(intent.name))
+        is Intent.TimerCancel -> Interpretation.Run(Command.CancelTimer(intent.name, all = intent.all))
         is Intent.Home -> home(intent, catalog)
     }
 

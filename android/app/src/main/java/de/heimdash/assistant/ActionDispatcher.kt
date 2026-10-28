@@ -2,14 +2,18 @@ package de.heimdash.assistant
 
 import de.heimdash.assistant.intent.Catalog
 import de.heimdash.assistant.intent.Command
+import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.data.DeviceKind
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
+import de.heimdash.data.TimerEntry
 import de.heimdash.data.TimerPhase
+import de.heimdash.data.clockText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import java.time.Duration
+import java.time.Instant
 
 /**
  * Das Zuhause so, wie die Sprachsteuerung es sieht. [hereRoomId] ist der Raum dieses Tablets.
@@ -30,13 +34,15 @@ sealed interface Outcome {
     data class Failed(val text: String) : Outcome
     /** Erst nach Zustimmung: [command] ausführen, wenn der Nutzer „Ja“ wählt. */
     data class Confirm(val question: String, val command: Command) : Outcome
+    /** Mehrere passen, z. B. zwei laufende Timer: der Nutzer wählt eine der [options]. */
+    data class Choose(val question: String, val options: List<Interpretation.Option>) : Outcome
     /** Diese Anfrage wurde schon ausgeführt. */
     data object Duplicate : Outcome
 }
 
 /**
  * Führt aufgelöste Sprachbefehle aus: Licht und Szenen über [HomeState] (Demo oder Home Assistant), Timer über
- * dessen [HomeState.timer]. Meldet Erfolg erst, wenn Home Assistant bestätigt hat, und führt jede Anfrage
+ * [HomeState.timers]. Meldet Erfolg erst, wenn Home Assistant bestätigt hat, und führt jede Anfrage
  * höchstens einmal aus – auch wenn die Spracherkennung ein Endergebnis doppelt liefert.
  */
 class ActionDispatcher(private val home: HomeState) {
@@ -59,35 +65,16 @@ class ActionDispatcher(private val home: HomeState) {
 
     private suspend fun execute(command: Command): Outcome {
         if (command.entityIds().any(::blocked)) return Outcome.Failed("Für dieses Tablet nicht freigegeben")
-        val timer = home.timer
         return when (command) {
-            is Command.StartTimer -> {
-                if (timer.phase != TimerPhase.Idle && !command.replace) {
-                    return Outcome.Confirm("Es läuft noch ein Timer (${spoken(timer.remaining())}). Ersetzen?", command.copy(replace = true))
-                }
-                timer.start(command.duration)
-                Outcome.Done("Timer ${spoken(command.duration)}")
+            is Command.StartTimer -> startTimer(command)
+            is Command.QueryTimer -> queryTimer(command)
+            is Command.PauseTimer -> controlTimer(command.name, command.id, TimerPhase.Running, "Es läuft kein Timer", "pausiert") {
+                Command.PauseTimer(id = it.id)
             }
-            Command.QueryTimer -> when (timer.phase) {
-                TimerPhase.Idle -> Outcome.Done("Es läuft kein Timer", answer = true)
-                TimerPhase.Active -> Outcome.Done("Noch ${spoken(timer.remaining())}", answer = true)
-                TimerPhase.Paused -> Outcome.Done("Pausiert, noch ${spoken(timer.remaining())}", answer = true)
+            is Command.ResumeTimer -> controlTimer(command.name, command.id, TimerPhase.Paused, "Kein pausierter Timer", "läuft weiter") {
+                Command.ResumeTimer(id = it.id)
             }
-            Command.PauseTimer -> {
-                if (timer.phase != TimerPhase.Active) return Outcome.Failed("Es läuft kein Timer")
-                timer.pause()
-                Outcome.Done("Timer pausiert")
-            }
-            Command.ResumeTimer -> {
-                if (timer.phase != TimerPhase.Paused) return Outcome.Failed("Kein pausierter Timer")
-                timer.resume()
-                Outcome.Done("Timer läuft weiter")
-            }
-            Command.CancelTimer -> {
-                if (timer.phase == TimerPhase.Idle) return Outcome.Failed("Es läuft kein Timer")
-                timer.cancel()
-                Outcome.Done("Timer beendet")
-            }
+            is Command.CancelTimer -> cancelTimer(command)
             is Command.SetPower -> {
                 home.setLights(command.deviceIds, command.on)
                 Outcome.Done("${label(command.deviceIds)} ${if (command.on) "an" else "aus"}")
@@ -117,6 +104,104 @@ class ActionDispatcher(private val home: HomeState) {
                 Outcome.Done("${scene.name} aktiviert")
             }
         }
+    }
+
+    private val timers get() = home.timers
+
+    private fun startTimer(command: Command.StartTimer): Outcome {
+        val same = command.name?.let { timers.named(it) }.orEmpty()
+        if (same.isNotEmpty() && !command.replace) {
+            val running = same.first()
+            return Outcome.Confirm(
+                "Es läuft schon ein ${running.title} (${spoken(running.remaining(Instant.now()))}). Ersetzen?",
+                command.copy(replace = true),
+            )
+        }
+        same.forEach { timers.cancel(it.id) }
+        val entry = timers.start(command.duration, command.name)
+        return Outcome.Done("${entry.title} ${spoken(command.duration)}")
+    }
+
+    private fun queryTimer(command: Command.QueryTimer): Outcome {
+        val now = Instant.now()
+        val found = when {
+            command.id != null -> listOfNotNull(timers.get(command.id))
+            command.name != null -> timers.named(command.name)
+            else -> timers.entries.toList()
+        }
+        if (found.isEmpty()) {
+            return if (command.name != null) Outcome.Failed("Kein ${command.name}-Timer")
+            else Outcome.Done("Es läuft kein Timer", answer = true)
+        }
+        fun status(e: TimerEntry) = when (e.phase) {
+            TimerPhase.Running -> "noch ${spoken(e.remaining(now))}"
+            TimerPhase.Paused -> "pausiert, noch ${spoken(e.remaining(now))}"
+            TimerPhase.Ringing -> "abgelaufen"
+        }
+        val single = found.singleOrNull()
+        val text = when {
+            single != null && single.name == null -> status(single).replaceFirstChar { it.uppercaseChar() }
+            single != null -> "${single.title}: ${status(single)}"
+            else -> found.joinToString(", ") { "${it.name ?: "Timer"} ${status(it)}" }.replaceFirstChar { it.uppercaseChar() }
+        }
+        return Outcome.Done(text, answer = true)
+    }
+
+    /**
+     * Pausieren oder fortsetzen: der genannte, sonst der einzige Timer in [phase]. Bei mehreren fragt
+     * HeimDash nach, welcher gemeint ist; [choice] baut den Befehl für eine Auswahl.
+     */
+    private fun controlTimer(
+        name: String?,
+        id: Long?,
+        phase: TimerPhase,
+        none: String,
+        done: String,
+        choice: (TimerEntry) -> Command,
+    ): Outcome {
+        val candidates = candidates(name, id).filter { it.phase == phase }
+        if (candidates.isEmpty()) return Outcome.Failed(if (name != null) "Kein passender ${name}-Timer" else none)
+        val target = candidates.singleOrNull() ?: return choose(candidates, choice)
+        when (phase) {
+            TimerPhase.Running -> timers.pause(target.id)
+            else -> timers.resume(target.id)
+        }
+        return Outcome.Done("${target.title} $done")
+    }
+
+    private fun cancelTimer(command: Command.CancelTimer): Outcome {
+        if (command.all) {
+            if (timers.entries.isEmpty()) return Outcome.Failed("Es läuft kein Timer")
+            timers.cancelAll()
+            return Outcome.Done("Alle Timer beendet")
+        }
+        // „Stopp“, während es klingelt: alle klingelnden Timer verstummen.
+        if (command.name == null && command.id == null && timers.ringing.isNotEmpty()) {
+            timers.stopRinging()
+            return Outcome.Done("Timer gestoppt")
+        }
+        val candidates = candidates(command.name, command.id)
+        if (candidates.isEmpty()) {
+            return Outcome.Failed(if (command.name != null) "Kein ${command.name}-Timer" else "Es läuft kein Timer")
+        }
+        val target = candidates.singleOrNull()
+            ?: return choose(candidates, { Command.CancelTimer(id = it.id) }, all = Command.CancelTimer(all = true))
+        timers.cancel(target.id)
+        return Outcome.Done("${target.title} ${if (target.phase == TimerPhase.Ringing) "gestoppt" else "beendet"}")
+    }
+
+    private fun candidates(name: String?, id: Long?): List<TimerEntry> = when {
+        id != null -> listOfNotNull(timers.get(id))
+        name != null -> timers.named(name)
+        else -> timers.entries.toList()
+    }
+
+    private fun choose(entries: List<TimerEntry>, choice: (TimerEntry) -> Command, all: Command? = null): Outcome {
+        val now = Instant.now()
+        val options = entries.map { e ->
+            Interpretation.Option("${e.name ?: "Timer"} · ${e.remaining(now).clockText()}", choice(e))
+        } + listOfNotNull(all?.let { Interpretation.Option("Alle", it) })
+        return Outcome.Choose("Welcher Timer?", options)
     }
 
     /** Mit Home Assistant darf nur Freigegebenes gesteuert werden; die Demo kennt keine Sperren. */

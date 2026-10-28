@@ -210,6 +210,7 @@ class AssistantCoordinator(
             is Outcome.Confirm -> AssistantState.Choose(
                 transcript, outcome.question, listOf(Interpretation.Option("Ja", outcome.command)),
             )
+            is Outcome.Choose -> AssistantState.Choose(transcript, outcome.question, outcome.options)
             Outcome.Duplicate -> return
         }
     }
