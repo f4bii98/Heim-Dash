@@ -5,7 +5,8 @@ import java.io.InputStream
 import java.net.URI
 
 object YouTubeSafety {
-    private val loginHosts = setOf("accounts.google.com", "myaccount.google.com", "accounts.youtube.com", "consent.google.com", "consent.youtube.com", "music.youtube.com", "www.youtube.com", "policies.google.com", "support.google.com")
+    // gds.google.com: Google's post-sign-in checks (e.g. confirm recovery info) before returning to the continue URL.
+    private val loginHosts = setOf("accounts.google.com", "myaccount.google.com", "gds.google.com", "accounts.youtube.com", "consent.google.com", "consent.youtube.com", "music.youtube.com", "www.youtube.com", "policies.google.com", "support.google.com")
     // Google sets the sign-in cookie on the country domain too, e.g. accounts.google.de. List from https://www.google.com/supported_domains.
     private val countryLoginHosts = """
         ad ae com.af com.ag al am co.ao com.ar as at com.au az ba com.bd be bf bg com.bh bi bj com.bn com.bo com.br bs bt co.bw by com.bz ca cd cf cg ch ci

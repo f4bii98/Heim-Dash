@@ -9,6 +9,7 @@ class YouTubeSafetyTest {
         assertTrue(YouTubeSafety.allowedLoginUrl("https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"))
         assertTrue(YouTubeSafety.allowedLoginUrl("https://accounts.google.de/accounts/SetSID"))
         assertTrue(YouTubeSafety.allowedLoginUrl("https://accounts.google.co.uk/accounts/SetSID"))
+        assertTrue(YouTubeSafety.allowedLoginUrl("https://gds.google.com/web/recoveryoptions?continue=https%3A%2F%2Fmusic.youtube.com"))
         assertTrue(YouTubeSafety.isMusicOrigin("https://music.youtube.com/library"))
         listOf("http://accounts.google.com/", "http://accounts.google.de/", "https://accounts.google.de.evil.test/", "https://accounts.google.evil/", "https://accounts.google.co.xx/", "https://accounts.google.com.zz/","https://accounts.googlexde/","https://accounts.google.com.evil.test/", "https://evil.test@accounts.google.com/", "https://accounts.google.com:444/", "intent://music", "javascript:alert(1)", "https://accounts.google.com\\@evil.test/").forEach {
             assertFalse(it, YouTubeSafety.allowedLoginUrl(it))
