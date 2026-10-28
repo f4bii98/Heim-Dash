@@ -100,6 +100,15 @@ const val WidgetSlots = 6
 /** Oben Datum und Uhr, unten Musik und Wetter; die beiden mittleren Plätze bleiben frei. */
 val DefaultWidgets: List<WidgetKind?> = listOf(WidgetKind.Date, null, WidgetKind.Clock, WidgetKind.Music, null, WidgetKind.Weather)
 
+/** Feste Kacheln des Home-Faces, die sich im Anpassen-Editor aus- und einblenden lassen. */
+enum class FaceTile(val label: String) {
+    Header("Kopfzeile"),
+    Clock("Uhr"),
+    Weather("Wetter"),
+    Date("Datum"),
+    Thermostat("Thermostat"),
+}
+
 data class FaceConfig(
     val id: Long,
     val kind: FaceKind,
@@ -107,10 +116,17 @@ data class FaceConfig(
     val color: Int = ColorOriginal,
     val font: FaceFont = FaceFont.Standard,
     val widgets: List<WidgetKind?> = DefaultWidgets,
-    /** Geräte des Home-Faces in Anzeigereihenfolge; leer heißt automatisch (Favoriten aus Home Assistant). */
+    /** Eigene Geräteauswahl des Home-Faces statt der automatischen Raum-Hauptschalter, siehe [faceLayout]. */
+    val customDevices: Boolean = false,
+    /**
+     * Einträge der eigenen Auswahl in Anzeigereihenfolge: Entitäten und Raum-Hauptschalter ([roomEntry]).
+     * Bleibt beim Wechsel auf „Automatisch“ erhalten; leer heißt bei eigener Auswahl wirklich leer.
+     */
     val devices: List<String> = emptyList(),
     /** Kamera-Entitäten auf dem Face; null heißt automatisch (die erste Kamera), leer heißt keine. */
     val cameras: List<String>? = null,
+    /** Ausgeblendete feste Kacheln; ihre Plätze bekommen Geräte und Räume. */
+    val hiddenTiles: Set<FaceTile> = emptySet(),
 )
 
 // ---------------------------------------------------------------- Kameras im Face
@@ -127,26 +143,36 @@ internal fun encodeFaceCameras(cameras: List<String>?): String? = cameras?.let {
 internal fun decodeFaceCameras(fields: List<String>): List<String>? =
     fields.firstOrNull { it.startsWith("cameras=") }?.removePrefix("cameras=")?.split(",")?.filter { it.isNotBlank() }?.take(MaxFaceCameras)
 
-
-/** Was das Home-Face zeigt: das große Thermostat und die übrigen Geräte in Kachelreihenfolge. */
-data class FaceDevices(val thermostat: Device?, val tiles: List<Device>)
+// ---------------------------------------------------------------- Geräte und feste Kacheln im Face
 
 /**
- * Ohne Auswahl die Favoriten, das erste Favoriten-Thermostat bekommt die große Kachel. Mit Auswahl genau
- * die gewählten Geräte in ihrer Reihenfolge; Geräte, die Home Assistant gerade nicht kennt, fallen weg.
+ * Geräte als benannte Zusatzfelder: „devices=a,b“ für die Liste und „custom=1“ für die eigene Auswahl.
+ * Früher stand die Liste ohne Namen an sechster Stelle, und eine leere Liste hieß automatisch.
  */
-fun faceDevices(devices: List<Device>, selection: List<String>): FaceDevices {
-    if (selection.isEmpty()) {
-        return FaceDevices(
-            thermostat = devices.firstOrNull { it.kind == DeviceKind.Climate && it.favorite },
-            tiles = devices.filter { it.favorite && it.kind != DeviceKind.Climate },
-        )
+private data class FaceDeviceFields(val custom: Boolean, val devices: List<String>)
+
+private fun encodeFaceDevices(f: FaceConfig): List<String> = listOfNotNull(
+    f.devices.takeIf { it.isNotEmpty() }?.let { "devices=" + it.joinToString(",") },
+    "custom=1".takeIf { f.customDevices },
+)
+
+private fun decodeFaceDevices(fields: List<String>): FaceDeviceFields {
+    fun list(raw: String?) = raw?.split(",")?.filter { it.isNotBlank() }.orEmpty()
+    val named = fields.firstOrNull { it.startsWith("devices=") }?.removePrefix("devices=")
+    val legacy = fields.firstOrNull()?.takeUnless { '=' in it }
+    val custom = "custom=1" in fields
+    return when {
+        named != null || custom -> FaceDeviceFields(custom, list(named))
+        else -> list(legacy).let { FaceDeviceFields(custom = it.isNotEmpty(), devices = it) }
     }
-    val byId = devices.associateBy { it.id }
-    val chosen = selection.mapNotNull(byId::get)
-    val thermostat = chosen.firstOrNull { it.kind == DeviceKind.Climate }
-    return FaceDevices(thermostat, chosen.filter { it !== thermostat })
 }
+
+private fun encodeHiddenTiles(hidden: Set<FaceTile>): String? =
+    hidden.takeIf { it.isNotEmpty() }?.let { set -> "hide=" + FaceTile.entries.filter { it in set }.joinToString(",") { it.name } }
+
+private fun decodeHiddenTiles(fields: List<String>): Set<FaceTile> =
+    fields.firstOrNull { it.startsWith("hide=") }?.removePrefix("hide=")?.split(",")
+        ?.mapNotNull { n -> FaceTile.entries.firstOrNull { it.name == n } }?.toSet().orEmpty()
 
 /** Reihenfolge und Einstellungen der Faces, gespeichert in den SharedPreferences. */
 class FaceStore(context: Context) {
@@ -185,21 +211,22 @@ class FaceStore(context: Context) {
 
 /**
  * Faces als Text für die SharedPreferences: Faces durch „;“ getrennt, Felder durch „|“, Listen durch „,“.
- * Neue Felder kommen hinten dazu, damit ältere Einträge lesbar bleiben.
+ * Hinter den fünf festen Feldern folgen benannte Zusatzfelder („name=…“) in beliebiger Reihenfolge,
+ * damit ältere Einträge lesbar bleiben.
  */
 internal fun encodeFaces(faces: List<FaceConfig>): String = faces.joinToString(";") { f ->
     listOfNotNull(
         f.kind.name, f.style, f.color, f.font.name,
         f.widgets.joinToString(",") { it?.name ?: "-" },
-        f.devices.joinToString(","),
-        encodeFaceCameras(f.cameras),
-    ).joinToString("|")
+    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles))).joinToString("|")
 }
 
 /** Gegenstück zu [encodeFaces]; [newId] vergibt die Laufzeit-IDs. Null, wenn nichts Brauchbares darin steht. */
 internal fun decodeFaces(raw: String, newId: () -> Long): List<FaceConfig>? = raw.split(";").mapNotNull { entry ->
     val p = entry.split("|")
     val kind = FaceKind.entries.firstOrNull { it.name == p.getOrNull(0) } ?: return@mapNotNull null
+    val extra = p.drop(5)
+    val devices = decodeFaceDevices(extra)
     FaceConfig(
         id = newId(),
         kind = kind,
@@ -214,7 +241,9 @@ internal fun decodeFaces(raw: String, newId: () -> Long): List<FaceConfig>? = ra
                 else -> null
             }
         } ?: DefaultWidgets,
-        devices = p.getOrNull(5)?.takeUnless { it.startsWith("cameras=") }?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
-        cameras = decodeFaceCameras(p.drop(5)),
+        customDevices = devices.custom,
+        devices = devices.devices,
+        cameras = decodeFaceCameras(extra),
+        hiddenTiles = decodeHiddenTiles(extra),
     )
 }.takeIf { it.isNotEmpty() }

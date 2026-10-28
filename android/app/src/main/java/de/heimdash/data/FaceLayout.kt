@@ -1,0 +1,113 @@
+package de.heimdash.data
+
+/** Präfix für Raum-Hauptschalter in der Geräteauswahl eines Faces, z. B. „room:wohnzimmer“. */
+const val RoomEntryPrefix = "room:"
+
+fun roomEntry(roomId: String) = RoomEntryPrefix + roomId
+
+/** Eine Kachel des Home-Faces neben Thermostat, Uhr, Wetter, Datum und Kameras. Nur IDs, damit Zustandswechsel das Layout nicht ändern. */
+sealed interface FaceItem {
+    val key: String
+
+    /** Ein einzelnes Gerät aus [HomeState.devices]. */
+    data class Single(val id: String) : FaceItem {
+        override val key get() = id
+    }
+
+    /** Alle Lichter eines Raums als ein Hauptschalter. */
+    data class RoomLights(val roomId: String) : FaceItem {
+        override val key get() = roomEntry(roomId)
+    }
+
+    /** Eine Szene aus [HomeState.scenes]; Antippen aktiviert sie. */
+    data class SceneItem(val id: String) : FaceItem {
+        override val key get() = id
+    }
+}
+
+/** Was das Home-Face zeigt: das große Thermostat (ID) und die übrigen Kacheln in Reihenfolge. */
+data class FaceLayout(val thermostat: String?, val items: List<FaceItem>)
+
+/** Lichter eines Raums, die das Tablet steuern darf. */
+fun roomLights(devices: List<Device>, roomId: String, allowed: (String) -> Boolean = EntityAccess::isAllowed): List<Device> =
+    devices.filter { it.roomId == roomId && it.kind == DeviceKind.Light && allowed(it.id) }
+
+/** Räume mit mindestens einem freigegebenen Licht, in der Reihenfolge von Home Assistant; „Weitere Geräte“ bleibt draußen. */
+fun lightRooms(rooms: List<Room>, devices: List<Device>, allowed: (String) -> Boolean = EntityAccess::isAllowed): List<Room> {
+    val withLights = devices.filter { it.kind == DeviceKind.Light && allowed(it.id) }.mapTo(HashSet()) { it.roomId }
+    return rooms.filter { it.id in withLights && it.id != HomeAssistant.NO_ROOM }
+}
+
+/** Zustand eines Raum-Hauptschalters: wie viele Lichter an sind und welche er schaltet. */
+data class RoomLightSummary(val on: Int, val ids: List<String>) {
+    val total get() = ids.size
+    val anyOn get() = on > 0
+
+    /** Antippen schaltet aus, sobald eines an ist, sonst alle an. */
+    val nextOn get() = !anyOn
+
+    val label get() = when {
+        total == 0 -> "Keine Lichter"
+        on == 0 -> if (total == 1) "Aus" else "Alle aus"
+        on == total -> if (total == 1) "An" else "Alle an"
+        else -> "$on von $total an"
+    }
+}
+
+fun roomLightSummary(devices: List<Device>, roomId: String, allowed: (String) -> Boolean = EntityAccess::isAllowed): RoomLightSummary {
+    val lights = roomLights(devices, roomId, allowed)
+    return RoomLightSummary(lights.count { it.isOn }, lights.map { it.id })
+}
+
+/**
+ * Automatisch: das erste Favoriten-Thermostat und je Raum mit Lichtern ein Hauptschalter.
+ * Eigene Auswahl: genau die gewählten Einträge in ihrer Reihenfolge, auch wenn das keine sind; das erste
+ * gewählte Thermostat bekommt die große Kachel. Was Home Assistant gerade nicht kennt oder nicht freigibt, fällt weg.
+ * Ist das Thermostat ausgeblendet, gibt es keine große Kachel; gewählte Thermostate werden normale Kacheln.
+ */
+fun faceLayout(
+    devices: List<Device>,
+    rooms: List<Room>,
+    scenes: List<Scene>,
+    custom: Boolean,
+    selection: List<String>,
+    showThermostat: Boolean = true,
+    allowed: (String) -> Boolean = EntityAccess::isAllowed,
+): FaceLayout {
+    if (!custom) {
+        val thermostat = devices.firstOrNull { it.kind == DeviceKind.Climate && it.favorite && allowed(it.id) }?.id
+        return FaceLayout(thermostat.takeIf { showThermostat }, lightRooms(rooms, devices, allowed).map { FaceItem.RoomLights(it.id) })
+    }
+    val byId = devices.associateBy { it.id }
+    val sceneIds = scenes.mapTo(HashSet()) { it.id }
+    val lit = lightRooms(rooms, devices, allowed).mapTo(HashSet()) { it.id }
+    val items = selection.distinct().mapNotNull { entry ->
+        when {
+            entry.startsWith(RoomEntryPrefix) -> entry.removePrefix(RoomEntryPrefix).takeIf { it in lit }?.let { FaceItem.RoomLights(it) }
+            !allowed(entry) -> null
+            entry in sceneIds -> FaceItem.SceneItem(entry)
+            entry in byId -> FaceItem.Single(entry)
+            else -> null
+        }
+    }
+    val thermostat = if (showThermostat) items.firstOrNull { it is FaceItem.Single && byId[it.id]?.kind == DeviceKind.Climate }?.key else null
+    return FaceLayout(thermostat, items.filter { it.key != thermostat })
+}
+
+/** Was „Automatisch“ zeigt, als Startpunkt für die eigene Auswahl. */
+fun automaticSelection(devices: List<Device>, rooms: List<Room>, allowed: (String) -> Boolean = EntityAccess::isAllowed): List<String> {
+    val auto = faceLayout(devices, rooms, emptyList(), custom = false, selection = emptyList(), allowed = allowed)
+    return listOfNotNull(auto.thermostat) + auto.items.map { it.key }
+}
+
+/** Eintrag an- oder abwählen; neue kommen ans Ende. */
+fun toggleEntry(selection: List<String>, entry: String): List<String> =
+    if (entry in selection) selection - entry else selection + entry
+
+/** Verschiebt [entry] in der Auswahl um [by] Plätze, begrenzt auf den Anfang und das Ende. */
+fun moveEntry(selection: List<String>, entry: String, by: Int): List<String> {
+    val from = selection.indexOf(entry)
+    if (from < 0) return selection
+    val to = (from + by).coerceIn(0, selection.lastIndex)
+    return selection.toMutableList().apply { add(to, removeAt(from)) }
+}

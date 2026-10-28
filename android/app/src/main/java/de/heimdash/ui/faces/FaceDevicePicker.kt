@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -8,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,120 +17,231 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.data.Device
 import de.heimdash.data.DeviceKind
+import de.heimdash.data.EntityAccess
+import de.heimdash.data.FaceConfig
+import de.heimdash.data.FaceTile
 import de.heimdash.data.HomeState
-import de.heimdash.data.faceDevices
+import de.heimdash.data.Room
+import de.heimdash.data.RoomEntryPrefix
+import de.heimdash.data.Scene
+import de.heimdash.data.automaticSelection
+import de.heimdash.data.lightRooms
+import de.heimdash.data.moveEntry
+import de.heimdash.data.roomEntry
+import de.heimdash.data.roomLights
+import de.heimdash.data.toggleEntry
 import de.heimdash.ui.components.pressable
-import de.heimdash.ui.settings.GroupDivider
-import de.heimdash.ui.settings.InsetGroup
+import de.heimdash.ui.settings.Field
 import de.heimdash.ui.settings.Segmented
 import de.heimdash.ui.theme.HdColors
+import java.util.Locale
 
-private val DeviceKind.label get() = when (this) {
+internal val DeviceKind.label get() = when (this) {
     DeviceKind.Light -> "Licht"
     DeviceKind.Climate -> "Thermostat"
     DeviceKind.Lock -> "Schloss"
     DeviceKind.Blinds -> "Rollladen"
     DeviceKind.Fan -> "Lüfter"
-    DeviceKind.Plug -> "Steckdose"
+    DeviceKind.Plug -> "Schalter"
     DeviceKind.Tv -> "Fernseher"
     DeviceKind.Speaker -> "Lautsprecher"
 }
 
-/** Was das Face ohne eigene Auswahl zeigt, als Startpunkt für die eigene Auswahl. */
-internal fun automaticSelection(devices: List<Device>): List<String> {
-    val auto = faceDevices(devices, emptyList())
-    return (listOfNotNull(auto.thermostat) + auto.tiles).map { it.id }
+/** Filter-Chips über der Auswahl. Sensoren und Diagnose-Entitäten kennt [HomeState] nicht; sie bekommen keine Kachel. */
+internal enum class PickFilter(val label: String, val kinds: Set<DeviceKind> = emptySet()) {
+    All("Alle"),
+    Rooms("Räume"),
+    Lights("Lichter", setOf(DeviceKind.Light)),
+    Switches("Schalter & Steckdosen", setOf(DeviceKind.Plug)),
+    Blinds("Rollläden", setOf(DeviceKind.Blinds)),
+    Climate("Klima", setOf(DeviceKind.Climate, DeviceKind.Fan)),
+    Locks("Schlösser", setOf(DeviceKind.Lock)),
+    Media("Medien", setOf(DeviceKind.Tv, DeviceKind.Speaker)),
+    Scenes("Szenen"),
 }
 
-/** Gerät an- oder abwählen. Aus der automatischen Auswahl heraus geht es von deren Geräten aus. */
-internal fun toggleDevice(selection: List<String>, id: String, devices: List<Device>): List<String> {
-    val base = selection.ifEmpty { automaticSelection(devices) }
-    return if (id in base) base - id else base + id
+/** Eine wählbare Zeile: Gerät, Raum-Hauptschalter oder Szene. [entry] ist der Eintrag in [FaceConfig.devices]. */
+internal data class PickEntry(
+    val entry: String,
+    val title: String,
+    val subtitle: String,
+    val kind: DeviceKind?,
+    @DrawableRes val icon: Int? = null,
+)
+
+internal data class PickGroup(val key: String, val title: String, val entries: List<PickEntry>)
+
+/**
+ * Was die Auswahl nach Filter und Suche zeigt: je Raum (Reihenfolge aus Home Assistant) zuerst der
+ * Hauptschalter, dann die Geräte; Szenen am Ende. Nur freigegebene Entitäten.
+ */
+internal fun pickerGroups(
+    devices: List<Device>,
+    rooms: List<Room>,
+    scenes: List<Scene>,
+    filter: PickFilter,
+    query: String,
+    allowed: (String) -> Boolean = EntityAccess::isAllowed,
+): List<PickGroup> {
+    val q = query.trim().lowercase(Locale.GERMAN)
+    fun matches(vararg texts: String) = q.isEmpty() || texts.any { it.lowercase(Locale.GERMAN).contains(q) }
+    val lit = lightRooms(rooms, devices, allowed).mapTo(HashSet()) { it.id }
+    val known = rooms.mapTo(HashSet()) { it.id }
+    val roomGroups = (rooms + Room("", "Ohne Raum")).mapNotNull { room ->
+        val inRoom = devices.filter { allowed(it.id) && if (room.id.isEmpty()) it.roomId !in known else it.roomId == room.id }
+        val entries = buildList {
+            if (room.id in lit && filter in setOf(PickFilter.All, PickFilter.Rooms, PickFilter.Lights) && matches(room.name, "Lichter", "Raum")) {
+                val count = roomLights(devices, room.id, allowed).size
+                add(PickEntry(roomEntry(room.id), "Alle Lichter", "Raum-Hauptschalter · $count ${if (count == 1) "Licht" else "Lichter"}", DeviceKind.Light))
+            }
+            if (filter != PickFilter.Rooms && filter != PickFilter.Scenes) inRoom
+                .filter { filter == PickFilter.All || it.kind in filter.kinds }
+                .filter { matches(it.name, room.name, it.kind.label) }
+                .forEach { add(PickEntry(it.id, it.name, it.kind.label, it.kind)) }
+        }
+        entries.takeIf { it.isNotEmpty() }?.let { PickGroup("room:${room.id}", room.name, it) }
+    }
+    val sceneGroup = if (filter == PickFilter.All || filter == PickFilter.Scenes) {
+        scenes.filter { allowed(it.id) && matches(it.name, "Szene") }
+            .map { PickEntry(it.id, it.name, "Szene", null, it.icon) }
+            .takeIf { it.isNotEmpty() }?.let { PickGroup("scenes", "Szenen", it) }
+    } else null
+    return roomGroups + listOfNotNull(sceneGroup)
 }
 
-/** Verschiebt [id] in der Auswahl um [by] Plätze, begrenzt auf den Anfang und das Ende. */
-internal fun moveDevice(selection: List<String>, id: String, by: Int): List<String> {
-    val from = selection.indexOf(id)
-    if (from < 0) return selection
-    val to = (from + by).coerceIn(0, selection.lastIndex)
-    return selection.toMutableList().apply { add(to, removeAt(from)) }
+/** Name und Untertitel eines gewählten Eintrags für die Liste „Auf dem Face“. */
+private fun HomeState.describe(entry: String): PickEntry {
+    if (entry.startsWith(RoomEntryPrefix)) {
+        val roomId = entry.removePrefix(RoomEntryPrefix)
+        val name = rooms.firstOrNull { it.id == roomId }?.name
+        return PickEntry(entry, name ?: "Raum", if (name != null) "Alle Lichter" else "Gerade nicht verfügbar", DeviceKind.Light)
+    }
+    device(entry)?.let { return PickEntry(entry, it.name, "${roomName(it.roomId)} · ${it.kind.label}", it.kind) }
+    scenes.firstOrNull { it.id == entry }?.let { return PickEntry(entry, it.name, "Szene", null, it.icon) }
+    return PickEntry(entry, entry, "Gerade nicht verfügbar", null)
 }
 
 /**
- * Geräteauswahl des Home-Faces im Anpassen-Editor: oben Automatisch oder eigene Auswahl, darunter die
- * gewählten Geräte in Kachelreihenfolge zum Umsortieren und alle Geräte nach Raum zum An- und Abwählen.
- * Eine leere Auswahl ist „Automatisch“.
+ * Geräteauswahl des Home-Faces im Anpassen-Editor: feste Kacheln, Automatisch oder eigene Auswahl, darunter die
+ * gewählten Einträge zum Umsortieren und alle Geräte nach Raum mit Filter und Suche. Eine leere eigene Auswahl bleibt leer.
  */
 @Composable
-fun FaceDevicePicker(home: HomeState, selection: List<String>, onChange: (List<String>) -> Unit, modifier: Modifier = Modifier) {
-    val custom = selection.isNotEmpty()
-    val byId = home.devices.associateBy { it.id }
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Segmented(listOf("Automatisch", "Eigene Auswahl"), if (custom) 1 else 0) { i ->
-            onChange(if (i == 0) emptyList() else selection.ifEmpty { automaticSelection(home.devices).ifEmpty { home.devices.take(6).map { it.id } } })
-        }
-        Hint(
-            if (custom) "Das erste Thermostat bekommt die große Kachel. Was nicht mehr aufs Face passt, wird ausgeblendet."
-            else "Zeigt die Favoriten aus Home Assistant. Ein Gerät antippen, um selbst auszuwählen.",
-        )
+fun FaceDevicePicker(home: HomeState, config: FaceConfig, onChange: (FaceConfig) -> Unit, modifier: Modifier = Modifier) {
+    val allowed = remember(home) { { id: String -> home.remote == null || EntityAccess.isAllowed(id) } }
+    var filter by remember { mutableStateOf(PickFilter.All) }
+    var query by remember { mutableStateOf("") }
+    val groups by remember(home, allowed) {
+        derivedStateOf { pickerGroups(home.devices, home.rooms, home.scenes, filter, query, allowed) }
+    }
+    // Nur Chips mit Inhalt; „Alle“ immer.
+    val filters by remember(home, allowed) {
+        derivedStateOf { PickFilter.entries.filter { it == PickFilter.All || pickerGroups(home.devices, home.rooms, home.scenes, it, "", allowed).isNotEmpty() } }
+    }
+    val custom = config.customDevices
+    val selection = config.devices
+    val chosen = selection.toSet()
 
-        if (custom) {
-            GroupTitle("Auf dem Face")
-            InsetGroup {
-                selection.forEachIndexed { i, id ->
-                    if (i > 0) GroupDivider()
-                    val device = byId[id]
-                    DeviceRow(
-                        title = device?.name ?: id,
-                        subtitle = device?.let { "${home.roomName(it.roomId)} · ${it.kind.label}" } ?: "Gerade nicht verfügbar",
-                        device = device,
-                    ) {
-                        OrderButton(up = true, enabled = i > 0) { onChange(moveDevice(selection, id, -1)) }
-                        OrderButton(up = false, enabled = i < selection.lastIndex) { onChange(moveDevice(selection, id, 1)) }
-                        Spacer(Modifier.width(6.dp))
-                        Toggle(on = true) { onChange(selection - id) }
+    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        item(key = "tiles", contentType = "tiles") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GroupTitle("Feste Kacheln")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FaceTile.entries.forEach { t ->
+                        val shown = t !in config.hiddenTiles
+                        Chip(t.label, shown) {
+                            onChange(config.copy(hiddenTiles = if (shown) config.hiddenTiles + t else config.hiddenTiles - t))
+                        }
                     }
+                }
+                Hint("Ausgeblendete Kacheln machen Platz für Räume und Geräte. Uhr, Wetter und Datum öffnen beim Antippen ihre App.")
+                Spacer(Modifier.size(6.dp))
+                Segmented(listOf("Automatisch", "Eigene Auswahl"), if (custom) 1 else 0) { i -> onChange(config.copy(customDevices = i == 1)) }
+                Hint(
+                    if (custom) "Genau diese Kacheln in dieser Reihenfolge. Das erste Thermostat bekommt die große Kachel; was nicht mehr passt, wird ausgeblendet."
+                    else "Zeigt je Raum einen Licht-Hauptschalter und das Favoriten-Thermostat. Langes Drücken auf einen Raum zeigt seine Lichter.",
+                )
+            }
+        }
+        if (!custom) return@LazyColumn
+
+        item(key = "chosen-title", contentType = "title") { GroupTitle("Auf dem Face · ${selection.size}") }
+        if (selection.isEmpty()) {
+            item(key = "chosen-empty", contentType = "hint") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Hint("Noch nichts gewählt – das Face zeigt nur die festen Kacheln.")
+                    Chip("Wie Automatisch übernehmen", false) { onChange(config.copy(devices = automaticSelection(home.devices, home.rooms, allowed))) }
                 }
             }
         }
+        itemsIndexed(selection, key = { _, e -> "sel:$e" }, contentType = { _, _ -> "chosen" }) { i, entry ->
+            val pick = home.describe(entry)
+            PickRow(pick, groupShape(i, selection.lastIndex)) {
+                OrderButton(up = true, enabled = i > 0) { onChange(config.copy(devices = moveEntry(selection, entry, -1))) }
+                OrderButton(up = false, enabled = i < selection.lastIndex) { onChange(config.copy(devices = moveEntry(selection, entry, 1))) }
+                Spacer(Modifier.width(6.dp))
+                Toggle(on = true) { onChange(config.copy(devices = selection - entry)) }
+            }
+        }
 
-        // Alle Geräte nach Raum; Geräte ohne bekannten Raum stehen am Ende.
-        val groups = home.rooms.map { room -> room.name to home.devices.filter { it.roomId == room.id } } +
-            ("Ohne Raum" to home.devices.filter { d -> home.rooms.none { it.id == d.roomId } })
-        val shown = if (custom) selection.toSet() else automaticSelection(home.devices).toSet()
-        groups.filter { it.second.isNotEmpty() }.forEach { (name, devices) ->
-            GroupTitle(name)
-            InsetGroup {
-                devices.forEachIndexed { i, device ->
-                    if (i > 0) GroupDivider()
-                    DeviceRow(device.name, device.kind.label, device) {
-                        Toggle(on = device.id in shown, dimmed = !custom) { onChange(toggleDevice(selection, device.id, home.devices)) }
-                    }
+        item(key = "filters", contentType = "filters") {
+            Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GroupTitle("Hinzufügen")
+                Field(query, { query = it.take(80) }, "Suchen nach Gerät oder Raum", KeyboardType.Text, onDone = {})
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(filters, key = { it.name }) { f -> Chip(f.label, f == filter) { filter = f } }
+                }
+            }
+        }
+        if (groups.isEmpty()) {
+            item(key = "nothing", contentType = "hint") { Hint("Nichts gefunden.") }
+        }
+        groups.forEach { group ->
+            item(key = "title:${group.key}", contentType = "title") { GroupTitle(group.title) }
+            itemsIndexed(group.entries, key = { _, e -> "pick:${group.key}:${e.entry}" }, contentType = { _, _ -> "pick" }) { i, e ->
+                PickRow(e, groupShape(i, group.entries.lastIndex)) {
+                    Toggle(on = e.entry in chosen) { onChange(config.copy(devices = toggleEntry(selection, e.entry))) }
                 }
             }
         }
     }
+}
+
+/** Abgerundete Ecken nur oben am ersten und unten am letzten Eintrag, damit Zeilen wie eine Gruppe aussehen. */
+private fun groupShape(index: Int, last: Int): Shape {
+    val r = 24.dp
+    return RoundedCornerShape(
+        topStart = if (index == 0) r else 0.dp, topEnd = if (index == 0) r else 0.dp,
+        bottomStart = if (index == last) r else 0.dp, bottomEnd = if (index == last) r else 0.dp,
+    )
 }
 
 @Composable
@@ -138,19 +251,36 @@ private fun Hint(text: String) {
 
 @Composable
 private fun GroupTitle(title: String) {
-    Text(title.uppercase(), Modifier.padding(start = 6.dp, top = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
+    Text(title.uppercase(), Modifier.padding(start = 6.dp, top = 10.dp, bottom = 4.dp), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
 }
 
 @Composable
-private fun DeviceRow(title: String, subtitle: String, device: Device?, trailing: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Chip(label: String, active: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        Modifier
+            .clip(CircleShape)
+            .background(if (active) HdColors.TileOn else Color.White.copy(alpha = 0.12f))
+            .pressable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (active) HdColors.TextOnLight else Color.White,
+    )
+}
+
+@Composable
+private fun PickRow(entry: PickEntry, shape: Shape, trailing: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = 0.09f)).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-            if (device != null) Icon(painterResource(device.kind.icon), contentDescription = null, tint = device.kind.color, modifier = Modifier.size(22.dp))
+            val icon = entry.icon ?: entry.kind?.icon
+            if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = entry.kind?.color ?: Color.White, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, fontSize = 14.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(entry.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(entry.subtitle, fontSize = 14.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trailing()
     }
@@ -172,17 +302,10 @@ private fun OrderButton(up: Boolean, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Schalter wie in den iOS-Einstellungen. [dimmed] zeigt die automatische Auswahl, die man nur übernehmen kann. */
+/** Schalter wie in den iOS-Einstellungen. */
 @Composable
-private fun Toggle(on: Boolean, dimmed: Boolean = false, onClick: () -> Unit) {
-    val track by animateColorAsState(
-        when {
-            !on -> Color.White.copy(alpha = 0.18f)
-            dimmed -> HdColors.Lock.copy(alpha = 0.45f)
-            else -> HdColors.Lock
-        },
-        tween(180), label = "toggle",
-    )
+private fun Toggle(on: Boolean, onClick: () -> Unit) {
+    val track by animateColorAsState(if (on) HdColors.Lock else Color.White.copy(alpha = 0.18f), tween(180), label = "toggle")
     val thumb by animateDpAsState(if (on) 22.dp else 2.dp, spring(dampingRatio = 0.7f), label = "thumb")
     Box(
         Modifier

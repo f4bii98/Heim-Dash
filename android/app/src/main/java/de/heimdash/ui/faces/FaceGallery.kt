@@ -89,6 +89,7 @@ fun FaceContent(
     home: HomeState,
     onOpenLevel: (String) -> Unit = {},
     onOpenCamera: (String) -> Unit = {},
+    onOpenApp: (AppId) -> Unit = {},
     widgetSlot: Int? = null,
     onWidgetSlot: ((Int) -> Unit)? = null,
     onOpenApp: (AppId) -> Unit = {},
@@ -96,7 +97,10 @@ fun FaceContent(
     val now by rememberNow()
     val color = resolveFaceColor(config.color, now)
     when (config.kind) {
-        FaceKind.Home -> ModularFace(home, selection = config.devices, cameraIds = config.cameras, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera)
+        FaceKind.Home -> ModularFace(
+            home, custom = config.customDevices, selection = config.devices, cameraIds = config.cameras, hiddenTiles = config.hiddenTiles,
+            onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
+        )
         FaceKind.Widgets -> WidgetsFace(home, config.widgets, color, selected = widgetSlot, onSlot = onWidgetSlot, onOpenApp = onOpenApp)
         FaceKind.Digital -> DigitalFace(color = color, font = config.font)
         FaceKind.Stacked -> StackedFace(color = color, font = config.font)
@@ -335,7 +339,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
             }
             if (devicesTab) {
                 FaceDevicePicker(
-                    home, draft.devices, onChange = { draft = draft.copy(devices = it) },
+                    home, draft, onChange = { draft = it },
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(top = 64.dp, bottom = 90.dp)
