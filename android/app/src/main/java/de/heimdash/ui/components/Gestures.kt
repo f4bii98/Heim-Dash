@@ -11,6 +11,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -21,21 +22,24 @@ enum class Edge { Top, Bottom }
 /**
  * Wischen vom oberen oder unteren Rand zur Bildmitte. Läuft vor den Kindern (Initial-Pass),
  * damit Scrollflächen und Pager die Geste nicht abfangen, sobald sie als Randgeste erkannt ist.
- * [accept] entscheidet beim Aufsetzen, ob die Geste übernommen wird.
+ * [accept] entscheidet beim Aufsetzen, ob die Geste übernommen wird. Oben beginnt die Zone erst nach [topInset].
  */
 fun Modifier.edgeSwipe(
     key: Any?,
     zone: Dp,
+    topInset: Dp = 0.dp,
     accept: (Edge, Offset) -> Boolean,
     onDrag: (dy: Float) -> Unit,
     onEnd: (velocityY: Float) -> Unit,
 ): Modifier = pointerInput(key) {
     val zonePx = zone.toPx()
+    val insetPx = topInset.toPx()
     val slop = viewConfiguration.touchSlop
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         val edge = when {
-            down.position.y < zonePx -> Edge.Top
+            down.position.y < insetPx -> return@awaitEachGesture
+            down.position.y < insetPx + zonePx -> Edge.Top
             down.position.y > size.height - zonePx -> Edge.Bottom
             else -> return@awaitEachGesture
         }
