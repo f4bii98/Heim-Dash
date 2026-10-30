@@ -31,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,6 +82,16 @@ import de.heimdash.data.LaunchMode
 import de.heimdash.data.NativeApp
 import de.heimdash.data.NativeApps
 import de.heimdash.data.WidgetProvider
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.launcher.NativeAppImage
@@ -122,7 +133,7 @@ fun SettingsApp(
     LaunchedEffect(AppUpdate.openRequests) {
         if (AppUpdate.openRequests > 0) { selected = SettingsPage.System; detailOpen = true }
     }
-    BoxWithConstraints(modifier.fillMaxSize().padding(top = 84.dp)) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
         if (!wide) BackHandler(enabled = detailOpen && !showAccess) { detailOpen = false }
         BackHandler(enabled = showAccess) { accessOpen = false }
@@ -134,97 +145,159 @@ fun SettingsApp(
                     modifier = if (wide) Modifier.width(340.dp).fillMaxHeight() else Modifier.fillMaxSize(),
                 )
             }
-            if ((wide || detailOpen) && showAccess) {
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().padding(start = if (wide) 12.dp else 32.dp, end = 40.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    Row(
-                        Modifier.clip(CircleShape).pressable(onClick = { accessOpen = false }).padding(end = 16.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_chevron_left), null, tint = SetupBlue, modifier = Modifier.size(28.dp))
-                        Text("Home Assistant", fontSize = 18.sp, color = SetupBlue)
-                    }
-                    Text("Freigegebene Geräte", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    EntityAccessEditor(Modifier.weight(1f))
-                }
-            } else if (wide || detailOpen) {
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = if (wide) 12.dp else 32.dp, end = 40.dp, bottom = 40.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                        if (!wide) {
-                            Row(
-                                Modifier.clip(CircleShape).pressable(onClick = { detailOpen = false }).padding(end = 16.dp, top = 6.dp, bottom = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(painterResource(R.drawable.ic_chevron_left), null, tint = SetupBlue, modifier = Modifier.size(28.dp))
-                                Text("Einstellungen", fontSize = 18.sp, color = SetupBlue)
+            if (wide || detailOpen) {
+                // Inhalt bündig unter dem Titel, auf breiten Bildschirmen höchstens 720 dp breit und mittig.
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                    val startPad = if (wide) 12.dp else 32.dp
+                    val endPad = 40.dp
+                    val side = ((maxWidth - startPad - endPad - 720.dp) / 2).coerceAtLeast(0.dp)
+                    val contentStart = startPad + side
+                    val contentEnd = endPad + side
+                    if (showAccess) {
+                        val list = rememberLazyListState()
+                        EntityAccessEditor(
+                            Modifier.fillMaxSize().headerGlass { if (list.firstVisibleItemIndex > 0) Int.MAX_VALUE else list.firstVisibleItemScrollOffset },
+                            state = list,
+                            contentPadding = PaddingValues(start = contentStart, top = SettingsHeader, end = contentEnd, bottom = 32.dp),
+                        )
+                    } else {
+                        val scroll = rememberScrollState()
+                        Column(
+                            Modifier
+                                .fillMaxSize()
+                                .headerGlass { scroll.value }
+                                .verticalScroll(scroll)
+                                .padding(start = contentStart, top = SettingsHeader, end = contentEnd, bottom = 40.dp),
+                            verticalArrangement = Arrangement.spacedBy(24.dp),
+                        ) {
+                            when (selected) {
+                                SettingsPage.HomeAssistant -> {
+                                    Section(null) { HomeAssistantConnect() }
+                                    if (HomeAssistant.configured) AccessSettingsRow(onClick = { accessOpen = true })
+                                }
+                                SettingsPage.Weather -> WeatherSettings()
+                                SettingsPage.Calendar -> CalendarSettings()
+                                SettingsPage.Music -> MusicSettings()
+                                SettingsPage.Voice -> VoiceSettings(home, assistant, wake)
+                                SettingsPage.People -> PeopleSettings(wake)
+                                SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
+                                SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
+                                SettingsPage.Permissions -> PermissionSettings(onOpenSetup)
+                                SettingsPage.System -> SystemSettings(nativeApps)
                             }
                         }
-                        Text(selected.title, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                        when (selected) {
-                            SettingsPage.HomeAssistant -> {
-                                Section(null) { HomeAssistantConnect() }
-                                if (HomeAssistant.configured) AccessSettingsRow(onClick = { accessOpen = true })
-                            }
-                            SettingsPage.Weather -> WeatherSettings()
-                            SettingsPage.Calendar -> CalendarSettings()
-                            SettingsPage.Music -> MusicSettings()
-                            SettingsPage.Voice -> VoiceSettings(home, assistant, wake)
-                            SettingsPage.People -> PeopleSettings(wake)
-                            SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
-                            SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
-                            SettingsPage.Permissions -> PermissionSettings(onOpenSetup)
-                            SettingsPage.System -> SystemSettings(nativeApps)
-                        }
                     }
+                    // Zurück nur, wo die Ebene darüber nicht links zu sehen ist: Auf breiten Bildschirmen führt
+                    // die Kategorie links zur Übersicht zurück, schmal gibt es die Liste nur über den Pfeil.
+                    ColumnHeader(
+                        title = if (showAccess) "Freigegebene Geräte" else selected.title,
+                        onBack = when {
+                            wide -> null
+                            showAccess -> { { accessOpen = false } }
+                            else -> { { detailOpen = false } }
+                        },
+                        // Schmal liegt links der Schließen-Knopf der App in derselben Zeile, rechts immer die Uhrzeit.
+                        modifier = Modifier.padding(start = if (wide) contentStart else maxOf(contentStart, HeaderAfterClose), end = maxOf(contentEnd, 120.dp)),
+                    )
                 }
             }
         }
     }
 }
 
+/** Höhe des Kopfbereichs mit Schließen-Knopf und Uhrzeit; der Inhalt beginnt darunter und scrollt dahinter. */
+private val SettingsHeader = 84.dp
+
+/** Beginn eines Titels rechts vom Schließen-Knopf der App (20 dp Rand + 52 dp Knopf + Abstand). */
+private val HeaderAfterClose = 88.dp
+
+/**
+ * Kopfzeile einer Spalte auf Höhe von Schließen-Knopf und Uhrzeit: Titel groß wie bei iOS, davor nur bei
+ * Bedarf ein kleiner Zurück-Pfeil. Liegt über dem Glas; Antippen daneben geht an die Liste darunter.
+ */
+@Composable
+private fun ColumnHeader(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().height(SettingsHeader).padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            Box(Modifier.size(44.dp).clip(CircleShape).pressable(pressedScale = 0.9f, onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_chevron_left), "Zurück", tint = SetupBlue, modifier = Modifier.size(30.dp))
+            }
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * Glas hinter dem Kopfbereich einer Spalte wie bei iOS: Der Inhalt läuft bis ganz oben durch, und sobald er
+ * unter den Kopf scrollt, blendet dort dasselbe unscharfe Hintergrundbild wie hinter der App ein, mit feiner
+ * Unterkante. Kein Blur pro Frame; [scrolled] (Pixel ab oben) wird erst beim Zeichnen gelesen.
+ */
+@Composable
+private fun Modifier.headerGlass(scrolled: () -> Int): Modifier {
+    val backdrop = LocalBackdrop.current
+    val origin = remember { mutableStateOf(Offset.Zero) }
+    return this
+        .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.positionInRoot() } else Modifier)
+        .drawWithContent {
+            drawContent()
+            val shown = (scrolled() / 24.dp.toPx()).coerceIn(0f, 1f)
+            if (shown == 0f) return@drawWithContent
+            val h = SettingsHeader.toPx()
+            val canvas = drawContext.canvas
+            // Beim Einblenden ein kleiner Puffer nur für den Streifen, danach direkt.
+            if (shown < 1f) canvas.saveLayer(Rect(0f, 0f, size.width, h), Paint().apply { alpha = shown })
+            clipRect(bottom = h) {
+                if (backdrop != null) with(backdrop) { drawBlurredAt(origin.value.x, origin.value.y) }
+                // Wie frostedBackground() hinter der App, etwas heller als Glas.
+                drawRect(Color.Black.copy(alpha = 0.22f))
+                drawRect(Color.White.copy(alpha = 0.06f))
+            }
+            drawRect(Color.White.copy(alpha = 0.12f), topLeft = Offset(0f, h - 1.dp.toPx()), size = Size(size.width, 1.dp.toPx()))
+            if (shown < 1f) canvas.restore()
+        }
+}
+
 @Composable
 private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) -> Unit, modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(start = 32.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-        Text("Einstellungen", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        listOf(
-            listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Calendar, SettingsPage.Music, SettingsPage.Voice, SettingsPage.People),
-            listOf(SettingsPage.Apps, SettingsPage.Widgets),
-            listOf(SettingsPage.Permissions, SettingsPage.System),
-        ).forEach { group ->
-            InsetGroup {
-                group.forEachIndexed { i, page ->
-                    if (i > 0) GroupDivider(inset = 68.dp)
-                    val active = page == selected
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(if (active) SetupBlue else Color.Transparent)
-                            .pressable(pressedScale = 0.98f, onClick = { onSelect(page) })
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconTile(page.icon, page.colors, 38.dp, tint = page.tint)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(page.title, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                            sidebarStatus(page)?.let {
-                                Text(it, fontSize = 14.sp, color = if (active) Color.White.copy(alpha = 0.85f) else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val scroll = rememberScrollState()
+    Box(modifier) {
+        Column(
+            Modifier.fillMaxSize().headerGlass { scroll.value }.verticalScroll(scroll).padding(start = 32.dp, top = SettingsHeader, end = 20.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            listOf(
+                listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Calendar, SettingsPage.Music, SettingsPage.Voice, SettingsPage.People),
+                listOf(SettingsPage.Apps, SettingsPage.Widgets),
+                listOf(SettingsPage.Permissions, SettingsPage.System),
+            ).forEach { group ->
+                InsetGroup {
+                    group.forEachIndexed { i, page ->
+                        if (i > 0) GroupDivider(inset = 68.dp)
+                        val active = page == selected
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(if (active) SetupBlue else Color.Transparent)
+                                .pressable(pressedScale = 0.98f, onClick = { onSelect(page) })
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconTile(page.icon, page.colors, 38.dp, tint = page.tint)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(page.title, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                                sidebarStatus(page)?.let {
+                                    Text(it, fontSize = 14.sp, color = if (active) Color.White.copy(alpha = 0.85f) else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
                             }
+                            if (selected == null) Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(22.dp))
                         }
-                        if (selected == null) Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(22.dp))
                     }
                 }
             }
         }
+        ColumnHeader("Einstellungen", onBack = null, Modifier.padding(start = HeaderAfterClose, end = 20.dp))
     }
 }
 

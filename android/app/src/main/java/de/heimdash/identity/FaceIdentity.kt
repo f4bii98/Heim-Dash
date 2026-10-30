@@ -37,7 +37,6 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
 import de.heimdash.data.ProfileStore
-import de.heimdash.data.SecretStore
 import de.heimdash.data.SignInSource
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.drop
@@ -86,7 +85,7 @@ class FaceIdentity private constructor(private val context: Context) {
     val model = FaceModelStore(context)
     private val store = FaceTemplateStore(
         object : SealedStorage {
-            private val secrets = SecretStore(context, "face_templates", "heimdash_face_templates")
+            private val secrets = PersonTemplates.faceSecrets(context)
             override fun load() = secrets.load()
             override fun save(plain: String) = secrets.save(plain)
             override fun clear() = secrets.clear()
@@ -120,6 +119,7 @@ class FaceIdentity private constructor(private val context: Context) {
     private var lastSighting: Sighting = Sighting.Nobody
     private var lastSightingAt = Long.MIN_VALUE / 2
     private var visible = false
+    private var held = false
     private var dimmedPause = false
     private val pauseWhileDimmed = Runnable {
         dimmedPause = true
@@ -163,6 +163,12 @@ class FaceIdentity private constructor(private val context: Context) {
         refresh()
     }
 
+    /** Kamera kurz abgeben, etwa für ein Profilfoto; die Erkennung pausiert so lange. */
+    fun holdCamera(hold: Boolean) {
+        held = hold
+        refresh()
+    }
+
     fun setDimmed(dimmed: Boolean) {
         main.removeCallbacks(pauseWhileDimmed)
         if (dimmed) main.postDelayed(pauseWhileDimmed, PauseWhenDimmedMs) else dimmedPause = false
@@ -184,6 +190,7 @@ class FaceIdentity private constructor(private val context: Context) {
 
     /** Vorlage eines Profils löschen. */
     fun forget(profileId: String) {
+        if (enrollment?.profileId == profileId) cancelEnrollment()
         store.remove(profileId)
         templatesChanged()
     }
@@ -196,7 +203,7 @@ class FaceIdentity private constructor(private val context: Context) {
 
     /** Prüft alle Bedingungen und startet oder stoppt die Kamera. Auch nach geänderter Kamerafreigabe aufrufen. */
     fun refresh() {
-        val ready = cameraAllowed() && model.isReady() && visible
+        val ready = cameraAllowed() && model.isReady() && visible && !held
         val wanted = when {
             ready && enrollment?.done == false -> Mode.Enroll
             ready && settings.enabled && !dimmedPause && store.templates.isNotEmpty() -> Mode.Recognize

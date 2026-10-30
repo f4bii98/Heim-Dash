@@ -2,6 +2,11 @@ package de.heimdash.assistant
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioFormat
+import android.os.SystemClock
+import android.util.Log
+import de.heimdash.assistant.wake.WakeAudioFeed
+import de.heimdash.assistant.wake.WakeFeatures
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -54,6 +59,8 @@ sealed interface SpeechAvailability {
 interface SpeechToText {
     suspend fun availability(): SpeechAvailability
     fun listen(): Flow<Hearing>
+    /** Wie [listen], aber mit dem Audio ab dem Wakeword statt eigenem Mikrofonstart; ohne Unterstützung wie [listen]. */
+    fun listen(feed: WakeAudioFeed?): Flow<Hearing> = listen()
     fun download() {}
 }
 
@@ -105,10 +112,19 @@ class AndroidSpeechToText(private val context: Context) : SpeechToText {
         recognizer.destroy()
     }
 
-    override fun listen(): Flow<Hearing> = callbackFlow {
+    override fun listen(): Flow<Hearing> = listen(null)
+
+    override fun listen(feed: WakeAudioFeed?): Flow<Hearing> = callbackFlow {
+        var partials = 0
+        fun timing(what: String) {
+            if (feed != null) Log.d(TimingTag, "$what nach ${SystemClock.uptimeMillis() - feed.detectedAt} ms ab Wakeword")
+        }
         val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { trySend(Hearing.Ready) }
+            override fun onReadyForSpeech(params: Bundle?) {
+                timing("Erkenner bereit")
+                trySend(Hearing.Ready)
+            }
             override fun onBeginningOfSpeech() = Unit
             // RMS kommt etwa von -2 (still) bis 10 (laut).
             override fun onRmsChanged(rmsdB: Float) { trySend(Hearing.Level(((rmsdB + 2f) / 12f).coerceIn(0f, 1f))) }
@@ -117,10 +133,14 @@ class AndroidSpeechToText(private val context: Context) : SpeechToText {
             override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
             override fun onPartialResults(partialResults: Bundle?) {
-                best(partialResults)?.let { trySend(Hearing.Partial(it)) }
+                best(partialResults)?.let {
+                    if (partials++ == 0) timing("Erstes Teilergebnis")
+                    trySend(Hearing.Partial(it))
+                }
             }
 
             override fun onResults(results: Bundle?) {
+                timing("Endergebnis")
                 val text = best(results)
                 trySend(if (text.isNullOrBlank()) Hearing.Error(HearingError.NothingHeard) else Hearing.Final(text))
                 close()
@@ -131,7 +151,14 @@ class AndroidSpeechToText(private val context: Context) : SpeechToText {
                 close()
             }
         })
-        recognizer.startListening(intent())
+        val intent = intent()
+        if (feed != null && Build.VERSION.SDK_INT >= 33) {
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, feed.readSide)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, WakeFeatures.SampleRate)
+        }
+        recognizer.startListening(intent)
         awaitClose {
             recognizer.cancel()
             recognizer.destroy()
@@ -161,5 +188,6 @@ class AndroidSpeechToText(private val context: Context) : SpeechToText {
 
     private companion object {
         const val Language = "de-DE"
+        const val TimingTag = "VoiceTiming"
     }
 }

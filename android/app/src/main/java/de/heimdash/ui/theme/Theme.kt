@@ -1,5 +1,7 @@
 package de.heimdash.ui.theme
 
+import androidx.compose.foundation.LocalOverscrollFactory
+import de.heimdash.ui.components.RubberBandOverscrollFactory
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -60,7 +62,12 @@ fun HeimDashTheme(content: @Composable () -> Unit) {
         BoxWithConstraints {
             val dimens = remember(maxWidth) { dimensFor(maxWidth.value) }
             // Weiß als Standard-Textfarbe, auch für Texte mit eigenem TextStyle.
-            CompositionLocalProvider(LocalDimens provides dimens, LocalContentColor provides HdColors.TextPrimary) {
+            // Überziehen verschiebt den Inhalt statt ihn zu dehnen, damit er scharf bleibt.
+            CompositionLocalProvider(
+                LocalDimens provides dimens,
+                LocalContentColor provides HdColors.TextPrimary,
+                LocalOverscrollFactory provides RubberBandOverscrollFactory,
+            ) {
                 content()
             }
         }

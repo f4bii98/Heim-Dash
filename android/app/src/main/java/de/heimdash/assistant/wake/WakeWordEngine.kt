@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -39,8 +40,12 @@ class WakeWordEngine(private val context: Context) {
     var testing by mutableStateOf(false)
         private set
 
-    /** Ob gerade wirklich zugehört wird. */
+    /** Ob gerade wirklich zugehört wird: Modelle geladen, Recorder läuft. */
     var listening by mutableStateOf(false)
+        private set
+
+    /** Zuhörer gestartet, aber Modelle oder Recorder noch nicht bereit („Wird vorbereitet …“). */
+    var preparing by mutableStateOf(false)
         private set
 
     /** Pegel und Modellsicherheit 0..1; nur während [testing] aktuell. */
@@ -55,8 +60,11 @@ class WakeWordEngine(private val context: Context) {
     var lastTestHit by mutableLongStateOf(0L)
         private set
 
-    /** Wird beim erkannten Wort aufgerufen, außer im Test. Startet denselben Ablauf wie die Geste. */
-    var onWake: () -> Unit = {}
+    /**
+     * Wird beim erkannten Wort aufgerufen, außer im Test. Startet denselben Ablauf wie die Geste. [feed] trägt das
+     * Audio ab kurz vor dem Treffer lückenlos weiter (ab Android 13); `null` heißt: Erkenner öffnet das Mikrofon selbst.
+     */
+    var onWake: (feed: WakeAudioFeed?) -> Unit = {}
 
     /**
      * Bekommt beim erkannten Wort, noch auf dem Aufnahme-Thread, die letzten [RingSamples] Samples als Ringpuffer und
@@ -143,7 +151,8 @@ class WakeWordEngine(private val context: Context) {
             stopListener()
             if (now < holdUntil) main.postAtTime(recheck, holdUntil)
         }
-        listening = listener != null
+        preparing = listener != null && !listening
+        if (listener == null) listening = false
     }
 
     /** Beim Verlassen von HeimDash: alles freigeben. */
@@ -168,11 +177,22 @@ class WakeWordEngine(private val context: Context) {
         listener?.active = false
         listener = null
         listening = false
+        preparing = false
     }
 
-    private fun onDetected(from: Listener) {
+    private fun onRunning(from: Listener) {
         if (listener !== from) return
+        listening = true
+        preparing = false
+    }
+
+    private fun onDetected(from: Listener, feed: WakeAudioFeed?) {
+        if (listener !== from) {
+            feed?.close()
+            return
+        }
         listener = null
+        listening = false
         if (from.testing) {
             testHits++
             lastTestHit = SystemClock.uptimeMillis()
@@ -180,7 +200,7 @@ class WakeWordEngine(private val context: Context) {
         } else {
             // Bis der Assistent übernimmt, nicht wieder zuhören; sonst gäbe es zwei Recorder.
             hold(HandOverMs)
-            onWake()
+            onWake(feed)
         }
         refresh()
     }
@@ -213,7 +233,10 @@ class WakeWordEngine(private val context: Context) {
 
         @SuppressLint("MissingPermission") // geprüft in refresh(), Entzug fängt der SecurityException-Zweig
         override fun run() {
-            Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+            // Modelle mit normaler Priorität laden (ONNX Runtime beim ersten Mal ~100 ms+), damit die Oberfläche
+            // flüssig bleibt; erst für die Aufnahme auf Audio-Priorität.
+            Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+            val loadStart = SystemClock.uptimeMillis()
             previous?.join()
             // Nicht die ganze Kette alter Threads festhalten.
             previous = null
@@ -226,7 +249,9 @@ class WakeWordEngine(private val context: Context) {
                 main.post { onFailed(this) }
                 return
             }
-            // Kurzer RAM-Ringpuffer für die Sprechererkennung; nur gefüllt, wenn jemand ihn haben will.
+            if (features != null) Log.d(Tag, "Modelle bereit nach ${SystemClock.uptimeMillis() - loadStart} ms")
+            Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+            // Kurzer RAM-Ringpuffer: Vorlauf für die Spracherkennung und Wakeword-Äußerung für die Sprechererkennung.
             val ring = ShortArray(RingSamples)
             var head = 0
             val minBuffer = AudioRecord.getMinBufferSize(WakeFeatures.SampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -246,9 +271,11 @@ class WakeWordEngine(private val context: Context) {
             }
             var detected = false
             var failed = false
+            var feed: WakeAudioFeed? = null
             val buffer = ShortArray(WakeFeatures.FrameSamples)
             try {
                 recorder.startRecording()
+                main.post { onRunning(this) }
                 while (active) {
                     val n = recorder.read(buffer, 0, buffer.size)
                     if (n < 0) { failed = true; break }
@@ -257,7 +284,7 @@ class WakeWordEngine(private val context: Context) {
                         continue
                     }
                     val sink = onWakeAudio
-                    if (sink != null && !testing) {
+                    if (!testing) {
                         var i = 0
                         while (i < n) {
                             val m = minOf(n - i, RingSamples - head)
@@ -274,21 +301,52 @@ class WakeWordEngine(private val context: Context) {
                     }
                     if (s != WakeFeatures.NoScore && trigger.offer(s, SystemClock.uptimeMillis())) {
                         detected = true
-                        if (!testing) sink?.invoke(ring, head)
+                        if (!testing) {
+                            sink?.invoke(ring, head)
+                            feed = handOver(ring, head)
+                        }
                         break
+                    }
+                }
+                // Nach dem Treffer weiter aufnehmen und an die Spracherkennung reichen, bis sie die Pipe schließt.
+                val f = feed
+                if (f != null) {
+                    main.post { onDetected(this, f) }
+                    val until = SystemClock.uptimeMillis() + FeedLimitMs
+                    while (f.open && SystemClock.uptimeMillis() < until) {
+                        val n = recorder.read(buffer, 0, buffer.size)
+                        if (n < 0 || !f.write(buffer, 0, n)) break
                     }
                 }
             } catch (e: Exception) {
                 Log.w(Tag, "Wakeword-Aufnahme abgebrochen", e)
                 failed = true
             } finally {
-                // Recorder freigeben, bevor der Assistent startet: kein zweiter Recorder.
+                // Recorder freigeben, bevor ein anderer startet: kein zweiter Recorder.
                 runCatching { recorder.stop() }
                 recorder.release()
+                feed?.markFinished()
             }
             when {
-                detected && active -> main.post { onDetected(this) }
+                feed != null -> Unit
+                detected && active -> main.post { onDetected(this, null) }
                 failed && active -> main.post { onFailed(this) }
+            }
+        }
+
+        /** Pipe mit Vorlauf aus dem Ringpuffer; ab Android 13 nimmt der Erkenner fremde Audioquellen an. */
+        private fun handOver(ring: ShortArray, head: Int): WakeAudioFeed? {
+            if (Build.VERSION.SDK_INT < 33) return null
+            return try {
+                val f = WakeAudioFeed(word, SystemClock.uptimeMillis())
+                val pre = ShortArray(PreRollSamples)
+                ringTail(ring, head, PreRollSamples, pre)
+                f.write(pre, 0, pre.size)
+                Log.d(Tag, "Wakeword erkannt, Übergabe mit ${PreRollSamples / 16} ms Vorlauf")
+                f
+            } catch (e: Exception) {
+                Log.w(Tag, "Audio-Übergabe nicht möglich", e)
+                null
             }
         }
 
@@ -307,6 +365,13 @@ class WakeWordEngine(private val context: Context) {
         const val ResumeAfterAssistantMs = 1_000L
         const val TestHoldMs = 1_200L
         const val RetryAfterFailureMs = 10_000L
+        /**
+         * Vorlauf vor dem Treffer, der an die Spracherkennung geht: Das Modell meldet das Wort 100–250 ms nach seinem
+         * Ende; was davon noch zum Wakeword gehört, entfernt [stripWakeWord] aus dem Transkript.
+         */
+        const val PreRollSamples = 8_000
+        /** Höchstens so lange nach dem Treffer an die Spracherkennung weiterreichen. */
+        const val FeedLimitMs = 35_000L
         /** 2 s bei 16 kHz: das Wakeword und was kurz davor kam. */
         const val RingSamples = 32_000
     }

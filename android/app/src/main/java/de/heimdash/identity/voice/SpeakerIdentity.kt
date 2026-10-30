@@ -14,9 +14,9 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.assistant.wake.audioLevel
-import de.heimdash.data.SecretStore
 import de.heimdash.identity.FaceMatch
 import de.heimdash.identity.FaceTemplateStore
+import de.heimdash.identity.PersonTemplates
 import de.heimdash.identity.SealedStorage
 import de.heimdash.identity.VoiceThresholds
 import java.util.concurrent.Executors
@@ -47,7 +47,7 @@ class SpeakerIdentity private constructor(context: Context) {
     val model = SpeakerModelStore(context)
     private val store = FaceTemplateStore(
         object : SealedStorage {
-            private val secrets = SecretStore(context, "voice_templates", "heimdash_voice_templates")
+            private val secrets = PersonTemplates.voiceSecrets(context)
             override fun load() = secrets.load()
             override fun save(plain: String) = secrets.save(plain)
             override fun clear() = secrets.clear()
@@ -140,6 +140,7 @@ class SpeakerIdentity private constructor(context: Context) {
     }
 
     fun forget(profileId: String) {
+        if (enrollment?.profileId == profileId) cancelEnrollment()
         store.remove(profileId)
         templatesChanged()
     }

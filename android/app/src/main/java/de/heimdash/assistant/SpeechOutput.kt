@@ -52,6 +52,8 @@ data class Reaction(val earcon: Earcon?, val speak: Boolean) {
 interface VoiceOutput {
     /** Musik absenken und Startton spielen; kehrt zurück, wenn der Ton verklungen ist. */
     suspend fun beginListening()
+    /** Wie [beginListening], aber ohne Startton, weil die Aufnahme schon läuft (Wakeword). */
+    suspend fun beginQuietly() = Unit
     suspend fun respond(cue: Cue, text: String)
     /** Ausgabe sofort beenden, Musik wieder laut. */
     fun end()
@@ -138,8 +140,12 @@ class AndroidVoiceOutput(
     }
 
     override suspend fun beginListening() {
-        if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        beginQuietly()
         if (mode() != FeedbackMode.Silent) play(Earcon.Listen)
+    }
+
+    override suspend fun beginQuietly() {
+        if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
     override suspend fun respond(cue: Cue, text: String) {

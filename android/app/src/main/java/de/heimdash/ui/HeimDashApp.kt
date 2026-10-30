@@ -195,6 +195,12 @@ private enum class TopPanel { Voice, Controls }
 private val EdgeZone = 56.dp
 
 /**
+ * Streifen am oberen Rand, in dem Android selbst die versteckten Systemleisten herunterzieht. Dort beginnt keine
+ * Sprachgeste, damit sie nicht mit der Statusleiste zusammen aufgeht.
+ */
+private val SystemEdge = 28.dp
+
+/**
  * Oberste Ebene nach dem Vorbild von HomeView:
  * - Faces links/rechts wischen, über das letzte Face hinaus folgt der Startbildschirm
  * - nach oben wischen öffnet den Startbildschirm, in einer App führt Wischen vom unteren Rand zurück
@@ -354,12 +360,12 @@ private fun HeimDashContent(homePresses: Int) {
     LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active }.collect(wake::setAssistantBusy) }
     // Sprechererkennung: bekommt die Wakeword-Äußerung aus dem Ringpuffer, kein eigener Recorder.
     LaunchedEffect(wake) { wake.onWakeAudio = SpeakerIdentity.of(appContext)::onWakeAudio }
-    // Erkanntes Wort: derselbe Ablauf wie die Geste. Das Overlay startet beim Öffnen Startton und Zuhören.
-    wake.onWake = {
+    // Erkanntes Wort: sofort zuhören, mit dem Audio ab dem Treffer, und parallel das Overlay öffnen. Dessen eigener
+    // Start ändert am laufenden Zuhören nichts.
+    wake.onWake = { feed ->
         lastTouch = SystemClock.uptimeMillis()
-        if (panelKind == TopPanel.Voice && panel.value > 0.999f) {
-            assistant.start(wake.micAllowed())
-        } else {
+        assistant.startFromWake(feed, wake.settings.word)
+        if (panelKind != TopPanel.Voice || panel.value < 0.999f) {
             panelKind = TopPanel.Voice
             panel.settle(1f)
         }
@@ -478,6 +484,7 @@ private fun HeimDashContent(homePresses: Int) {
             .edgeSwipe(
                 key = Unit,
                 zone = EdgeZone,
+                topInset = SystemEdge,
                 accept = { edge, start ->
                     when {
                         editingFaces || panelVisible || levelId != null || ringing || overlayOpen -> false
@@ -524,10 +531,10 @@ private fun HeimDashContent(homePresses: Int) {
                 var voice: Boolean? = null
                 var tracking = false
                 detectVerticalDragGestures(
-                    onDragStart = {
+                    onDragStart = { start ->
                         tracker.resetTracking()
                         voice = null
-                        tracking = !panelVisible
+                        tracking = !panelVisible && start.y >= SystemEdge.toPx()
                     },
                     onVerticalDrag = { change, dy ->
                         if (!tracking) return@detectVerticalDragGestures
@@ -878,6 +885,7 @@ private fun HeimDashContent(homePresses: Int) {
                 SetupScreen(
                     onDone = ::closeSetup,
                     Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                    wake = wake,
                     // Nach der Einrichtung startet HeimDash im App-Raster; es liegt beim Aufdecken schon darunter.
                     onReveal = {
                         openApp = null
