@@ -1,5 +1,12 @@
 package de.heimdash.ui.music
 
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import de.heimdash.ui.components.SlidingSegmented
+import de.heimdash.ui.components.AppHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -47,8 +54,8 @@ internal val MusicService.logo get() = when (this) {
 
 /** Icon-Kachel eines Musikdienstes im Stil eines App-Icons. */
 @Composable
-fun MusicServiceIcon(service: MusicService, size: Dp, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.27f)).background(service.logoBackground), contentAlignment = Alignment.Center) {
+fun MusicServiceIcon(service: MusicService, size: Dp, modifier: Modifier = Modifier, round: Boolean = false) {
+    Box(modifier.size(size).clip(if (round) CircleShape else RoundedCornerShape(size * 0.27f)).background(service.logoBackground), contentAlignment = Alignment.Center) {
         Icon(painterResource(service.logo), service.label, tint = service.logoColor, modifier = Modifier.size(size * 0.7f))
     }
 }
@@ -82,24 +89,18 @@ fun MusicApp(modifier: Modifier = Modifier) {
     }
 }
 
-/** Dezente Dienstwahl: kleine Logos in einer gläsernen Kapsel, der gewählte Dienst hell hinterlegt. */
+/**
+ * Dezente Dienstwahl: zwei runde Logos gleicher Größe in einer gläsernen Kapsel. Der helle Ring gleitet zum
+ * gewählten Dienst, das andere Logo tritt zurück; nichts ändert Größe oder Lage.
+ */
 @Composable
 private fun ServiceSwitch(selected: MusicService, onSelect: (MusicService) -> Unit) {
-    Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        MusicService.entries.forEach { service ->
-            val active = service == selected
-            Row(
-                Modifier.height(44.dp).clip(CircleShape).background(if (active) Color.White.copy(alpha = 0.22f) else Color.Transparent)
-                    .pressable(pressedScale = 0.94f) { onSelect(service) }.padding(start = 6.dp, end = if (active) 14.dp else 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MusicServiceIcon(service, 32.dp, Modifier.alpha(if (active) 1f else 0.6f))
-                // Nur der gewählte Dienst trägt seinen Namen, damit die Leiste ruhig bleibt.
-                if (active) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(service.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
+    val services = MusicService.entries
+    SlidingSegmented(services.size, services.indexOf(selected), { onSelect(services[it]) }, track = Color.White.copy(alpha = 0.1f), indicator = Color.White.copy(alpha = 0.28f), gap = 2.dp) { i, active ->
+        val dim by animateFloatAsState(if (active) 1f else 0.55f, tween(240), label = "serviceAlpha")
+        val scale by animateFloatAsState(if (active) 1f else 0.86f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "serviceScale")
+        Box(Modifier.size(44.dp).padding(3.dp).graphicsLayer { alpha = dim; scaleX = scale; scaleY = scale }) {
+            MusicServiceIcon(services[i], 38.dp, round = true)
         }
     }
 }
@@ -138,10 +139,7 @@ private fun AccountButton(service: MusicService, onRelogin: () -> Unit) {
 private fun NotConnected(service: MusicService, trailing: @Composable RowScope.() -> Unit, onConnect: () -> Unit, modifier: Modifier) {
     val (light, dark) = placeholderColors(service.label)
     Box(modifier.fillMaxSize().background(Brush.linearGradient(listOf(lerp(light, Color.Black, 0.55f), lerp(dark, Color.Black, 0.75f))))) {
-        Row(Modifier.fillMaxWidth().padding(start = 92.dp, end = 120.dp, top = 20.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
-            trailing()
-        }
+        AppHeader(title = null, actions = trailing)
         Column(Modifier.align(Alignment.Center).widthIn(max = 560.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             MusicServiceIcon(service, 96.dp, Modifier.shadow(24.dp, RoundedCornerShape(26.dp)))
             Spacer(Modifier.height(24.dp))

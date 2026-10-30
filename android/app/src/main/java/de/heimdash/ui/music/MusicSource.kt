@@ -16,6 +16,8 @@ internal data class MusicRoute(
     val query: String? = null,
     val subtitle: String = "",
     val artwork: String? = null,
+    /** Zusatzbereich auf „Entdecken“, der je nach Konto oder Region fehlen kann: bei Fehlern still ausblenden. */
+    val optional: Boolean = false,
 )
 
 /**
@@ -71,7 +73,12 @@ internal sealed interface MusicSource {
         override val discover = listOf(
             MusicRoute("Zuletzt gespielt", "FEmusic_history"),
             MusicRoute("Für dich", "FEmusic_home"),
+            MusicRoute("Mixe für dich", "FEmusic_mixed_for_you", optional = true),
+            MusicRoute("Neuerscheinungen", "FEmusic_new_releases_albums", optional = true),
+            MusicRoute("Charts", "FEmusic_charts", optional = true),
             MusicRoute("Deine Playlists", "FEmusic_liked_playlists"),
+            MusicRoute("Lieblingstitel", "VLLM", optional = true),
+            MusicRoute("Podcasts", "FEmusic_non_music_audio", optional = true),
         )
         override val library = listOf(
             MusicRoute("Playlists", "FEmusic_liked_playlists"),
@@ -115,7 +122,10 @@ internal sealed interface MusicSource {
         override val discover = listOf(
             MusicRoute("Zuletzt gehört", SpotifyClient.RECENT),
             MusicRoute("Deine Playlists", SpotifyClient.PLAYLISTS),
+            MusicRoute("Neuerscheinungen", SpotifyClient.NEW_RELEASES, optional = true),
+            MusicRoute("Lieblingssongs", SpotifyClient.LIKED, optional = true),
             MusicRoute("Deine Alben", SpotifyClient.ALBUMS),
+            MusicRoute("Deine Podcasts", SpotifyClient.SHOWS, optional = true),
         )
         override val library = listOf(
             MusicRoute("Playlists", SpotifyClient.PLAYLISTS),
@@ -137,7 +147,7 @@ internal sealed interface MusicSource {
         }
         override fun isTrack(entry: MusicEntry) = entry.id.startsWith("spotify:track:")
         /** Playlists und Alben spielt Spotify als Kontext mit eigener Warteschlange. */
-        private fun contextOf(route: MusicRoute) = route.id.takeIf { it.startsWith("spotify:playlist:") || it.startsWith("spotify:album:") }
+        private fun contextOf(route: MusicRoute) = route.id.takeIf { it.startsWith("spotify:playlist:") || it.startsWith("spotify:album:") || it.startsWith("spotify:show:") }
         override fun play(entry: MusicEntry, page: MusicPage, route: MusicRoute) =
             Spotify.play(entry.copy(video = true), page.entries.map { if (isTrack(it)) it.copy(video = true) else it }, contextOf(route))
         override fun canPlayAll(page: MusicPage, route: MusicRoute) =
