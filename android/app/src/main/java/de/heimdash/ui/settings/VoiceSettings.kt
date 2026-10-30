@@ -7,7 +7,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,7 +42,7 @@ import de.heimdash.ui.panels.lines
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.launch
 
-/** Sprachsteuerung: Mikrofon und Erkennung prüfen, Wakeword, Raum des Tablets, Art der Rückmeldung, Stimme. */
+/** Sprache: Mikrofon und Erkennung, Wakeword, dann Raum, Rückmeldung und Stimme. */
 @Composable
 internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wake: WakeWordEngine) {
     val context = LocalContext.current
@@ -63,10 +62,11 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
     val availability by produceState<SpeechAvailability?>(null, checks) { value = assistant.speechAvailability() }
     val voices by produceState<List<String>?>(null, checks) { value = assistant.germanVoices() }
 
-    Section("Mikrofon und Erkennung") {
+    RowSection("Sprachsteuerung") {
         val mic = remember(checks) { micAllowed() }
-        StatusRow("Mikrofon", if (mic) "Erlaubt" else "Nicht erlaubt", ok = mic) {
-            PillButton(null, "Erlauben", highlighted = true, onClick = {
+        ValueRow("Mikrofon", if (mic) null else "Nicht erlaubt", error = !mic) {
+            if (mic) CheckBadge(size = 24.dp)
+            else PillButton(null, "Erlauben", highlighted = true, onClick = {
                 // Nach einer Ablehnung zeigt Android keinen Dialog mehr; dann zu den App-Einstellungen.
                 if (!askedForMic) {
                     askedForMic = true
@@ -79,96 +79,76 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
                 }
             })
         }
+        RowDivider()
         val (text, ok) = when (availability) {
             null -> "Wird geprüft …" to null
-            SpeechAvailability.Ready -> "Deutsch offline bereit" to true
-            SpeechAvailability.NeedsDownload -> "Deutsches Sprachpaket fehlt" to false
-            SpeechAvailability.Unsupported -> "Auf diesem Gerät nicht verfügbar" to false
-            SpeechAvailability.Unknown -> "Zeigt sich beim ersten Versuch" to null
+            SpeechAvailability.Ready -> "Deutsch, offline" to true
+            SpeechAvailability.NeedsDownload -> "Sprachpaket fehlt" to false
+            SpeechAvailability.Unsupported -> "Nicht verfügbar" to false
+            SpeechAvailability.Unknown -> "Nicht geprüft" to null
         }
-        StatusRow("Spracherkennung", text, ok) {
+        ValueRow("Spracherkennung", text, error = ok == false) {
+            if (ok == true) CheckBadge(size = 24.dp)
             if (availability == SpeechAvailability.NeedsDownload) PillButton(null, "Laden", highlighted = true, onClick = assistant::downloadLanguage)
         }
-        Text(
-            "Erkannt wird nur auf dem Tablet, es geht kein Audio ins Internet.",
-            fontSize = 15.sp, color = HdColors.TextSecondary,
-        )
+        RowDivider()
         val state = assistant.state
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            PillButton(null, "Ausprobieren", onClick = { assistant.start(micAllowed()) })
-            if (state != AssistantState.Idle) {
-                val (title, subtitle) = state.lines()
-                Column(Modifier.weight(1f)) {
-                    Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(subtitle, fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 1)
-                }
-            }
-        }
+        ActionRow(
+            "Ausprobieren",
+            value = if (state != AssistantState.Idle) state.lines().first else null,
+            onClick = { assistant.start(micAllowed()) },
+        )
     }
 
     WakeWordSettings(wake, micAllowed = remember(checks) { micAllowed() }, checks = checks)
 
-    Section("Raum dieses Tablets") {
+    var mode by remember { mutableStateOf(VoicePrefs.feedback(context)) }
+    RowSection(
+        "Verhalten",
+        footnote = if (mode == FeedbackMode.Auto) "Automatisch: Ton bei Befehlen, Sprache bei Antworten und Rückfragen." else null,
+    ) {
         var here by remember { mutableStateOf(VoicePrefs.hereRoom(context)) }
-        fun select(id: String?) {
-            here = id
-            VoicePrefs.setHereRoom(context, id)
-        }
-        Text("Gilt, wenn kein Raum genannt wird: „Licht an“, „heller“.", fontSize = 15.sp, color = HdColors.TextSecondary)
-        InsetGroup {
-            ChoiceRow("Kein fester Raum", "HeimDash fragt nach dem Raum", selected = here == null, onClick = { select(null) })
-            home.rooms.filter { it.id != HomeAssistant.NO_ROOM }.forEach { room ->
-                GroupDivider()
-                ChoiceRow(room.name, "", selected = here == room.id, onClick = { select(room.id) })
-            }
-        }
-    }
-
-    Section("Rückmeldung") {
-        var mode by remember { mutableStateOf(VoicePrefs.feedback(context)) }
+        val rooms = home.rooms.filter { it.id != HomeAssistant.NO_ROOM }
+        PickerRow(
+            "Raum dieses Tablets",
+            listOf("Keiner") + rooms.map { it.name },
+            selected = rooms.indexOfFirst { it.id == here } + 1,
+            onSelect = { i ->
+                here = rooms.getOrNull(i - 1)?.id
+                VoicePrefs.setHereRoom(context, here)
+            },
+        )
+        RowDivider()
         val modes = FeedbackMode.entries
-        Segmented(modes.map { it.label }, modes.indexOf(mode), onSelect = {
+        SegmentedRow("Rückmeldung", modes.map { it.label }, modes.indexOf(mode), onSelect = {
             mode = modes[it]
             VoicePrefs.setFeedback(context, mode)
         })
-        Text(
-            when (mode) {
-                FeedbackMode.Auto -> "Ein Ton, wenn etwas erledigt ist. Antworten, Rückfragen und Probleme werden gesprochen."
-                FeedbackMode.Speech -> "Jedes Ergebnis wird vorgelesen."
-                FeedbackMode.Tone -> "Nur kurze Töne, der Text steht in der Blase."
-                FeedbackMode.Silent -> "Kein Ton, nur der Text in der Blase."
-            },
-            fontSize = 15.sp, color = HdColors.TextSecondary,
-        )
-    }
-
-    Section("Stimme") {
+        RowDivider()
         val list = voices
         when {
-            list == null -> Text("Wird geprüft …", fontSize = 15.sp, color = HdColors.TextSecondary)
-            list.isEmpty() -> {
-                Text(
-                    "Keine deutsche Stimme installiert, die ohne Internet spricht. Bis dahin gibt es Töne statt Sprache.",
-                    fontSize = 15.sp, color = HdColors.TextSecondary,
-                )
-                PillButton(null, "Sprachausgabe öffnen", onClick = {
+            list == null -> ValueRow("Stimme", "Wird geprüft …")
+            // Ohne deutsche Offline-Stimme gibt es Töne statt Sprache.
+            list.isEmpty() -> ValueRow("Stimme", "Keine installiert", error = true) {
+                PillButton(null, "Installieren", onClick = {
                     context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 })
             }
             else -> {
                 var chosen by remember { mutableStateOf(VoicePrefs.voice(context)) }
                 val current = chosen?.takeIf { it in list } ?: list.first()
-                InsetGroup {
-                    list.forEachIndexed { i, name ->
-                        if (i > 0) GroupDivider()
-                        ChoiceRow("Stimme ${i + 1}", voiceLabel(name), selected = name == current, onClick = {
-                            chosen = name
-                            VoicePrefs.setVoice(context, name)
-                            scope.launch { assistant.previewVoice() }
-                        })
-                    }
-                }
-                PillButton(null, "Hörprobe", onClick = { scope.launch { assistant.previewVoice() } })
+                PickerRow(
+                    "Stimme",
+                    list.mapIndexed { i, name -> "Stimme ${i + 1} · ${voiceLabel(name)}" },
+                    selected = list.indexOf(current),
+                    onSelect = { i ->
+                        chosen = list[i]
+                        VoicePrefs.setVoice(context, list[i])
+                        scope.launch { assistant.previewVoice() }
+                    },
+                )
+                RowDivider()
+                ActionRow("Hörprobe", onClick = { scope.launch { assistant.previewVoice() } })
             }
         }
     }

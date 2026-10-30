@@ -42,7 +42,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-/** Stimmerkennung: Schalter, Modell und Einlernen pro Profil mit vorgegebenen Sätzen und Pegelanzeige. */
+/** Stimmerkennung: Schalter, Modellstatus bei Bedarf und Einlernen pro Profil mit vorgegebenen Sätzen und Pegelanzeige. */
 @Composable
 internal fun VoiceIdentitySettings(wake: WakeWordEngine, checks: Int) {
     val context = LocalContext.current
@@ -77,80 +77,72 @@ internal fun VoiceIdentitySettings(wake: WakeWordEngine, checks: Int) {
         }
     }
 
-    Section("Stimmerkennung") {
-        Text(
-            "Erkennt beim Wakeword an der Stimme, wer spricht. Ein erkanntes Gesicht hat Vorrang; ohne Gesicht " +
-                "entscheidet die Stimme nur bei einem sicheren Treffer, sonst fragt HeimDash nach dem Profil.",
-            fontSize = 15.sp, color = HdColors.TextSecondary,
+    RowSection("Stimmerkennung") {
+        ToggleRow(
+            "Sprecher an der Stimme erkennen", speaker.enabled && mic,
+            onChange = { enable ->
+                if (enable && !mic) return@ToggleRow
+                if (enable) withModel { speaker.enable(true) } else speaker.enable(false)
+            },
+            value = when {
+                !mic -> "Braucht das Mikrofon"
+                !wake.settings.enabled -> "Braucht das Wakeword"
+                else -> null
+            },
+            error = !mic || !wake.settings.enabled,
         )
-        val on = speaker.enabled && mic
-        Segmented(listOf("Aus", "An"), if (on) 1 else 0, onSelect = { index ->
-            val enable = index == 1
-            if (enable && !mic) return@Segmented
-            if (enable) withModel { speaker.enable(true) } else speaker.enable(false)
-        })
-        when {
-            !mic -> Text("Braucht das Mikrofon. Erlaube es unter „Sprache“.", fontSize = 15.sp, color = HdColors.Accent)
-            !wake.settings.enabled -> Text("Wirkt nur mit eingeschaltetem Wakeword (unter „Sprache“).", fontSize = 15.sp, color = HdColors.Accent)
-            speaker.enabled && speaker.enrolled.isEmpty() -> Text("Noch keine Stimme eingelernt.", fontSize = 15.sp, color = HdColors.Accent)
-        }
+        // Modellstatus nur, solange etwas zu tun ist: Laden, Fortschritt oder Fehler.
         val progress = downloading
-        val (status, ok) = when {
-            progress != null -> "Wird geladen … ${(progress * 100).toInt()} %" to null
-            ready -> "Auf dem Tablet" to true
-            failed -> "Laden fehlgeschlagen" to false
-            else -> "Noch nicht geladen (${String.format(Locale.GERMANY, "%.1f MB", SpeakerModelFile.Bytes / 1_000_000.0)})" to false
+        if (progress != null || (speaker.enabled && !ready) || (failed && !ready)) {
+            RowDivider()
+            val (status, error) = when {
+                progress != null -> "Wird geladen … ${(progress * 100).toInt()} %" to false
+                failed -> "Laden fehlgeschlagen" to true
+                else -> "Fehlt (${String.format(Locale.GERMANY, "%.1f MB", SpeakerModelFile.Bytes / 1_000_000.0)})" to true
+            }
+            ValueRow("Modell", status, error) {
+                if (progress == null) PillButton(null, if (failed) "Erneut laden" else "Laden", highlighted = true, onClick = { withModel { } })
+            }
         }
-        StatusRow("Modell", status, ok) {
-            if (!ready) PillButton(null, if (failed) "Erneut laden" else "Laden", highlighted = true, onClick = { withModel { } })
-        }
-        Text(
-            "Sprechermodell ERes2Net von 3D-Speaker (Apache 2.0) in der Fassung von sherpa-onnx, einmalig von GitHub " +
-                "geladen. Ausgewertet werden nur die etwa 2 s um das Wakeword, auf dem Tablet; Audio wird nicht gespeichert.",
-            fontSize = 13.sp, color = HdColors.TextSecondary,
-        )
     }
 
-    Section("Stimmen") {
+    RowSection(
+        "Stimmen",
+        footnote = "Nur Stimmmerkmale, verschlüsselt auf dem Tablet. Keine sichere Anmeldung. Modell: 3D-Speaker, Apache 2.0",
+    ) {
         if (speaker.outdated) {
-            Text("Das Sprechermodell hat sich geändert. Bitte alle Stimmen neu einlernen.", fontSize = 15.sp, color = HdColors.Accent)
+            ValueRow("Modell geändert", "Stimmen neu einlernen", error = true)
+            RowDivider()
         }
         val enrollment = speaker.enrollment
-        if (enrollment != null) {
-            val name = profiles.profiles.firstOrNull { it.id == enrollment.profileId }?.name.orEmpty()
-            VoiceEnrollmentCard(speaker, enrollment, name)
-        }
-        InsetGroup {
-            profiles.profiles.forEachIndexed { i, profile ->
-                if (i > 0) GroupDivider(inset = 78.dp)
-                val samples = speaker.enrolled[profile.id]
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ProfileAvatar(profile, 44.dp)
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(profile.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            if (samples != null) "Stimme eingelernt" else "Stimme nicht eingelernt",
-                            fontSize = 15.sp, color = if (samples != null) HdColors.TileOn else HdColors.TextSecondary,
+        profiles.profiles.forEachIndexed { i, profile ->
+            if (i > 0) GroupDivider(inset = 82.dp)
+            val samples = speaker.enrolled[profile.id]
+            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                ProfileAvatar(profile, 44.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(profile.name, fontSize = 18.sp)
+                    Text(
+                        if (samples != null) "Eingelernt" else "Nicht eingelernt",
+                        fontSize = 15.sp, color = if (samples != null) HdColors.TileOn else HdColors.TextSecondary,
+                    )
+                }
+                if (enrollment == null || enrollment.done) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (samples != null) PillButton(null, "Löschen", onClick = { speaker.forget(profile.id) })
+                        PillButton(
+                            null, if (samples != null) "Neu einlernen" else "Einlernen", highlighted = samples == null,
+                            onClick = { if (mic) withModel { speaker.startEnrollment(profile.id, wake) } },
                         )
-                    }
-                    if (enrollment == null || enrollment.done) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (samples != null) PillButton(null, "Löschen", onClick = { speaker.forget(profile.id) })
-                            PillButton(
-                                null, if (samples != null) "Neu einlernen" else "Einlernen", highlighted = samples == null,
-                                onClick = { if (mic) withModel { speaker.startEnrollment(profile.id, wake) } },
-                            )
-                        }
                     }
                 }
             }
+            // Das Einlernen klappt direkt unter der Person auf.
+            if (enrollment != null && enrollment.profileId == profile.id) {
+                Box(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 14.dp)) { VoiceEnrollmentCard(speaker, enrollment, profile.name) }
+            }
         }
-        Text(
-            "Gespeichert werden nur Merkmale der Stimme, verschlüsselt auf diesem Tablet, keine Aufnahmen. " +
-                "Eine Bequemlichkeit, keine sichere Anmeldung: Eine Aufnahme der Stimme kann täuschen.",
-            fontSize = 13.sp, color = HdColors.TextSecondary,
-        )
     }
 }
 
@@ -163,7 +155,7 @@ private fun VoiceEnrollmentCard(speaker: SpeakerIdentity, state: VoiceEnrollment
     ) {
         Text(if (state.done) "Stimme von $name ist eingelernt" else "Stimme von $name einlernen", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         if (!state.done) {
-            Text("Satz ${state.sentence + 1} von ${state.total}. Normal laut vorlesen, etwa eine Armlänge entfernt:", fontSize = 15.sp, color = HdColors.TextSecondary)
+            Text("Satz ${state.sentence + 1} von ${state.total}, normal laut vorlesen:", fontSize = 15.sp, color = HdColors.TextSecondary)
             Text("„${state.text.orEmpty()}“", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
             val shown by animateFloatAsState(if (state.recording) speaker.level else 0f, label = "voiceLevel")
             Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))) {
