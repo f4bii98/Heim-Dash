@@ -195,6 +195,12 @@ private enum class TopPanel { Voice, Controls }
 private val EdgeZone = 56.dp
 
 /**
+ * Streifen am oberen Rand, in dem Android selbst die versteckten Systemleisten herunterzieht. Dort beginnt keine
+ * Sprachgeste, damit sie nicht mit der Statusleiste zusammen aufgeht.
+ */
+private val SystemEdge = 28.dp
+
+/**
  * Oberste Ebene nach dem Vorbild von HomeView:
  * - Faces links/rechts wischen, über das letzte Face hinaus folgt der Startbildschirm
  * - nach oben wischen öffnet den Startbildschirm, in einer App führt Wischen vom unteren Rand zurück
@@ -478,6 +484,7 @@ private fun HeimDashContent(homePresses: Int) {
             .edgeSwipe(
                 key = Unit,
                 zone = EdgeZone,
+                topInset = SystemEdge,
                 accept = { edge, start ->
                     when {
                         editingFaces || panelVisible || levelId != null || ringing || overlayOpen -> false
@@ -524,10 +531,10 @@ private fun HeimDashContent(homePresses: Int) {
                 var voice: Boolean? = null
                 var tracking = false
                 detectVerticalDragGestures(
-                    onDragStart = {
+                    onDragStart = { start ->
                         tracker.resetTracking()
                         voice = null
-                        tracking = !panelVisible
+                        tracking = !panelVisible && start.y >= SystemEdge.toPx()
                     },
                     onVerticalDrag = { change, dy ->
                         if (!tracking) return@detectVerticalDragGestures
