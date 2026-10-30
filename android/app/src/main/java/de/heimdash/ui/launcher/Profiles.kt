@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -75,17 +76,17 @@ fun greeting(now: LocalDateTime): String = when (now.hour) {
     else -> "Gute Nacht"
 }
 
-/** „GUTEN MORGEN, / ANNA“ in zwei Zeilen; beim Profilwechsel blendet der Name über. */
+/** „GUTEN MORGEN, ANNA“ in einer Zeile wie bei Apple; beim Profilwechsel blendet der Name über. */
 @Composable
 fun Greeting(now: LocalDateTime, profile: Profile, modifier: Modifier = Modifier) {
     val style = TextStyle(
         shadow = greetingShadow, fontSize = 26.sp, lineHeight = 30.sp,
         fontWeight = FontWeight.SemiBold, letterSpacing = 0.03.em, color = Color.White.copy(alpha = 0.9f),
     )
-    Column(modifier) {
-        Text(greeting(now).uppercase(Locale.GERMAN) + ",", style = style)
+    Row(modifier) {
+        Text(greeting(now).uppercase(Locale.GERMAN) + ", ", style = style, maxLines = 1)
         AnimatedContent(profile, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) }, label = "name") {
-            Text(it.name.uppercase(Locale.GERMAN), style = style)
+            Text(it.name.uppercase(Locale.GERMAN), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

@@ -81,6 +81,16 @@ import de.heimdash.data.LaunchMode
 import de.heimdash.data.NativeApp
 import de.heimdash.data.NativeApps
 import de.heimdash.data.WidgetProvider
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.launcher.NativeAppImage
@@ -122,7 +132,7 @@ fun SettingsApp(
     LaunchedEffect(AppUpdate.openRequests) {
         if (AppUpdate.openRequests > 0) { selected = SettingsPage.System; detailOpen = true }
     }
-    BoxWithConstraints(modifier.fillMaxSize().padding(top = 84.dp)) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
         if (!wide) BackHandler(enabled = detailOpen && !showAccess) { detailOpen = false }
         BackHandler(enabled = showAccess) { accessOpen = false }
@@ -136,7 +146,7 @@ fun SettingsApp(
             }
             if ((wide || detailOpen) && showAccess) {
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().padding(start = if (wide) 12.dp else 32.dp, end = 40.dp, bottom = 24.dp),
+                    Modifier.weight(1f).fillMaxHeight().padding(start = if (wide) 12.dp else 32.dp, top = SettingsHeader, end = 40.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     Row(
@@ -150,12 +160,14 @@ fun SettingsApp(
                     EntityAccessEditor(Modifier.weight(1f))
                 }
             } else if (wide || detailOpen) {
+                val scroll = rememberScrollState()
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = if (wide) 12.dp else 32.dp, end = 40.dp, bottom = 40.dp),
+                        .headerGlass(scroll)
+                        .verticalScroll(scroll)
+                        .padding(start = if (wide) 12.dp else 32.dp, top = SettingsHeader, end = 40.dp, bottom = 40.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -191,9 +203,46 @@ fun SettingsApp(
     }
 }
 
+/** Höhe des Kopfbereichs mit Schließen-Knopf und Uhrzeit; der Inhalt beginnt darunter und scrollt dahinter. */
+private val SettingsHeader = 84.dp
+
+/**
+ * Glas hinter dem Kopfbereich einer Spalte wie bei iOS: Der Inhalt läuft bis ganz oben durch, und sobald er
+ * unter den Kopf scrollt, blendet dort dasselbe unscharfe Hintergrundbild wie hinter der App ein, mit feiner
+ * Unterkante. Kein Blur pro Frame; die Scrollposition wird erst beim Zeichnen gelesen.
+ */
+@Composable
+private fun Modifier.headerGlass(scroll: ScrollState): Modifier {
+    val backdrop = LocalBackdrop.current
+    val origin = remember { mutableStateOf(Offset.Zero) }
+    return this
+        .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.positionInRoot() } else Modifier)
+        .drawWithContent {
+            drawContent()
+            val shown = (scroll.value / 24.dp.toPx()).coerceIn(0f, 1f)
+            if (shown == 0f) return@drawWithContent
+            val h = SettingsHeader.toPx()
+            val canvas = drawContext.canvas
+            // Beim Einblenden ein kleiner Puffer nur für den Streifen, danach direkt.
+            if (shown < 1f) canvas.saveLayer(Rect(0f, 0f, size.width, h), Paint().apply { alpha = shown })
+            clipRect(bottom = h) {
+                if (backdrop != null) with(backdrop) { drawBlurredAt(origin.value.x, origin.value.y) }
+                // Wie frostedBackground() hinter der App, etwas heller als Glas.
+                drawRect(Color.Black.copy(alpha = 0.22f))
+                drawRect(Color.White.copy(alpha = 0.06f))
+            }
+            drawRect(Color.White.copy(alpha = 0.12f), topLeft = Offset(0f, h - 1.dp.toPx()), size = Size(size.width, 1.dp.toPx()))
+            if (shown < 1f) canvas.restore()
+        }
+}
+
 @Composable
 private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) -> Unit, modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(start = 32.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+    val scroll = rememberScrollState()
+    Column(
+        modifier.headerGlass(scroll).verticalScroll(scroll).padding(start = 32.dp, top = SettingsHeader, end = 20.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
+    ) {
         Text("Einstellungen", fontSize = 34.sp, fontWeight = FontWeight.Bold)
         listOf(
             listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Calendar, SettingsPage.Music, SettingsPage.Voice, SettingsPage.People),
