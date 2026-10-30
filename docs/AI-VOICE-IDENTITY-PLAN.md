@@ -30,7 +30,7 @@ Beispiel: Anna kommt zum Tablet, ihre Startansicht erscheint. „Hey Jarvis, mac
 3. KI-Anbieter wählen, eigenen API-Schlüssel eingeben, Verbindung mit einer ausdrücklich ausgelösten Testanfrage prüfen. Modellwahl getrennt von Sprachdiensten.
 4. Sprache Deutsch und Stimme einstellen. Android-Offline-Spracherkennung auf Verfügbarkeit und tatsächliches Sprachpaket prüfen [2].
 5. Wakeword zunächst „Hey Jarvis“; Mikrofonpegel und einige Erkennungsversuche zeigen. Empfindlichkeit mit verständlichen Stufen.
-6. Eigene Haushaltsprofile statt der bisherigen Demo-Profile anlegen. Pro Profil persönliche Favoriten, Kalenderquellen und Sichtbarkeit festlegen.
+6. Eigene Haushaltsprofile statt der bisherigen Demo-Profile anlegen. Pro Profil persönliche Favoriten, Kalenderquellen und Sichtbarkeit festlegen. Umgesetzt in `data/ProfileStore` und „Lerne dich kennen“ (`ui/settings/PersonOnboarding.kt`): Name, Spitzname, Profilbild (verschlüsselt), Gesicht, Stimme, eigene Kalender. Demo-Profile mit eingelernten Vorlagen werden beim ersten Start übernommen, die übrigen entfallen. Favoriten pro Person offen.
 7. Freiwillige Gesichtseinrichtung pro Person: Kameravorschau nur während Einrichtung, frontal und leicht seitlich, gegebenenfalls mit/ohne Brille. Ziel 5–10 voneinander verschiedene, scharfe Aufnahmen. Nur Merkmalsvektoren dauerhaft speichern.
 8. Profil mit einer neuen Aufnahme prüfen; Gesichtsmerkmale jederzeit löschen oder neu einlernen.
 
@@ -146,7 +146,7 @@ Neue Zuständigkeiten (Vorschlag):
 - `assistant/AiProvider`, `OpenAiProvider`, `AnthropicProvider`: normalisierte Text-/Tool-Streams.
 - `assistant/ActionDispatcher`: geprüfte Adapter zu vorhandenen Funktionen.
 - `identity/CameraAnalyzer`, `FaceMatcher`, `FaceTemplateStore`, `IdentityCoordinator`: lokale Erkennung und Stabilisierung.
-- `data/ProfileRepository`: persistente eigene Profile, Gastzustand, Kalenderzuordnung, Sichtbarkeit; ersetzt Demo-only-Store.
+- `data/ProfileStore`: persistente eigene Profile, Gastzustand, Kalenderzuordnung; ersetzt den Demo-only-Store. Löschen entfernt Bild, Gesichts- und Stimmvorlage.
 - Compose-Einstellungen und bestehendes VoicePanel an beobachtbare Zustände anbinden. Kamerabilder/Audiopuffer nicht im UI-State halten.
 
 Aktuelle fremde/unfertige Änderungen, insbesondere Musik, werden nicht Teil einer beiläufigen Planänderung. Spätere Adapter gegen den dann aktuellen Musikstand prüfen.

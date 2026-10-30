@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,11 +37,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -54,11 +58,14 @@ import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.data.HouseholdProfile
 import de.heimdash.data.Profile
+import de.heimdash.data.ProfilePhotos
 import de.heimdash.data.ProfileStore
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.theme.InterDisplay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.util.Locale
 import kotlin.math.PI
@@ -86,14 +93,27 @@ fun Greeting(now: LocalDateTime, profile: Profile, modifier: Modifier = Modifier
     Row(modifier) {
         Text(greeting(now).uppercase(Locale.GERMAN) + ", ", style = style, maxLines = 1)
         AnimatedContent(profile, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) }, label = "name") {
-            Text(it.name.uppercase(Locale.GERMAN), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(it.displayName.uppercase(Locale.GERMAN), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** Entschlüsseltes Profilbild; lädt im Hintergrund, bis dahin `null`. */
+@Composable
+fun rememberProfilePhoto(profile: Profile): ImageBitmap? {
+    val context = LocalContext.current
+    val photos = remember { ProfilePhotos.of(context) }
+    val name = profile.photo
+    val photo by produceState(name?.let(photos::cached)?.asImageBitmap(), name) {
+        value = name?.let { photos.cached(it) ?: withContext(Dispatchers.IO) { photos.load(it) } }?.asImageBitmap()
+    }
+    return photo
 }
 
 /** Runder Avatar: Bild, sonst Initialen auf einem Verlauf in der Farbe des Profils. */
 @Composable
 fun ProfileAvatar(profile: Profile, size: Dp, modifier: Modifier = Modifier) {
+    val photo = rememberProfilePhoto(profile)
     Box(
         modifier
             .size(size)
@@ -103,8 +123,8 @@ fun ProfileAvatar(profile: Profile, size: Dp, modifier: Modifier = Modifier) {
             .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.05f))), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        if (profile.avatar != null) {
-            Image(painterResource(profile.avatar), contentDescription = profile.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (photo != null) {
+            Image(photo, contentDescription = profile.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else if (profile.id == HouseholdProfile.id) {
             Icon(painterResource(R.drawable.ic_home), contentDescription = profile.name, tint = Color.White, modifier = Modifier.size(size * 0.5f))
         } else {
@@ -195,7 +215,7 @@ fun BoxScope.ProfileFan(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                profile.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                profile.displayName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = TextStyle(shadow = greetingShadow),
             )

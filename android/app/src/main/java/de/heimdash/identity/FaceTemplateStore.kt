@@ -31,6 +31,8 @@ class FaceTemplateStore(private val storage: SealedStorage, val modelVersion: St
     }
 
     fun remove(profileId: String) {
+        // Vorlagen eines alten Modells sind ohnehin unbrauchbar: beim Löschen ganz verwerfen, damit nichts von der Person bleibt.
+        if (outdated && templates.isEmpty()) storage.clear()
         if (profileId !in templates) return
         templates = templates - profileId
         persist()
@@ -70,6 +72,11 @@ object FaceTemplateCodec {
             append(Base64.getEncoder().encodeToString(bytes.array()))
         }
     }
+
+    /** Profile mit Vorlage, unabhängig vom Modell; für die Übernahme alter Profile. */
+    fun profileIds(text: String): Set<String> =
+        if (!text.startsWith(Magic)) emptySet()
+        else text.split('\n').drop(1).mapNotNull { line -> line.substringBefore('\t').takeIf { it.isNotEmpty() && '\t' in line } }.toSet()
 
     /** `null`, wenn der Text von einem anderen Modell oder Format stammt oder beschädigt ist. */
     fun decode(text: String, modelVersion: String): List<FaceTemplate>? = runCatching {

@@ -892,6 +892,7 @@ private fun HeimDashContent(homePresses: Int) {
                 SetupScreen(
                     onDone = ::closeSetup,
                     Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                    wake = wake,
                     // Nach der Einrichtung startet HeimDash im App-Raster; es liegt beim Aufdecken schon darunter.
                     onReveal = {
                         openApp = null

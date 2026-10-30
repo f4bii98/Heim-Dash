@@ -124,6 +124,25 @@ object Calendars {
 
     fun isShown(source: CalendarSource) = source.id !in hidden
 
+    // Persönliche Kalender: Kalender-ID → Profil. Sie erscheinen nur, solange ihre Person angemeldet ist.
+    private var owners: Map<String, String> = emptyMap()
+    private var viewer: String? = null
+
+    /** Von [ProfileStore] nach jeder Änderung an Personen oder angemeldetem Profil. */
+    fun setPersonal(owners: Map<String, String>, viewer: String) {
+        if (owners == this.owners && viewer == this.viewer) return
+        val relevant = owners.isNotEmpty() || this.owners.isNotEmpty()
+        this.owners = owners
+        this.viewer = viewer
+        if (relevant) {
+            ha.clear()
+            version++
+        }
+    }
+
+    /** Eingeschaltet und nicht der persönliche Kalender einer anderen Person. */
+    private fun isVisible(source: CalendarSource) = isShown(source) && owners[source.id].let { it == null || it == viewer }
+
     fun setShown(source: CalendarSource, shown: Boolean) {
         hidden = if (shown) hidden - source.id else hidden + source.id
         prefs.edit().putStringSet("hidden", hidden).apply()
@@ -153,14 +172,14 @@ object Calendars {
         get() {
             version
             if (!live) return DemoCalendar.sources
-            return (accounts.flatMap { it.calendars } + haCalendars).filter(::isShown)
+            return (accounts.flatMap { it.calendars } + haCalendars).filter(::isVisible)
         }
 
     fun eventsOn(date: LocalDate): List<CalEvent> {
         version
         if (!live) return DemoCalendar.eventsOn(date)
-        val shownHa = haCalendars.filter(::isShown)
-        val events = device!!.eventsOn(date).filter { isShown(it.calendar) } + ha.eventsOn(date, shownHa)
+        val shownHa = haCalendars.filter(::isVisible)
+        val events = device!!.eventsOn(date).filter { isVisible(it.calendar) } + ha.eventsOn(date, shownHa)
         return events.sortedWith(compareBy({ !it.allDay }, { it.start }))
     }
 
