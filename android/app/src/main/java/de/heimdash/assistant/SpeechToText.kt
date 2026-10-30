@@ -1,5 +1,7 @@
 package de.heimdash.assistant
 
+import de.heimdash.data.PrivacySensor
+import de.heimdash.data.PrivacyState
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFormat
@@ -159,7 +161,9 @@ class AndroidSpeechToText(private val context: Context) : SpeechToText {
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, WakeFeatures.SampleRate)
         }
         recognizer.startListening(intent)
+        PrivacyState.report("speech", PrivacySensor.Microphone, "Spracheingabe", true)
         awaitClose {
+            PrivacyState.report("speech", PrivacySensor.Microphone, "Spracheingabe", false)
             recognizer.cancel()
             recognizer.destroy()
         }

@@ -136,7 +136,9 @@ import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.identity.FaceIdentity
 import de.heimdash.identity.PersonIdentity
 import de.heimdash.identity.voice.SpeakerIdentity
-import de.heimdash.ui.components.CameraIndicator
+import de.heimdash.ui.components.PrivacyIndicator
+import de.heimdash.data.PrivacySensor
+import de.heimdash.data.PrivacyState
 import de.heimdash.ui.settings.AppPicker
 import de.heimdash.ui.settings.SettingsApp
 import de.heimdash.data.AppUpdate
@@ -375,6 +377,7 @@ private fun HeimDashContent(homePresses: Int) {
 
     // Gesichtserkennung: Kamera nur, solange HeimDash sichtbar ist; abgedunkelt pausiert sie nach einer Weile.
     val identity = remember { FaceIdentity.of(appContext) }
+    LaunchedEffect(Unit) { PrivacyState.watch(appContext) }
     LifecycleStartEffect(identity) {
         identity.setVisible(true)
         onStopOrDispose { identity.setVisible(false) }
@@ -994,7 +997,10 @@ private fun HeimDashContent(homePresses: Int) {
             },
         )
 
-        CameraIndicator(identity.cameraActive)
+        // Status für den Punkt oben; Start und Stopp regeln Wakeword und Gesichtserkennung selbst.
+        LaunchedEffect(wake.listening) { PrivacyState.report("wake", PrivacySensor.Microphone, "Wakeword hört zu", wake.listening) }
+        LaunchedEffect(identity.cameraActive) { PrivacyState.report("face", PrivacySensor.Camera, "Gesichtserkennung", identity.cameraActive) }
+        PrivacyIndicator(PrivacyState.cameraActive, PrivacyState.micActive, labels = { PrivacyState.labels })
     }
 }
 
