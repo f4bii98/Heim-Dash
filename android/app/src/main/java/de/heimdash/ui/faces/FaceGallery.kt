@@ -65,6 +65,12 @@ import de.heimdash.data.FaceTile
 import de.heimdash.data.SlotKeys
 import de.heimdash.data.automaticSelection
 import de.heimdash.ui.cameras.cameraList
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import de.heimdash.R
 import de.heimdash.data.ColorAuto
 import de.heimdash.data.ColorOriginal
@@ -334,16 +340,23 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
         val screen = DpSize(maxWidth, maxHeight)
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 28.dp, vertical = 18.dp)) {
-            Row(Modifier.align(Alignment.TopCenter), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                tabs.forEach { t ->
-                    val alpha by animateFloatAsState(if (t == tab) 1f else 0.45f, tween(180), label = "tab")
-                    Text(
-                        t.label,
-                        Modifier.graphicsLayer { this.alpha = alpha }.pressable(pressedScale = 0.92f) { tab = t }.padding(8.dp),
-                        fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em,
-                    )
+        // Unten kein Abstand: Die Listen rechts laufen bis an den Rand, Abbrechen und Übernehmen stehen oben.
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 28.dp, end = 28.dp, top = 18.dp)) {
+            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                EditorButton(R.drawable.ic_close, "Abbrechen", Color.White.copy(alpha = 0.16f), Modifier, onCancel)
+                Spacer(Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                    tabs.forEach { t ->
+                        val alpha by animateFloatAsState(if (t == tab) 1f else 0.45f, tween(180), label = "tab")
+                        Text(
+                            t.label,
+                            Modifier.graphicsLayer { this.alpha = alpha }.pressable(pressedScale = 0.92f) { tab = t }.padding(8.dp),
+                            fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em,
+                        )
+                    }
                 }
+                Spacer(Modifier.weight(1f))
+                EditorButton(R.drawable.ic_check, "Übernehmen", Color(0xFF0A84FF), Modifier) { onDone(draft) }
             }
             val devicesTab = tab == EditTab.Devices
             val arrangeTab = tab == EditTab.Arrange
@@ -368,43 +381,55 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                 )
             }
             if (arrangeTab) {
-                ArrangeHints(draft, onShow = { t -> draft = draft.copy(hiddenTiles = draft.hiddenTiles - t) }, Modifier.align(Alignment.BottomCenter).padding(horizontal = 100.dp))
+                ArrangeHints(draft, onShow = { t -> draft = draft.copy(hiddenTiles = draft.hiddenTiles - t) }, Modifier.align(Alignment.BottomCenter).padding(start = 100.dp, end = 100.dp, bottom = 18.dp))
             } else if (devicesTab) {
-                FaceDevicePicker(
-                    home, draft, onChange = { draft = it },
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 64.dp, bottom = 90.dp)
-                        .width(minOf(520.dp, screen.width * 0.42f)),
-                )
-            } else Column(
-                Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(top = 50.dp, bottom = 90.dp)
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                when (tab) {
-                    EditTab.Color -> {
-                        ColorDot(kind.originalSwatch(), draft.color == ColorOriginal, split = true) { draft = draft.copy(color = ColorOriginal) }
-                        FaceColors.forEachIndexed { i, c -> ColorDot(c.base, draft.color == i) { draft = draft.copy(color = i) } }
-                    }
-                    EditTab.Style -> kind.styles.forEachIndexed { i, name -> OptionPill(name, draft.style == i) { draft = draft.copy(style = i) } }
-                    EditTab.Font -> FaceFont.entries.forEach { f ->
-                        OptionPill(f.label, draft.font == f, sample = f) { draft = draft.copy(font = f) }
-                    }
-                    EditTab.Widgets -> {
-                        Text("Platz ${slot + 1}", fontSize = 15.sp, color = HdColors.TextSecondary)
-                        (listOf(null) + WidgetKind.entries).forEach { w ->
-                            OptionPill(w?.label ?: "Leer", draft.widgets.getOrNull(slot) == w) {
-                                draft = draft.copy(widgets = List(WidgetSlots) { if (it == slot) w else draft.widgets.getOrNull(it) })
-                                slot = (slot + 1) % WidgetSlots
+                val list = rememberLazyListState()
+                FadingEdges(
+                    top = { list.canScrollBackward }, bottom = { list.canScrollForward },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = EditorTop).fillMaxHeight().width(minOf(520.dp, screen.width * 0.42f)),
+                ) {
+                    FaceDevicePicker(home, draft, onChange = { draft = it }, Modifier.fillMaxSize(), state = list)
+                }
+            } else {
+                val scroll = rememberScrollState()
+                FadingEdges(
+                    top = { scroll.canScrollBackward }, bottom = { scroll.canScrollForward },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = EditorTop).fillMaxHeight(),
+                ) {
+                    BoxWithConstraints {
+                        val viewport = maxHeight
+                        Column(
+                            Modifier
+                                .verticalScroll(scroll)
+                                .heightIn(min = viewport)
+                                .padding(top = 12.dp, bottom = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            // Kurze Listen mittig wie bisher, lange laufen bis an den unteren Rand.
+                            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                        ) {
+                            when (tab) {
+                                EditTab.Color -> {
+                                    ColorDot(kind.originalSwatch(), draft.color == ColorOriginal, split = true) { draft = draft.copy(color = ColorOriginal) }
+                                    FaceColors.forEachIndexed { i, c -> ColorDot(c.base, draft.color == i) { draft = draft.copy(color = i) } }
+                                }
+                                EditTab.Style -> kind.styles.forEachIndexed { i, name -> OptionPill(name, draft.style == i) { draft = draft.copy(style = i) } }
+                                EditTab.Font -> FaceFont.entries.forEach { f ->
+                                    OptionPill(f.label, draft.font == f, sample = f) { draft = draft.copy(font = f) }
+                                }
+                                EditTab.Widgets -> {
+                                    Text("Platz ${slot + 1}", fontSize = 15.sp, color = HdColors.TextSecondary)
+                                    (listOf(null) + WidgetKind.entries).forEach { w ->
+                                        OptionPill(w?.label ?: "Leer", draft.widgets.getOrNull(slot) == w) {
+                                            draft = draft.copy(widgets = List(WidgetSlots) { if (it == slot) w else draft.widgets.getOrNull(it) })
+                                            slot = (slot + 1) % WidgetSlots
+                                        }
+                                    }
+                                }
+                                EditTab.Devices, EditTab.Arrange -> Unit
+                                EditTab.Cameras -> FaceCameraPicker(draft.cameras) { draft = draft.copy(cameras = it) }
                             }
                         }
                     }
-                    EditTab.Devices, EditTab.Arrange -> Unit
-                    EditTab.Cameras -> FaceCameraPicker(draft.cameras) { draft = draft.copy(cameras = it) }
                 }
             }
             if (tab == EditTab.Color) {
@@ -413,7 +438,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                 Row(
                     Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 6.dp)
+                        .padding(bottom = 18.dp)
                         .height(60.dp)
                         .pressable(pressedScale = 0.94f) { draft = draft.copy(color = if (auto) ColorOriginal else ColorAuto) }
                         .border(2.dp, ring, RoundedCornerShape(30.dp))
@@ -429,8 +454,6 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                     Text("Automatisch", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            EditorButton(R.drawable.ic_close, "Abbrechen", Color.White.copy(alpha = 0.16f), Modifier.align(Alignment.BottomStart), onCancel)
-            EditorButton(R.drawable.ic_check, "Übernehmen", Color(0xFF0A84FF), Modifier.align(Alignment.BottomEnd)) { onDone(draft) }
         }
     }
 }
@@ -499,12 +522,38 @@ internal fun OptionPill(label: String, selected: Boolean, sample: FaceFont? = nu
     }
 }
 
+/** Abstand der rechten Listen unter der Kopfzeile mit Reitern, Abbrechen und Übernehmen. */
+private val EditorTop = 72.dp
+
+private val EditorBackground = Color(0xFF0C0E12)
+
+/**
+ * Weiche Ränder für eine Liste: oben und unten je ein kurzer Verlauf in Hintergrundfarbe über dem Inhalt, nur
+ * solange dort noch etwas kommt. Günstig, weil nur zwei Flächen gezeichnet werden (keine Offscreen-Maske), und
+ * [top]/[bottom] werden erst beim Zeichnen gelesen. Overscroll verschiebt nur den Inhalt darunter.
+ */
+@Composable
+private fun FadingEdges(top: () -> Boolean, bottom: () -> Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val fade = 28.dp
+    Box(
+        modifier.drawWithContent {
+            drawContent()
+            val h = fade.toPx()
+            if (top()) drawRect(Brush.verticalGradient(listOf(EditorBackground, Color.Transparent), endY = h), size = Size(size.width, h))
+            if (bottom()) drawRect(
+                Brush.verticalGradient(listOf(Color.Transparent, EditorBackground), startY = size.height - h, endY = size.height),
+                topLeft = Offset(0f, size.height - h), size = Size(size.width, h),
+            )
+        },
+    ) { content() }
+}
+
 @Composable
 private fun EditorButton(icon: Int, label: String, fill: Color, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.size(72.dp).pressable(pressedScale = 0.88f, onClick = onClick).clip(CircleShape).background(fill),
+        modifier.size(60.dp).pressable(pressedScale = 0.88f, onClick = onClick).clip(CircleShape).background(fill),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), label, tint = Color.White, modifier = Modifier.size(36.dp))
+        Icon(painterResource(icon), label, tint = Color.White, modifier = Modifier.size(30.dp))
     }
 }

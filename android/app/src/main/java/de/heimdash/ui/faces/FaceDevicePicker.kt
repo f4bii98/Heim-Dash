@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -174,7 +177,13 @@ private fun HomeState.describe(entry: String): PickEntry {
  * gewählten Einträge zum Umsortieren und alle Geräte nach Raum mit Filter und Suche. Eine leere eigene Auswahl bleibt leer.
  */
 @Composable
-fun FaceDevicePicker(home: HomeState, config: FaceConfig, onChange: (FaceConfig) -> Unit, modifier: Modifier = Modifier) {
+fun FaceDevicePicker(
+    home: HomeState,
+    config: FaceConfig,
+    onChange: (FaceConfig) -> Unit,
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+) {
     val allowed = remember(home) { { id: String -> home.remote == null || EntityAccess.isAllowed(id) } }
     var filter by remember { mutableStateOf(PickFilter.All) }
     var query by remember { mutableStateOf("") }
@@ -189,7 +198,7 @@ fun FaceDevicePicker(home: HomeState, config: FaceConfig, onChange: (FaceConfig)
     val selection = config.devices
     val chosen = selection.toSet()
 
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    LazyColumn(modifier, state = state, contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         item(key = "tiles", contentType = "tiles") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 GroupTitle("Feste Kacheln")
