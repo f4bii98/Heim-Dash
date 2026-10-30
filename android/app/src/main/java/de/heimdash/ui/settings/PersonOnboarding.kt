@@ -513,11 +513,16 @@ private fun FaceStep(profile: Profile, onNext: () -> Unit) {
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (enrollment != null) EnrollmentCard(identity, enrollment, profile.displayName)
-            else if (enrolled) PillButton(null, "Neu einlernen", onClick = { cameraAllowed.ensure { loader.withModel { identity.startEnrollment(profile.id) } } })
+            else if (enrolled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PillButton(null, "Neu einlernen", onClick = { cameraAllowed.ensure { loader.withModel { identity.startEnrollment(profile.id) } } })
+                    PillButton(null, "Löschen", onClick = { identity.forget(profile.id) })
+                }
+            }
             if (loader.failed) Text("Modell ließ sich nicht laden.", fontSize = 15.sp, color = HdColors.Accent)
             if (!loader.isReady && loader.progress == null && !enrolled) {
                 Text(
-                    "Lädt einmalig ${String.format(Locale.GERMANY, "%.1f MB", FaceModelFile.Bytes / 1_000_000.0)}. Bilder bleiben auf dem Tablet.",
+                    "Lädt einmalig ${String.format(Locale.GERMANY, "%.1f MB", FaceModelFile.Bytes / 1_000_000.0)}.",
                     fontSize = 15.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
                 )
             }
@@ -557,11 +562,16 @@ private fun VoiceStep(profile: Profile, wake: WakeWordEngine, onNext: () -> Unit
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (enrollment != null) VoiceCard(speaker, enrollment)
-            else if (enrolled) PillButton(null, "Neu einlernen", onClick = ::start)
+            else if (enrolled) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PillButton(null, "Neu einlernen", onClick = ::start)
+                    PillButton(null, "Löschen", onClick = { speaker.forget(profile.id) })
+                }
+            }
             if (loader.failed) Text("Modell ließ sich nicht laden.", fontSize = 15.sp, color = HdColors.Accent)
             if (!loader.isReady && loader.progress == null && !enrolled) {
                 Text(
-                    "Lädt einmalig ${String.format(Locale.GERMANY, "%.1f MB", SpeakerModelFile.Bytes / 1_000_000.0)}. Audio wird nicht gespeichert.",
+                    "Lädt einmalig ${String.format(Locale.GERMANY, "%.1f MB", SpeakerModelFile.Bytes / 1_000_000.0)}.",
                     fontSize = 15.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
                 )
             }
@@ -611,7 +621,7 @@ private fun CalendarStep(profile: Profile, store: ProfileStore, onNext: () -> Un
     SetupPageLayout(
         icon = { IconTile(R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B)), 104.dp, done = profile.calendars.isNotEmpty()) },
         title = "Deine Kalender",
-        description = "Diese siehst nur du, wenn HeimDash dich erkennt. Alle anderen sehen alle.",
+        description = "Nur sichtbar, wenn du angemeldet bist.",
         primary = "Weiter",
         onPrimary = onNext,
     ) {
