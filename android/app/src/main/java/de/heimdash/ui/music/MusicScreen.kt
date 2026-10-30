@@ -1,5 +1,12 @@
 package de.heimdash.ui.music
 
+import de.heimdash.ui.components.softEdges
+import de.heimdash.ui.components.SlidingSegmented
+import de.heimdash.ui.components.EdgeBackground
+import de.heimdash.ui.components.AppHeader
+import de.heimdash.ui.components.AppChromeInsets
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -106,15 +113,12 @@ internal fun MusicScreen(source: MusicSource, trailing: @Composable RowScope.() 
     fun open(entry: MusicEntry) { stack = stack + MusicRoute(entry.title, entry.id, entry.params, subtitle = entry.subtitle, artwork = entry.artwork) }
     BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
 
-    Box(modifier.fillMaxSize().musicBackdrop(source.current, dim = tab != MusicTab.NowPlaying)) {
-        Column(Modifier.fillMaxSize()) {
-            // Neben dem Schließen-Knopf links und der Uhr rechts, die HeimDash über jede App legt.
-            Row(Modifier.fillMaxWidth().padding(start = 92.dp, end = 120.dp, top = 20.dp).height(52.dp), verticalAlignment = Alignment.CenterVertically) {
-                TabBar(tab) { stack = emptyList(); tab = it }
-                Spacer(Modifier.weight(1f))
-                trailing()
-            }
-            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 40.dp)) {
+    val background = rememberMusicBackground(source.current, dim = tab != MusicTab.NowPlaying)
+    Box(modifier.fillMaxSize().drawBehind(background.draw)) {
+        // Der Inhalt reicht bis ganz oben und unten und läuft weich hinter Kopf und Rand in die Coverfarben aus.
+        val top = with(LocalDensity.current) { MusicTop.toPx() }
+        Box(Modifier.fillMaxSize().softEdges(top = { top }, background = background, bottom = 28.dp)) {
+            Box(Modifier.fillMaxSize().padding(horizontal = 40.dp)) {
                 AnimatedContent(
                     tab to stack.lastOrNull(),
                     transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
@@ -131,9 +135,11 @@ internal fun MusicScreen(source: MusicSource, trailing: @Composable RowScope.() 
                 }
             }
         }
+        // Neben dem Schließen-Knopf links und der Uhr rechts, die HeimDash über jede App legt.
+        AppHeader(title = null, leading = { TabBar(tab) { stack = emptyList(); tab = it } }, actions = trailing)
         AnimatedVisibility(
             tab != MusicTab.NowPlaying && source.current != null,
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp),
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 30.dp),
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
         ) {
@@ -142,37 +148,41 @@ internal fun MusicScreen(source: MusicSource, trailing: @Composable RowScope.() 
     }
 }
 
-/** Verlauf aus den Coverfarben: einmal pro Cover berechnet, weich übergeblendet, nur im Zeichenschritt gelesen. */
+/** Bis hier reicht der Kopf mit Reitern und Dienstwahl; der Inhalt beginnt darunter. */
+private val MusicTop = AppChromeInsets.Header
+
+/**
+ * Verlauf aus den Coverfarben: einmal pro Cover berechnet, weich übergeblendet, nur im Zeichenschritt gelesen.
+ * Derselbe Verlauf füllt auch die weichen Ränder der Listen.
+ */
 @Composable
-private fun Modifier.musicBackdrop(track: MusicEntry?, dim: Boolean): Modifier {
+private fun rememberMusicBackground(track: MusicEntry?, dim: Boolean): EdgeBackground.Custom {
     val seed = track?.title ?: "HeimDash"
     val colors by produceState(CoverArt.fallback(seed), track?.artwork, seed) { value = CoverArt.palette(track?.artwork, seed) }
     val top = animateColorAsState(colors.first, tween(900), label = "bgTop")
     val bottom = animateColorAsState(colors.second, tween(900), label = "bgBottom")
     val shade = animateFloatAsState(if (dim) 0.28f else 0f, tween(400), label = "bgDim")
-    return drawBehind {
-        drawRect(Brush.linearGradient(listOf(top.value, bottom.value), Offset.Zero, Offset(size.width * 0.6f, size.height)))
-        drawRect(Brush.radialGradient(listOf(top.value.copy(alpha = 0.55f), Color.Transparent), Offset(size.width * 0.18f, size.height * 0.2f), size.maxDimension * 0.6f))
-        drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.05f + shade.value), Color.Black.copy(alpha = 0.3f + shade.value))))
+    return remember {
+        EdgeBackground.Custom {
+            drawRect(Brush.linearGradient(listOf(top.value, bottom.value), Offset.Zero, Offset(size.width * 0.6f, size.height)))
+            drawRect(Brush.radialGradient(listOf(top.value.copy(alpha = 0.55f), Color.Transparent), Offset(size.width * 0.18f, size.height * 0.2f), size.maxDimension * 0.6f))
+            drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.05f + shade.value), Color.Black.copy(alpha = 0.3f + shade.value))))
+        }
     }
 }
 
+/** Reiter mit gleitendem Highlight. */
 @Composable
 private fun TabBar(selected: MusicTab, onSelect: (MusicTab) -> Unit) {
-    Row(Modifier.clip(CircleShape).background(Glass).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        MusicTab.entries.forEach { tab ->
-            val active = tab == selected
-            val fill by animateColorAsState(if (active) Color.White.copy(alpha = 0.92f) else Color.Transparent, tween(200), label = "tab")
-            Row(
-                Modifier.clip(CircleShape).background(fill).pressable(pressedScale = 0.94f) { onSelect(tab) }.padding(horizontal = 20.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (tab == MusicTab.Search) {
-                    Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = if (active) Color(0xFF1D1D21) else Ink)
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text(tab.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (active) Color(0xFF1D1D21) else Ink)
+    SlidingSegmented(MusicTab.entries.size, selected.ordinal, { onSelect(MusicTab.entries[it]) }, track = Glass, indicator = Color.White.copy(alpha = 0.92f), gap = 2.dp) { i, active ->
+        val tab = MusicTab.entries[i]
+        val ink by animateColorAsState(if (active) Color(0xFF1D1D21) else Ink, tween(200), label = "tab")
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (tab == MusicTab.Search) {
+                Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = ink)
+                Spacer(Modifier.width(6.dp))
             }
+            Text(tab.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ink)
         }
     }
 }
@@ -192,7 +202,7 @@ private fun NowPlaying(source: MusicSource, onBrowse: () -> Unit) {
     // Auf niedrigen Bildschirmen rücken die Steuerelemente enger zusammen.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = maxHeight < 600.dp
-        Row(Modifier.fillMaxSize().padding(top = 12.dp, bottom = if (compact) 24.dp else 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(top = MusicTop + 12.dp).navigationBarsPadding().padding(bottom = if (compact) 24.dp else 40.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 AnimatedContent(
                     panel,
@@ -214,7 +224,7 @@ private fun NowPlaying(source: MusicSource, onBrowse: () -> Unit) {
 
 @Composable
 private fun EmptyNowPlaying(source: MusicSource, onBrowse: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(bottom = 40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().padding(top = MusicTop, bottom = 40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         ArtworkPlaceholder(source.service.label, Modifier.size(220.dp).shadow(30.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)))
         Spacer(Modifier.height(28.dp))
         Text("Gerade läuft nichts", fontSize = 30.sp, fontWeight = FontWeight.Bold)
@@ -615,7 +625,7 @@ private fun rememberPage(source: MusicSource, route: MusicRoute, cache: MutableM
 
 @Composable
 private fun Discover(source: MusicSource, cache: MutableMap<MusicRoute, MusicPage>, onOpen: (MusicEntry) -> Unit, onShelf: (MusicRoute) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 140.dp), verticalArrangement = Arrangement.spacedBy(30.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = MusicTop + 12.dp, bottom = 140.dp), verticalArrangement = Arrangement.spacedBy(30.dp)) {
         items(source.discover, key = { it.id }) { route -> Shelf(source, route, cache, onOpen, onShelf) }
     }
 }
@@ -625,7 +635,7 @@ private fun Discover(source: MusicSource, cache: MutableMap<MusicRoute, MusicPag
 private fun Shelf(source: MusicSource, route: MusicRoute, cache: MutableMap<MusicRoute, MusicPage>, onOpen: (MusicEntry) -> Unit, onShelf: (MusicRoute) -> Unit) {
     val loader = rememberPage(source, route, cache)
     val entries = loader.page.entries
-    if (entries.isEmpty() && !loader.loading && loader.failure == null) return
+    if (entries.isEmpty() && !loader.loading && (loader.failure == null || route.optional)) return
     Column {
         Row(Modifier.fillMaxWidth().height(52.dp).pressable(pressedScale = 0.98f) { onShelf(route) }, verticalAlignment = Alignment.CenterVertically) {
             Text(route.title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -652,7 +662,7 @@ private fun Shelf(source: MusicSource, route: MusicRoute, cache: MutableMap<Musi
 private fun Library(source: MusicSource, cache: MutableMap<MusicRoute, MusicPage>, selected: Int, onSelect: (Int) -> Unit, onOpen: (MusicEntry) -> Unit) {
     val route = source.library[selected.coerceIn(0, source.library.lastIndex)]
     val loader = rememberPage(source, route, cache)
-    EntryGrid(source, loader, onOpen) {
+    EntryGrid(source, loader, onOpen, top = MusicTop) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "chips", contentType = "chips") {
             Row(Modifier.padding(top = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 source.library.forEachIndexed { i, shelf -> Chip(shelf.title, i == selected) { onSelect(i) } }
@@ -678,7 +688,7 @@ private fun Search(
 ) {
     val focus = LocalFocusManager.current
     fun submit() { if (query.isNotBlank()) { onSearch(MusicRoute("Suche", "search", query = query.trim())); focus.clearFocus() } }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().padding(top = MusicTop)) {
         Row(
             Modifier.padding(top = 12.dp, bottom = 16.dp).widthIn(max = 720.dp).fillMaxWidth().height(60.dp).clip(CircleShape).background(GlassStrong).padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -715,7 +725,7 @@ private fun Search(
 private fun Detail(source: MusicSource, route: MusicRoute, cache: MutableMap<MusicRoute, MusicPage>, onBack: () -> Unit, onOpen: (MusicEntry) -> Unit) {
     val loader = rememberPage(source, route, cache)
     val page = loader.page
-    EntryGrid(source, loader, onOpen, emptyHint = if (route.id.startsWith("spotify:playlist:")) "Spotify zeigt die Titel nur bei eigenen Playlists. Mit „Abspielen“ startet die ganze Playlist." else null) {
+    EntryGrid(source, loader, onOpen, top = MusicTop, emptyHint = if (route.id.startsWith("spotify:playlist:")) "Spotify zeigt die Titel nur bei eigenen Playlists. Mit „Abspielen“ startet die ganze Playlist." else null) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "header", contentType = "header") {
             Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) {
                 Row(Modifier.height(48.dp).clip(CircleShape).background(Glass).pressable(pressedScale = 0.94f, onClick = onBack).padding(start = 10.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -754,7 +764,7 @@ private fun coverShape(id: String): Shape = if (id.startsWith("spotify:artist:")
 @Composable
 private fun EntryGrid(
     source: MusicSource, loader: PageLoader, onOpen: (MusicEntry) -> Unit, modifier: Modifier = Modifier,
-    emptyHint: String? = null, header: LazyGridScope.() -> Unit = {},
+    top: Dp = 0.dp, emptyHint: String? = null, header: LazyGridScope.() -> Unit = {},
 ) {
     val state = rememberLazyGridState()
     val page = loader.page
@@ -763,7 +773,7 @@ private fun EntryGrid(
     LaunchedEffect(nearEnd, page.continuation) { if (nearEnd) loader.more() }
     LazyVerticalGrid(
         GridCells.Adaptive(184.dp), modifier.fillMaxSize(), state,
-        contentPadding = PaddingValues(bottom = 140.dp),
+        contentPadding = PaddingValues(top = top, bottom = 140.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

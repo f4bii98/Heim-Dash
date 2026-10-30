@@ -1,5 +1,7 @@
 package de.heimdash.ui.timer
 
+import de.heimdash.ui.components.AppScaffold
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -83,12 +85,11 @@ fun TimerApp(timers: Timers, modifier: Modifier = Modifier) {
     val clock = rememberTimerClock()
     val ringing = timers.entries.firstOrNull { it.phase == TimerPhase.Ringing }
     Box(modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 88.dp, bottom = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(40.dp),
-        ) {
-            TimerSetup(timers, Modifier.weight(1f).fillMaxHeight())
-            TimerList(timers, clock, Modifier.weight(1f).fillMaxHeight())
+        AppScaffold("Timer") { padding ->
+            Row(Modifier.fillMaxSize().padding(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                TimerSetup(timers, Modifier.weight(1f).fillMaxHeight().padding(padding))
+                TimerList(timers, clock, padding, Modifier.weight(1f).fillMaxHeight())
+            }
         }
         AnimatedVisibility(
             visible = ringing != null,
@@ -119,8 +120,6 @@ private fun TimerSetup(timers: Timers, modifier: Modifier) {
     }
 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Timer", Modifier.fillMaxWidth(), fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WheelPicker(24, hours, { hours = it }, "Std")
             WheelPicker(60, minutes, { minutes = it }, "Min")
@@ -178,8 +177,8 @@ private fun TimerSetup(timers: Timers, modifier: Modifier) {
 }
 
 @Composable
-private fun TimerList(timers: Timers, clock: State<Long>, modifier: Modifier) {
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+private fun TimerList(timers: Timers, clock: State<Long>, padding: PaddingValues, modifier: Modifier) {
+    LazyColumn(modifier, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         val active = timers.entries.filter { it.phase != TimerPhase.Ringing }
         if (active.isNotEmpty()) {
             item(key = "aktiv") { SectionTitle("Aktiv") }

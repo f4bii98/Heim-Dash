@@ -1,5 +1,10 @@
 package de.heimdash.ui.weather
 
+import kotlin.math.roundToInt
+import de.heimdash.ui.components.softEdges
+import de.heimdash.ui.components.EdgeBackground
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.layout.layout
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,8 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,9 +51,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -110,63 +110,63 @@ fun WeatherApp(modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val maxHeader = with(density) { 250.dp.toPx() }
     val minHeader = with(density) { 96.dp.toPx() }
-    var header by remember { mutableFloatStateOf(maxHeader) }
-    // Erst schrumpft der Kopf, dann scrollt der Inhalt; zurück genauso.
-    val collapse = remember(maxHeader, minHeader) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y >= 0f) return Offset.Zero
-                val next = (header + available.y).coerceAtLeast(minHeader)
-                val used = next - header
-                header = next
-                return Offset(0f, used)
-            }
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y <= 0f) return Offset.Zero
-                val next = (header + available.y).coerceAtMost(maxHeader)
-                val used = next - header
-                header = next
-                return Offset(0f, used)
-            }
-        }
-    }
-    val progress = { (maxHeader - header) / (maxHeader - minHeader) }
+    val scroll = rememberScrollState()
+    // Der Kopf schrumpft mit dem Scrollen, der Inhalt läuft darunter weich in den Himmel aus.
+    val header = { (maxHeader - scroll.value).coerceAtLeast(minHeader) }
+    val progress = { (maxHeader - header()) / (maxHeader - minHeader) }
 
     Box(modifier.fillMaxSize()) {
         WeatherSky(report.condition, report.night)
-        Column(Modifier.fillMaxSize().nestedScroll(collapse)) {
-            Header(report, progress, Modifier.height(with(density) { header.toDp() }))
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val wide = maxWidth >= 840.dp
-                val gap = 14.dp
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = dimens.gutter)
-                        .padding(bottom = 28.dp),
-                    verticalArrangement = Arrangement.spacedBy(gap),
-                ) {
-                    if (wide) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                            Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(gap)) {
-                                HourlyCard(report, sky)
-                                DailyCard(report, sky)
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
-                                Tiles(report, sky, now, gap)
-                            }
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .softEdges(
+                    top = header,
+                    background = EdgeBackground.Custom { drawRect(Brush.verticalGradient(listOf(sky.top, sky.bottom))) },
+                    fade = 44.dp,
+                    bottom = 28.dp,
+                    // In Ruhe liegt nichts unter dem Kopf; dann bleiben auch Wolken und Regen dort sichtbar.
+                    strength = { scroll.value / with(density) { 24.dp.toPx() } },
+                ),
+        ) {
+            val wide = maxWidth >= 840.dp
+            val gap = 14.dp
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scroll)
+                    .padding(horizontal = dimens.gutter)
+                    .padding(top = 250.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(gap),
+            ) {
+                if (wide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(gap)) {
+                            HourlyCard(report, sky)
+                            DailyCard(report, sky)
                         }
-                    } else {
-                        HourlyCard(report, sky)
-                        DailyCard(report, sky)
-                        Tiles(report, sky, now, gap)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
+                            Tiles(report, sky, now, gap)
+                        }
                     }
-                    SourceNote()
+                } else {
+                    HourlyCard(report, sky)
+                    DailyCard(report, sky)
+                    Tiles(report, sky, now, gap)
                 }
+                SourceNote()
             }
         }
+        Header(
+            report, progress,
+            Modifier.layout { measurable, constraints ->
+                val h = header().roundToInt()
+                val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
+                layout(placeable.width, h) { placeable.place(0, 0) }
+            },
+        )
     }
 }
 

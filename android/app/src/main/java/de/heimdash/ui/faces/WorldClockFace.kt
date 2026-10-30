@@ -1,5 +1,8 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.EdgeBackground
+import de.heimdash.ui.components.AppScaffold
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -49,8 +52,6 @@ private val cities = listOf(
 /** Weltuhr: dunkel, gelber Titel, Städte in abgerundeten Zeilen, die eigene Zeit zuerst mit Standort-Marker. */
 @Composable
 fun WorldClockFace(modifier: Modifier = Modifier) {
-    val now by rememberNow()
-    val here = ZoneId.systemDefault()
     Column(
         modifier
             .fillMaxSize()
@@ -59,10 +60,25 @@ fun WorldClockFace(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Weltuhr", color = Yellow, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        // Kein Scrollen: die Zeilen teilen sich die Höhe, damit Wischen nach oben beim Startbildschirm bleibt.
-        CityRow("Hier", here, now, here, Modifier.weight(1f), local = true)
-        cities.forEach { (name, zone) -> CityRow(name, ZoneId.of(zone), now, here, Modifier.weight(1f)) }
+        CityRows()
     }
+}
+
+/** Als App im gemeinsamen Rahmen: Titel neben dem Schließen-Kreuz, die Städte darunter. */
+@Composable
+fun WorldClockApp(modifier: Modifier = Modifier) {
+    AppScaffold("Weltuhr", modifier.background(Color.Black), background = EdgeBackground.Solid(Color.Black), titleColor = Yellow) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { CityRows() }
+    }
+}
+
+@Composable
+private fun ColumnScope.CityRows() {
+    val now by rememberNow()
+    val here = ZoneId.systemDefault()
+    // Kein Scrollen: die Zeilen teilen sich die Höhe, damit Wischen nach oben beim Startbildschirm bleibt.
+    CityRow("Hier", here, now, here, Modifier.weight(1f), local = true)
+    cities.forEach { (name, zone) -> CityRow(name, ZoneId.of(zone), now, here, Modifier.weight(1f)) }
 }
 
 @Composable

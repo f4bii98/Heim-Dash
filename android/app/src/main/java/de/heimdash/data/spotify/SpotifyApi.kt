@@ -93,6 +93,8 @@ class SpotifyClient(account: SpotifyAccount, private val onRefreshed: (SpotifyAc
                 id == LIKED -> tracksPage(page) { it.optJSONObject("track") }
                 id == ALBUMS -> page(page) { it.optJSONObject("album")?.let(::entry) }
                 id == RECENT -> tracksPage(page) { it.optJSONObject("track") }
+                id == NEW_RELEASES -> page(page.optJSONObject("albums") ?: page, ::entry)
+                id == SHOWS -> page(page) { entry(it.optJSONObject("show")) }
                 id.startsWith("spotify:playlist:") -> tracksPage(page) { it.optJSONObject("item") ?: it.optJSONObject("track") }
                 id.startsWith("spotify:album:") -> albumTracks(page, null)
                 else -> page(page, ::entry)
@@ -104,6 +106,8 @@ class SpotifyClient(account: SpotifyAccount, private val onRefreshed: (SpotifyAc
             id == ALBUMS -> page(request("GET", "/me/albums?limit=50")) { it.optJSONObject("album")?.let(::entry) }
             // Recently played has cursor pages; the first 50 are enough for a quick pick.
             id == RECENT -> tracksPage(request("GET", "/me/player/recently-played?limit=50")) { it.optJSONObject("track") }.copy(continuation = null)
+            id == NEW_RELEASES -> page(request("GET", "/browse/new-releases?limit=50").optJSONObject("albums") ?: JSONObject(), ::entry)
+            id == SHOWS -> page(request("GET", "/me/shows?limit=50")) { entry(it.optJSONObject("show")) }
             id.startsWith("spotify:playlist:") -> try {
                 tracksPage(request("GET", "/playlists/${id.substringAfterLast(':')}/items?limit=50")) { it.optJSONObject("item") ?: it.optJSONObject("track") }
             } catch (e: SpotifyException) {
@@ -206,6 +210,8 @@ class SpotifyClient(account: SpotifyAccount, private val onRefreshed: (SpotifyAc
         const val LIKED = "library:liked"
         const val ALBUMS = "library:albums"
         const val RECENT = "library:recent"
+        const val NEW_RELEASES = "browse:new-releases"
+        const val SHOWS = "library:shows"
         private val JSON = "application/json".toMediaType()
         internal val http = OkHttpClient.Builder().followRedirects(false).callTimeout(20, TimeUnit.SECONDS).build()
 
@@ -231,6 +237,7 @@ class SpotifyClient(account: SpotifyAccount, private val onRefreshed: (SpotifyAc
                 "album" -> MusicEntry(uri, name, listOf("Album", artists).filter(String::isNotBlank).joinToString(" · "), image(item))
                 "playlist" -> MusicEntry(uri, name, listOf("Playlist", item.optJSONObject("owner")?.optString("display_name").orEmpty()).filter { it.isNotBlank() && it != "null" }.joinToString(" · "), image(item))
                 "artist" -> MusicEntry(uri, name, "Künstler", image(item))
+                "show" -> MusicEntry(uri, name, listOf("Podcast", item.optString("publisher")).filter(String::isNotBlank).joinToString(" · "), image(item))
                 else -> null
             }
         }

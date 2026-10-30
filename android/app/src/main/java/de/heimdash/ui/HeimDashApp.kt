@@ -27,7 +27,7 @@ import de.heimdash.ui.faces.SculptedFace
 import de.heimdash.ui.faces.StackedFace
 import de.heimdash.ui.timer.TimerApp
 import de.heimdash.ui.timer.TimerOverlay
-import de.heimdash.ui.faces.WorldClockFace
+import de.heimdash.ui.faces.WorldClockApp
 import de.heimdash.ui.home.LevelHost
 import de.heimdash.ui.panels.DoorbellView
 import kotlinx.coroutines.delay
@@ -55,6 +55,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -105,8 +107,8 @@ import de.heimdash.data.NativeApps
 import de.heimdash.ui.components.BackdropHost
 import de.heimdash.ui.components.Edge
 import de.heimdash.ui.components.edgeSwipe
+import de.heimdash.ui.components.GlassCloseButton
 import de.heimdash.ui.components.frostedBackground
-import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.longPressAnywhere
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.components.rememberBackdrop
@@ -134,7 +136,9 @@ import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.identity.FaceIdentity
 import de.heimdash.identity.PersonIdentity
 import de.heimdash.identity.voice.SpeakerIdentity
-import de.heimdash.ui.components.CameraIndicator
+import de.heimdash.ui.components.PrivacyIndicator
+import de.heimdash.data.PrivacySensor
+import de.heimdash.data.PrivacyState
 import de.heimdash.ui.settings.AppPicker
 import de.heimdash.ui.settings.SettingsApp
 import de.heimdash.data.AppUpdate
@@ -379,6 +383,7 @@ private fun HeimDashContent(homePresses: Int) {
 
     // Gesichtserkennung: Kamera nur, solange HeimDash sichtbar ist; abgedunkelt pausiert sie nach einer Weile.
     val identity = remember { FaceIdentity.of(appContext) }
+    LaunchedEffect(Unit) { PrivacyState.watch(appContext) }
     LifecycleResumeEffect(identity) {
         val start = scope.launch {
             delay(ResumeMediaDelayMs)
@@ -812,21 +817,23 @@ private fun HeimDashContent(homePresses: Int) {
                                             shape = RoundedCornerShape(48.dp * d)
                                         }
                                         .frostedBackground()
-                                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                                        // Unten reichen die Apps bis an den Rand; AppScaffold rechnet die Leiste selbst ein.
+                                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
                                 ) {
+                                    val bottomInset = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                                     when (app) {
-                                        AppId.Home -> HomeScreen(home, onOpenLevel = { levelId = it })
+                                        AppId.Home -> HomeScreen(home, bottomInset, onOpenLevel = { levelId = it })
                                         AppId.Weather -> WeatherApp()
                                         AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
                                         AppId.Timer -> TimerApp(timers)
                                         AppId.Music -> MusicApp()
                                         AppId.Calendar -> CalendarApp()
-                                        AppId.WorldClock -> WorldClockFace()
-                                        AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null })
-                                        else -> ComingSoon(app)
+                                        AppId.WorldClock -> WorldClockApp()
+                                        AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null }, bottomInset)
+                                        else -> ComingSoon(app, bottomInset)
                                     }
                                     // Die Kamera-App hat oben eigene Knöpfe.
-                                    if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar)
+                                    if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar, ownBackground = app in OwnBackgroundApps)
                                 }
                             }
                         }
@@ -1002,7 +1009,10 @@ private fun HeimDashContent(homePresses: Int) {
             },
         )
 
-        CameraIndicator(identity.cameraActive)
+        // Status für den Punkt oben; Start und Stopp regeln Wakeword und Gesichtserkennung selbst.
+        LaunchedEffect(wake.listening) { PrivacyState.report("wake", PrivacySensor.Microphone, "Wakeword hört zu", wake.listening) }
+        LaunchedEffect(identity.cameraActive) { PrivacyState.report("face", PrivacySensor.Camera, "Gesichtserkennung", identity.cameraActive) }
+        PrivacyIndicator(PrivacyState.cameraActive, PrivacyState.micActive, labels = { PrivacyState.labels })
     }
 }
 
@@ -1033,21 +1043,19 @@ private fun rememberNativeApps(): NativeApps {
     return apps
 }
 
-/** Schließen-Knopf oben links, Uhrzeit oben rechts und unten ein Griff als Hinweis auf die Wischgeste. */
+/** Apps, die über dem unscharfen Hintergrund ihren eigenen zeichnen. */
+private val OwnBackgroundApps = setOf(AppId.Music, AppId.Weather, AppId.WorldClock)
+
+/**
+ * Liquid-Glass-Kreuz oben links, Uhrzeit oben rechts und unten ein Griff als Hinweis auf die Wischgeste.
+ * Apps mit eigenem Hintergrund ([ownBackground]) bekommen das Glas ohne Hintergrundbild darin.
+ */
 @Composable
-private fun AppChrome(onClose: () -> Unit, light: Boolean = false) {
+private fun AppChrome(onClose: () -> Unit, light: Boolean = false, ownBackground: Boolean = false) {
     val now by rememberNow()
     val ink = if (light) Color(0xFF1C2433) else Color.White
     Box(Modifier.fillMaxSize().padding(20.dp)) {
-        Box(
-            Modifier
-                .size(52.dp)
-                .pressable(pressedScale = 0.9f, onClick = onClose)
-                .then(if (light) Modifier.clip(CircleShape).background(Color.White) else Modifier.glass(CircleShape)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(R.drawable.ic_close), contentDescription = "Schließen", tint = ink, modifier = Modifier.size(26.dp))
-        }
+        GlassCloseButton(onClose, light = light, useBackdrop = !ownBackground && !light)
         Text(
             now.format(chromeTime),
             Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 8.dp),

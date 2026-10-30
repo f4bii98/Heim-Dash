@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.ui.components.softEdges
+import androidx.compose.ui.platform.LocalDensity
 import android.app.Activity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -83,16 +85,8 @@ import de.heimdash.data.NativeApp
 import de.heimdash.data.NativeApps
 import de.heimdash.data.WidgetProvider
 import androidx.compose.foundation.ScrollState
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.glass
+import de.heimdash.ui.components.SegmentedControl
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.launcher.NativeAppImage
 import de.heimdash.ui.theme.HdColors
@@ -229,33 +223,16 @@ private fun ColumnHeader(title: String, onBack: (() -> Unit)?, modifier: Modifie
 }
 
 /**
- * Glas hinter dem Kopfbereich einer Spalte wie bei iOS: Der Inhalt läuft bis ganz oben durch, und sobald er
- * unter den Kopf scrollt, blendet dort dasselbe unscharfe Hintergrundbild wie hinter der App ein, mit feiner
- * Unterkante. Kein Blur pro Frame; [scrolled] (Pixel ab oben) wird erst beim Zeichnen gelesen.
+ * Weicher Übergang hinter dem Kopfbereich einer Spalte wie bei iOS (gemeinsamer Baustein [softEdges]): Der
+ * Inhalt läuft bis ganz oben und unten durch und verschwindet unter dem Titel im unscharfen Hintergrund.
+ * Erst wenn er unter den Kopf scrollt, blendet der Übergang ein; [scrolled] (Pixel ab oben) wird erst beim Zeichnen gelesen.
  */
 @Composable
 private fun Modifier.headerGlass(scrolled: () -> Int): Modifier {
-    val backdrop = LocalBackdrop.current
-    val origin = remember { mutableStateOf(Offset.Zero) }
-    return this
-        .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.positionInRoot() } else Modifier)
-        .drawWithContent {
-            drawContent()
-            val shown = (scrolled() / 24.dp.toPx()).coerceIn(0f, 1f)
-            if (shown == 0f) return@drawWithContent
-            val h = SettingsHeader.toPx()
-            val canvas = drawContext.canvas
-            // Beim Einblenden ein kleiner Puffer nur für den Streifen, danach direkt.
-            if (shown < 1f) canvas.saveLayer(Rect(0f, 0f, size.width, h), Paint().apply { alpha = shown })
-            clipRect(bottom = h) {
-                if (backdrop != null) with(backdrop) { drawBlurredAt(origin.value.x, origin.value.y) }
-                // Wie frostedBackground() hinter der App, etwas heller als Glas.
-                drawRect(Color.Black.copy(alpha = 0.22f))
-                drawRect(Color.White.copy(alpha = 0.06f))
-            }
-            drawRect(Color.White.copy(alpha = 0.12f), topLeft = Offset(0f, h - 1.dp.toPx()), size = Size(size.width, 1.dp.toPx()))
-            if (shown < 1f) canvas.restore()
-        }
+    val density = LocalDensity.current
+    val top = with(density) { SettingsHeader.toPx() }
+    val ramp = with(density) { 24.dp.toPx() }
+    return softEdges(top = { top }, bottom = 28.dp, strength = { scrolled() / ramp })
 }
 
 @Composable
@@ -596,29 +573,9 @@ private fun WidgetCard(provider: WidgetProvider, onClick: () -> Unit) {
     }
 }
 
-/** Umschalter wie bei Apple: helle Kapsel für die gewählte Option. */
+/** Umschalter wie bei Apple: helle Kapsel für die gewählte Option, die beim Wechsel gleitet. */
 @Composable
-internal fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEachIndexed { i, label ->
-            val active = i == selected
-            Text(
-                label,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (active) HdColors.TextOnLight else Color.White,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (active) HdColors.TileOn else Color.Transparent)
-                    .pressable(onClick = { onSelect(i) })
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-            )
-        }
-    }
-}
+internal fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) = SegmentedControl(options, selected, onSelect)
 
 @Composable
 private fun PickerItem(app: NativeApp, pinned: Boolean, onClick: () -> Unit) {

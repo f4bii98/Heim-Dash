@@ -54,9 +54,12 @@ fun Modifier.glass(
         )
 }
 
+/** Tönung über dem unscharfen Hintergrund hinter geöffneten Apps. */
+val FrostTint = Color.Black.copy(alpha = 0.22f)
+
 /** Vollflächig unscharfer Hintergrund, z. B. hinter geöffneten Apps. */
 @Composable
-fun Modifier.frostedBackground(tint: Color = Color.Black.copy(alpha = 0.22f)): Modifier {
+fun Modifier.frostedBackground(tint: Color = FrostTint): Modifier {
     val backdrop = LocalBackdrop.current
     return drawBehind {
         if (backdrop != null) with(backdrop) { drawBlurredAt(0f, 0f) }
@@ -70,9 +73,10 @@ fun Modifier.frostedBackground(tint: Color = Color.Black.copy(alpha = 0.22f)): M
 fun Modifier.pressable(
     pressedScale: Float = 0.95f,
     onLongClick: (() -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
     onClick: () -> Unit,
 ): Modifier {
-    val source = remember { MutableInteractionSource() }
+    val source = interactionSource ?: remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
