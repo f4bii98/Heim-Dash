@@ -27,7 +27,7 @@ import de.heimdash.ui.faces.SculptedFace
 import de.heimdash.ui.faces.StackedFace
 import de.heimdash.ui.timer.TimerApp
 import de.heimdash.ui.timer.TimerOverlay
-import de.heimdash.ui.faces.WorldClockFace
+import de.heimdash.ui.faces.WorldClockApp
 import de.heimdash.ui.home.LevelHost
 import de.heimdash.ui.panels.DoorbellView
 import kotlinx.coroutines.delay
@@ -109,7 +109,6 @@ import de.heimdash.ui.components.Edge
 import de.heimdash.ui.components.edgeSwipe
 import de.heimdash.ui.components.GlassCloseButton
 import de.heimdash.ui.components.frostedBackground
-import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.longPressAnywhere
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.components.rememberBackdrop
@@ -814,7 +813,7 @@ private fun HeimDashContent(homePresses: Int) {
                                         AppId.Timer -> TimerApp(timers)
                                         AppId.Music -> MusicApp()
                                         AppId.Calendar -> CalendarApp()
-                                        AppId.WorldClock -> WorldClockFace()
+                                        AppId.WorldClock -> WorldClockApp()
                                         AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null }, bottomInset)
                                         else -> ComingSoon(app, bottomInset)
                                     }
@@ -1025,6 +1024,9 @@ private fun rememberNativeApps(): NativeApps {
     }
     return apps
 }
+
+/** Apps, die über dem unscharfen Hintergrund ihren eigenen zeichnen. */
+private val OwnBackgroundApps = setOf(AppId.Music, AppId.Weather, AppId.WorldClock)
 
 /**
  * Liquid-Glass-Kreuz oben links, Uhrzeit oben rechts und unten ein Griff als Hinweis auf die Wischgeste.
