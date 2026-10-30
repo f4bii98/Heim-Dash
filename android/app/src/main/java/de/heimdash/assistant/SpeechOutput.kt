@@ -55,6 +55,8 @@ interface VoiceOutput {
     /** Wie [beginListening], aber ohne Startton, weil die Aufnahme schon läuft (Wakeword). */
     suspend fun beginQuietly() = Unit
     suspend fun respond(cue: Cue, text: String)
+    /** Weitere Sätze einer Antwort, die mit [respond] begonnen hat: ohne Ton, nur wenn gesprochen wird. */
+    suspend fun continueAnswer(text: String) = Unit
     /** Ausgabe sofort beenden, Musik wieder laut. */
     fun end()
 
@@ -155,6 +157,10 @@ class AndroidVoiceOutput(
             if (useGermanVoice()) speak(spokenText(text))
             else play(if (cue == Cue.Problem) Earcon.Problem else Earcon.Done)
         }
+    }
+
+    override suspend fun continueAnswer(text: String) {
+        if (Reaction.of(mode(), Cue.Answer).speak && useGermanVoice()) speak(spokenText(text))
     }
 
     override fun end() {

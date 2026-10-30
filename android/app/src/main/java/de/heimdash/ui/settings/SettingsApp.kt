@@ -97,6 +97,7 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
     Calendar("Kalender", R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B))),
     Music("Musik", R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))),
     Voice("Sprache", R.drawable.ic_mic, listOf(Color(0xFFB98CFF), Color(0xFF6A3DE8))),
+    Assistant("Assistent", R.drawable.ic_sparkle, listOf(Color(0xFFFFB86B), Color(0xFFE5733B))),
     People("Personen", R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7))),
     Apps("Apps", R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
     Widgets("Widgets", R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0))),
@@ -173,6 +174,7 @@ fun SettingsApp(
                                 SettingsPage.Calendar -> CalendarSettings()
                                 SettingsPage.Music -> MusicSettings()
                                 SettingsPage.Voice -> VoiceSettings(home, assistant, wake)
+                                SettingsPage.Assistant -> AssistantSettings()
                                 SettingsPage.People -> PeopleSettings(wake)
                                 SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
                                 SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
@@ -244,7 +246,7 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             listOf(
-                listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Calendar, SettingsPage.Music, SettingsPage.Voice, SettingsPage.People),
+                listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Calendar, SettingsPage.Music, SettingsPage.Voice, SettingsPage.Assistant, SettingsPage.People),
                 listOf(SettingsPage.Apps, SettingsPage.Widgets),
                 listOf(SettingsPage.Permissions, SettingsPage.System),
             ).forEach { group ->

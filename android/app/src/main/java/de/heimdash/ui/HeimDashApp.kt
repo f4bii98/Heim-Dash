@@ -132,9 +132,13 @@ import de.heimdash.assistant.AndroidSpeechToText
 import de.heimdash.assistant.AndroidVoiceOutput
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.VoicePrefs
+import de.heimdash.assistant.ai.AiAssistant
+import de.heimdash.assistant.ai.AiPrefs
 import de.heimdash.assistant.wake.WakeWordEngine
+import de.heimdash.identity.ConversationIdentity
 import de.heimdash.identity.FaceIdentity
 import de.heimdash.identity.PersonIdentity
+import de.heimdash.data.ProfileStore
 import de.heimdash.identity.voice.SpeakerIdentity
 import de.heimdash.ui.components.PrivacyIndicator
 import de.heimdash.data.PrivacySensor
@@ -257,6 +261,17 @@ private fun HeimDashContent(homePresses: Int) {
             hereRoomId = { VoicePrefs.hereRoom(appContext) },
             output = AndroidVoiceOutput(appContext, mode = { VoicePrefs.feedback(appContext) }, voiceName = { VoicePrefs.voice(appContext) }),
             identify = { PersonIdentity.resolve(appContext) },
+            ai = { who ->
+                AiPrefs.provider(appContext)?.let { provider ->
+                    val model = AiPrefs.model(appContext)
+                    AiAssistant(
+                        provider,
+                        speaker = { (who as? ConversationIdentity.Identified)?.let { ProfileStore.of(appContext).byId(it.profileId)?.displayName } },
+                        hereRoom = { VoicePrefs.hereRoom(appContext)?.let { id -> home.rooms.firstOrNull { it.id == id }?.name } },
+                        onUsage = { AiPrefs.record(appContext, model, it) },
+                    )
+                }
+            },
         )
     }
     val faceStore = remember { FaceStore(appContext) }

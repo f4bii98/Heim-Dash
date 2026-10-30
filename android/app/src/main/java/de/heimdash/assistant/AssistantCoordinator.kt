@@ -3,6 +3,11 @@ package de.heimdash.assistant
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import de.heimdash.assistant.ai.AiAssistant
+import de.heimdash.assistant.ai.AiEvent
+import de.heimdash.assistant.ai.AiException
+import de.heimdash.assistant.ai.AiStop
+import de.heimdash.assistant.ai.SentenceChunker
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.assistant.intent.VoiceCommands
@@ -16,6 +21,7 @@ import de.heimdash.identity.ConversationIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -39,6 +45,11 @@ sealed interface AssistantState {
     data class Done(val transcript: String, val text: String, val answer: Boolean = false) : AssistantState
     data class Choose(val transcript: String, val question: String, val options: List<Interpretation.Option>) : AssistantState
     data class NotUnderstood(val transcript: String) : AssistantState
+    /**
+     * Antwort der KI auf etwas, das HeimDash nicht selbst versteht. [text] wächst mit dem Strom, gesprochen wird
+     * Satz für Satz schon währenddessen; [finished], wenn die Antwort vollständig ist.
+     */
+    data class Answer(val transcript: String, val text: String, val finished: Boolean = false) : AssistantState
     data class Failed(val transcript: String?, val text: String) : AssistantState
 }
 
@@ -57,6 +68,9 @@ class AssistantCoordinator(
     private val listenLimit: Long = ListenLimit,
     /** Wer spricht (Gesicht, Stimme, manuelle Wahl); einmal pro Gespräch abgefragt. */
     private val identify: () -> ConversationIdentity = { ConversationIdentity.Uncertain("Keine Erkennung") },
+    /** KI für alles, was lokal nicht verstanden wird; `null`, wenn sie aus ist oder kein Schlüssel hinterlegt ist. */
+    private val ai: (ConversationIdentity?) -> AiAssistant? = { null },
+    private val firstAnswerLimit: Long = FirstAnswerLimit,
 ) {
     var state by mutableStateOf<AssistantState>(AssistantState.Idle)
         private set
@@ -264,9 +278,86 @@ class AssistantCoordinator(
         state = when (val meaning = VoiceCommands.interpret(transcript, home.voiceCatalog(hereRoomId()))) {
             is Interpretation.Run -> return execute(transcript, meaning.command)
             is Interpretation.Clarify -> AssistantState.Choose(transcript, meaning.question, meaning.options)
-            is Interpretation.Refused -> AssistantState.Failed(transcript, meaning.message)
-            is Interpretation.NotUnderstood -> AssistantState.NotUnderstood(transcript)
+            is Interpretation.Refused -> {
+                if (meaning.unmatched) ai(identity)?.let { return ask(transcript, it) }
+                AssistantState.Failed(transcript, meaning.message)
+            }
+            is Interpretation.NotUnderstood -> return ai(identity)?.let { ask(transcript, it) } ?: run {
+                state = AssistantState.NotUnderstood(transcript)
+            }
         }
+    }
+
+    /**
+     * Fragt die KI. Sätze werden vorgelesen, sobald sie fertig sind, während der Rest noch kommt. Kommt nach
+     * [firstAnswerLimit] noch nichts, wird abgebrochen. Ein Fehler mitten in der Antwort lässt das Gesagte stehen.
+     */
+    private suspend fun ask(transcript: String, assistant: AiAssistant) = coroutineScope {
+        state = AssistantState.Working(transcript)
+        val sentences = Channel<String>(Channel.UNLIMITED)
+        val speaker = launch {
+            var first = true
+            for (sentence in sentences) {
+                if (first) output.respond(Cue.Answer, sentence) else output.continueAnswer(sentence)
+                first = false
+            }
+        }
+        val chunker = SentenceChunker()
+        var text = ""
+        var stop: AiStop? = null
+        var slow = false
+        // Fehler bleiben in diesem Kind; ein fehlgeschlagenes async würde sonst den ganzen Ablauf abbrechen.
+        val reading = async {
+            try {
+                assistant.provider.turn(assistant.request(transcript)).collect { event ->
+                    when (event) {
+                        is AiEvent.Text -> {
+                            text += event.delta
+                            state = AssistantState.Answer(transcript, text.trim())
+                            chunker.add(event.delta).forEach { sentences.send(it) }
+                        }
+                        is AiEvent.Finished -> {
+                            stop = event.stop
+                            assistant.onUsage(event.usage)
+                        }
+                    }
+                }
+                null
+            } catch (e: AiException) {
+                e.kind.text
+            }
+        }
+        val watchdog = launch {
+            delay(firstAnswerLimit)
+            if (text.isEmpty()) {
+                slow = true
+                reading.cancel()
+            }
+        }
+        val failure = try {
+            reading.await()
+        } catch (e: CancellationException) {
+            ensureActive()
+            if (slow) AiException.Kind.Timeout.text else null
+        }
+        watchdog.cancel()
+        chunker.rest()?.let { sentences.send(it) }
+        sentences.close()
+        when {
+            stop == AiStop.Refused && text.isBlank() -> {
+                speaker.cancel()
+                state = AssistantState.Failed(transcript, "Dabei kann ich nicht helfen")
+            }
+            text.isBlank() -> {
+                speaker.cancel()
+                state = AssistantState.Failed(transcript, failure ?: AiException.Kind.Other.text)
+            }
+            else -> {
+                state = AssistantState.Answer(transcript, text.trim() + if (failure != null || stop == AiStop.Truncated) " …" else "", finished = true)
+                speaker.join()
+            }
+        }
+        Unit
     }
 
     private suspend fun execute(transcript: String, command: Command) {
@@ -286,5 +377,7 @@ class AssistantCoordinator(
         private const val TimingTag = "VoiceTiming"
         const val SilenceLimit = 5_000L
         const val ListenLimit = 10_000L
+        /** Bis hierhin muss das erste Wort der KI da sein. */
+        const val FirstAnswerLimit = 15_000L
     }
 }

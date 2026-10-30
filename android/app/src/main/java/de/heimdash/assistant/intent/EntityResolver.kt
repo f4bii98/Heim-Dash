@@ -42,8 +42,11 @@ sealed interface Interpretation {
     data class Run(val command: Command) : Interpretation
     /** Mehrdeutig: Der Nutzer wählt eine der [options]; geraten wird nie. */
     data class Clarify(val question: String, val options: List<Option>) : Interpretation
-    /** Verstanden, aber nicht möglich oder nichts gefunden. [message] ist für die Anzeige. */
-    data class Refused(val message: String) : Interpretation
+    /**
+     * Verstanden, aber nicht möglich oder nichts gefunden. [message] ist für die Anzeige. [unmatched]: Der Satz klang nur nach einem Befehl, es passte aber kein
+     * Gerät und keine Szene („Wie hoch ist der Mount Everest“ wegen „hoch“). Mit KI geht so ein Satz an sie.
+     */
+    data class Refused(val message: String, val unmatched: Boolean = false) : Interpretation
     data class NotUnderstood(val transcript: String) : Interpretation
 
     data class Option(val label: String, val command: Command)
@@ -106,7 +109,7 @@ object EntityResolver {
                 return Interpretation.Run(Command.ActivateScene(scene.item.id))
             }
             if (intent.action == HomeAction.Activate) {
-                return Interpretation.Refused("Keine Szene „${words.joinToString(" ")}“ gefunden")
+                return Interpretation.Refused("Keine Szene „${words.joinToString(" ")}“ gefunden", unmatched = true)
             }
             if (intent.action == HomeAction.None) return null
         }
@@ -135,6 +138,7 @@ object EntityResolver {
             ?: return Interpretation.Refused(
                 if (roomId != null) "Kein „${rest.joinToString(" ")}“ in ${catalog.roomName(roomId)} gefunden"
                 else "Kein Gerät „${rest.joinToString(" ")}“ gefunden",
+                unmatched = roomId == null,
             )
         val close = ranked.filter { it.score >= Threshold && top.score - it.score < Margin }.map { it.item }
         val chosen = when {

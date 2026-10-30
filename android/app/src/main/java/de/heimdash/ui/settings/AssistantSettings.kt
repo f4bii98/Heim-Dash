@@ -1,0 +1,143 @@
+package de.heimdash.ui.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import de.heimdash.assistant.ai.AiAssistant
+import de.heimdash.assistant.ai.AiEvent
+import de.heimdash.assistant.ai.AiException
+import de.heimdash.assistant.ai.AiModel
+import de.heimdash.assistant.ai.AiPrefs
+import de.heimdash.assistant.ai.AiRequest
+import de.heimdash.assistant.ai.AiStop
+import de.heimdash.ui.theme.HdColors
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.util.Locale
+
+/**
+ * Assistent: KI für alles, was HeimDash nicht selbst versteht. Schlüssel eingeben, Modell wählen, Verbindung
+ * testen und den geschätzten Verbrauch sehen. Der Schlüssel wird nach dem Speichern nie wieder angezeigt.
+ */
+@Composable
+internal fun AssistantSettings() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var hasKey by remember { mutableStateOf(AiPrefs.hasKey(context)) }
+    var enabled by remember { mutableStateOf(AiPrefs.enabled(context)) }
+    var model by remember { mutableStateOf(AiPrefs.model(context)) }
+    var test by remember { mutableStateOf<TestResult?>(null) }
+    var testJob by remember { mutableStateOf<Job?>(null) }
+    // Nach einem Test hat sich der Verbrauch geändert.
+    var usageVersion by remember { mutableIntStateOf(0) }
+
+    fun runTest() {
+        testJob?.cancel()
+        val provider = AiPrefs.provider(context) ?: return
+        test = TestResult.Running
+        testJob = scope.launch {
+            test = try {
+                val events = withTimeout(20_000) {
+                    provider.turn(AiRequest(AiAssistant.SystemPrompt, "Verbindungstest aus den Einstellungen.", emptyList(), "Sag nur: Verbindung steht.")).toList()
+                }
+                events.filterIsInstance<AiEvent.Finished>().firstOrNull()?.let {
+                    AiPrefs.record(context, model, it.usage)
+                    usageVersion++
+                }
+                val finished = events.lastOrNull() as? AiEvent.Finished
+                if (finished?.stop == AiStop.Done) TestResult.Ok else TestResult.Problem("Unerwartete Antwort")
+            } catch (e: AiException) {
+                TestResult.Problem(e.kind.text)
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                TestResult.Problem(AiException.Kind.Timeout.text)
+            }
+        }
+    }
+
+    RowSection(
+        "KI-Assistent",
+        footnote = "Was HeimDash nicht selbst versteht, beantwortet Claude von Anthropic. Dabei geht nur der erkannte Text " +
+            "an Anthropic, keine Aufnahme, kein Bild und keine Gesichts- oder Stimmdaten. Abgerechnet wird über dein eigenes Konto.",
+    ) {
+        ToggleRow("Fragen an die KI", enabled && hasKey, onChange = {
+            enabled = it
+            AiPrefs.setEnabled(context, it)
+        }, value = if (!hasKey) "Schlüssel fehlt" else null)
+        RowDivider()
+        if (hasKey) {
+            ValueRow("Anthropic-Schlüssel", "Gespeichert") {
+                PillButton(null, "Entfernen", onClick = {
+                    AiPrefs.setKey(context, null)
+                    hasKey = false
+                    test = null
+                })
+            }
+            RowDivider()
+            ActionRow(
+                "Verbindung testen",
+                value = test?.label,
+                valueColor = if (test is TestResult.Problem) HdColors.Accent else HdColors.TextSecondary,
+                onClick = ::runTest,
+            )
+        } else {
+            KeyEntry(onSave = { key ->
+                AiPrefs.setKey(context, key)
+                hasKey = true
+                runTest()
+            })
+        }
+    }
+
+    RowSection("Modell", footnote = "Haiku antwortet am schnellsten und günstigsten. Die größeren Modelle verstehen mehr, kosten aber ein Vielfaches.") {
+        val models = AiModel.entries
+        PickerRow("Modell", models.map { it.label }, models.indexOf(model), onSelect = {
+            model = models[it]
+            AiPrefs.setModel(context, model)
+        })
+    }
+
+    val month = remember(usageVersion) { AiPrefs.month(context) }
+    RowSection("Diesen Monat", footnote = "Geschätzt aus den von Anthropic gemeldeten Tokens. Maßgeblich ist die Abrechnung in deinem Anthropic-Konto.") {
+        ValueRow("Anfragen", month.requests.toString())
+        RowDivider()
+        ValueRow("Kosten", String.format(Locale.GERMANY, "ca. %.2f $", month.cost))
+    }
+}
+
+/** Eingabe des Schlüssels; „Speichern“ erst bei plausiblem Format. */
+@Composable
+private fun KeyEntry(onSave: (String) -> Unit) {
+    var key by remember { mutableStateOf("") }
+    val trimmed = key.trim()
+    val plausible = trimmed.startsWith("sk-ant-") && trimmed.length > 20
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Field(key, { key = it }, "Anthropic-Schlüssel (sk-ant-…)", KeyboardType.Password, secret = true, onDone = { if (plausible) onSave(trimmed) })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            PillButton(null, "Speichern", highlighted = plausible, onClick = { if (plausible) onSave(trimmed) })
+        }
+    }
+}
+
+private sealed interface TestResult {
+    val label: String
+    data object Running : TestResult { override val label = "Wird geprüft …" }
+    data object Ok : TestResult { override val label = "Verbunden" }
+    data class Problem(override val label: String) : TestResult
+}

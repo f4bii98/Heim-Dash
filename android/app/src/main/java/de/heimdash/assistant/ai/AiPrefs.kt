@@ -1,0 +1,79 @@
+package de.heimdash.assistant.ai
+
+import android.content.Context
+import androidx.core.content.edit
+import de.heimdash.data.SecretStore
+import java.time.YearMonth
+
+/**
+ * Modelle, die HeimDash anbietet; feste, geprüfte Liste statt beliebiger IDs. Preise in US-Dollar pro
+ * 1 Mio. Tokens laut Anbieter am 31.10.2026, nur für die Verbrauchsschätzung.
+ */
+enum class AiModel(val id: String, val label: String, val input: Double, val output: Double, val cacheRead: Double) {
+    Haiku("claude-haiku-5-5", "Haiku 5.5 · schnell", 0.10, 0.50, 0.01),
+    Sonnet("claude-sonnet-5-5", "Sonnet 5.5 · gründlicher", 2.00, 10.00, 0.20),
+    Opus("claude-opus-5-5", "Opus 5.5 · am stärksten", 4.00, 20.00, 0.20),
+    ;
+
+    /** Geschätzte Kosten; neu in den Cache geschriebene Tokens kosten 1,25 × Eingabe. */
+    fun cost(usage: AiUsage): Double =
+        (usage.input * input + usage.cacheWrite * input * 1.25 + usage.cacheRead * cacheRead + usage.output * output) / 1_000_000
+}
+
+/** Verbrauch im laufenden Monat, aus den echten Nutzungswerten der Antworten. */
+data class AiMonth(val requests: Int, val cost: Double)
+
+/** Einstellungen der KI. Der Schlüssel liegt verschlüsselt im [SecretStore], alles andere offen. */
+object AiPrefs {
+    private fun prefs(context: Context) = context.getSharedPreferences("ai", Context.MODE_PRIVATE)
+    private fun secrets(context: Context) = SecretStore(context, "ai_secret", "heimdash_ai_key")
+
+    fun hasKey(context: Context) = secrets(context).load(KEY_ANTHROPIC) != null
+    fun key(context: Context): String? = secrets(context).load(KEY_ANTHROPIC)
+    fun setKey(context: Context, key: String?) {
+        if (key == null) secrets(context).remove(KEY_ANTHROPIC) else secrets(context).save(key, KEY_ANTHROPIC)
+    }
+
+    /** Fragen an die KI; ohne Schlüssel ohnehin aus. */
+    fun enabled(context: Context) = prefs(context).getBoolean(KEY_ENABLED, true)
+    fun setEnabled(context: Context, on: Boolean) = prefs(context).edit { putBoolean(KEY_ENABLED, on) }
+
+    fun model(context: Context): AiModel =
+        prefs(context).getString(KEY_MODEL, null)?.let { id -> AiModel.entries.firstOrNull { it.id == id } } ?: AiModel.Haiku
+    fun setModel(context: Context, model: AiModel) = prefs(context).edit { putString(KEY_MODEL, model.id) }
+
+    /** Eine Antwort zählen; beim Monatswechsel beginnt die Zählung neu. */
+    fun record(context: Context, model: AiModel, usage: AiUsage) {
+        val now = month(context)
+        prefs(context).edit {
+            putString(KEY_MONTH, YearMonth.now().toString())
+            putInt(KEY_REQUESTS, now.requests + 1)
+            putString(KEY_COST, (now.cost + model.cost(usage)).toString())
+        }
+    }
+
+    fun month(context: Context): AiMonth {
+        val p = prefs(context)
+        if (p.getString(KEY_MONTH, null) != YearMonth.now().toString()) return AiMonth(0, 0.0)
+        return AiMonth(p.getInt(KEY_REQUESTS, 0), p.getString(KEY_COST, null)?.toDoubleOrNull() ?: 0.0)
+    }
+
+    /** Anbieter nach den Einstellungen, oder `null`, wenn die KI aus ist oder der Schlüssel fehlt. */
+    fun provider(context: Context): AiProvider? {
+        if (!enabled(context)) return null
+        val key = key(context) ?: return null
+        val id = "${model(context).id}|${key.hashCode()}"
+        // Ein Client pro Schlüssel und Modell, damit Verbindungen wiederverwendet werden.
+        cached?.let { (cachedId, provider) -> if (cachedId == id) return provider }
+        return AnthropicProvider(key, model(context).id).also { cached = id to it }
+    }
+
+    @Volatile private var cached: Pair<String, AiProvider>? = null
+
+    private const val KEY_ANTHROPIC = "anthropic"
+    private const val KEY_ENABLED = "enabled"
+    private const val KEY_MODEL = "model"
+    private const val KEY_MONTH = "month"
+    private const val KEY_REQUESTS = "requests"
+    private const val KEY_COST = "cost"
+}

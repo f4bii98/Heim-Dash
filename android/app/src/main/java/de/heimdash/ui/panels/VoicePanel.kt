@@ -128,6 +128,8 @@ private const val DetachAt = 0.85f
 
 /** So lange bleibt ein Ergebnis stehen, bevor sich das Overlay von selbst schließt. */
 private const val CloseAfterDone = 2_000L
+/** Eine KI-Antwort bleibt nach dem Vorlesen etwas länger stehen, damit man sie zu Ende lesen kann. */
+private const val CloseAfterAnswer = 6_000L
 
 private val PearlSize = 60.dp
 private val PearlGap = 16.dp
@@ -263,7 +265,7 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
     }
     // Solange nach einem Ergebnis noch gesprochen wird, ist der Assistent aktiv.
     val speaking by remember(assistant) {
-        derivedStateOf { assistant.active && assistant.state.let { it is AssistantState.Done || it is AssistantState.Choose || it is AssistantState.NotUnderstood || it is AssistantState.Failed } }
+        derivedStateOf { assistant.active && assistant.state.let { it is AssistantState.Done || it is AssistantState.Answer || it is AssistantState.Choose || it is AssistantState.NotUnderstood || it is AssistantState.Failed } }
     }
     LaunchedEffect(assistant) {
         snapshotFlow { (assistant.state as? AssistantState.Listening)?.level ?: 0f }.collectLatest {
@@ -282,6 +284,16 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
     LaunchedEffect(state) {
         if (state is AssistantState.Done) {
             delay(CloseAfterDone)
+            onClose()
+        }
+    }
+    // Erst schließen, wenn die Antwort vollständig ist und fertig vorgelesen wurde.
+    val answered by remember(assistant) {
+        derivedStateOf { (assistant.state as? AssistantState.Answer)?.finished == true && !assistant.active }
+    }
+    LaunchedEffect(answered) {
+        if (answered) {
+            delay(CloseAfterAnswer)
             onClose()
         }
     }
@@ -355,7 +367,7 @@ private fun AssistantState.mood(): Mood = when (this) {
     is AssistantState.Listening -> Mood(energy = 1f, breath = 0f, speed = 1f)
     // Denken: gedämpft, langsames Kreisen und Atmen.
     is AssistantState.Working -> Mood(energy = 0.7f, breath = 1f, speed = 0.45f)
-    is AssistantState.Done -> Mood(energy = 0.6f, breath = 0.25f, speed = 0.6f)
+    is AssistantState.Done, is AssistantState.Answer -> Mood(energy = 0.6f, breath = 0.25f, speed = 0.6f)
     is AssistantState.Choose -> Mood(energy = 0.6f, breath = 0.5f, speed = 0.4f)
     is AssistantState.NotUnderstood, is AssistantState.Failed -> Mood(energy = 0.8f, breath = 0.3f, speed = 0.4f, warn = 1f)
     else -> Mood(energy = 0.35f, breath = 0.4f, speed = 0.5f)
@@ -548,6 +560,7 @@ internal fun AssistantState.lines(): Pair<String, String> {
         is AssistantState.Done -> text to quoted(transcript)!!
         is AssistantState.Choose -> question to quoted(transcript)!!
         is AssistantState.NotUnderstood -> "Das kann ich noch nicht" to quoted(transcript)!!
+        is AssistantState.Answer -> text to quoted(transcript)!!
         is AssistantState.Failed -> text to (quoted(transcript) ?: "Tippen zum Wiederholen")
     }
 }
@@ -559,6 +572,8 @@ internal fun AssistantState.lines(): Pair<String, String> {
 private fun AssistantState.textKey(title: String): String = when (this) {
     is AssistantState.Listening -> if (partial.isEmpty()) "hint" else "heard"
     is AssistantState.Working -> "heard"
+    // Die Antwort wächst mit dem Strom; schon sichtbare Wörter bleiben stehen.
+    is AssistantState.Answer -> "answer"
     else -> title
 }
 
