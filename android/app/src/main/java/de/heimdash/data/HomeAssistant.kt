@@ -361,7 +361,22 @@ object HomeAssistant : HomeRemote {
     override suspend fun setLights(ids: List<String>, on: Boolean, level: Int?) {
         val data = JSONObject()
         if (on && level != null) data.put("brightness_pct", level)
+        // Ohne Übergang: Viele Lampen dimmen sonst sekundenlang aus und melden so lange „on“.
+        if (!on) data.put("transition", 0)
         callAndWait("light", if (on) "turn_on" else "turn_off", ids, data)
+    }
+
+    override fun sendLights(ids: List<String>, level: Int?, color: LightColor?) {
+        if (ids.isEmpty()) return
+        if (level == 0) return call("light", "turn_off", JSONArray(ids), JSONObject().put("transition", 0))
+        val data = JSONObject()
+        if (level != null) data.put("brightness_pct", level)
+        when (color) {
+            is LightColor.Hs -> data.put("hs_color", JSONArray().put(color.hue.toDouble()).put(color.saturation.toDouble()))
+            is LightColor.White -> data.put("color_temp_kelvin", color.kelvin)
+            null -> Unit
+        }
+        call("light", "turn_on", JSONArray(ids), data)
     }
 
     override suspend fun activateAndWait(scene: Scene) = callAndWait(scene.id.substringBefore('.'), "turn_on", listOf(scene.id))
@@ -378,7 +393,11 @@ object HomeAssistant : HomeRemote {
         )
     }
 
-    private fun call(domain: String, service: String, entityId: String, data: JSONObject = JSONObject()) {
+    private fun call(domain: String, service: String, entityId: String, data: JSONObject = JSONObject()) =
+        call(domain, service, entityId as Any, data)
+
+    /** [target] ist eine Entity-ID oder ein [JSONArray] davon: mehrere Entitäten in einem Aufruf. */
+    private fun call(domain: String, service: String, target: Any, data: JSONObject) {
         val s = session ?: return
         s.send(
             JSONObject()
@@ -386,7 +405,7 @@ object HomeAssistant : HomeRemote {
                 .put("domain", domain)
                 .put("service", service)
                 .put("service_data", data)
-                .put("target", JSONObject().put("entity_id", entityId)),
+                .put("target", JSONObject().put("entity_id", target)),
         )
     }
 
@@ -771,7 +790,14 @@ object HomeAssistant : HomeRemote {
             return when (kind) {
                 DeviceKind.Light -> {
                     val brightness = attrs.optDouble("brightness", Double.NaN)
-                    Device(id, name, room, kind, isOn = value == "on", level = if (brightness.isNaN()) 100 else (brightness / 255 * 100).roundToInt().coerceIn(1, 100))
+                    Device(
+                        id, name, room, kind, isOn = value == "on",
+                        level = if (brightness.isNaN()) 100 else (brightness / 255 * 100).roundToInt().coerceIn(1, 100),
+                        colorSupport = ColorSupport.of(attrs.optJSONArray("supported_color_modes").strings()),
+                        color = lightColor(attrs),
+                        minKelvin = attrs.optInt("min_color_temp_kelvin", 2000),
+                        maxKelvin = attrs.optInt("max_color_temp_kelvin", 6500),
+                    )
                 }
                 DeviceKind.Blinds -> {
                     val position = attrs.optInt("current_position", if (value == "closed") 0 else 100)
@@ -787,6 +813,16 @@ object HomeAssistant : HomeRemote {
                 DeviceKind.Tv, DeviceKind.Speaker -> Device(id, name, room, kind, isOn = value !in setOf("off", "standby", "unavailable", "unknown"))
                 else -> Device(id, name, room, kind, isOn = value == "on")
             }.copy(aliases = aliases(id))
+        }
+
+        /** Aktuelle Farbe nach `color_mode`: Weißton in Kelvin oder Farbton und Sättigung. */
+        private fun lightColor(attrs: JSONObject): LightColor? {
+            if (attrs.optString("color_mode") == "color_temp") {
+                return attrs.optInt("color_temp_kelvin", 0).takeIf { it > 0 }?.let { LightColor.White(it) }
+            }
+            val hs = attrs.optJSONArray("hs_color") ?: return null
+            if (hs.length() < 2) return null
+            return LightColor.Hs(hs.optDouble(0).toFloat(), hs.optDouble(1).toFloat())
         }
 
         /** Aliasse aus Home Assistant, sofern [aliasDetails] sie geladen hat. */

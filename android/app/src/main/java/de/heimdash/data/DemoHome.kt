@@ -34,6 +34,11 @@ data class Device(
     val target: Float = 21f,
     val favorite: Boolean = false,
     val aliases: List<String> = emptyList(),
+    /** Nur bei Lichtern: Farbe und Weißtöne, die es kann, und die aktuelle Farbe. */
+    val colorSupport: ColorSupport = ColorSupport.None,
+    val color: LightColor? = null,
+    val minKelvin: Int = 2000,
+    val maxKelvin: Int = 6500,
 )
 
 data class Scene(val id: String, val name: String, @DrawableRes val icon: Int, val aliases: List<String> = emptyList())
@@ -70,7 +75,16 @@ interface HomeRemote {
 
     /** Wie [activate], wartet aber auf die Antwort; wirft bei Fehler. */
     suspend fun activateAndWait(scene: Scene)
+
+    /**
+     * Für Regler: mehrere Lichter in einem Aufruf auf Helligkeit und/oder Farbe setzen, ohne auf die Antwort
+     * zu warten. [level] 0 schaltet aus. Gedrosselt wird vorher (siehe [CommandThrottle]).
+     */
+    fun sendLights(ids: List<String>, level: Int? = null, color: LightColor? = null) = Unit
 }
+
+/** Geräte, deren An/Aus nach einem Befehl gehalten wird, bis Home Assistant es bestätigt. */
+private val Switchable = setOf(DeviceKind.Light, DeviceKind.Plug, DeviceKind.Fan)
 
 /** Das Zuhause der Oberfläche: Demo-Daten, bis [HomeAssistant] es mit echten Geräten füllt. */
 class HomeState {
@@ -116,6 +130,9 @@ class HomeState {
     private val demoScenes = scenes.toList()
     private val demoDevices = devices.toList()
 
+    /** Erwartete Zustände nach eigenen Befehlen, bis Home Assistant sie bestätigt. */
+    private val pending = PendingStates(clock = { System.nanoTime() / 1_000_000 })
+
     /** Gesetzt, solange Home Assistant verbunden ist; sonst steuert die Oberfläche die Demo. */
     var remote: HomeRemote? = null
         private set
@@ -131,7 +148,10 @@ class HomeState {
     /** Neuer Zustand eines einzelnen Geräts, z. B. weil jemand am Schalter gedrückt hat. */
     fun updateDevice(device: Device) {
         val i = devices.indexOfFirst { it.id == device.id }
-        if (i >= 0 && devices[i] != device) devices[i] = device
+        if (i < 0) return
+        // Solange ein eigener Befehl unterwegs ist, überschreiben Zwischenstände (z. B. ausdimmende Lampen) die Anzeige nicht.
+        val shown = pending.reconcile(device)
+        if (devices[i] != shown) devices[i] = shown
     }
 
     /** Zurück zur Demo, z. B. nach dem Trennen von Home Assistant. */
@@ -172,13 +192,39 @@ class HomeState {
             val turningOn = !it.isOn
             it.copy(isOn = turningOn, level = if (turningOn && it.level == 0) 100 else it.level)
         }
+        if (before.kind in Switchable) pending.expect(listOf(id), on = !before.isOn)
         remote?.toggle(before)
     }
 
     fun setLevel(id: String, level: Int) {
         val before = device(id) ?: return
         update(id) { it.copy(level = level, isOn = level > 0) }
+        if (before.kind == DeviceKind.Light) pending.expect(listOf(id), on = level > 0, level = level.takeIf { it > 0 })
         remote?.setLevel(before, level)
+    }
+
+    /** Regler: Helligkeit sofort anzeigen, ohne zu senden; gesendet wird gedrosselt mit [sendLevel]. */
+    fun showLevel(ids: List<String>, level: Int) {
+        ids.forEach { id -> update(id) { it.copy(level = if (level > 0) level else it.level, isOn = level > 0) } }
+        pending.expect(ids.filter { device(it)?.kind == DeviceKind.Light }, on = level > 0, level = level.takeIf { it > 0 })
+    }
+
+    /** Lichter in einem Aufruf, alles andere (Rollläden) einzeln. */
+    fun sendLevel(ids: List<String>, level: Int) {
+        val r = remote ?: return
+        val (lights, others) = ids.mapNotNull(::device).partition { it.kind == DeviceKind.Light }
+        if (lights.isNotEmpty()) r.sendLights(lights.map { it.id }, level = level)
+        others.forEach { r.setLevel(it, level) }
+    }
+
+    /** Farbe sofort anzeigen; schaltet ausgeschaltete Lichter ein, wie Home Assistant es beim Senden tut. */
+    fun showColor(ids: List<String>, color: LightColor) {
+        ids.forEach { id -> update(id) { it.copy(color = color, isOn = true) } }
+        pending.expect(ids, on = true)
+    }
+
+    fun sendColor(ids: List<String>, color: LightColor) {
+        remote?.sendLights(ids, color = color)
     }
 
     /**
@@ -191,7 +237,14 @@ class HomeState {
         lights.forEach { id ->
             update(id) { it.copy(isOn = on, level = level ?: if (on && it.level == 0) 100 else it.level) }
         }
-        remote?.setLights(lights, on, level)
+        pending.expect(lights, on = on, level = level?.takeIf { on })
+        try {
+            remote?.setLights(lights, on, level)
+        } catch (e: Exception) {
+            // Home Assistant hat den echten Zustand schon neu gemeldet; er gilt ab jetzt wieder.
+            pending.clear(lights)
+            throw e
+        }
     }
 
     /** Wie [activate], wartet bei Home Assistant aber auf die Bestätigung. */

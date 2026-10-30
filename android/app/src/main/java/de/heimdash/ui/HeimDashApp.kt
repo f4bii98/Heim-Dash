@@ -28,7 +28,7 @@ import de.heimdash.ui.faces.StackedFace
 import de.heimdash.ui.timer.TimerApp
 import de.heimdash.ui.timer.TimerOverlay
 import de.heimdash.ui.faces.WorldClockFace
-import de.heimdash.ui.home.LevelView
+import de.heimdash.ui.home.LevelHost
 import de.heimdash.ui.panels.DoorbellView
 import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedContent
@@ -823,14 +823,7 @@ private fun HeimDashContent(homePresses: Int) {
                 // Beim Ausblenden ist levelId schon null: das zuletzt gezeigte Gerät bleibt bis zum Ende stehen.
                 var shown by remember { mutableStateOf<String?>(null) }
                 if (levelId != null) shown = levelId
-                shown?.let(home::device)?.let { device ->
-                    LevelView(
-                        device = device,
-                        onLevel = { home.setLevel(device.id, it) },
-                        onToggle = { home.toggle(device.id) },
-                        onClose = { levelId = null },
-                    )
-                }
+                shown?.let { LevelHost(home, it, onClose = { levelId = null }, onOpenDevice = { id -> levelId = id }) }
             }
 
             AnimatedVisibility(

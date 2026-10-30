@@ -1,10 +1,8 @@
 package de.heimdash.ui.faces
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,28 +17,24 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -54,12 +48,13 @@ import de.heimdash.data.EntityAccess
 import de.heimdash.data.FaceItem
 import de.heimdash.data.FaceTile
 import de.heimdash.data.HomeState
+import de.heimdash.R
 import de.heimdash.data.MaxFaceCameras
 import de.heimdash.data.RoomLightSummary
 import de.heimdash.data.WeatherService
 import de.heimdash.data.faceLayout
 import de.heimdash.data.roomLightSummary
-import de.heimdash.data.roomLights
+import de.heimdash.data.roomEntry
 import de.heimdash.ui.cameras.Camera
 import de.heimdash.ui.cameras.CameraFeed
 import de.heimdash.ui.cameras.cameraList
@@ -67,10 +62,8 @@ import de.heimdash.ui.components.BackdropHost
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.components.rememberBackdrop
-import de.heimdash.ui.home.DeviceGlyph
 import de.heimdash.ui.home.DeviceTile
 import de.heimdash.ui.home.ThermostatTile
-import de.heimdash.ui.home.TileGrid
 import de.heimdash.ui.launcher.AppId
 import de.heimdash.ui.theme.HdColors
 import de.heimdash.ui.theme.HeimDashTheme
@@ -120,7 +113,6 @@ fun ModularFace(
     val layout by remember(home, custom, selection, showThermostat) {
         derivedStateOf { faceLayout(home.devices, home.rooms, home.scenes, custom, selection, showThermostat, allowed) }
     }
-    var openRoom by remember { mutableStateOf<String?>(null) }
 
     Box(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(dimens.gutter), contentAlignment = Alignment.Center) {
@@ -180,14 +172,11 @@ fun ModularFace(
                     dateCell?.let { c -> Place(c) { DateTile(it) { onOpenApp(AppId.Calendar) } } }
                     itemCells.forEach { (c, item) ->
                         key(item.key) {
-                            Place(c) { FaceItemTile(item, home, allowed, it, onOpenLevel, onOpenRoom = { id -> openRoom = id }) }
+                            Place(c) { FaceItemTile(item, home, allowed, it, onOpenLevel) }
                         }
                     }
                 }
             }
-        }
-        openRoom?.let { roomId ->
-            RoomLightsSheet(home, roomId, allowed, onOpenLevel, onDismiss = { openRoom = null })
         }
     }
 }
@@ -235,7 +224,6 @@ private fun FaceItemTile(
     allowed: (String) -> Boolean,
     modifier: Modifier,
     onOpenLevel: (String) -> Unit,
-    onOpenRoom: (String) -> Unit,
 ) {
     when (item) {
         is FaceItem.Single -> {
@@ -267,7 +255,7 @@ private fun FaceItemTile(
                         }
                     }
                 },
-                onOpen = { onOpenRoom(item.roomId) },
+                onOpen = { onOpenLevel(roomEntry(item.roomId)) },
                 modifier = modifier,
             )
         }
@@ -280,8 +268,9 @@ private fun FaceItemTile(
 }
 
 /**
- * Licht-Hauptschalter eines Raums im Stil der Gerätekacheln: Raumname und „2 von 5 an“.
- * Antippen schaltet alle Lichter aus, sobald eines an ist, sonst alle an; langes Drücken zeigt die einzelnen Lichter.
+ * Licht-Hauptschalter eines Raums: Haus-Symbol mit Lichterzahl statt Glühbirne, damit er nicht wie ein einzelnes
+ * Licht aussieht, darunter Raumname und „2 von 5 Lichtern an“. Antippen schaltet alle Lichter aus, sobald eines an ist,
+ * sonst alle an; langes Drücken öffnet den Regler für den ganzen Raum mit Helligkeit, Farbe und den einzelnen Lichtern.
  */
 @Composable
 private fun RoomLightsTile(name: String, summary: RoomLightSummary, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier) {
@@ -299,7 +288,15 @@ private fun RoomLightsTile(name: String, summary: RoomLightSummary, onToggle: ()
     ) {
         val unit = maxWidth.value / 160f
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 10.dp)) {
-            DeviceGlyph(DeviceKind.Light, on, iconTint, (48 * unit).dp)
+            Box(Modifier.size((48 * unit).dp)) {
+                Icon(painterResource(R.drawable.ic_home), contentDescription = "Raum", tint = iconTint, modifier = Modifier.fillMaxSize())
+                // Kleine Glühbirne unten rechts: der Schalter gilt den Lichtern dieses Raums.
+                Icon(
+                    painterResource(R.drawable.ic_lightbulb), contentDescription = null, tint = iconTint,
+                    modifier = Modifier.align(Alignment.BottomEnd).offset(x = (8 * unit).dp, y = (4 * unit).dp).size((22 * unit).dp)
+                        .clip(CircleShape).background(fill).padding((2 * unit).dp),
+                )
+            }
             Spacer(Modifier.height((10 * unit).dp))
             Text(name, color = title, fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Text(summary.label, color = sub, fontSize = (15 * unit).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -322,64 +319,6 @@ private fun SceneTile(name: String, icon: Int, modifier: Modifier, onClick: () -
             Spacer(Modifier.height((12 * unit).dp))
             Text(name, fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Text("Szene", fontSize = (15 * unit).sp, color = HdColors.TextSecondary, maxLines = 1)
-        }
-    }
-}
-
-/** Die einzelnen Lichter eines Raums über dem Face, geöffnet per langem Druck auf den Hauptschalter. */
-@Composable
-private fun RoomLightsSheet(home: HomeState, roomId: String, allowed: (String) -> Boolean, onOpenLevel: (String) -> Unit, onDismiss: () -> Unit) {
-    BackHandler(onBack = onDismiss)
-    val lights by remember(home, roomId) { derivedStateOf { roomLights(home.devices, roomId, allowed) } }
-    val summary by remember(home, roomId) { derivedStateOf { roomLightSummary(home.devices, roomId, allowed) } }
-    val scope = rememberCoroutineScope()
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .background(HdColors.Scrim)
-            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier
-                .width(minOf(maxWidth * 0.8f, 900.dp))
-                .pointerInput(Unit) { detectTapGestures { } }
-                .glass(RoundedCornerShape(40.dp), Color(0xE61C1F26), useBackdrop = false)
-                .padding(28.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(home.roomName(roomId), fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text(summary.label, fontSize = 17.sp, color = HdColors.TextSecondary)
-                }
-                Text(
-                    if (summary.anyOn) "Alle aus" else "Alle an",
-                    Modifier
-                        .pressable(pressedScale = 0.93f) {
-                            val s = summary
-                            scope.launch {
-                                try {
-                                    home.setLights(s.ids, on = s.nextOn)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                }
-                            }
-                        }
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .padding(horizontal = 24.dp, vertical = 12.dp),
-                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Spacer(Modifier.height(20.dp))
-            TileGrid(
-                devices = lights,
-                columns = 4,
-                onToggle = { home.toggle(it.id) },
-                onOpenDetail = { onDismiss(); onOpenLevel(it.id) },
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            )
         }
     }
 }
@@ -430,21 +369,35 @@ private fun CameraTile(camera: Camera, home: HomeState, modifier: Modifier, onCl
     }
 }
 
+/**
+ * Wetter: oben Ort und Temperatur, unten Zustand und Höchst-/Tiefstwert. Die Temperatur richtet sich nach der Kachelhöhe
+ * und hat eine Zeilenhöhe wie ihre Schrift, damit sie den Text darunter nie berührt.
+ */
 @Composable
 private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val now by rememberNow()
     val weather = WeatherService.current(now)
-    Box(modifier.pressable(pressedScale = 0.96f, onClick = onClick).glass(RoundedCornerShape(LocalDimens.current.tileRadius)).padding(20.dp)) {
-        Column(Modifier.align(Alignment.TopStart)) {
-            Text("Zuhause", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text("${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Light, fontSize = if (wide) 64.sp else 48.sp, letterSpacing = (-0.02).em)
-        }
-        if (wide) {
-            WeatherGlyph(weather.condition, weather.night, Modifier.align(Alignment.TopEnd).size(44.dp))
-        }
-        Column(Modifier.align(Alignment.BottomStart)) {
-            Text(weather.condition.label, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text("H: ${weather.high}°  T: ${weather.low}°", fontSize = 15.sp, color = HdColors.TextSecondary)
+    BoxWithConstraints(modifier.pressable(pressedScale = 0.96f, onClick = onClick).glass(RoundedCornerShape(LocalDimens.current.tileRadius)).padding(20.dp)) {
+        // Platz für „Zuhause“ (~24 dp), die zwei Zeilen unten (~44 dp) und mindestens 8 dp Luft dazwischen.
+        val temp = minOf(if (wide) 64f else 48f, (maxHeight.value - 24f - 44f - 8f) * 0.95f, maxWidth.value * 0.5f).coerceAtLeast(20f).sp
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text("Zuhause", fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(
+                        "${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Light, fontSize = temp, lineHeight = temp,
+                        letterSpacing = (-0.02).em, maxLines = 1,
+                        style = androidx.compose.ui.text.TextStyle(
+                            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                        ),
+                    )
+                }
+                if (wide) WeatherGlyph(weather.condition, weather.night, Modifier.size(44.dp))
+            }
+            Column {
+                Text(weather.condition.label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("H: ${weather.high}°  T: ${weather.low}°", fontSize = 15.sp, lineHeight = 20.sp, color = HdColors.TextSecondary, maxLines = 1)
+            }
         }
     }
 }
