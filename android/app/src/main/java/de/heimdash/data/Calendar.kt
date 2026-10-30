@@ -9,7 +9,18 @@ import java.time.MonthDay
 import java.time.temporal.TemporalAdjusters
 
 /** Ein Kalender; [id] bleibt gleich, auch wenn Name oder Farbe wechseln, [account] gruppiert in den Einstellungen. */
-data class CalendarSource(val name: String, val color: Color, val id: String = "demo:$name", val account: String = "")
+data class CalendarSource(val name: String, val color: Color, val id: String = "demo:$name", val account: String = ""){
+    /**
+     * Lesbarer Name: Google nennt den Hauptkalender eines Kontos wie die E-Mail-Adresse, dann „Persönlich“;
+     * abonnierte Kalender mit Adresse als Namen zeigen den Teil vor dem @.
+     */
+    val label: String
+        get() = when {
+            '@' !in name -> name
+            name.equals(account, ignoreCase = true) -> "Persönlich"
+            else -> name.substringBefore('@').replace('.', ' ').replaceFirstChar { it.uppercase() }
+        }
+}
 
 /** Ein Termin; ohne [start] ist er ganztägig. */
 data class CalEvent(

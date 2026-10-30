@@ -93,6 +93,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.glass
+import de.heimdash.ui.components.SegmentedControl
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.launcher.NativeAppImage
 import de.heimdash.ui.theme.HdColors
@@ -596,29 +597,9 @@ private fun WidgetCard(provider: WidgetProvider, onClick: () -> Unit) {
     }
 }
 
-/** Umschalter wie bei Apple: helle Kapsel für die gewählte Option. */
+/** Umschalter wie bei Apple: helle Kapsel für die gewählte Option, die beim Wechsel gleitet. */
 @Composable
-internal fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        options.forEachIndexed { i, label ->
-            val active = i == selected
-            Text(
-                label,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (active) HdColors.TextOnLight else Color.White,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (active) HdColors.TileOn else Color.Transparent)
-                    .pressable(onClick = { onSelect(i) })
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-            )
-        }
-    }
-}
+internal fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) = SegmentedControl(options, selected, onSelect)
 
 @Composable
 private fun PickerItem(app: NativeApp, pinned: Boolean, onClick: () -> Unit) {

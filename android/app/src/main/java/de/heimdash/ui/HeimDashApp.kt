@@ -55,6 +55,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -105,6 +107,7 @@ import de.heimdash.data.NativeApps
 import de.heimdash.ui.components.BackdropHost
 import de.heimdash.ui.components.Edge
 import de.heimdash.ui.components.edgeSwipe
+import de.heimdash.ui.components.GlassCloseButton
 import de.heimdash.ui.components.frostedBackground
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.longPressAnywhere
@@ -800,21 +803,23 @@ private fun HeimDashContent(homePresses: Int) {
                                             shape = RoundedCornerShape(48.dp * d)
                                         }
                                         .frostedBackground()
-                                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                                        // Unten reichen die Apps bis an den Rand; AppScaffold rechnet die Leiste selbst ein.
+                                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
                                 ) {
+                                    val bottomInset = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                                     when (app) {
-                                        AppId.Home -> HomeScreen(home, onOpenLevel = { levelId = it })
+                                        AppId.Home -> HomeScreen(home, bottomInset, onOpenLevel = { levelId = it })
                                         AppId.Weather -> WeatherApp()
                                         AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
                                         AppId.Timer -> TimerApp(timers)
                                         AppId.Music -> MusicApp()
                                         AppId.Calendar -> CalendarApp()
                                         AppId.WorldClock -> WorldClockFace()
-                                        AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null })
-                                        else -> ComingSoon(app)
+                                        AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null }, bottomInset)
+                                        else -> ComingSoon(app, bottomInset)
                                     }
                                     // Die Kamera-App hat oben eigene Knöpfe.
-                                    if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar)
+                                    if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar, ownBackground = app in OwnBackgroundApps)
                                 }
                             }
                         }
@@ -1021,21 +1026,16 @@ private fun rememberNativeApps(): NativeApps {
     return apps
 }
 
-/** Schließen-Knopf oben links, Uhrzeit oben rechts und unten ein Griff als Hinweis auf die Wischgeste. */
+/**
+ * Liquid-Glass-Kreuz oben links, Uhrzeit oben rechts und unten ein Griff als Hinweis auf die Wischgeste.
+ * Apps mit eigenem Hintergrund ([ownBackground]) bekommen das Glas ohne Hintergrundbild darin.
+ */
 @Composable
-private fun AppChrome(onClose: () -> Unit, light: Boolean = false) {
+private fun AppChrome(onClose: () -> Unit, light: Boolean = false, ownBackground: Boolean = false) {
     val now by rememberNow()
     val ink = if (light) Color(0xFF1C2433) else Color.White
     Box(Modifier.fillMaxSize().padding(20.dp)) {
-        Box(
-            Modifier
-                .size(52.dp)
-                .pressable(pressedScale = 0.9f, onClick = onClose)
-                .then(if (light) Modifier.clip(CircleShape).background(Color.White) else Modifier.glass(CircleShape)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(R.drawable.ic_close), contentDescription = "Schließen", tint = ink, modifier = Modifier.size(26.dp))
-        }
+        GlassCloseButton(onClose, light = light, useBackdrop = !ownBackground && !light)
         Text(
             now.format(chromeTime),
             Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 8.dp),

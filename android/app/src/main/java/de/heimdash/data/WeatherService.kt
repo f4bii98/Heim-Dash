@@ -166,7 +166,8 @@ object WeatherService {
                     WeatherSource.HomeAssistant -> {
                         // Ohne Verbindung (noch) nichts tun; die alten Werte bleiben stehen.
                         val id = haWeatherEntity() ?: return@runCatching
-                        HomeAssistant.coordinates?.let { (lat, lon) -> resolveCity(lat, lon) }
+                        // Kennt Home Assistant keine Koordinaten, hilft der Standort des Tablets für den Ortsnamen.
+                        (HomeAssistant.coordinates ?: deviceLocation()?.let { it.latitude to it.longitude })?.let { (lat, lon) -> resolveCity(lat, lon) }
                         publish(loadHomeAssistant(id), WeatherSource.HomeAssistant)
                     }
                     else -> {
@@ -197,16 +198,29 @@ object WeatherService {
             city = prefs.getString("city", null)
             return
         }
-        if (!Geocoder.isPresent()) return
         val found = withContext(Dispatchers.IO) {
             runCatching {
+                if (!Geocoder.isPresent()) return@runCatching null
                 @Suppress("DEPRECATION")
                 Geocoder(appContext, Locale.getDefault()).getFromLocation(lat, lon, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea }
             }.getOrNull()
-        } ?: return
+        } ?: osmCity(lat, lon) ?: return
         city = found
         prefs.edit().putString("city_key", key).putString("city", found).apply()
     }
+
+    /** Ohne Google-Dienste (z. B. Honor) fehlt der Geocoder des Systems; dann fragt HeimDash OpenStreetMap. */
+    private suspend fun osmCity(lat: Double, lon: Double): String? = runCatching {
+        val url = "https://nominatim.openstreetmap.org/reverse".toHttpUrl().newBuilder()
+            .addQueryParameter("format", "jsonv2")
+            .addQueryParameter("lat", "%.3f".format(Locale.ROOT, lat))
+            .addQueryParameter("lon", "%.3f".format(Locale.ROOT, lon))
+            .addQueryParameter("zoom", "10")
+            .addQueryParameter("accept-language", Locale.getDefault().language)
+            .build().toString()
+        val address = getJson(url).getJSONObject("address")
+        listOf("city", "town", "village", "municipality", "county").firstNotNullOfOrNull { key -> address.optString(key).takeIf(String::isNotBlank) }
+    }.onFailure { Log.w(TAG, "Ort nicht ermittelt", it) }.getOrNull()
 
     /** Ungefährer Standort des Tablets, falls freigegeben. */
     @SuppressLint("MissingPermission")
