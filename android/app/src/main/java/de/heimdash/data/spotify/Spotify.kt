@@ -1,5 +1,8 @@
 package de.heimdash.data.spotify
 
+import de.heimdash.data.ProfileAccounts
+import de.heimdash.data.ProfileStore
+import de.heimdash.data.slots
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -29,6 +32,9 @@ object Spotify {
     var client: SpotifyClient? = null
         private set
     private var generation = 0
+    /** Profil-ID, deren Konto gerade gilt; siehe [ProfileAccounts]. */
+    private var owner: String? = null
+    private fun entry(owner: String?) = owner?.let(ProfileAccounts::entry) ?: ProfileAccounts.Legacy
 
     /** Client ID of the user's own Spotify developer app; a build-time default comes from local.properties. */
     var clientId by mutableStateOf("")
@@ -69,11 +75,34 @@ object Spotify {
         this.context = context.applicationContext
         store = SecretStore(this.context, "spotify_account", "spotify_account_v1")
         clientId = prefs.getString("client_id", null) ?: BuildConfig.SPOTIFY_CLIENT_ID
-        store.load()?.let { runCatching { SpotifyAccount.fromJson(it) }.getOrNull() }?.let { account ->
+        val people = ProfileStore.of(this.context)
+        owner = ProfileAccounts.ownerFor(people.active, people.profiles, null)
+        ProfileAccounts.migrate(store.slots(), owner)
+        load(owner)?.let { account ->
             client = newClient(account)
             accountName = account.name
         }
     }
+
+    private fun load(owner: String?) = store.load(entry(owner))?.let { runCatching { SpotifyAccount.fromJson(it) }.getOrNull() }
+
+    /** Konto der Person [profileId] laden; der Player zeigt danach deren Spotify. */
+    fun switchTo(profileId: String?) {
+        if (!this::context.isInitialized || profileId == owner) return
+        ProfileAccounts.migrate(store.slots(), profileId)
+        val account = load(profileId)
+        owner = profileId
+        generation++
+        client = account?.let(::newClient)
+        accountName = account?.name
+        clearPlayer()
+        devices = emptyList()
+        error = null
+        if (client != null && watchers > 0) poke()
+    }
+
+    /** Kontoname einer beliebigen Person, ohne umzuschalten. */
+    fun accountNameFor(profileId: String): String? = if (profileId == owner) accountName else load(profileId)?.name
 
     fun updateClientId(value: String) {
         clientId = value.trim()
@@ -82,7 +111,8 @@ object Spotify {
 
     private fun newClient(account: SpotifyAccount): SpotifyClient {
         val expected = generation
-        return SpotifyClient(account) { refreshed -> if (expected == generation) runCatching { store.save(refreshed.toJson()) } }
+        val slot = entry(owner)
+        return SpotifyClient(account) { refreshed -> if (expected == generation) runCatching { store.save(refreshed.toJson(), slot) } }
     }
 
     /** Finishes the PKCE login with the code from the redirect and checks the account with /me. */
@@ -97,7 +127,7 @@ object Spotify {
         val account = SpotifyAccount(id, provisional.accessToken, provisional.refreshToken, provisional.expiresAt, name, me.optString("id"))
         // A cancelled login must not resurrect an account after logout.
         check(expected == generation)
-        store.save(account.toJson())
+        store.save(account.toJson(), entry(owner))
         generation++
         client = newClient(account)
         accountName = name
@@ -108,7 +138,7 @@ object Spotify {
 
     fun logout() {
         generation++
-        store.clear()
+        store.remove(entry(owner))
         client = null
         accountName = null
         clearPlayer()

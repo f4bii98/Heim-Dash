@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.snapshotFlow
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +32,7 @@ object MusicServices {
     private val prefs by lazy { context.getSharedPreferences("music", Context.MODE_PRIVATE) }
     var preferred by mutableStateOf(MusicService.YouTubeMusic)
         private set
+    private var owner: String? = null
 
     fun init(context: Context) {
         this.context = context.applicationContext
@@ -36,6 +40,26 @@ object MusicServices {
         Spotify.init(context)
         preferred = MusicService.entries.firstOrNull { it.name == prefs.getString("service", null) } ?: MusicService.YouTubeMusic
         LastPlayed.init(context)
+        // Wer angemeldet ist, bestimmt das Musikkonto; die Haushaltsansicht behält das bisherige.
+        val people = ProfileStore.of(context)
+        MainScope().launch {
+            snapshotFlow { ProfileAccounts.ownerFor(people.active, people.profiles, owner) }.collect {
+                owner = it
+                switchTo(it)
+            }
+        }
+    }
+
+    /** Beide Dienste auf das Konto von [profileId]; auch fürs Einrichten einer anderen Person. */
+    fun switchTo(profileId: String?) {
+        DirectMusic.switchTo(profileId)
+        Spotify.switchTo(profileId)
+    }
+
+    /** Das Konto, das für das angemeldete Profil gilt. */
+    fun followActive() {
+        val people = ProfileStore.of(context)
+        switchTo(ProfileAccounts.ownerFor(people.active, people.profiles, owner))
     }
 
     fun select(service: MusicService) {

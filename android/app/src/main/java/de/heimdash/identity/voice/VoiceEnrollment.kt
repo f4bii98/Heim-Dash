@@ -78,3 +78,36 @@ class VoiceEnrollmentSession(val profileId: String, val sentences: List<String> 
         )
     }
 }
+
+/**
+ * Satzende beim Einlernen: Erst muss eine Weile gesprochen worden sein ([minSpeechMs]), dann beendet anhaltende
+ * Stille ([silenceMs]) die Aufnahme. Atempausen mitten im Satz sind kürzer.
+ */
+class EndOfSpeech(
+    private val sampleRate: Int = SpeakerFeatures.SampleRate,
+    private val minSpeechMs: Int = 900,
+    private val silenceMs: Int = 1_000,
+    private val voicedDbfs: Double = VoiceActivity.VoicedDbfs,
+) {
+    private var speechMs = 0
+    private var quietMs = 0
+
+    /** Nächster Abschnitt mit [count] Samples; `true`, sobald der Satz zu Ende gesprochen ist. */
+    fun offer(samples: ShortArray, count: Int): Boolean {
+        if (count <= 0) return false
+        var sum = 0.0
+        for (i in 0 until count) {
+            val s = samples[i] / 32_768.0
+            sum += s * s
+        }
+        val dbfs = 10 * log10(sum / count + 1e-12)
+        val ms = count * 1_000 / sampleRate
+        if (dbfs >= voicedDbfs) {
+            speechMs += ms
+            quietMs = 0
+        } else if (speechMs > 0) {
+            quietMs += ms
+        }
+        return speechMs >= minSpeechMs && quietMs >= silenceMs
+    }
+}

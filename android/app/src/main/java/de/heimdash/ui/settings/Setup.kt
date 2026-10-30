@@ -33,6 +33,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -119,8 +120,6 @@ import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.frostedBackground
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.music.MusicServiceIcon
-import de.heimdash.ui.music.SpotifyConnect
-import de.heimdash.ui.music.YouTubeLogin
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.delay
 
@@ -239,21 +238,32 @@ internal fun rememberPermissionSteps(): List<SetupStep> {
     }
 }
 
-private sealed interface SetupPage {
+internal sealed interface SetupPage {
     data object Welcome : SetupPage
     data object Language : SetupPage
     data class Permission(val index: Int) : SetupPage
+    /** Verbinden und danach auf derselben Seite die Geräte auswählen. */
     data object HomeAssistant : SetupPage
-    data object Devices : SetupPage
-    data object Music : SetupPage
     data object People : SetupPage
     data object Finish : SetupPage
+
+    companion object {
+        /**
+         * Erst das Allgemeine für das ganze Zuhause (Sprache, Home Assistant mit Geräten, Freigaben), dann die Personen.
+         * Alles Persönliche (Bild, Gesicht, Stimme, Kalender, Musikkonto) richtet jede Person in ihrem Onboarding ein.
+         */
+        val order: List<SetupPage> = listOf(
+            Welcome, Language, HomeAssistant,
+            Permission(0), Permission(1), Permission(2), Permission(3),
+            People, Finish,
+        )
+    }
 }
 
 /** Home-Assistant-Logo im Original: blau auf Weiß. */
 internal val haColors = listOf(Color.White, Color.White)
 internal val HaBlue = Color(0xFF18BCF2)
-private val musicColors = listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))
+internal val musicColors = listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))
 
 /**
  * Einrichtung wie bei iOS: eine ruhige Seite pro Schritt mit großem Symbol, kurzem Text und einem Knopf unten.
@@ -267,12 +277,9 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWor
     val revealScope = rememberCoroutineScope()
     val backdrop = LocalBackdrop.current
     val permissions = rememberPermissionSteps()
-    val pages = remember {
-        listOf(SetupPage.Welcome, SetupPage.Language, SetupPage.Permission(0), SetupPage.HomeAssistant, SetupPage.Devices, SetupPage.Music, SetupPage.Permission(1), SetupPage.Permission(2), SetupPage.Permission(3), SetupPage.People, SetupPage.Finish)
-    }
+    val pages = SetupPage.order
     var index by rememberSaveable { mutableIntStateOf(0) }
     var forward by remember { mutableStateOf(true) }
-    var connecting by remember { mutableStateOf<MusicService?>(null) }
     val context = LocalContext.current
     val people = remember { ProfileStore.of(context) }
     var onboarding by remember { mutableStateOf<OnboardingRequest?>(null) }
@@ -283,9 +290,7 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWor
     val page = pages[index]
     fun pageDone(p: SetupPage) = when (p) {
         is SetupPage.Permission -> permissions[p.index].done
-        SetupPage.HomeAssistant -> HomeAssistant.configured
-        SetupPage.Devices -> HomeAssistant.configured && EntityAccess.configured
-        SetupPage.Music -> MusicService.entries.any { it.connected }
+        SetupPage.HomeAssistant -> HomeAssistant.configured && EntityAccess.configured
         SetupPage.People -> people.profiles.isNotEmpty()
         else -> false
     }
@@ -295,28 +300,15 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWor
     var seenUndone by remember(index) { mutableStateOf(!done) }
     LaunchedEffect(index, done) {
         if (!done) seenUndone = true
-        // Bei Musik kann man beide Dienste verbinden wollen, bei den Geräten viele Häkchen setzen: dort nur per Knopf weiter.
-        // Bei den Personen kommen oft mehrere dazu: auch dort nur per Knopf weiter.
-        if (done && seenUndone && page != SetupPage.Music && page != SetupPage.Devices && page != SetupPage.People) {
+        // Bei den Geräten setzt man viele Häkchen, bei den Personen kommen oft mehrere dazu: dort nur per Knopf weiter.
+        if (done && seenUndone && page != SetupPage.HomeAssistant && page != SetupPage.People) {
             delay(700)
             goTo(index + 1)
         }
     }
 
     // Die Einrichtung lässt sich nicht als Ganzes überspringen: Zurück blättert nur, auf der ersten Seite passiert nichts.
-    BackHandler(enabled = connecting == null) { if (index > 0 && page != SetupPage.Finish) goTo(index - 1) }
-
-    when (connecting) {
-        MusicService.YouTubeMusic -> {
-            YouTubeLogin(onDone = { connecting = null }, modifier.fillMaxSize().background(Color(0xFF131724)).padding(24.dp))
-            return
-        }
-        MusicService.Spotify -> {
-            SpotifyConnect(onDone = { connecting = null }, modifier.fillMaxSize().background(Color(0xFF121614)).padding(32.dp))
-            return
-        }
-        null -> Unit
-    }
+    BackHandler { if (index > 0 && page != SetupPage.Finish) goTo(index - 1) }
 
     onboarding?.let { PersonOnboardingDialog(it, wake, onClose = { onboarding = null }) }
 
@@ -367,16 +359,16 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWor
                 // Rechts oben geht es immer einen Schritt weiter: offene Schritte „später einrichten“, erledigte „Weiter“,
                 // vor der letzten Seite „Abschließen“. Begrüßung und Abschluss haben ihren eigenen Knopf.
                 if (page != SetupPage.Welcome && page != SetupPage.Finish) {
-                    val skippable = page is SetupPage.Permission || page == SetupPage.HomeAssistant || page == SetupPage.Devices || page == SetupPage.Music || page == SetupPage.People
+                    val skippable = page is SetupPage.Permission || page == SetupPage.HomeAssistant || page == SetupPage.People
                     val name = when (page) {
                         is SetupPage.Permission -> permissions[page.index].title
                         SetupPage.HomeAssistant -> "Home Assistant"
-                        SetupPage.Devices -> "Geräte"
-                        SetupPage.People -> "Personen"
-                        else -> "Musik"
+                        else -> "Personen"
                     }
                     val label = when {
-                        skippable && !done -> "$name später einrichten"
+                        // Verbunden, aber noch nichts abgehakt: Mit „Weiter“ gilt der Vorschlag „Empfohlen“.
+                        page == SetupPage.HomeAssistant && HomeAssistant.configured -> "Weiter"
+                        skippable && !done -> "$name später"
                         pages[index + 1] == SetupPage.Finish -> "Abschließen"
                         else -> "Weiter"
                     }
@@ -421,39 +413,11 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWor
                         onPrimary = if (step.done) next else step.action,
                     ) { PermissionStatus(step) }
                 }
-                SetupPage.HomeAssistant -> SetupPageLayout(
-                    icon = { IconTile(R.drawable.ic_logo_homeassistant, haColors, 104.dp, tint = HaBlue, done = HomeAssistant.configured) },
-                    title = "Home Assistant",
-                    description = "Lichter, Heizung, Rollläden und Szenen aus deinem Zuhause.",
-                    primary = if (HomeAssistant.configured) "Weiter" else null,
-                    onPrimary = next,
-                ) {
-                    InsetGroup { Box(Modifier.padding(20.dp)) { HomeAssistantConnect() } }
-                }
-                SetupPage.Devices -> DevicesPage(onNext = next)
-                SetupPage.Music -> {
-                    val any = MusicService.entries.any { it.connected }
-                    SetupPageLayout(
-                        icon = { IconTile(R.drawable.ic_music_note, musicColors, 104.dp, done = any) },
-                        title = "Musik",
-                        description = "Verbinde deine Musikdienste. Suche, Playlists und Steuerung bleiben in HeimDash.",
-                        primary = if (any) "Weiter" else null,
-                        onPrimary = next,
-                    ) {
-                        InsetGroup {
-                            MusicService.entries.forEachIndexed { i, service ->
-                                if (i > 0) GroupDivider(inset = 84.dp)
-                                MusicServiceRow(service, onConnect = { connecting = service })
-                            }
-                            GroupDivider(inset = 84.dp)
-                            AppleMusicRow()
-                        }
-                    }
-                }
+                SetupPage.HomeAssistant -> HomeAssistantPage()
                 SetupPage.People -> SetupPageLayout(
                     icon = { IconTile(R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7)), 104.dp, done = people.profiles.isNotEmpty()) },
                     title = "Wer wohnt hier?",
-                    description = "Jede Person bekommt ihre eigene Begrüßung, auf Wunsch mit Gesicht und Stimme.",
+                    description = "Jede Person richtet Bild, Gesicht, Stimme, Kalender und Musik selbst ein.",
                     primary = if (people.profiles.isEmpty()) "Erste Person anlegen" else "Weiter",
                     onPrimary = { if (people.profiles.isEmpty()) onboarding = OnboardingRequest(null) else next() },
                 ) {
@@ -489,53 +453,64 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWor
 }
 
 /**
- * Direkt nach der Verbindung: welche Geräte das Tablet sehen und steuern darf. Startet mit dem Vorschlag
- * „Empfohlen“, damit eine große Installation nicht ungefiltert auf dem Tablet landet. Die Liste braucht
- * die volle Höhe, deshalb ein eigener Aufbau statt [SetupPageLayout].
+ * Home Assistant auf einer Seite: Vor der Verbindung das Anmeldeformular, danach links Name, Status und „Trennen“,
+ * rechts über die volle Höhe die Geräteauswahl. Startet mit dem Vorschlag „Empfohlen“, damit eine große Installation
+ * nicht ungefiltert auf dem Tablet landet.
  */
 @Composable
-private fun DevicesPage(onNext: () -> Unit) {
+private fun HomeAssistantPage() {
+    val icon = @Composable { size: Dp -> IconTile(R.drawable.ic_logo_homeassistant, haColors, size, tint = HaBlue, done = HomeAssistant.configured) }
+    if (!HomeAssistant.configured) {
+        SetupPageLayout(
+            icon = { icon(104.dp) },
+            title = "Home Assistant",
+            description = "Lichter, Heizung, Rollläden und Szenen aus deinem Zuhause.",
+            primary = null,
+            onPrimary = {},
+        ) {
+            InsetGroup { Box(Modifier.padding(20.dp)) { HomeAssistantConnect() } }
+        }
+        return
+    }
     val catalog = HomeAssistant.accessCatalog
     LaunchedEffect(catalog) {
         if (catalog != null && !EntityAccess.configured) EntityAccess.update(catalog.recommended())
     }
-    val title = "Geräte auswählen"
-    val description = "Nur was du hier abhakst, erscheint auf dem Tablet und lässt sich per Touch oder Sprache steuern. Neue Geräte aus Home Assistant bleiben gesperrt, bis du sie freigibst."
-    val icon = @Composable { size: Dp -> IconTile(R.drawable.ic_checklist, devicesColors, size, done = catalog != null && EntityAccess.configured) }
+    val description = "Nur was du abhakst, erscheint auf dem Tablet."
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= 900.dp) {
-            Row(Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp, bottom = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(0.36f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp)) {
+                Column(Modifier.weight(0.34f).fillMaxHeight().padding(bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     icon(104.dp)
                     Spacer(Modifier.height(24.dp))
-                    Text(title, fontSize = 38.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(10.dp))
-                    Text(description, fontSize = 19.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(36.dp))
-                    if (catalog != null) PrimaryButton("Weiter", onNext, wide = true)
+                    Text("Home Assistant", fontSize = 38.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(12.dp))
+                    HomeAssistantStatus()
+                    Spacer(Modifier.height(28.dp))
+                    Text(description, fontSize = 17.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
                 }
                 Spacer(Modifier.width(48.dp))
-                EntityAccessEditor(Modifier.weight(0.64f).fillMaxHeight().padding(top = 8.dp))
+                // Die Liste reicht bis an den unteren Rand.
+                EntityAccessEditor(Modifier.weight(0.66f).fillMaxHeight())
             }
             return@BoxWithConstraints
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.widthIn(max = 720.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.widthIn(max = 720.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 icon(72.dp)
                 Spacer(Modifier.width(20.dp))
-                Column {
-                    Text(title, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f)) {
+                    Text("Home Assistant", fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text(description, fontSize = 16.sp, color = HdColors.TextSecondary)
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
+            HomeAssistantStatus()
+            Spacer(Modifier.height(16.dp))
             EntityAccessEditor(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth())
-            if (catalog != null) Box(Modifier.padding(top = 16.dp, bottom = 28.dp)) { PrimaryButton("Weiter", onNext, wide = true) }
         }
     }
 }
-
-private val devicesColors = listOf(Color(0xFF5BD68A), Color(0xFF1FA35A))
 
 /** Systemblau für Textknöpfe wie „Zurück“ und „Verbinden“. */
 internal val SetupBlue = Color(0xFF7CC0FF)
@@ -749,7 +724,20 @@ private fun FinishPage(onComplete: () -> Unit) {
     val reduced = LocalReducedMotion.current
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        progress.animateTo(1f, tween(if (reduced) 1500 else 5400, easing = LinearEasing))
+        // In Schüben wie bei echter Arbeit: schnell, kurz stocken, wieder weiter.
+        progress.animateTo(
+            1f,
+            if (reduced) tween(1500, easing = LinearEasing) else keyframes {
+                durationMillis = 5400
+                0.14f at 600 using FastOutSlowInEasing
+                0.19f at 1300
+                0.46f at 2200 using FastOutSlowInEasing
+                0.52f at 3000
+                0.78f at 3700 using FastOutSlowInEasing
+                0.86f at 4600
+                1f at 5400 using FastOutSlowInEasing
+            },
+        )
         delay(250)
         onComplete()
     }
@@ -761,8 +749,11 @@ private fun FinishPage(onComplete: () -> Unit) {
     fun linked(i: Int) = ((p - 0.08f - i * 0.085f) / 0.1f).coerceIn(0f, 1f)
     val done = p >= 0.88f
 
-    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        BoxWithConstraints(Modifier.size(520.dp), contentAlignment = Alignment.Center) {
+    // Höher als mittig, damit der Fortschritt nicht am unteren Rand klebt.
+    BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = 72.dp), contentAlignment = Alignment.Center) {
+    val circle = minOf(520.dp, maxHeight - 120.dp).coerceAtLeast(280.dp)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.size(circle), contentAlignment = Alignment.Center) {
             val radius = maxWidth * 0.38f
             Canvas(Modifier.fillMaxSize()) {
                 val c = center
@@ -832,6 +823,7 @@ private fun FinishPage(onComplete: () -> Unit) {
         Box(Modifier.width(320.dp).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(p).clip(CircleShape).background(Color.White))
         }
+    }
     }
 }
 

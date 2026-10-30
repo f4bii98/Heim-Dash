@@ -496,7 +496,8 @@ internal fun EnrollmentCard(identity: FaceIdentity, state: EnrollmentState, name
                     modifier = Modifier.width(260.dp).aspectRatio(3f / 4f).clip(RoundedCornerShape(20.dp)),
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(state.hint, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    val problem = identity.problem
+                    Text(problem ?: state.hint, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (problem != null) HdColors.Accent else Color.Unspecified)
                     Text("${state.count} von ${state.target} Aufnahmen", fontSize = 15.sp, color = HdColors.TextSecondary)
                     val shown by animateFloatAsState(state.count / state.target.toFloat(), label = "enroll")
                     Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))) {
@@ -510,6 +511,11 @@ internal fun EnrollmentCard(identity: FaceIdentity, state: EnrollmentState, name
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!state.done) {
+                // Von Hand auslösen, falls die Automatik keine passende Kopfhaltung findet.
+                if (identity.problem != null) PillButton(null, "Erneut versuchen", highlighted = true, onClick = { identity.startEnrollment(state.profileId) })
+                else PillButton(R.drawable.ic_videocam, "Aufnehmen", highlighted = true, onClick = identity::captureNow)
+            }
             PillButton(null, if (state.done) "Fertig" else "Abbrechen", highlighted = state.done, onClick = identity::cancelEnrollment)
         }
     }

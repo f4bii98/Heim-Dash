@@ -53,6 +53,9 @@ import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.data.CalEvent
 import de.heimdash.data.Calendars
+import de.heimdash.data.ProfileStore
+import de.heimdash.ui.launcher.ProfileAvatar
+import androidx.compose.ui.platform.LocalContext
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.rememberNow
 import de.heimdash.ui.theme.HeimDashTheme
@@ -86,6 +89,8 @@ fun CalendarApp(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(today) }
     val shown = thisMonth.plusMonths((pager.currentPage - CenterPage).toLong())
+    val context = LocalContext.current
+    val people = remember { ProfileStore.of(context) }
 
     Column(modifier.fillMaxSize().background(Paper).padding(start = 28.dp, end = 28.dp, top = 20.dp, bottom = 26.dp)) {
         // Links bleibt Platz für das Schließen-Kreuz, rechts für die Uhrzeit.
@@ -113,6 +118,11 @@ fun CalendarApp(modifier: Modifier = Modifier) {
                     .padding(horizontal = 22.dp, vertical = 10.dp),
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
             )
+            // Für wen die persönlichen Kalender gerade gelten; das Haus steht für alle zusammen.
+            if (people.profiles.isNotEmpty()) {
+                Spacer(Modifier.width(14.dp))
+                ProfileAvatar(people.active, 48.dp)
+            }
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.weight(1f)) {

@@ -1,5 +1,7 @@
 package de.heimdash.data.ytmusic
 
+import de.heimdash.data.ProfileAccounts
+import de.heimdash.data.ProfileStore
 import android.content.Context
 import android.content.Intent
 import android.webkit.CookieManager
@@ -20,6 +22,8 @@ object DirectMusic {
         private set
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var generation = 0
+    /** Profil-ID, deren Konto gerade gilt; siehe [ProfileAccounts]. */
+    private var owner: String? = null
     var accountName by mutableStateOf<String?>(null)
         private set
     var queue by mutableStateOf<List<MusicEntry>>(emptyList())
@@ -54,8 +58,31 @@ object DirectMusic {
         this.context = context.applicationContext
         store = YouTubeAccountStore(this.context)
         client = YouTubeMusicClient(this.context)
-        store.load()?.let { client.account(it); accountName = it.name }
+        val people = ProfileStore.of(this.context)
+        owner = ProfileAccounts.ownerFor(people.active, people.profiles, null)
+        store.migrate(owner)
+        store.load(owner)?.let { client.account(it); accountName = it.name }
     }
+
+    /** Konto der Person [profileId] laden; die Wiedergabe des bisherigen Kontos endet. */
+    fun switchTo(profileId: String?) {
+        if (!this::context.isInitialized || profileId == owner) return
+        store.migrate(profileId)
+        val next = store.load(profileId)
+        owner = profileId
+        generation++
+        queueJob?.cancel(); queueRevision++; tail = null
+        service?.stopPlayback()
+        queue = emptyList(); originalQueue = emptyList(); index = 0
+        playing = false; loading = false; position = 0; duration = 0; error = null
+        val old = client
+        client = YouTubeMusicClient(context).also { c -> next?.let(c::account) }
+        accountName = next?.name
+        scope.launch { old.close() }
+    }
+
+    /** Kontoname einer beliebigen Person, ohne umzuschalten. */
+    fun accountNameFor(profileId: String): String? = if (profileId == owner) accountName else store.load(profileId)?.name
     suspend fun connect(cookie: String, visitor: String?, dataSync: String?, authUser: String) {
         val expected = generation
         val candidate = YouTubeMusicClient(context)
@@ -64,7 +91,7 @@ object DirectMusic {
             val name = candidate.accountName()
             val account = YouTubeAccount(cookie, name, visitor, dataSync, authUser)
             check(expected == generation)
-            store.save(account)
+            store.save(owner, account)
             // A cancelled login must not resurrect an account after logout.
             check(expected == generation)
             val old = client
@@ -89,7 +116,7 @@ object DirectMusic {
         context.stopService(Intent(context, DirectMusicService::class.java))
         queue = emptyList(); originalQueue = emptyList(); index = 0
         playing = false; loading = false; position = 0; duration = 0; error = null
-        store.clear(); accountName = null
+        store.clear(owner); accountName = null
         val old = client
         client = YouTubeMusicClient(context)
         scope.launch { old.close() }
