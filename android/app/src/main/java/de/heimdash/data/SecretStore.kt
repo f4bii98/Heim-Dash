@@ -13,14 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 /** One sealed string per store: AES-GCM with a non-exportable Android Keystore key. Values are never logged. */
 class SecretStore(context: Context, prefsName: String, private val keyAlias: String) {
     private val prefs = context.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-    private fun key(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        return store.getKey(keyAlias, null) as? SecretKey ?: KeyGenerator.getInstance("AES", "AndroidKeyStore").run {
-            init(KeyGenParameterSpec.Builder(keyAlias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
-            generateKey()
-        }
-    }
+    private fun key(): SecretKey = keystoreKey(keyAlias)
     fun save(plain: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val sealed = Base64.encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
@@ -33,4 +26,14 @@ class SecretStore(context: Context, prefsName: String, private val keyAlias: Str
         String(cipher.doFinal(sealed, 12, sealed.size - 12), Charsets.UTF_8)
     }.getOrNull()
     fun clear() { check(prefs.edit().clear().commit()) }
+}
+
+/** AES-Schlüssel im Android Keystore; wird beim ersten Zugriff angelegt und verlässt das Gerät nie. */
+internal fun keystoreKey(alias: String): SecretKey {
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    return store.getKey(alias, null) as? SecretKey ?: KeyGenerator.getInstance("AES", "AndroidKeyStore").run {
+        init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        generateKey()
+    }
 }

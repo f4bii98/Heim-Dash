@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
@@ -22,6 +23,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
+import de.heimdash.R
+import de.heimdash.identity.voice.SpeakerIdentity
+import de.heimdash.ui.components.pressable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -30,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,13 +63,25 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-/** Personen: Gesichts- und Stimmerkennung an/aus, Kamera und Modelle, Strenge und Einlernen pro Profil. */
+/**
+ * Personen: wer im Haushalt wohnt (anlegen, bearbeiten, löschen, Reihenfolge), dazu Gesichts- und Stimmerkennung
+ * mit Kamera, Modellen, Strenge und Einlernen pro Profil. Eine Person öffnet ihre eigene Seite.
+ */
 @Composable
 internal fun PeopleSettings(wake: WakeWordEngine) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val identity = remember { FaceIdentity.of(context) }
     val profiles = remember { ProfileStore.of(context) }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var onboarding by remember { mutableStateOf<OnboardingRequest?>(null) }
+    onboarding?.let { PersonOnboardingDialog(it, wake, onClose = { onboarding = null }) }
+    editing?.let(profiles::byId)?.let { person ->
+        BackHandler { editing = null }
+        PersonDetail(person, profiles, onOpen = { onboarding = OnboardingRequest(person.id, it) }, onBack = { editing = null })
+        return
+    }
+    HouseholdSection(profiles, onOpen = { editing = it }, onAdd = { onboarding = OnboardingRequest(null) })
     // Nach Rückkehr aus den Android-Einstellungen Kamerafreigabe neu prüfen.
     var checks by remember { mutableIntStateOf(0) }
     LifecycleResumeEffect(Unit) {
@@ -231,7 +252,7 @@ private fun PersonRow(profile: Profile, samples: Int?, busy: Boolean, onEnroll: 
 
 /** Kameravorschau, Fortschritt und Hinweis; die Vorschau gibt es nur, solange eingelernt wird. */
 @Composable
-private fun EnrollmentCard(identity: FaceIdentity, state: EnrollmentState, name: String) {
+internal fun EnrollmentCard(identity: FaceIdentity, state: EnrollmentState, name: String) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.09f)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -267,6 +288,147 @@ private fun EnrollmentCard(identity: FaceIdentity, state: EnrollmentState, name:
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PillButton(null, if (state.done) "Fertig" else "Abbrechen", highlighted = state.done, onClick = identity::cancelEnrollment)
+        }
+    }
+}
+
+/** Alle Personen in ihrer Reihenfolge; antippen öffnet die Person. */
+@Composable
+private fun HouseholdSection(profiles: ProfileStore, onOpen: (String) -> Unit, onAdd: () -> Unit) {
+    val context = LocalContext.current
+    val identity = remember { FaceIdentity.of(context) }
+    val speaker = remember { SpeakerIdentity.of(context) }
+    Section("Haushalt") {
+        if (profiles.profiles.isEmpty()) {
+            Text("Noch niemand angelegt.", fontSize = 15.sp, color = HdColors.TextSecondary)
+        } else {
+            InsetGroup {
+                profiles.profiles.forEachIndexed { i, person ->
+                    if (i > 0) GroupDivider(inset = 84.dp)
+                    Row(
+                        Modifier.fillMaxWidth().pressable(pressedScale = 0.98f) { onOpen(person.id) }.padding(horizontal = 18.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ProfileAvatar(person, 50.dp)
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(person.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                personSummary(person, person.id in identity.enrolled, person.id in speaker.enrolled),
+                                fontSize = 15.sp, color = if (person.fromDemo) HdColors.Accent else HdColors.TextSecondary,
+                            )
+                        }
+                        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(22.dp))
+                    }
+                }
+            }
+        }
+        Row { PillButton(R.drawable.ic_add, "Person hinzufügen", highlighted = true, onClick = onAdd) }
+    }
+}
+
+private fun personSummary(person: Profile, face: Boolean, voice: Boolean): String {
+    if (person.fromDemo) return "Beispielname, bitte anpassen"
+    return listOfNotNull(
+        "Hauptperson".takeIf { person.admin },
+        person.nickname.takeIf { it.isNotBlank() }?.let { "„$it“" },
+        "Gesicht".takeIf { face },
+        "Stimme".takeIf { voice },
+    ).joinToString(" · ").ifEmpty { "Noch nichts eingelernt" }
+}
+
+/** Seite einer Person: Name, Bild, Erkennung, Kalender, Rolle, Reihenfolge und Löschen. */
+@Composable
+private fun PersonDetail(person: Profile, profiles: ProfileStore, onOpen: (List<OnboardingStep>) -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val identity = remember { FaceIdentity.of(context) }
+    val speaker = remember { SpeakerIdentity.of(context) }
+    var name by remember(person.id) { mutableStateOf(person.name) }
+    var nickname by remember(person.id) { mutableStateOf(person.nickname) }
+    fun saveNames() {
+        if (name.isNotBlank()) profiles.update(person.copy(name = name, nickname = nickname))
+    }
+
+    Row(
+        Modifier.clip(CircleShape).pressable(onClick = onBack).padding(end = 16.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_chevron_left), null, tint = SetupBlue, modifier = Modifier.size(28.dp))
+        Text("Alle Personen", fontSize = 18.sp, color = SetupBlue)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ProfileAvatar(person, 96.dp, Modifier.pressable(pressedScale = 0.92f) { onOpen(listOf(OnboardingStep.Photo)) })
+        Spacer(Modifier.width(22.dp))
+        Column(Modifier.weight(1f)) {
+            Text(person.displayName, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            if (person.admin) Text("Hauptperson", fontSize = 16.sp, color = HdColors.TextSecondary)
+        }
+        PillButton(null, "Bild ändern", onClick = { onOpen(listOf(OnboardingStep.Photo)) })
+    }
+
+    Section("Name") {
+        Field(name, { name = it.take(40); saveNames() }, "Name", KeyboardType.Text)
+        Field(nickname, { nickname = it.take(24); saveNames() }, "Spitzname (optional)", KeyboardType.Text)
+        Text("So spricht HeimDash dich an, etwa in der Begrüßung.", fontSize = 13.sp, color = HdColors.TextSecondary)
+    }
+
+    Section("Erkennung") {
+        val face = identity.enrolled[person.id]
+        val voice = speaker.enrolled[person.id]
+        RecognitionRow("Gesicht", face != null, onTeach = { onOpen(listOf(OnboardingStep.Face)) }, onForget = { identity.forget(person.id) })
+        RecognitionRow("Stimme", voice != null, onTeach = { onOpen(listOf(OnboardingStep.Voice)) }, onForget = { speaker.forget(person.id) })
+    }
+
+    Section("Kalender") {
+        val count = person.calendars.size
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (count == 0) "Keine eigenen Kalender" else if (count == 1) "1 eigener Kalender" else "$count eigene Kalender",
+                fontSize = 17.sp, modifier = Modifier.weight(1f),
+            )
+            PillButton(null, "Auswählen", onClick = { onOpen(listOf(OnboardingStep.Calendars)) })
+        }
+    }
+
+    Section("Haushalt") {
+        val index = profiles.profiles.indexOfFirst { it.id == person.id }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!person.admin) PillButton(null, "Zur Hauptperson machen", onClick = { profiles.makeAdmin(person.id) })
+            if (index > 0) PillButton(R.drawable.ic_expand_less, "Nach oben", onClick = { profiles.move(person.id, -1) })
+            if (index < profiles.profiles.lastIndex) PillButton(R.drawable.ic_expand_more, "Nach unten", onClick = { profiles.move(person.id, 1) })
+        }
+        PillButton(null, "Alles noch mal durchgehen", onClick = { onOpen(OnboardingStep.entries.toList()) })
+    }
+
+    var confirm by remember(person.id) { mutableStateOf(false) }
+    Section(null) {
+        if (!confirm) {
+            Row { PillButton(null, "Person löschen", onClick = { confirm = true }) }
+        } else {
+            Text("${person.name} löschen? Bild, Gesicht und Stimme werden mit entfernt.", fontSize = 17.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.clip(CircleShape).background(HdColors.Accent).pressable { profiles.remove(person.id); onBack() }.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Text("Löschen", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
+                PillButton(null, "Abbrechen", onClick = { confirm = false })
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecognitionRow(label: String, enrolled: Boolean, onTeach: () -> Unit, onForget: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (enrolled) "Eingelernt" else "Nicht eingelernt",
+                fontSize = 15.sp, color = if (enrolled) HdColors.TileOn else HdColors.TextSecondary,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (enrolled) PillButton(null, "Löschen", onClick = onForget)
+            PillButton(null, if (enrolled) "Neu einlernen" else "Einlernen", highlighted = !enrolled, onClick = onTeach)
         }
     }
 }

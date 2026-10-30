@@ -108,6 +108,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.heimdash.R
+import de.heimdash.ui.launcher.ProfileAvatar
+import de.heimdash.assistant.wake.WakeWordEngine
+import de.heimdash.data.ProfileStore
 import de.heimdash.data.Calendars
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
@@ -126,7 +129,7 @@ import kotlinx.coroutines.delay
  * Kommt ein neuer Schritt hinzu, wird [VERSION] erhöht – dann erscheint sie genau einmal wieder.
  */
 object SetupPrefs {
-    private const val VERSION = 6
+    private const val VERSION = 7
     private const val KEY_VERSION = "setup_version"
     private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
     fun isDone(context: Context) = prefs(context).getInt(KEY_VERSION, 0) >= VERSION
@@ -243,6 +246,7 @@ private sealed interface SetupPage {
     data object HomeAssistant : SetupPage
     data object Devices : SetupPage
     data object Music : SetupPage
+    data object People : SetupPage
     data object Finish : SetupPage
 }
 
@@ -257,18 +261,21 @@ private val musicColors = listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))
  * Wird eine Freigabe erteilt, geht es von selbst weiter.
  */
 @Composable
-fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onReveal: () -> Unit = {}) {
+fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWordEngine? = null, onReveal: () -> Unit = {}) {
     // Am Ende zoomt die Einrichtung durch und gibt den Blick auf das App-Raster frei, das darunter schon geöffnet ist.
     val reveal = remember { Animatable(0f) }
     val revealScope = rememberCoroutineScope()
     val backdrop = LocalBackdrop.current
     val permissions = rememberPermissionSteps()
     val pages = remember {
-        listOf(SetupPage.Welcome, SetupPage.Language, SetupPage.Permission(0), SetupPage.HomeAssistant, SetupPage.Devices, SetupPage.Music, SetupPage.Permission(1), SetupPage.Permission(2), SetupPage.Permission(3), SetupPage.Finish)
+        listOf(SetupPage.Welcome, SetupPage.Language, SetupPage.Permission(0), SetupPage.HomeAssistant, SetupPage.Devices, SetupPage.Music, SetupPage.Permission(1), SetupPage.Permission(2), SetupPage.Permission(3), SetupPage.People, SetupPage.Finish)
     }
     var index by rememberSaveable { mutableIntStateOf(0) }
     var forward by remember { mutableStateOf(true) }
     var connecting by remember { mutableStateOf<MusicService?>(null) }
+    val context = LocalContext.current
+    val people = remember { ProfileStore.of(context) }
+    var onboarding by remember { mutableStateOf<OnboardingRequest?>(null) }
     fun goTo(next: Int) {
         forward = next > index
         index = next.coerceIn(0, pages.lastIndex)
@@ -279,6 +286,7 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onReveal: () 
         SetupPage.HomeAssistant -> HomeAssistant.configured
         SetupPage.Devices -> HomeAssistant.configured && EntityAccess.configured
         SetupPage.Music -> MusicService.entries.any { it.connected }
+        SetupPage.People -> people.profiles.isNotEmpty()
         else -> false
     }
 
@@ -288,7 +296,8 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onReveal: () 
     LaunchedEffect(index, done) {
         if (!done) seenUndone = true
         // Bei Musik kann man beide Dienste verbinden wollen, bei den Geräten viele Häkchen setzen: dort nur per Knopf weiter.
-        if (done && seenUndone && page != SetupPage.Music && page != SetupPage.Devices) {
+        // Bei den Personen kommen oft mehrere dazu: auch dort nur per Knopf weiter.
+        if (done && seenUndone && page != SetupPage.Music && page != SetupPage.Devices && page != SetupPage.People) {
             delay(700)
             goTo(index + 1)
         }
@@ -308,6 +317,8 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onReveal: () 
         }
         null -> Unit
     }
+
+    onboarding?.let { PersonOnboardingDialog(it, wake, onClose = { onboarding = null }) }
 
     Box(
         modifier
@@ -356,11 +367,12 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onReveal: () 
                 // Rechts oben geht es immer einen Schritt weiter: offene Schritte „später einrichten“, erledigte „Weiter“,
                 // vor der letzten Seite „Abschließen“. Begrüßung und Abschluss haben ihren eigenen Knopf.
                 if (page != SetupPage.Welcome && page != SetupPage.Finish) {
-                    val skippable = page is SetupPage.Permission || page == SetupPage.HomeAssistant || page == SetupPage.Devices || page == SetupPage.Music
+                    val skippable = page is SetupPage.Permission || page == SetupPage.HomeAssistant || page == SetupPage.Devices || page == SetupPage.Music || page == SetupPage.People
                     val name = when (page) {
                         is SetupPage.Permission -> permissions[page.index].title
                         SetupPage.HomeAssistant -> "Home Assistant"
                         SetupPage.Devices -> "Geräte"
+                        SetupPage.People -> "Personen"
                         else -> "Musik"
                     }
                     val label = when {
@@ -438,6 +450,32 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, onReveal: () 
                         }
                     }
                 }
+                SetupPage.People -> SetupPageLayout(
+                    icon = { IconTile(R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7)), 104.dp, done = people.profiles.isNotEmpty()) },
+                    title = "Wer wohnt hier?",
+                    description = "Jede Person bekommt ihre eigene Begrüßung, auf Wunsch mit Gesicht und Stimme.",
+                    primary = if (people.profiles.isEmpty()) "Erste Person anlegen" else "Weiter",
+                    onPrimary = { if (people.profiles.isEmpty()) onboarding = OnboardingRequest(null) else next() },
+                ) {
+                    if (people.profiles.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            InsetGroup {
+                                people.profiles.forEachIndexed { i, person ->
+                                    if (i > 0) GroupDivider(inset = 84.dp)
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        ProfileAvatar(person, 50.dp)
+                                        Spacer(Modifier.width(16.dp))
+                                        Text(person.displayName, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                        if (person.fromDemo) {
+                                            PillButton(null, "Anpassen", onClick = { onboarding = OnboardingRequest(person.id) })
+                                        }
+                                    }
+                                }
+                            }
+                            PillButton(R.drawable.ic_add, "Weitere Person", onClick = { onboarding = OnboardingRequest(null) })
+                        }
+                    }
+                }
                 SetupPage.Finish -> FinishPage(onComplete = {
                     revealScope.launch {
                         onReveal()
@@ -504,7 +542,7 @@ internal val SetupBlue = Color(0xFF7CC0FF)
 
 /** Gemeinsamer Aufbau jeder Seite: Symbol, Titel, Text, optional Inhalt, unten die Knöpfe. */
 @Composable
-private fun SetupPageLayout(
+internal fun SetupPageLayout(
     icon: @Composable () -> Unit,
     title: String,
     description: String,
@@ -921,7 +959,7 @@ internal fun AppleMusicRow() {
 
 /** Fortschritt als Punkte; der aktuelle ist breiter und hell. */
 @Composable
-private fun ProgressDots(count: Int, current: Int) {
+internal fun ProgressDots(count: Int, current: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(count) { i ->
             val width by animateDpAsState(if (i == current) 26.dp else 8.dp, spring(dampingRatio = 0.8f), label = "dot")
