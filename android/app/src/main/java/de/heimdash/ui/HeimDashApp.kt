@@ -164,6 +164,8 @@ import kotlin.math.abs
 
 /** Ohne Berührung: nach dieser Zeit schließen Apps und Panels, die Faces kommen zurück. */
 private const val ReturnAfterMs = 120_000L
+/** Mikrofon und Kamera starten erst kurz nach dem Fortsetzen, damit die Rückkehr-Animation nicht ruckelt. */
+private const val ResumeMediaDelayMs = 400L
 
 /** Ohne Berührung auf den Faces: danach dunkelt der Bildschirm gegen Einbrennen ab. */
 private const val DimAfterMs = 60_000L
@@ -348,14 +350,18 @@ private fun HeimDashContent(homePresses: Int) {
     // Wakeword: hört nur, solange HeimDash sichtbar ist (auch abgedunkelt) und der Assistent nicht selbst zuhört.
     val wake = remember { WakeWordEngine(appContext) }
     DisposableEffect(wake) { onDispose { wake.release() } }
-    LifecycleStartEffect(wake) {
-        wake.setVisible(true)
-        onStopOrDispose { wake.setVisible(false) }
-    }
-    // Zurück aus den Android-Einstellungen: Mikrofonfreigabe kann sich geändert haben.
+    // Schon beim Pausieren freigeben (Übersichts-Geste, Benachrichtigungen): onStop käme erst nach der Animation.
+    // Das Starten kommt kurz verzögert, damit es die Rückkehr-Animation nicht stört. Nach den Android-Einstellungen
+    // prüft setVisible die Mikrofonfreigabe mit.
     LifecycleResumeEffect(wake) {
-        wake.refresh()
-        onPauseOrDispose { }
+        val start = scope.launch {
+            delay(ResumeMediaDelayMs)
+            wake.setVisible(true)
+        }
+        onPauseOrDispose {
+            start.cancel()
+            wake.setVisible(false)
+        }
     }
     LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active }.collect(wake::setAssistantBusy) }
     // Sprechererkennung: bekommt die Wakeword-Äußerung aus dem Ringpuffer, kein eigener Recorder.
@@ -373,9 +379,15 @@ private fun HeimDashContent(homePresses: Int) {
 
     // Gesichtserkennung: Kamera nur, solange HeimDash sichtbar ist; abgedunkelt pausiert sie nach einer Weile.
     val identity = remember { FaceIdentity.of(appContext) }
-    LifecycleStartEffect(identity) {
-        identity.setVisible(true)
-        onStopOrDispose { identity.setVisible(false) }
+    LifecycleResumeEffect(identity) {
+        val start = scope.launch {
+            delay(ResumeMediaDelayMs)
+            identity.setVisible(true)
+        }
+        onPauseOrDispose {
+            start.cancel()
+            identity.setVisible(false)
+        }
     }
     LaunchedEffect(identity) { snapshotFlow { dimmed }.collect(identity::setDimmed) }
 
