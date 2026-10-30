@@ -127,6 +127,11 @@ data class FaceConfig(
     val cameras: List<String>? = null,
     /** Ausgeblendete feste Kacheln; ihre Plätze bekommen Geräte und Räume. */
     val hiddenTiles: Set<FaceTile> = emptySet(),
+    /**
+     * Frei angeordnete Kacheln (Reiter „Anordnen“), nur bei eigener Auswahl. Null heißt die automatische Anordnung;
+     * die erste Bearbeitung übernimmt sie als Startpunkt.
+     */
+    val arrangement: List<GridSlot>? = null,
 )
 
 // ---------------------------------------------------------------- Kameras im Face
@@ -218,7 +223,7 @@ internal fun encodeFaces(faces: List<FaceConfig>): String = faces.joinToString("
     listOfNotNull(
         f.kind.name, f.style, f.color, f.font.name,
         f.widgets.joinToString(",") { it?.name ?: "-" },
-    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles))).joinToString("|")
+    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeFaceGrid(f.arrangement))).joinToString("|")
 }
 
 /** Gegenstück zu [encodeFaces]; [newId] vergibt die Laufzeit-IDs. Null, wenn nichts Brauchbares darin steht. */
@@ -245,5 +250,6 @@ internal fun decodeFaces(raw: String, newId: () -> Long): List<FaceConfig>? = ra
         devices = devices.devices,
         cameras = decodeFaceCameras(extra),
         hiddenTiles = decodeHiddenTiles(extra),
+        arrangement = decodeFaceGrid(extra),
     )
 }.takeIf { it.isNotEmpty() }

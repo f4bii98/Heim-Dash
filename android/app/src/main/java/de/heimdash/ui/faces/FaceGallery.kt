@@ -59,6 +59,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
+import de.heimdash.data.EntityAccess
+import de.heimdash.data.FaceTile
+import de.heimdash.data.SlotKeys
+import de.heimdash.data.automaticSelection
+import de.heimdash.ui.cameras.cameraList
 import de.heimdash.R
 import de.heimdash.data.ColorAuto
 import de.heimdash.data.ColorOriginal
@@ -92,13 +98,14 @@ fun FaceContent(
     onOpenApp: (AppId) -> Unit = {},
     widgetSlot: Int? = null,
     onWidgetSlot: ((Int) -> Unit)? = null,
+    arrange: FaceArrange? = null,
 ) {
     val now by rememberNow()
     val color = resolveFaceColor(config.color, now)
     when (config.kind) {
         FaceKind.Home -> ModularFace(
             home, custom = config.customDevices, selection = config.devices, cameraIds = config.cameras, hiddenTiles = config.hiddenTiles,
-            onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
+            arrangement = config.arrangement, arrange = arrange, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
         )
         FaceKind.Widgets -> WidgetsFace(home, config.widgets, color, selected = widgetSlot, onSlot = onWidgetSlot, onOpenApp = onOpenApp)
         FaceKind.Digital -> DigitalFace(color = color, font = config.font)
@@ -139,6 +146,7 @@ fun FaceThumbnail(
     modifier: Modifier = Modifier,
     widgetSlot: Int? = null,
     onWidgetSlot: ((Int) -> Unit)? = null,
+    arrange: FaceArrange? = null,
 ) {
     val scale = minOf(size.width / screen.width, size.height / screen.height)
     Box(modifier.size(size).clip(RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
@@ -153,7 +161,7 @@ fun FaceThumbnail(
         ) {
             // Vorschauen zeigen ein Kamerabild, laden aber nicht laufend nach.
             CompositionLocalProvider(LocalCamerasLive provides false) {
-                FaceContent(config, home, widgetSlot = widgetSlot, onWidgetSlot = onWidgetSlot)
+                FaceContent(config, home, widgetSlot = widgetSlot, onWidgetSlot = onWidgetSlot, arrange = arrange)
             }
         }
     }
@@ -278,7 +286,7 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
 
 // ---------------------------------------------------------------- Editor
 
-private enum class EditTab(val label: String) { Style("STIL"), Color("FARBE"), Font("SCHRIFT"), Widgets("WIDGETS"), Devices("GERÄTE"), Cameras("KAMERAS") }
+private enum class EditTab(val label: String) { Style("STIL"), Color("FARBE"), Font("SCHRIFT"), Widgets("WIDGETS"), Devices("GERÄTE"), Cameras("KAMERAS"), Arrange("ANORDNEN") }
 
 /**
  * Anpassen-Editor wie bei HomeView: oben die Reiter, in der Mitte die Vorschau mit weißem Rahmen,
@@ -297,8 +305,25 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
         if (kind.widgets) add(EditTab.Widgets)
         if (kind.devices) add(EditTab.Devices)
         if (kind.cameras) add(EditTab.Cameras)
+        if (kind.devices) add(EditTab.Arrange)
     }
     var tab by remember { mutableStateOf(tabs.first()) }
+    // Anordnen: Wer in der Automatik etwas ändert, wechselt zur eigenen Auswahl und behält die aktuelle Anordnung.
+    val firstCamera = cameraList().firstOrNull()?.id
+    val arrange = remember(home, firstCamera) {
+        FaceArrange(
+            onChange = { slots -> draft = draft.toCustom(home).copy(arrangement = slots) },
+            onRemove = { key ->
+                val tile = SlotKeys.tile(key)
+                draft = when {
+                    tile != null -> draft.copy(hiddenTiles = draft.hiddenTiles + tile)
+                    key.startsWith(SlotKeys.CameraPrefix) ->
+                        draft.copy(cameras = (draft.cameras ?: listOfNotNull(firstCamera)) - key.removePrefix(SlotKeys.CameraPrefix))
+                    else -> draft.toCustom(home).let { it.copy(devices = it.devices - key) }
+                }.let { d -> d.copy(arrangement = d.arrangement?.filter { it.key != key }) }
+            },
+        )
+    }
     // Im Widgets-Reiter zuerst der erste freie Platz, dort will man meist etwas hinzufügen.
     var slot by remember { mutableIntStateOf(initial.widgets.indexOfFirst { it == null }.coerceAtLeast(0)) }
 
@@ -321,12 +346,17 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                 }
             }
             val devicesTab = tab == EditTab.Devices
-            val previewScale = if (devicesTab) 0.48f else 0.6f
+            val arrangeTab = tab == EditTab.Arrange
+            val previewScale = when {
+                devicesTab -> 0.48f
+                arrangeTab -> 0.72f
+                else -> 0.6f
+            }
             val preview = DpSize(screen.width * previewScale, screen.height * previewScale)
             Box(
                 Modifier
                     .align(if (devicesTab) Alignment.CenterStart else Alignment.Center)
-                    .padding(end = if (devicesTab) 0.dp else 90.dp)
+                    .padding(end = if (devicesTab || arrangeTab) 0.dp else 90.dp, bottom = if (arrangeTab) 40.dp else 0.dp)
                     .border(3.dp, Color.White, RoundedCornerShape(30.dp))
                     .padding(6.dp),
             ) {
@@ -334,9 +364,12 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                     draft, home, screen, preview,
                     widgetSlot = if (tab == EditTab.Widgets) slot else null,
                     onWidgetSlot = if (tab == EditTab.Widgets) { s -> slot = s } else null,
+                    arrange = if (arrangeTab) arrange else null,
                 )
             }
-            if (devicesTab) {
+            if (arrangeTab) {
+                ArrangeHints(draft, onShow = { t -> draft = draft.copy(hiddenTiles = draft.hiddenTiles - t) }, Modifier.align(Alignment.BottomCenter).padding(horizontal = 100.dp))
+            } else if (devicesTab) {
                 FaceDevicePicker(
                     home, draft, onChange = { draft = it },
                     Modifier
@@ -370,7 +403,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                             }
                         }
                     }
-                    EditTab.Devices -> Unit
+                    EditTab.Devices, EditTab.Arrange -> Unit
                     EditTab.Cameras -> FaceCameraPicker(draft.cameras) { draft = draft.copy(cameras = it) }
                 }
             }
@@ -398,6 +431,34 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
             }
             EditorButton(R.drawable.ic_close, "Abbrechen", Color.White.copy(alpha = 0.16f), Modifier.align(Alignment.BottomStart), onCancel)
             EditorButton(R.drawable.ic_check, "Übernehmen", Color(0xFF0A84FF), Modifier.align(Alignment.BottomEnd)) { onDone(draft) }
+        }
+    }
+}
+
+/** Aus der Automatik in die eigene Auswahl mit genau dem, was die Automatik gerade zeigt. */
+private fun FaceConfig.toCustom(home: HomeState): FaceConfig =
+    if (customDevices) this
+    else copy(customDevices = true, devices = automaticSelection(home.devices, home.rooms) { home.remote == null || EntityAccess.isAllowed(it) })
+
+/** Hinweise unter der Vorschau im Reiter „Anordnen“ und „+“ für ausgeblendete feste Kacheln. */
+@Composable
+private fun ArrangeHints(config: FaceConfig, onShow: (FaceTile) -> Unit, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            if (config.customDevices) "Lange drücken und ziehen zum Verschieben · Minus entfernt · Größe unten rechts. Geräte und Kameras kommen über GERÄTE und KAMERAS dazu."
+            else "Automatisch angeordnet. Sobald du etwas verschiebst, entfernst oder vergrößerst, wechselt das Face zu „Eigene Auswahl“ und behält diese Anordnung.",
+            fontSize = 15.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
+        )
+        val hidden = listOf(FaceTile.Clock, FaceTile.Weather, FaceTile.Date).filter { it in config.hiddenTiles }
+        if (hidden.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            hidden.forEach { t ->
+                Text(
+                    "+ ${t.label}",
+                    Modifier.pressable(pressedScale = 0.93f) { onShow(t) }.clip(CircleShape).background(Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }

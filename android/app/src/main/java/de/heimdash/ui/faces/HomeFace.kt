@@ -1,5 +1,45 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateIntOffsetAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.round
+import androidx.compose.ui.zIndex
+import de.heimdash.data.FaceRows
+import de.heimdash.data.GridPlacement
+import de.heimdash.data.GridSlot
+import de.heimdash.data.LightColor
+import de.heimdash.data.RoomEntryPrefix
+import de.heimdash.data.SlotKeys
+import de.heimdash.data.SlotType
+import de.heimdash.data.automaticSlots
+import de.heimdash.data.arrangedSlots
+import de.heimdash.data.faceSlotSpecs
+import de.heimdash.data.moveSlot
+import de.heimdash.data.placeGrid
+import de.heimdash.data.resizeSlot
+import de.heimdash.data.roomLights
+import de.heimdash.data.shrinkAll
+import de.heimdash.data.statusText
+import de.heimdash.ui.home.DeviceGlyph
+import kotlin.math.roundToInt
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -81,19 +121,24 @@ private val longDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMA
 
 // ---------------------------------------------------------------- Home-Mosaik
 
-private data class Cell(val x: Int, val y: Int, val w: Int = 1, val h: Int = 1)
-
 /** In der Demo gibt es keine Freigabe; mit Home Assistant entscheidet [EntityAccess]. */
 private fun HomeState.allows(entityId: String) = remote == null || EntityAccess.isAllowed(entityId)
 
 /**
- * Face mit fester Kachelgröße: Thermostat (2×2), Uhr, Kameras, Wetter, Datum und darauf Räume oder Geräte.
- * Die Spaltenzahl ergibt sich aus dem Seitenverhältnis, die Zeilen sind immer drei.
- * [custom] und [selection] legen die Kacheln fest (siehe [faceLayout]); was nicht mehr passt, bleibt weg.
- * [cameraIds] kommt aus der Face-Konfiguration: null heißt die erste Kamera, leer heißt keine.
- * [hiddenTiles] blendet feste Kacheln aus; ihre Plätze bekommen Räume und Geräte.
+ * Bearbeiten im Reiter „Anordnen“: Die Kacheln wackeln, lassen sich nach langem Druck ziehen, per Minus entfernen und
+ * über das Größen-Symbol umschalten. [onChange] bekommt die ganze neue Anordnung (alle Kacheln mit Position),
+ * [onRemove] den Schlüssel der entfernten Kachel (siehe [SlotKeys]).
+ */
+class FaceArrange(val onChange: (List<GridSlot>) -> Unit, val onRemove: (String) -> Unit)
+
+/**
+ * Face im Raster: drei Zeilen, die Spaltenzahl ergibt sich aus dem Seitenverhältnis. Darauf Thermostat, Uhr, Wetter,
+ * Datum, Kameras, Räume, Geräte und Szenen ([faceSlotSpecs]). Ohne gespeicherte [arrangement] (und immer in der
+ * Automatik) gilt die bisherige automatische Anordnung ([automaticSlots]), sonst Position und Größe je Kachel.
+ * Was nicht aufs Face passt, zeigt ein „+N“ statt still zu verschwinden.
  *
- * Das Layout hängt nur an IDs: Schaltet ein Licht, setzt sich nur seine Kachel neu zusammen.
+ * Das Layout hängt nur an IDs: Schaltet ein Licht, setzt sich nur seine Kachel neu zusammen. Beim Ziehen im
+ * Anordnen-Modus ([arrange]) ändert sich die Position nur in der Layoutphase.
  */
 @Composable
 fun ModularFace(
@@ -103,6 +148,8 @@ fun ModularFace(
     selection: List<String> = emptyList(),
     cameraIds: List<String>? = null,
     hiddenTiles: Set<FaceTile> = emptySet(),
+    arrangement: List<GridSlot>? = null,
+    arrange: FaceArrange? = null,
     onOpenLevel: (String) -> Unit = {},
     onOpenCamera: (String) -> Unit = {},
     onOpenApp: (AppId) -> Unit = {},
@@ -113,72 +160,262 @@ fun ModularFace(
     val layout by remember(home, custom, selection, showThermostat) {
         derivedStateOf { faceLayout(home.devices, home.rooms, home.scenes, custom, selection, showThermostat, allowed) }
     }
+    val climates by remember(home) { derivedStateOf { home.devices.filter { it.kind == DeviceKind.Climate }.mapTo(HashSet()) { it.id } } }
+    val cameras = faceCameras(cameraIds)
+    val camerasByKey = cameras.associateBy { SlotKeys.camera(it.id) }
 
     Box(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(dimens.gutter), contentAlignment = Alignment.Center) {
             val gap = dimens.gap
-            val rows = 3
+            val rows = FaceRows
             val showHeader = FaceTile.Header !in hiddenTiles
             val header = if (showHeader) 52.dp else 0.dp
             val cell = (maxHeight - gap * (rows - 1) - 24.dp - header) / rows
             val columns = ((maxWidth + gap) / (cell + gap)).toInt().coerceIn(3, 6)
             val cellW = min(cell, (maxWidth - gap * (columns - 1)) / columns)
 
-            val occupied = Array(rows) { BooleanArray(columns) }
-            fun take(c: Cell): Cell? {
-                if (c.x + c.w > columns || c.y + c.h > rows) return null
-                for (yy in c.y until c.y + c.h) for (xx in c.x until c.x + c.w) if (occupied[yy][xx]) return null
-                for (yy in c.y until c.y + c.h) for (xx in c.x until c.x + c.w) occupied[yy][xx] = true
-                return c
+            val specs = remember(layout, camerasByKey.keys, hiddenTiles, climates) {
+                faceSlotSpecs(layout, cameras.map { it.id }, hiddenTiles, climates)
             }
-            fun free(order: List<Int>) = buildList {
-                for (yy in order) for (xx in 0 until columns) if (!occupied[yy][xx]) add(Cell(xx, yy))
+            val types = remember(specs) { specs.associate { it.key to it.type } }
+            val slots = remember(specs, custom, arrangement, columns) {
+                if (custom && arrangement != null) arrangedSlots(specs, arrangement) else automaticSlots(specs, columns, rows)
             }
-            val (thermostat, items) = layout
-            val thermoCell = thermostat?.let { take(Cell(0, 0, 2, 2)) }
-            val clockCell = if (FaceTile.Clock !in hiddenTiles) take(Cell(2, 0)) else null
-            val cameras = faceCameras(cameraIds)
-            val firstCameraCell = cameras.firstOrNull()?.let { take(Cell(2, 1)) }
-            val weatherCell = when {
-                FaceTile.Weather in hiddenTiles -> null
-                columns >= 5 -> take(Cell(3, 0, 2, 1))
-                else -> take(Cell(columns - 1, 0))
-            }
-            val dateCell = if (columns >= 6 && FaceTile.Date !in hiddenTiles) take(Cell(5, 0)) else null
-            // Weitere Kameras rücken neben die erste, vor Räume und Geräte: erst mittlere Reihe, dann unten, dann oben.
-            val cameraCells = listOfNotNull(firstCameraCell) +
-                free(listOf(1, 2, 0)).take((cameras.size - 1).coerceAtLeast(0)).mapNotNull { take(it) }
-            val itemCells = free((0 until rows).toList()).zip(items)
+            val placement = remember(slots, columns) { placeGrid(slots, columns, rows) }
 
             val gridWidth = cellW * columns + gap * (columns - 1)
+            val gridHeight = cell * rows + gap * (rows - 1)
             Column {
                 // Datum und Uhrzeit über dem Mosaik, damit das Face auch als Uhr taugt
                 if (showHeader) FaceHeader(gridWidth, header, onOpenApp)
-                Box(Modifier.width(gridWidth).height(cell * rows + gap * (rows - 1))) {
+                Box(Modifier.width(gridWidth).height(gridHeight)) {
                     @Composable
-                    fun Place(c: Cell, content: @Composable (Modifier) -> Unit) {
-                        content(
-                            Modifier
-                                .offset(x = (cellW + gap) * c.x, y = (cell + gap) * c.y)
-                                .size(width = cellW * c.w + gap * (c.w - 1), height = cell * c.h + gap * (c.h - 1)),
-                        )
-                    }
-                    if (thermostat != null && thermoCell != null) Place(thermoCell) { FaceThermostat(home, thermostat, it) }
-                    clockCell?.let { c -> Place(c) { ClockTile(it) { onOpenApp(AppId.WorldClock) } } }
-                    cameraCells.zip(cameras).forEach { (c, cam) ->
-                        key(cam.id) { Place(c) { CameraTile(cam, home, it, onClick = { onOpenCamera(cam.id) }) } }
-                    }
-                    weatherCell?.let { c -> Place(c) { WeatherTile(wide = c.w > 1, modifier = it) { onOpenApp(AppId.Weather) } } }
-                    dateCell?.let { c -> Place(c) { DateTile(it) { onOpenApp(AppId.Calendar) } } }
-                    itemCells.forEach { (c, item) ->
-                        key(item.key) {
-                            Place(c) { FaceItemTile(item, home, allowed, it, onOpenLevel) }
+                    fun Content(s: GridSlot, m: Modifier) = SlotContent(
+                        s, types[s.key], camerasByKey, home, allowed, m, onOpenLevel, onOpenCamera, onOpenApp,
+                    )
+                    if (arrange == null) {
+                        placement.placed.forEach { s ->
+                            key(s.key) {
+                                Content(
+                                    s,
+                                    Modifier
+                                        .offset(x = (cellW + gap) * s.x, y = (cell + gap) * s.y)
+                                        .size(width = cellW * s.w + gap * (s.w - 1), height = cell * s.h + gap * (s.h - 1)),
+                                )
+                            }
                         }
+                        if (placement.overflow.isNotEmpty()) OverflowBadge(placement.overflow.size, Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 8.dp))
+                    } else {
+                        ArrangeGrid(placement, types, columns, rows, cellW, cell, gap, arrange) { s, m -> Content(s, m) }
+                    }
+                }
+            }
+            if (arrange != null && placement.overflow.isNotEmpty()) {
+                OverflowBanner(
+                    names = placement.overflow.map { slotName(it.key, home, camerasByKey) },
+                    onShrink = { arrange.onChange(shrinkAll(placement.placed + placement.overflow, types, columns, rows)) },
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
+            }
+        }
+    }
+}
+
+/** Was eine Kachel zeigt, nach ihrem Schlüssel und ihrer Größe. */
+@Composable
+private fun SlotContent(
+    s: GridSlot,
+    type: SlotType?,
+    cameras: Map<String, Camera>,
+    home: HomeState,
+    allowed: (String) -> Boolean,
+    modifier: Modifier,
+    onOpenLevel: (String) -> Unit,
+    onOpenCamera: (String) -> Unit,
+    onOpenApp: (AppId) -> Unit,
+) {
+    val wide = s.w > s.h
+    when {
+        s.key == SlotKeys.Clock -> ClockTile(modifier) { onOpenApp(AppId.WorldClock) }
+        s.key == SlotKeys.Weather -> WeatherTile(wide = s.w > 1, modifier = modifier) { onOpenApp(AppId.Weather) }
+        s.key == SlotKeys.Date -> DateTile(modifier) { onOpenApp(AppId.Calendar) }
+        s.key.startsWith(SlotKeys.CameraPrefix) -> cameras[s.key]?.let { cam -> CameraTile(cam, home, modifier, onClick = { onOpenCamera(cam.id) }) }
+        type == SlotType.Thermostat && s.w >= 2 && s.h >= 2 -> FaceThermostat(home, s.key, modifier)
+        type == SlotType.Room -> FaceItemTile(FaceItem.RoomLights(s.key.removePrefix(RoomEntryPrefix)), home, allowed, modifier, wide, onOpenLevel)
+        type == SlotType.Scene -> FaceItemTile(FaceItem.SceneItem(s.key), home, allowed, modifier, wide, onOpenLevel)
+        else -> FaceItemTile(FaceItem.Single(s.key), home, allowed, modifier, wide, onOpenLevel)
+    }
+}
+
+/** Anzeigename einer Kachel für Hinweise wie „passt nicht aufs Face“. */
+private fun slotName(key: String, home: HomeState, cameras: Map<String, Camera>): String = when {
+    SlotKeys.tile(key) != null -> SlotKeys.tile(key)!!.label
+    key.startsWith(SlotKeys.CameraPrefix) -> cameras[key]?.name ?: "Kamera"
+    key.startsWith(RoomEntryPrefix) -> "Raum: " + home.roomName(key.removePrefix(RoomEntryPrefix))
+    else -> home.device(key)?.name ?: home.scenes.firstOrNull { it.id == key }?.name ?: key
+}
+
+/** Zeigt auf dem Face, dass Kacheln nicht mehr passen, statt sie still wegzulassen. */
+@Composable
+private fun OverflowBadge(count: Int, modifier: Modifier) {
+    Text(
+        "+$count",
+        modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 6.dp),
+        fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@Composable
+private fun OverflowBanner(names: List<String>, onShrink: () -> Unit, modifier: Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color(0xF0302A12))
+            .padding(start = 22.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "${names.size} ${if (names.size == 1) "Kachel passt" else "Kacheln passen"} nicht: ${names.joinToString(", ")}",
+            Modifier.weight(1f, fill = false), fontSize = 18.sp, color = Color(0xFFFFE08A), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(
+            "Alle verkleinern",
+            Modifier.pressable(pressedScale = 0.93f, onClick = onShrink).clip(CircleShape).background(Color.White).padding(horizontal = 18.dp, vertical = 10.dp),
+            fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1D1D21),
+        )
+    }
+}
+
+/** Gegriffene Kachel: wo sie beim Greifen lag (px) und welche Zelle sie gerade überdeckt. */
+private data class Grab(val key: String, val origin: IntOffset)
+
+/**
+ * Raster im Anordnen-Modus wie der Bearbeitungsmodus des iPhone-Homescreens: Die Kacheln wackeln leicht,
+ * nach langem Druck folgt eine dem Finger und die anderen weichen animiert aus.
+ * Die Fingerposition steht nur in [dragOffset] und wird in `offset { }` gelesen: kein Neuaufbau pro Frame,
+ * neu zusammengesetzt wird nur, wenn die Kachel über eine andere Zelle wandert.
+ */
+@Composable
+private fun ArrangeGrid(
+    placement: GridPlacement,
+    types: Map<String, SlotType>,
+    columns: Int,
+    rows: Int,
+    cellW: Dp,
+    cell: Dp,
+    gap: Dp,
+    arrange: FaceArrange,
+    content: @Composable (GridSlot, Modifier) -> Unit,
+) {
+    val density = LocalDensity.current
+    val stepX = with(density) { (cellW + gap).toPx() }
+    val stepY = with(density) { (cell + gap).toPx() }
+    val current = placement.placed + placement.overflow
+    var grab by remember { mutableStateOf<Grab?>(null) }
+    var hover by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val dragOffset = remember { mutableStateOf(Offset.Zero) }
+    // Vorschau während des Ziehens: so sähe das Face aus, wenn man jetzt loslässt.
+    val preview = remember(current, grab, hover, columns) {
+        val g = grab
+        val h = hover
+        if (g == null || h == null) current else moveSlot(current, g.key, h.first, h.second, columns, rows)
+    }
+    val shown = remember(preview, columns) { placeGrid(preview, columns, rows) }
+    val wobble = rememberInfiniteTransition(label = "wobble").animateFloat(
+        -1f, 1f, infiniteRepeatable(tween(150), RepeatMode.Reverse), label = "wobble",
+    )
+    val latest by rememberUpdatedState(current)
+
+    shown.placed.forEachIndexed { index, s ->
+        key(s.key) {
+            val target = IntOffset((stepX * s.x).roundToInt(), (stepY * s.y).roundToInt())
+            val animated by animateIntOffsetAsState(target, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "slot")
+            val grabbed = grab?.key == s.key
+            val type = types[s.key]
+            Box(
+                Modifier
+                    .offset {
+                        val g = grab
+                        if (g != null && g.key == s.key) g.origin + dragOffset.value.round() else animated
+                    }
+                    .size(width = cellW * s.w + gap * (s.w - 1), height = cell * s.h + gap * (s.h - 1))
+                    .zIndex(if (grabbed) 1f else 0f)
+                    .graphicsLayer {
+                        if (grabbed) {
+                            scaleX = 1.06f
+                            scaleY = 1.06f
+                        } else {
+                            rotationZ = wobble.value * 0.7f * if (index % 2 == 0) 1f else -1f
+                        }
+                    },
+            ) {
+                content(s, Modifier.fillMaxSize())
+                // Deckt die Kachel ab: Antippen schaltet hier nichts, langes Drücken greift sie.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(s.key, stepX, stepY) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    val from = latest.firstOrNull { it.key == s.key } ?: return@detectDragGesturesAfterLongPress
+                                    dragOffset.value = Offset.Zero
+                                    grab = Grab(s.key, IntOffset((stepX * from.x).roundToInt(), (stepY * from.y).roundToInt()))
+                                    hover = from.x to from.y
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    val g = grab ?: return@detectDragGesturesAfterLongPress
+                                    dragOffset.value += amount
+                                    val x = ((g.origin.x + dragOffset.value.x) / stepX).roundToInt().coerceIn(0, (columns - s.w).coerceAtLeast(0))
+                                    val y = ((g.origin.y + dragOffset.value.y) / stepY).roundToInt().coerceIn(0, (rows - s.h).coerceAtLeast(0))
+                                    if (hover != x to y) hover = x to y
+                                },
+                                onDragEnd = {
+                                    val g = grab
+                                    val h = hover
+                                    if (g != null && h != null) arrange.onChange(moveSlot(latest, g.key, h.first, h.second, columns, rows))
+                                    grab = null
+                                    hover = null
+                                },
+                                onDragCancel = {
+                                    grab = null
+                                    hover = null
+                                },
+                            )
+                        },
+                )
+                if (!grabbed) {
+                    RoundBadge(
+                        Modifier.align(Alignment.TopStart).offset(x = (-12).dp, y = (-12).dp),
+                        Color(0xFFFF453A), "Entfernen", onClick = { arrange.onRemove(s.key) },
+                    ) { Box(Modifier.size(width = 20.dp, height = 4.dp).clip(CircleShape).background(Color.White)) }
+                    if (type != null && type.sizes.size > 1) {
+                        val next = type.next(s.size)
+                        RoundBadge(
+                            Modifier.align(Alignment.BottomEnd).offset(x = 12.dp, y = 12.dp),
+                            Color(0xFF3A3A3F), "Größe ${next.label}",
+                            onClick = { arrange.onChange(resizeSlot(latest, s.key, next, columns, rows)) },
+                        ) { Text(next.label, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun RoundBadge(modifier: Modifier, fill: Color, label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier
+            .size(56.dp)
+            .pressable(pressedScale = 0.85f, onClick = onClick)
+            .semantics { contentDescription = label }
+            .clip(CircleShape)
+            .background(fill)
+            .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 /** Datum und Uhrzeit als Kopfzeile. Eigene Funktion, damit der Minutentakt nur sie neu zeichnet. */
@@ -223,13 +460,19 @@ private fun FaceItemTile(
     home: HomeState,
     allowed: (String) -> Boolean,
     modifier: Modifier,
+    wide: Boolean,
     onOpenLevel: (String) -> Unit,
 ) {
     when (item) {
         is FaceItem.Single -> {
             val device by remember(home, item.id) { derivedStateOf { home.device(item.id) } }
             val d = device ?: return
-            DeviceTile(
+            if (wide) WideTile(
+                title = d.name, subtitle = "${home.roomName(d.roomId)} · ${d.statusText()}", on = d.isOn,
+                level = if (d.kind.hasLevel && d.isOn) d.level else null, accent = d.color?.let(::lightTint) ?: d.kind.color,
+                onClick = { home.toggle(d.id) }, onLongClick = { if (d.kind.hasLevel) onOpenLevel(d.id) }, modifier = modifier,
+            ) { tint, size -> DeviceGlyph(d.kind, d.isOn, tint, size, d.level) }
+            else DeviceTile(
                 device = d,
                 onToggle = { home.toggle(d.id) },
                 onOpenDetail = { if (d.kind.hasLevel) onOpenLevel(d.id) },
@@ -240,10 +483,7 @@ private fun FaceItemTile(
         is FaceItem.RoomLights -> {
             val summary by remember(home, item.roomId) { derivedStateOf { roomLightSummary(home.devices, item.roomId, allowed) } }
             val scope = rememberCoroutineScope()
-            RoomLightsTile(
-                name = home.roomName(item.roomId),
-                summary = summary,
-                onToggle = {
+            val toggle: () -> Unit = {
                     val s = summary
                     // Ein Aufruf für alle Lichter des Raums; bei Fehlern zeigt Home Assistant den echten Zustand wieder an.
                     scope.launch {
@@ -254,15 +494,23 @@ private fun FaceItemTile(
                         } catch (_: Exception) {
                         }
                     }
-                },
-                onOpen = { onOpenLevel(roomEntry(item.roomId)) },
-                modifier = modifier,
-            )
+            }
+            val open = { onOpenLevel(roomEntry(item.roomId)) }
+            val lights by remember(home, item.roomId) { derivedStateOf { roomLights(home.devices, item.roomId, allowed).filter { it.isOn } } }
+            if (wide) WideTile(
+                title = home.roomName(item.roomId), subtitle = summary.label, on = summary.anyOn,
+                level = lights.takeIf { it.isNotEmpty() }?.let { l -> l.sumOf { it.level } / l.size }, accent = DeviceKind.Light.color,
+                onClick = toggle, onLongClick = open, modifier = modifier,
+            ) { tint, size -> RoomGlyph(tint, size, if (summary.anyOn) HdColors.TileOn else HdColors.GlassFill) }
+            else RoomLightsTile(home.roomName(item.roomId), summary, toggle, open, modifier)
         }
         is FaceItem.SceneItem -> {
             val scene by remember(home, item.id) { derivedStateOf { home.scenes.firstOrNull { it.id == item.id } } }
             val s = scene ?: return
-            SceneTile(s.name, s.icon, modifier) { home.activate(s) }
+            if (wide) WideTile(s.name, "Szene", on = false, level = null, accent = Color.White, onClick = { home.activate(s) }, onLongClick = {}, modifier = modifier) { tint, size ->
+                Icon(painterResource(s.icon), contentDescription = null, tint = tint, modifier = Modifier.size(size))
+            }
+            else SceneTile(s.name, s.icon, modifier) { home.activate(s) }
         }
     }
 }
@@ -288,20 +536,76 @@ private fun RoomLightsTile(name: String, summary: RoomLightSummary, onToggle: ()
     ) {
         val unit = maxWidth.value / 160f
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 10.dp)) {
-            Box(Modifier.size((48 * unit).dp)) {
-                Icon(painterResource(R.drawable.ic_home), contentDescription = "Raum", tint = iconTint, modifier = Modifier.fillMaxSize())
-                // Kleine Glühbirne unten rechts: der Schalter gilt den Lichtern dieses Raums.
-                Icon(
-                    painterResource(R.drawable.ic_lightbulb), contentDescription = null, tint = iconTint,
-                    modifier = Modifier.align(Alignment.BottomEnd).offset(x = (8 * unit).dp, y = (4 * unit).dp).size((22 * unit).dp)
-                        .clip(CircleShape).background(fill).padding((2 * unit).dp),
-                )
-            }
+            RoomGlyph(iconTint, (48 * unit).dp, fill)
             Spacer(Modifier.height((10 * unit).dp))
             Text(name, color = title, fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Text(summary.label, color = sub, fontSize = (15 * unit).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
     }
+}
+
+/** Haus mit kleiner Glühbirne unten rechts: der Schalter gilt den Lichtern dieses Raums. */
+@Composable
+private fun RoomGlyph(tint: Color, size: Dp, behind: Color) {
+    Box(Modifier.size(size)) {
+        Icon(painterResource(R.drawable.ic_home), contentDescription = "Raum", tint = tint, modifier = Modifier.fillMaxSize())
+        Icon(
+            painterResource(R.drawable.ic_lightbulb), contentDescription = null, tint = tint,
+            modifier = Modifier.align(Alignment.BottomEnd).offset(x = size / 6, y = size / 12).size(size * 0.46f)
+                .clip(CircleShape).background(behind).padding(size / 24),
+        )
+    }
+}
+
+/**
+ * Breite Kachel (2×1) für Geräte, Räume und Szenen: Symbol links, Name und Zustand daneben, bei dimmbaren Lichtern
+ * unten ein Helligkeitsbalken. Antippen schaltet, langes Drücken öffnet den Regler.
+ */
+@Composable
+private fun WideTile(
+    title: String,
+    subtitle: String,
+    on: Boolean,
+    level: Int?,
+    accent: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier,
+    glyph: @Composable (Color, Dp) -> Unit,
+) {
+    val fill by animateColorAsState(if (on) HdColors.TileOn else HdColors.GlassFill, tween(220), label = "fill")
+    val titleColor by animateColorAsState(if (on) HdColors.TextOnLight else HdColors.TextPrimary, tween(220), label = "title")
+    val sub by animateColorAsState(if (on) HdColors.TextOnLightSecondary else HdColors.TextSecondary, tween(220), label = "sub")
+    val tint by animateColorAsState(if (on) accent else Color.White, tween(220), label = "icon")
+    BoxWithConstraints(
+        modifier
+            .pressable(pressedScale = 0.96f, onLongClick = onLongClick, onClick = onClick)
+            .glass(RoundedCornerShape(LocalDimens.current.tileRadius), fill),
+    ) {
+        val unit = maxHeight.value / 160f
+        Row(Modifier.fillMaxSize().padding(horizontal = (22 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
+            glyph(tint, (56 * unit).dp)
+            Spacer(Modifier.width((18 * unit).dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = titleColor, fontSize = (22 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, color = sub, fontSize = (17 * unit).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (level != null) {
+            Box(
+                Modifier.align(Alignment.BottomStart).padding(horizontal = (22 * unit).dp, vertical = (18 * unit).dp)
+                    .fillMaxWidth().height((8 * unit).dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.1f)),
+            ) {
+                Box(Modifier.fillMaxWidth(level / 100f).fillMaxHeight().clip(CircleShape).background(accent))
+            }
+        }
+    }
+}
+
+/** Anzeigefarbe einer Lichtfarbe auf Kacheln. */
+private fun lightTint(c: LightColor): Color = when (c) {
+    is LightColor.Hs -> Color.hsv(c.hue.coerceIn(0f, 360f), (c.saturation / 100f).coerceIn(0f, 1f), 1f)
+    is LightColor.White -> DeviceKind.Light.color
 }
 
 @Composable
@@ -330,6 +634,25 @@ private fun ClockTile(modifier: Modifier, onClick: () -> Unit) {
         modifier.pressable(pressedScale = 0.95f, onClick = onClick).glass(RoundedCornerShape(LocalDimens.current.tileRadius)),
         contentAlignment = Alignment.Center,
     ) {
+        if (maxWidth > maxHeight * 1.5f) {
+            val h = maxHeight.value
+            // Breit: Zifferblatt links, Uhrzeit und Datum daneben.
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                ClockDial(Modifier.fillMaxHeight().aspectRatio(1f).padding(14.dp), showSeconds = true)
+                Column(Modifier.weight(1f).padding(end = 18.dp)) {
+                    Text(
+                        now.format(timeFormat), fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        fontSize = (h * 0.3f).sp, lineHeight = (h * 0.32f).sp,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                    Text(
+                        now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN) + ", ${now.dayOfMonth}.",
+                        fontSize = (h * 0.1f).sp, color = HdColors.Accent, fontWeight = FontWeight.Bold, maxLines = 1,
+                    )
+                }
+            }
+            return@BoxWithConstraints
+        }
         // Wochentag und Tag im unteren Teil des Zifferblatts, wie eine Komplikation
         Text(
             now.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN).removeSuffix(".").uppercase(Locale.GERMAN) + " ${now.dayOfMonth}",
@@ -379,7 +702,7 @@ private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) 
     val weather = WeatherService.current(now)
     BoxWithConstraints(modifier.pressable(pressedScale = 0.96f, onClick = onClick).glass(RoundedCornerShape(LocalDimens.current.tileRadius)).padding(20.dp)) {
         // Platz für „Zuhause“ (~24 dp), die zwei Zeilen unten (~44 dp) und mindestens 8 dp Luft dazwischen.
-        val temp = minOf(if (wide) 64f else 48f, (maxHeight.value - 24f - 44f - 8f) * 0.95f, maxWidth.value * 0.5f).coerceAtLeast(20f).sp
+        val temp = minOf(if (maxHeight > 300.dp) 110f else if (wide) 64f else 48f, (maxHeight.value - 24f - 44f - 8f) * 0.95f, maxWidth.value * 0.5f).coerceAtLeast(20f).sp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
