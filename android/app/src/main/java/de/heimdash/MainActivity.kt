@@ -52,8 +52,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Stand eine andere App im Vordergrund? Dann ist ein Home-Intent eine Rückkehr und kein Home-Druck. */
+    private var stopped = true
+
+    override fun onStop() {
+        super.onStop()
+        stopped = true
+    }
+
     override fun onResume() {
         super.onResume()
+        stopped = false
         // Die Kalender-Freigabe kann sich inzwischen geändert haben, z. B. in den Android-Einstellungen.
         Calendars.refresh()
         de.heimdash.data.TabletAudio.restore()
@@ -74,10 +83,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (intent.getBooleanExtra(AppUpdate.EXTRA_OPEN_UPDATE, false)) AppUpdate.openRequests++
         if (TimerAlarm.onAlarmIntent(intent)) return
-        // Aus einer anderen App zurück: HeimDash bleibt, wo es war. Schon vorne: zurück zu den Faces.
-        // Android pausiert vor onNewIntent kurz, daher wie im System-Launcher über Fensterfokus und Flag prüfen.
+        // Aus einer anderen App zurück: HeimDash bleibt, wo es war. Schon vorne: einen Schritt Richtung Faces.
+        // Die Home-Geste nimmt dem Fenster vorher den Fokus, daher zählt nur, ob HeimDash dazwischen gestoppt war.
         val broughtToFront = intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT != 0
-        if (intent.hasCategory(Intent.CATEGORY_HOME) && hasWindowFocus() && !broughtToFront) {
+        if (intent.hasCategory(Intent.CATEGORY_HOME) && !stopped && !broughtToFront) {
             homePresses.intValue++
         }
     }

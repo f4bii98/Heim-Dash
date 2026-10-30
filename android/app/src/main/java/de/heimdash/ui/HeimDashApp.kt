@@ -423,6 +423,8 @@ private fun HeimDashContent(homePresses: Int) {
     // Home-Knopf bei geöffnetem HeimDash: alles schließen, zurück zu den Faces.
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
+        // Wie bei Apple: aus einer App erst zum Startbildschirm, von dort zu den Faces.
+        val inApp = launcherVisible && (openApp != null || pickingApps)
         pickingApps = false
         customizing = null
         addingFace = false
@@ -431,7 +433,7 @@ private fun HeimDashContent(homePresses: Int) {
         editingFaces = false
         levelId = null
         openApp = null
-        launcher.settle(0f)
+        if (!inApp) launcher.settle(0f)
     }
 
     BackHandler(enabled = overlayOpen || ringing || levelId != null || panelVisible || editingFaces || openApp != null || launcherVisible) {
