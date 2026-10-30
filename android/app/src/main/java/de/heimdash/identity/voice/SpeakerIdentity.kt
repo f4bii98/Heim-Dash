@@ -153,7 +153,7 @@ class SpeakerIdentity private constructor(context: Context) {
         enrollment = VoiceEnrollmentState(profileId, 0, s.sentences.size, s.current)
     }
 
-    /** Aufnahme des aktuellen Satzes; endet nach [VoiceEnrollmentSession.MaxSeconds] oder mit [finishRecording]. */
+    /** Aufnahme des aktuellen Satzes; endet nach dem Satz ([EndOfSpeech]), nach [VoiceEnrollmentSession.MaxSeconds] oder mit [finishRecording]. */
     fun startRecording() {
         val state = enrollment ?: return
         val engine = wake ?: return
@@ -161,6 +161,8 @@ class SpeakerIdentity private constructor(context: Context) {
         recorded = 0
         level = 0f
         enrollment = state.copy(recording = true, message = null)
+        // Ist der Satz gesprochen, endet die Aufnahme nach kurzer Stille von selbst.
+        val end = EndOfSpeech()
         engine.capture { samples, count ->
             val n = minOf(count, recording.size - recorded)
             if (n > 0) {
@@ -169,7 +171,7 @@ class SpeakerIdentity private constructor(context: Context) {
             }
             capturedLevel = audioLevel(samples, count)
             main.post(publishLevel)
-            if (recorded >= recording.size) main.post(stopRecording)
+            if (recorded >= recording.size || end.offer(samples, count)) main.post(stopRecording)
         }
         main.postDelayed(stopRecording, VoiceEnrollmentSession.MaxSeconds * 1_000L + 300)
     }

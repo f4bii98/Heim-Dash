@@ -31,19 +31,21 @@ class EnrollmentSession(
 
     /**
      * Ein gutes, einzelnes Gesicht mit Kopfdrehung [yaw] in Grad. Übernimmt es, wenn es zum aktuellen Schritt passt
-     * und sich von den bisherigen Aufnahmen unterscheidet. [embedding] wird kopiert.
+     * und sich von den bisherigen Aufnahmen unterscheidet. [embedding] wird kopiert. Mit [force] (Auslöser von Hand)
+     * zählt jedes Gesicht als Aufnahme des aktuellen Schritts, nur fast gleiche Bilder nicht.
      */
-    fun offer(embedding: FloatArray, yaw: Float, nowMs: Long): Boolean {
+    fun offer(embedding: FloatArray, yaw: Float, nowMs: Long, force: Boolean = false): Boolean {
         if (done) return false
-        if (lastAt != Long.MIN_VALUE && nowMs - lastAt < minSpacingMs) return false
+        if (!force && lastAt != Long.MIN_VALUE && nowMs - lastAt < minSpacingMs) return false
         val current = step
-        val fits = when (current) {
+        val fits = force || when (current) {
             EnrollStep.Frontal -> abs(yaw) <= FrontalYaw
             EnrollStep.Side, EnrollStep.OtherSide -> abs(yaw) in SideYaw && (if (yaw < 0) left < PerSide else right < PerSide)
             EnrollStep.Done -> false
         }
         if (!fits) return false
-        if (samples.any { FaceVectors.cosine(it, embedding) > maxSimilarity }) return false
+        val similar = if (force) ForcedMaxSimilarity else maxSimilarity
+        if (samples.any { FaceVectors.cosine(it, embedding) > similar }) return false
         samples += embedding.copyOf()
         lastAt = nowMs
         if (current == EnrollStep.Side || current == EnrollStep.OtherSide) if (yaw < 0) left++ else right++
@@ -57,6 +59,8 @@ class EnrollmentSession(
         private const val FrontalFirst = 3
         private const val PerSide = 2
         private const val FrontalYaw = 12f
+        /** Beim Auslöser von Hand nur echte Doppel verwerfen. */
+        private const val ForcedMaxSimilarity = 0.995f
         private val SideYaw = 8f..32f
     }
 }

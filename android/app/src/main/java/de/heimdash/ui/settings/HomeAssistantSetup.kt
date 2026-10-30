@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import de.heimdash.ui.components.LocalReducedMotion
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -75,6 +76,20 @@ import kotlinx.coroutines.launch
  * Benutzername und Passwort anmelden – wie in der Home-Assistant-App. Wer lieber ein
  * langlebiges Token aus dem Profil nutzt, kann auf „Mit Token“ umschalten.
  */
+/** Verbundenes Home Assistant: „Home · verbunden · URL“ und darunter „Trennen“, zentriert. */
+@Composable
+internal fun HomeAssistantStatus() {
+    val creds = HomeAssistant.credentials ?: return
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(
+            "${HomeAssistant.locationName ?: "Home"} · ${HomeAssistant.status.label} · ${creds.url.removePrefix("https://").removePrefix("http://")}",
+            fontSize = 16.sp, color = statusColor(HomeAssistant.status), textAlign = TextAlign.Center,
+        )
+        if (HomeAssistant.status == HaStatus.AuthFailed) Text("Bitte trennen und neu anmelden.", fontSize = 15.sp, color = HdColors.TextSecondary)
+        PillButton(R.drawable.ic_close, "Trennen", onClick = HomeAssistant::disconnect)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeAssistantConnect(modifier: Modifier = Modifier) {

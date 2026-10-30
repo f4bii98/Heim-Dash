@@ -58,4 +58,15 @@ class EnrollmentSessionTest {
         v[0] = 0f
         assertEquals(1f, s.samples().single()[0], 0f)
     }
+
+    @Test
+    fun manualCaptureIgnoresPoseButNotDuplicates() {
+        val s = EnrollmentSession("anna")
+        // Kopf schief: automatisch nicht, von Hand schon, auch ohne Mindestabstand.
+        assertFalse(s.offer(distinct(0), 25f, 0))
+        assertTrue(s.offer(distinct(0), 25f, 1, force = true))
+        assertFalse("dasselbe Bild nicht doppelt", s.offer(distinct(0), 25f, 2, force = true))
+        assertTrue(s.offer(distinct(1), 25f, 3, force = true))
+        assertEquals(2, s.count)
+    }
 }

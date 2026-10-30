@@ -240,7 +240,8 @@ fun AppGrid(
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(end = padX - 8.dp, top = padTop)
-                        .pressable(pressedScale = 0.9f) { choosingProfile = true },
+                        // Mit nur einer Person gibt es nichts zu wechseln.
+                        .then(if (profiles.profiles.any { it.id != profiles.active.id }) Modifier.pressable(pressedScale = 0.9f) { choosingProfile = true } else Modifier),
                 )
                 Box(
                     Modifier

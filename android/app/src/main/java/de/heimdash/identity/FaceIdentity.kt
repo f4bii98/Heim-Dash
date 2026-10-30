@@ -179,13 +179,46 @@ class FaceIdentity private constructor(private val context: Context) {
     fun startEnrollment(profileId: String) {
         analyzer.session = EnrollmentSession(profileId)
         enrollment = EnrollmentState(profileId, 0, EnrollmentSession.DefaultTarget, EnrollStep.Frontal.hint)
+        problem = null
+        enrollFrames = 0
+        enrollRetried = false
+        main.removeCallbacks(enrollWatchdog)
+        main.postDelayed(enrollWatchdog, EnrollWatchdogMs)
         refresh()
     }
 
     fun cancelEnrollment() {
+        main.removeCallbacks(enrollWatchdog)
         analyzer.session = null
         enrollment = null
         refresh()
+    }
+
+    /** Das nächste brauchbare Gesicht übernehmen, auch wenn Kopfhaltung oder Abstand zur letzten Aufnahme nicht passen. */
+    fun captureNow() {
+        analyzer.forceNext = true
+    }
+
+    /** Ausgewertete Bilder seit Beginn des Einlernens; bleibt es bei 0, kommt kein Bild an. */
+    private var enrollFrames = 0
+    private var enrollRetried = false
+    private val enrollWatchdog = object : Runnable {
+        override fun run() {
+            val current = enrollment ?: return
+            if (current.done || enrollFrames > 0) return
+            when {
+                !cameraAllowed() -> problem = "Kamera ist nicht freigegeben"
+                !model.isReady() -> problem = "Gesichtsmodell fehlt"
+                !visible || held -> problem = "Kamera ist gerade belegt"
+                // Einmal neu binden, falls die Kamera beim Wechsel aus der Fotoaufnahme hängen geblieben ist.
+                !enrollRetried -> {
+                    enrollRetried = true
+                    bind(Mode.Enroll, force = true)
+                    main.postDelayed(this, EnrollWatchdogMs)
+                }
+                else -> problem = "Die Kamera liefert kein Bild"
+            }
+        }
     }
 
     /** Vorlage eines Profils löschen. */
@@ -310,6 +343,8 @@ class FaceIdentity private constructor(private val context: Context) {
     private fun onEnrollProgress(session: EnrollmentSession, hint: String) {
         val current = enrollment ?: return
         if (current.profileId != session.profileId || analyzer.session !== session) return
+        enrollFrames++
+        if (problem == "Die Kamera liefert kein Bild") problem = null
         if (session.done) {
             store.put(session.profileId, session.samples())
             analyzer.session = null
@@ -334,6 +369,7 @@ class FaceIdentity private constructor(private val context: Context) {
         @Volatile var matcher = FaceMatcher(settings.strictness.threshold)
         @Volatile var templates: List<FaceTemplate> = store.templates.values.toList()
         @Volatile var session: EnrollmentSession? = null
+        @Volatile var forceNext = false
 
         private val detector by lazy {
             FaceDetection.getClient(
@@ -410,17 +446,21 @@ class FaceIdentity private constructor(private val context: Context) {
                 else -> prepare(faces[0], proxy, rotation) ?: run {
                     val model = embedderOrNull() ?: return
                     model.embed(aligner.tensor, embedding)
-                    active.offer(embedding, faces[0].headEulerAngleY, now)
+                    val force = forceNext
+                    if (active.offer(embedding, faces[0].headEulerAngleY, now, force) && force) forceNext = false
                     active.step.hint
                 }
             }
-            if (hint != lastHint || active.done || active.count != lastCount) {
+            // Jede neue Sitzung meldet sich mit dem ersten Bild, damit der Watchdog sieht, dass Bilder ankommen.
+            if (active !== lastSession || hint != lastHint || active.done || active.count != lastCount) {
+                lastSession = active
                 lastHint = hint
                 lastCount = active.count
                 main.post { onEnrollProgress(active, hint) }
             }
         }
         private var lastCount = 0
+        private var lastSession: EnrollmentSession? = null
 
         /** Prüft Qualität, richtet aus und tastet ab. Gibt einen Hinweis zurück, wenn das Gesicht nicht taugt. */
         private fun prepare(face: Face, proxy: ImageProxy, rotation: Int): String? {
@@ -486,6 +526,8 @@ class FaceIdentity private constructor(private val context: Context) {
         private const val PauseWhenDimmedMs = 2 * 60_000L
         /** Ältere Bilder zählen für den Identitätskontext nicht mehr. */
         private const val PresenceMaxAgeMs = 2_000L
+        /** So lange darf das Einlernen ohne ein einziges ausgewertetes Bild laufen. */
+        private const val EnrollWatchdogMs = 5_000L
 
         // Qualitätsgrenzen als Startwerte für ein Bild von etwa 640×480.
         private const val MinFaceWidth = 80

@@ -10,7 +10,12 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -98,6 +103,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import de.heimdash.assistant.AssistantCoordinator
+import de.heimdash.data.HouseholdProfile
+import de.heimdash.data.Profile
+import de.heimdash.data.ProfileStore
+import de.heimdash.identity.ConversationIdentity
+import de.heimdash.ui.launcher.ProfileAvatar
 import de.heimdash.assistant.AssistantState
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.ui.components.Backdrop
@@ -240,6 +250,12 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
     }
     // Schließt das Overlay, endet auch die Aufnahme; nichts läuft im Hintergrund weiter.
     DisposableEffect(assistant) { onDispose { assistant.cancel() } }
+    val people = remember { ProfileStore.of(context) }
+    val speaker = when (val who = assistant.identity) {
+        is ConversationIdentity.Identified -> people.byId(who.profileId)
+        is ConversationIdentity.Uncertain -> HouseholdProfile.takeIf { people.profiles.isNotEmpty() }
+        null -> null
+    }
     // Die Lautstärke ändert sich viele Male pro Sekunde. Sie geht nur an die Perle, der Rest sieht den
     // Zustand ohne sie und komponiert dadurch nicht bei jedem Pegel neu.
     val state by remember(assistant) {
@@ -305,6 +321,7 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
         )
         VoiceCapsule(
             state = state,
+            speaker = speaker,
             animate = !reducedMotion,
             onTap = ::onTap,
             onChoose = assistant::choose,
@@ -553,6 +570,8 @@ private fun AssistantState.textKey(title: String): String = when (this) {
 @Composable
 private fun VoiceCapsule(
     state: AssistantState,
+    /** Mit wem HeimDash spricht; das Haus heißt: nur allgemeine Befehle, nichts Persönliches. */
+    speaker: Profile?,
     animate: Boolean,
     onTap: () -> Unit,
     onChoose: (Interpretation.Option) -> Unit,
@@ -578,6 +597,9 @@ private fun VoiceCapsule(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            AnimatedVisibility(speaker != null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+                speaker?.let { ProfileAvatar(it, 40.dp) }
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (waiting) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
