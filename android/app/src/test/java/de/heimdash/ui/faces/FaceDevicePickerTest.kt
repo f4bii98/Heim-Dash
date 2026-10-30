@@ -48,4 +48,11 @@ class FaceDevicePickerTest {
         assertEquals(listOf("Küche" to listOf("switch.kaffee")), entries(PickFilter.All, "kaffee"))
         assertEquals(listOf("Wohnzimmer" to listOf("room:living", "light.decke", "climate.wohnzimmer", "cover.rollladen")), entries(PickFilter.All, "wohn"))
     }
+
+    @Test fun roomEntryNamesTheRoomAndItsLights() {
+        val room = pickerGroups(devices, rooms, scenes, PickFilter.Rooms, "", allowed).single().entries.single()
+        assertEquals("Raum: Wohnzimmer", room.title)
+        assertEquals("1 Licht", room.subtitle)
+        assertEquals("Alle 5 Lichter", roomPick("kitchen", "Küche", 5).subtitle)
+    }
 }

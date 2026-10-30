@@ -121,7 +121,7 @@ internal fun pickerGroups(
         val entries = buildList {
             if (room.id in lit && filter in setOf(PickFilter.All, PickFilter.Rooms, PickFilter.Lights) && matches(room.name, "Lichter", "Raum")) {
                 val count = roomLights(devices, room.id, allowed).size
-                add(PickEntry(roomEntry(room.id), "Alle Lichter", "Raum-Hauptschalter · $count ${if (count == 1) "Licht" else "Lichter"}", DeviceKind.Light))
+                add(roomPick(room.id, room.name, count))
             }
             if (filter != PickFilter.Rooms && filter != PickFilter.Scenes) inRoom
                 .filter { filter == PickFilter.All || it.kind in filter.kinds }
@@ -138,12 +138,18 @@ internal fun pickerGroups(
     return roomGroups + listOfNotNull(sceneGroup)
 }
 
+/** Raum-Hauptschalter wie auf der Face-Kachel: Haus-Symbol, „Raum: Küche“ und „Alle 5 Lichter“. */
+internal fun roomPick(roomId: String, name: String, lights: Int) = PickEntry(
+    roomEntry(roomId), "Raum: $name", if (lights == 1) "1 Licht" else "Alle $lights Lichter", DeviceKind.Light, R.drawable.ic_home,
+)
+
 /** Name und Untertitel eines gewählten Eintrags für die Liste „Auf dem Face“. */
 private fun HomeState.describe(entry: String): PickEntry {
     if (entry.startsWith(RoomEntryPrefix)) {
         val roomId = entry.removePrefix(RoomEntryPrefix)
         val name = rooms.firstOrNull { it.id == roomId }?.name
-        return PickEntry(entry, name ?: "Raum", if (name != null) "Alle Lichter" else "Gerade nicht verfügbar", DeviceKind.Light)
+            ?: return PickEntry(entry, "Raum", "Gerade nicht verfügbar", DeviceKind.Light, R.drawable.ic_home)
+        return roomPick(roomId, name, roomLights(devices, roomId).size)
     }
     device(entry)?.let { return PickEntry(entry, it.name, "${roomName(it.roomId)} · ${it.kind.label}", it.kind) }
     scenes.firstOrNull { it.id == entry }?.let { return PickEntry(entry, it.name, "Szene", null, it.icon) }
