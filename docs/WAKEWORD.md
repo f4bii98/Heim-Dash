@@ -11,6 +11,20 @@ Stand 28.10.2026. Umsetzung von Schritt 3 aus dem [KI- und Sprachplan](AI-VOICE-
 - Es läuft nur, solange HeimDash sichtbar ist (`onStart`/`onStop`), auch abgedunkelt. Ohne Mikrofonfreigabe bleibt es aus, und die Einstellungen zeigen einen Hinweis.
 - In Bereitschaft wird nur auf dem Gerät gerechnet. Im RAM liegen nur die letzten 110 ms Audio für das Melspektrogramm, nichts wird gespeichert oder gesendet.
 
+## In einem Satz sprechen
+
+„Hey Jarvis, mach das Licht im Wohnzimmer an“ geht ohne Pause:
+
+- Nach dem Treffer läuft der Wakeword-Recorder weiter. Er schreibt 500 ms Vorlauf aus dem RAM-Ringpuffer und danach das Live-Audio in eine Pipe (`WakeAudioFeed`).
+- Androids On-Device-Erkenner bekommt die Leseseite per `RecognizerIntent.EXTRA_AUDIO_SOURCE` (ab Android 13; 16 kHz, Mono, PCM 16 Bit). Er startet sofort beim Treffer, das Overlay öffnet parallel. So bleibt es bei einem Recorder, und was während des Starts gesagt wird, steht schon in der Pipe.
+- Kein Startton bei diesem Weg, weil er mit aufgenommen würde. Musik wird trotzdem abgesenkt.
+- `stripWakeWord` entfernt das Wakeword am Anfang des Transkripts, auch leicht falsch erkannt („He Jervis“, „Hi Travis“).
+- **Rückfall:** Lehnt der Erkenner die fremde Quelle ab oder bleibt nach dem Entfernen nichts übrig („Hey Jarvis“ … Pause), gibt der Recorder das Mikrofon frei, und es wird normal mit Startton weiter zugehört. Vor Android 13 gilt immer der normale Weg.
+- **Warum nicht sherpa-onnx-ASR:** Das würde ein weiteres deutsches Streaming-Modell (rund 100 MB und mehr), einen eigenen Download und eine neue Erkennungsqualität bedeuten. Der Systemerkenner bleibt die bisherige, schon geprüfte Erkennung. Die Pipe-Quelle ist eine offizielle API. Ob der Erkenner auf dem Honor Pad sie annimmt, zeigt das Log.
+- **Messen:** `adb logcat -s VoiceTiming WakeWord` zeigt „Erkenner bereit“, „Erstes Teilergebnis“ und „Endergebnis“ jeweils in ms ab dem Treffer sowie die Ladezeit der Modelle.
+
+Der Schalter springt sofort um. Modelle laden auf einem Hintergrund-Thread mit niedriger Priorität, erst die Aufnahme läuft mit Audio-Priorität. Darunter steht der Zustand: „Modell wird geladen …“, „Wird vorbereitet …“ oder „Hört zu“.
+
 ## Pipeline
 
 16 kHz Mono, PCM 16 Bit, `AudioSource.VOICE_RECOGNITION`, 80-ms-Frames (1280 Samples):

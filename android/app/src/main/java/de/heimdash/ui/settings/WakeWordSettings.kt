@@ -80,11 +80,21 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
         Segmented(listOf("Aus", "An"), if (on) 1 else 0, onSelect = { index ->
             val enable = index == 1
             if (enable && !micAllowed) return@Segmented
-            if (enable && !ready) download { wake.update(wake.settings.copy(enabled = true)) }
-            else wake.update(settings.copy(enabled = enable))
+            // Sofort umschalten; Laden und Vorbereiten laufen im Hintergrund und zeigen sich darunter.
+            wake.update(settings.copy(enabled = enable))
+            if (enable && !ready) download { wake.refresh() }
         })
         if (!micAllowed) {
             Text("Braucht das Mikrofon. Erlaube es oben unter „Mikrofon“.", fontSize = 15.sp, color = HdColors.Accent)
+        } else if (on) {
+            val (text, ok) = when {
+                downloading != null -> "Modell wird geladen …" to null
+                failed -> "Modell fehlt, unten erneut laden" to false
+                wake.listening -> "Hört zu" to true
+                wake.preparing -> "Wird vorbereitet …" to null
+                else -> "Pausiert, solange die Sprachsteuerung läuft" to null
+            }
+            Text(text, fontSize = 15.sp, color = if (ok == false) HdColors.Accent else HdColors.TextSecondary)
         }
     }
 
