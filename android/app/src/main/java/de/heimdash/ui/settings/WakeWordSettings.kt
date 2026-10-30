@@ -1,5 +1,6 @@
 package de.heimdash.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -25,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.assistant.wake.WakeSensitivity
@@ -37,7 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-/** Wakeword: an/aus, Wort, Empfindlichkeit, Modelle laden und ein Test mit Pegel- und Erkennungsanzeige. */
+/** Wakeword: Schalter, bei Bedarf Modellstatus; eingeschaltet Wort, Empfindlichkeit und Test mit Pegelanzeige. */
 @Composable
 internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks: Int) {
     val scope = rememberCoroutineScope()
@@ -70,127 +71,94 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
         }
     }
 
-    Section("Wakeword") {
-        Text(
-            "Startet die Sprachsteuerung ohne Berühren, solange HeimDash zu sehen ist, auch abgedunkelt. " +
-                "Erkannt wird auf dem Tablet; bis zum Wakeword geht kein Ton ins Internet.",
-            fontSize = 15.sp, color = HdColors.TextSecondary,
-        )
-        val on = settings.enabled && micAllowed
-        Segmented(listOf("Aus", "An"), if (on) 1 else 0, onSelect = { index ->
-            val enable = index == 1
-            if (enable && !micAllowed) return@Segmented
-            // Sofort umschalten; Laden und Vorbereiten laufen im Hintergrund und zeigen sich darunter.
-            wake.update(settings.copy(enabled = enable))
-            if (enable && !ready) download { wake.refresh() }
-        })
-        if (!micAllowed) {
-            Text("Braucht das Mikrofon. Erlaube es oben unter „Mikrofon“.", fontSize = 15.sp, color = HdColors.Accent)
-        } else if (on) {
-            val (text, ok) = when {
-                downloading != null -> "Modell wird geladen …" to null
-                failed -> "Modell fehlt, unten erneut laden" to false
-                wake.listening -> "Hört zu" to true
-                wake.preparing -> "Wird vorbereitet …" to null
-                else -> "Pausiert, solange die Sprachsteuerung läuft" to null
-            }
-            Text(text, fontSize = 15.sp, color = if (ok == false) HdColors.Accent else HdColors.TextSecondary)
-        }
-    }
-
-    Section("Wort") {
-        InsetGroup {
-            WakeWord.entries.forEachIndexed { i, word ->
-                if (i > 0) GroupDivider()
-                ChoiceRow(
-                    "„${word.label}“", if (word == WakeWord.HeyJarvis) "Standard" else "",
-                    selected = word == settings.word,
-                    onClick = {
-                        if (word != settings.word) {
-                            wake.update(settings.copy(word = word))
-                            // Eingeschaltet, aber das neue Wort fehlt noch: gleich laden.
-                            if (settings.enabled && !wake.store.isReady(word)) download { wake.refresh() }
-                        }
-                    },
-                )
-            }
-        }
-        val progress = downloading
-        val (status, ok) = when {
-            progress != null -> "Wird geladen … ${(progress * 100).toInt()} %" to null
-            ready -> "Auf dem Tablet" to true
-            failed -> "Laden fehlgeschlagen" to false
-            else -> "Noch nicht geladen (${megabytes(wake.store.missingBytes(settings.word))})" to false
-        }
-        StatusRow("Modell", status, ok) {
-            PillButton(null, if (failed) "Erneut laden" else "Laden", highlighted = true, onClick = {
-                download { wake.refresh() }
-            })
-        }
-        Text(
-            "Die Modelle stammen von openWakeWord und werden einmalig von GitHub geladen. Sie sind nur für private, " +
-                "nicht kommerzielle Nutzung freigegeben (CC BY-NC-SA 4.0). Die Wörter sind englisch trainiert.",
-            fontSize = 13.sp, color = HdColors.TextSecondary,
-        )
-    }
-
-    Section("Empfindlichkeit") {
-        val levels = WakeSensitivity.entries
-        Segmented(levels.map { it.label }, levels.indexOf(settings.sensitivity), onSelect = {
-            wake.update(settings.copy(sensitivity = levels[it]))
-        })
-        Text(
-            when (settings.sensitivity) {
-                WakeSensitivity.Reserved -> "Reagiert seltener aus Versehen, das Wort muss deutlich kommen."
-                WakeSensitivity.Normal -> "Ausgewogen für normale Entfernung im Raum."
-                WakeSensitivity.Sensitive -> "Reagiert auch leise und aus der Ferne, dafür öfter aus Versehen."
+    val on = settings.enabled && micAllowed
+    val progress = downloading
+    RowSection("Wakeword", footnote = if (on) "Modelle: openWakeWord, CC BY-NC-SA 4.0, englisch trainiert" else null) {
+        ToggleRow(
+            "Ohne Berühren starten", on,
+            onChange = { enable ->
+                if (enable && !micAllowed) return@ToggleRow
+                // Sofort umschalten; Laden und Vorbereiten laufen im Hintergrund und zeigen sich am Schalter.
+                if (!enable) wake.test(false)
+                wake.update(settings.copy(enabled = enable))
+                if (enable && !ready) download { wake.refresh() }
             },
-            fontSize = 15.sp, color = HdColors.TextSecondary,
+            value = if (!micAllowed) "Braucht das Mikrofon" else wakeStatus(wake),
+            error = !micAllowed,
         )
-    }
-
-    Section("Testen") {
-        val testing = wake.testing
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            PillButton(null, if (testing) "Test beenden" else "Test starten", highlighted = !testing, onClick = {
-                when {
-                    testing -> wake.test(false)
-                    ready -> wake.test(true)
-                    else -> download { wake.test(true) }
-                }
-            })
-            if (testing) {
-                val text = when {
-                    !micAllowed -> "Mikrofon nicht erlaubt"
-                    !wake.listening -> "Kurze Pause …"
-                    else -> "Sag jetzt „${settings.word.label}“"
-                }
-                Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        // Modellstatus nur, solange etwas zu tun ist: Laden, Fortschritt oder Fehler.
+        if (progress != null || (on && !ready) || (failed && !ready)) {
+            RowDivider()
+            val (status, error) = when {
+                progress != null -> "Wird geladen … ${(progress * 100).toInt()} %" to false
+                failed -> "Laden fehlgeschlagen" to true
+                else -> "Fehlt (${megabytes(wake.store.missingBytes(settings.word))})" to true
+            }
+            ValueRow("Modell", status, error) {
+                if (progress == null) PillButton(null, if (failed) "Erneut laden" else "Laden", highlighted = true, onClick = {
+                    download { wake.refresh() }
+                })
             }
         }
-        if (testing) {
+        if (on) {
+            RowDivider()
+            val words = WakeWord.entries
+            SegmentedRow("Wort", words.map { it.label }, words.indexOf(settings.word), onSelect = { i ->
+                val word = words[i]
+                if (word != settings.word) {
+                    wake.update(settings.copy(word = word))
+                    // Eingeschaltet, aber das neue Wort fehlt noch: gleich laden.
+                    if (settings.enabled && !wake.store.isReady(word)) download { wake.refresh() }
+                }
+            })
+            RowDivider()
+            val levels = WakeSensitivity.entries
+            SegmentedRow("Empfindlichkeit", levels.map { it.label }, levels.indexOf(settings.sensitivity), onSelect = {
+                wake.update(settings.copy(sensitivity = levels[it]))
+            })
+            RowDivider()
+            WakeTest(wake, micAllowed, onStart = { if (ready) wake.test(true) else download { wake.test(true) } })
+        }
+    }
+}
+
+/** Zustand der Engine neben dem Schalter; nur bei eingeschaltetem Wakeword. */
+private fun wakeStatus(wake: WakeWordEngine): String? = when {
+    !wake.settings.enabled -> null
+    wake.listening -> "Hört zu"
+    wake.preparing -> "Wird vorbereitet …"
+    else -> "Pausiert"
+}
+
+/** Test-Zeile; Pegel und Erkennung klappen nur während des Tests auf. Im Test öffnet sich die Sprachsteuerung nicht. */
+@Composable
+private fun WakeTest(wake: WakeWordEngine, micAllowed: Boolean, onStart: () -> Unit) {
+    val testing = wake.testing
+    var flash by remember { mutableStateOf(false) }
+    LaunchedEffect(wake.lastTestHit) {
+        if (wake.lastTestHit == 0L) return@LaunchedEffect
+        flash = true
+        delay(1_200)
+        flash = false
+    }
+    val value = when {
+        !testing -> null
+        !micAllowed -> "Mikrofon nicht erlaubt"
+        flash -> "Erkannt!"
+        wake.testHits > 0 -> "${wake.testHits}× erkannt"
+        !wake.listening -> "Kurze Pause …"
+        else -> "Sag „${wake.settings.word.label}“"
+    }
+    ActionRow(
+        if (testing) "Test beenden" else "Testen", value,
+        valueColor = if (flash) HdColors.TileOn else HdColors.TextSecondary,
+        onClick = { if (testing) wake.test(false) else onStart() },
+    )
+    AnimatedVisibility(testing) {
+        Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Meter("Pegel", wake.level, marker = null)
-            Meter("Erkennung", wake.score, marker = settings.sensitivity.threshold)
-            var flash by remember { mutableStateOf(false) }
-            LaunchedEffect(wake.lastTestHit) {
-                if (wake.lastTestHit == 0L) return@LaunchedEffect
-                flash = true
-                delay(1_200)
-                flash = false
-            }
-            Text(
-                when {
-                    flash -> "Erkannt!"
-                    wake.testHits > 0 -> "${wake.testHits}× erkannt"
-                    else -> "Noch nicht erkannt"
-                },
-                fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                color = if (flash) HdColors.TileOn else HdColors.TextSecondary,
-            )
-            Text(
-                "Die Linie zeigt die Schwelle der gewählten Empfindlichkeit. Im Test öffnet sich die Sprachsteuerung nicht.",
-                fontSize = 13.sp, color = HdColors.TextSecondary,
-            )
+            // Die Linie ist die Schwelle der gewählten Empfindlichkeit.
+            Meter("Erkennung", wake.score, marker = wake.settings.sensitivity.threshold)
         }
     }
 }
