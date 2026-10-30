@@ -128,11 +128,14 @@ import kotlinx.coroutines.delay
  * Kommt ein neuer Schritt hinzu, wird [VERSION] erhöht – dann erscheint sie genau einmal wieder.
  */
 object SetupPrefs {
-    private const val VERSION = 7
+    private const val VERSION = 8
     private const val KEY_VERSION = "setup_version"
     private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
     fun isDone(context: Context) = prefs(context).getInt(KEY_VERSION, 0) >= VERSION
     fun markDone(context: Context) = prefs(context).edit { putInt(KEY_VERSION, VERSION) }
+    /** Die Gesten-Hinweise nach der Einrichtung erscheinen nur ein einziges Mal. */
+    fun isCoached(context: Context) = prefs(context).getBoolean("coached", false)
+    fun markCoached(context: Context) = prefs(context).edit { putBoolean("coached", true) }
 }
 
 /** Eine Freigabe, die nur die Person selbst in einem Systemdialog erteilen kann. */

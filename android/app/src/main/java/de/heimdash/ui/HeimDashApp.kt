@@ -139,6 +139,7 @@ import de.heimdash.ui.settings.AppPicker
 import de.heimdash.ui.settings.SettingsApp
 import de.heimdash.data.AppUpdate
 import de.heimdash.ui.settings.SetupPrefs
+import de.heimdash.ui.launcher.CoachMarks
 import de.heimdash.ui.settings.SetupScreen
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.key
@@ -233,9 +234,12 @@ private fun HeimDashContent(homePresses: Int) {
     var addingFace by remember { mutableStateOf(false) }
     var cameraId by remember { mutableStateOf<String?>(null) }
     val overlayOpen = pickingApps || showSetup || customizing != null || addingFace || cameraId != null
+    // Nach der allerersten Einrichtung einmal die wichtigsten Gesten zeigen.
+    var coaching by remember { mutableStateOf(false) }
     fun closeSetup() {
         SetupPrefs.markDone(appContext)
         showSetup = false
+        coaching = !SetupPrefs.isCoached(appContext)
     }
     val reducedMotion = LocalReducedMotion.current
     val backdrop = rememberBackdrop()
@@ -989,6 +993,11 @@ private fun HeimDashContent(homePresses: Int) {
                 lastTouch = SystemClock.uptimeMillis()
             },
         )
+
+        if (coaching) CoachMarks(onDone = {
+            SetupPrefs.markCoached(appContext)
+            coaching = false
+        })
 
         CameraIndicator(identity.cameraActive)
     }

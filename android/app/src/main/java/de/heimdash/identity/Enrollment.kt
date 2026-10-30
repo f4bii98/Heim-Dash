@@ -61,8 +61,6 @@ class EnrollmentSession(
         private const val FrontalYaw = 12f
         /** Beim Auslöser von Hand nur echte Doppel verwerfen. */
         private const val ForcedMaxSimilarity = 0.995f
-        /** Beim Auslöser von Hand nur echte Doppel verwerfen. */
-        private const val ForcedMaxSimilarity = 0.995f
         private val SideYaw = 8f..32f
     }
 }
