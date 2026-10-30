@@ -55,4 +55,21 @@ class FaceDevicePickerTest {
         assertEquals("1 Licht", room.subtitle)
         assertEquals("Alle 5 Lichter", roomPick("kitchen", "Küche", 5).subtitle)
     }
+
+    @Test fun selectAllFollowsFilterAndSearch() {
+        val lights = visibleEntries(pickerGroups(devices, rooms, scenes, PickFilter.Lights, "", allowed))
+        assertEquals(listOf("room:living", "light.decke"), lights)
+        // Bestehende Auswahl und Reihenfolge bleiben, Neues kommt in Listenreihenfolge ans Ende.
+        assertEquals(listOf("switch.kaffee", "light.decke", "room:living"), toggleAllVisible(listOf("switch.kaffee", "light.decke"), lights))
+        val rooms = visibleEntries(pickerGroups(devices, this.rooms, scenes, PickFilter.Rooms, "", allowed))
+        assertEquals(listOf("cover.rollladen", "room:living"), toggleAllVisible(listOf("cover.rollladen"), rooms))
+        val hits = visibleEntries(pickerGroups(devices, this.rooms, scenes, PickFilter.All, "kaffee", allowed))
+        assertEquals(listOf("switch.kaffee"), toggleAllVisible(emptyList(), hits))
+    }
+
+    @Test fun selectAllTurnsIntoDeselectAll() {
+        val lights = listOf("room:living", "light.decke")
+        assertEquals(listOf("switch.kaffee"), toggleAllVisible(listOf("light.decke", "switch.kaffee", "room:living"), lights))
+        assertEquals(listOf("a"), toggleAllVisible(listOf("a"), emptyList()))
+    }
 }

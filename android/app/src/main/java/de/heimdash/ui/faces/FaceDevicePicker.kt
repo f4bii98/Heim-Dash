@@ -138,6 +138,19 @@ internal fun pickerGroups(
     return roomGroups + listOfNotNull(sceneGroup)
 }
 
+/** Einträge, die Filter und Suche gerade zeigen, in Listenreihenfolge. */
+internal fun visibleEntries(groups: List<PickGroup>): List<String> = groups.flatMap { g -> g.entries.map { it.entry } }.distinct()
+
+/**
+ * „Alle auswählen“ für das, was gerade zu sehen ist: fehlende Einträge kommen in Listenreihenfolge ans Ende,
+ * Bestehendes bleibt, wie es ist. Sind schon alle gewählt, wählt derselbe Knopf sie ab.
+ */
+internal fun toggleAllVisible(selection: List<String>, visible: List<String>): List<String> {
+    if (visible.isEmpty()) return selection
+    val chosen = selection.toSet()
+    return if (visible.all { it in chosen }) selection - visible.toSet() else selection + visible.filter { it !in chosen }
+}
+
 /** Raum-Hauptschalter wie auf der Face-Kachel: Haus-Symbol, „Raum: Küche“ und „Alle 5 Lichter“. */
 internal fun roomPick(roomId: String, name: String, lights: Int) = PickEntry(
     roomEntry(roomId), "Raum: $name", if (lights == 1) "1 Licht" else "Alle $lights Lichter", DeviceKind.Light, R.drawable.ic_home,
@@ -224,6 +237,15 @@ fun FaceDevicePicker(home: HomeState, config: FaceConfig, onChange: (FaceConfig)
                 Field(query, { query = it.take(80) }, "Suchen nach Gerät oder Raum", KeyboardType.Text, onDone = {})
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(filters, key = { it.name }) { f -> Chip(f.label, f == filter) { filter = f } }
+                }
+                val visible = visibleEntries(groups)
+                if (visible.isNotEmpty()) {
+                    val all = visible.all { it in chosen }
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        Chip(if (all) "Alle abwählen (${visible.size})" else "Alle auswählen (${visible.count { it !in chosen }})", false) {
+                            onChange(config.copy(devices = toggleAllVisible(selection, visible)))
+                        }
+                    }
                 }
             }
         }
