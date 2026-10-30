@@ -354,12 +354,12 @@ private fun HeimDashContent(homePresses: Int) {
     LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active }.collect(wake::setAssistantBusy) }
     // Sprechererkennung: bekommt die Wakeword-Äußerung aus dem Ringpuffer, kein eigener Recorder.
     LaunchedEffect(wake) { wake.onWakeAudio = SpeakerIdentity.of(appContext)::onWakeAudio }
-    // Erkanntes Wort: derselbe Ablauf wie die Geste. Das Overlay startet beim Öffnen Startton und Zuhören.
-    wake.onWake = {
+    // Erkanntes Wort: sofort zuhören, mit dem Audio ab dem Treffer, und parallel das Overlay öffnen. Dessen eigener
+    // Start ändert am laufenden Zuhören nichts.
+    wake.onWake = { feed ->
         lastTouch = SystemClock.uptimeMillis()
-        if (panelKind == TopPanel.Voice && panel.value > 0.999f) {
-            assistant.start(wake.micAllowed())
-        } else {
+        assistant.startFromWake(feed, wake.settings.word)
+        if (panelKind != TopPanel.Voice || panel.value < 0.999f) {
             panelKind = TopPanel.Voice
             panel.settle(1f)
         }

@@ -164,11 +164,15 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
     val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) assistant.start(micAllowed = true)
     }
+    // Erst abbrechen, wenn die Blase schon einmal abgerissen war: Beim Öffnen durch das Wakeword läuft das Zuhören
+    // bereits, bevor die Blase da ist.
+    var wasDetached by remember { mutableStateOf(false) }
     LaunchedEffect(detached) {
         if (detached) {
+            wasDetached = true
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             assistant.start(micAllowed())
-        } else {
+        } else if (wasDetached) {
             assistant.cancel()
         }
         launch {

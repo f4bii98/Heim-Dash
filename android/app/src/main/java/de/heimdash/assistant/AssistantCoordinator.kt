@@ -7,6 +7,10 @@ import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.assistant.intent.VoiceCommands
 import de.heimdash.data.HomeState
+import android.util.Log
+import de.heimdash.assistant.wake.WakeAudioFeed
+import de.heimdash.assistant.wake.WakeWord
+import de.heimdash.assistant.wake.stripWakeWord
 import kotlinx.coroutines.CancellationException
 import de.heimdash.identity.ConversationIdentity
 import kotlinx.coroutines.CoroutineScope
@@ -73,13 +77,32 @@ class AssistantCoordinator(
     private var job: Job? = null
     private var nextRequest = 1L
 
+    /** Vom Wakeword gestartet und noch nicht beendet; ein [start] vom sich öffnenden Overlay ändert dann nichts. */
+    private var fromWake = false
+
+    /**
+     * Start durch das Wakeword: sofort zuhören, mit dem lückenlos weitergereichten Audio ab dem Treffer, ohne Startton
+     * (er würde mit aufgenommen). Das Wakeword wird aus dem Transkript entfernt.
+     */
+    fun startFromWake(feed: WakeAudioFeed?, word: WakeWord) {
+        begin(feed, word)
+        fromWake = true
+    }
+
     fun start(micAllowed: Boolean) {
-        cancel()
-        identity = null
+        if (fromWake && active) return
         if (!micAllowed) {
+            cancel()
+            identity = null
             state = AssistantState.NeedsPermission
             return
         }
+        begin(null, null)
+    }
+
+    private fun begin(feed: WakeAudioFeed?, word: WakeWord?) {
+        cancel()
+        identity = null
         track(scope.launch {
             when (speech.availability()) {
                 SpeechAvailability.Unsupported -> { state = AssistantState.Unavailable(canDownload = false); return@launch }
@@ -87,10 +110,17 @@ class AssistantCoordinator(
                 SpeechAvailability.Ready, SpeechAvailability.Unknown -> Unit
             }
             withFeedback {
-                // Startton vor dem Zuhören, damit die Erkennung ihn nicht mithört.
-                output.beginListening()
                 state = AssistantState.Listening()
-                when (val heard = listen()) {
+                val heard = if (feed != null && word != null) {
+                    // Musik absenken, aber kein Startton: Die Aufnahme läuft schon.
+                    output.beginQuietly()
+                    listenAfterWake(feed, word)
+                } else {
+                    // Startton vor dem Zuhören, damit die Erkennung ihn nicht mithört.
+                    output.beginListening()
+                    listen()
+                }
+                when (heard) {
                     is Hearing.Final -> understand(heard.text)
                     is Hearing.Error -> state = when (heard.reason) {
                         HearingError.NothingHeard -> AssistantState.Failed(null, "Ich habe nichts gehört")
@@ -102,13 +132,36 @@ class AssistantCoordinator(
                     else -> Unit
                 }
             }
-        })
+        }.also { job -> job.invokeOnCompletion { feed?.close() } })
+    }
+
+    /**
+     * Zuhören mit dem Audio ab dem Wakeword. Lehnt der Erkenner die fremde Audioquelle ab, bevor er etwas erkannt hat,
+     * oder blieb nach dem Entfernen des Wakewords nichts übrig („Hey Jarvis“ … Pause), wird normal mit eigenem
+     * Mikrofon weiter zugehört; vorher gibt der Wakeword-Recorder das Mikrofon frei.
+     */
+    private suspend fun listenAfterWake(feed: WakeAudioFeed, word: WakeWord): Hearing {
+        val first = listen(feed)
+        val text = (first as? Hearing.Final)?.text?.let { stripWakeWord(it, word) }
+        if (text != null && text.isNotBlank()) return Hearing.Final(text)
+        val rejected = first is Hearing.Error && first.reason in setOf(HearingError.Other, HearingError.Busy)
+        if (text == null && !rejected) return first
+        Log.d(TimingTag, if (rejected) "Fremde Audioquelle abgelehnt, eigenes Mikrofon" else "Nur das Wakeword gehört, weiter zuhören")
+        feed.closeAndAwait()
+        state = AssistantState.Listening()
+        output.beginListening()
+        return listen()
     }
 
     private fun track(running: Job) {
         job = running
         active = true
-        running.invokeOnCompletion { if (job === running) active = false }
+        running.invokeOnCompletion {
+            if (job === running) {
+                active = false
+                fromWake = false
+            }
+        }
     }
 
     /**
@@ -142,6 +195,7 @@ class AssistantCoordinator(
         running.cancel()
         job = null
         active = false
+        fromWake = false
         // Sofort still, nicht erst wenn der abgebrochene Ablauf aufgeräumt hat.
         output.end()
         state = AssistantState.Idle
@@ -158,12 +212,12 @@ class AssistantCoordinator(
      * Sammelt bis zum Endergebnis. Nach [silenceLimit] ohne Sprache Abbruch, nach [listenLimit] gilt das bisher
      * Erkannte als Endergebnis. Startwerte aus dem Plan: [SilenceLimit], [ListenLimit].
      */
-    private suspend fun listen(): Hearing = coroutineScope {
+    private suspend fun listen(feed: WakeAudioFeed? = null): Hearing = coroutineScope {
         var partial = ""
         var silent = false
         val heard = async {
             withTimeoutOrNull(listenLimit) {
-                speech.listen()
+                speech.listen(feed)
                     .transformWhile { emit(it); !it.isEnd() }
                     .onEach { h ->
                         when (h) {
@@ -229,6 +283,7 @@ class AssistantCoordinator(
     }
 
     companion object {
+        private const val TimingTag = "VoiceTiming"
         const val SilenceLimit = 5_000L
         const val ListenLimit = 10_000L
     }
