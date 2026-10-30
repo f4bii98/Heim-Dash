@@ -191,8 +191,9 @@ fun AppGrid(
     val padX = 48.dp
     val padTop = 40.dp
     val padBottom = 28.dp
-    val avatarSize = 60.dp
-    val headerH = padTop + 60.dp + 30.dp
+    val avatarSize = 52.dp
+    // Begrüßung und Avatar teilen sich eine Zeile.
+    val headerH = padTop + avatarSize + 26.dp
     val panelFill = Color.White.copy(alpha = 0.07f)
     Box(modifier.fillMaxSize().padding(12.dp)) {
         BoxWithConstraints(
@@ -233,7 +234,7 @@ fun AppGrid(
                     .verticalScroll(scroll),
             ) {
                 // Begrüßung und Avatar gehören zur ersten Seite und scrollen mit nach oben weg.
-                Greeting(now, profiles.active, Modifier.padding(start = padX, top = padTop))
+                Greeting(now, profiles.active, Modifier.padding(start = padX, end = padX + avatarSize, top = padTop + (avatarSize - 30.dp) / 2))
                 ProfileAvatar(
                     profiles.active, avatarSize,
                     Modifier

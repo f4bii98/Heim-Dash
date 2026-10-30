@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -62,13 +64,19 @@ import kotlinx.coroutines.withContext
  * und unter Einstellungen → Home Assistant. Räume mit Schalter (ganz, teilweise, nicht), aufklappbar bis zur
  * einzelnen Entität; darüber Suche, Typ-Chips und Schnellaktionen. Jede Änderung gilt sofort (siehe [EntityAccess]).
  *
- * Braucht eine begrenzte Höhe (die Liste scrollt selbst), also nicht in einem `verticalScroll` verwenden.
+ * Alles ist eine einzige durchgehende Liste (Suche, Chips, Räume, Geräte), damit auch ein aufgeklappter Raum
+ * die volle Höhe zum Scrollen hat. Braucht eine begrenzte Höhe, also nicht in einem `verticalScroll` verwenden.
+ * [contentPadding] lässt z. B. oben Platz für einen Kopfbereich, unter dem die Liste durchläuft.
  */
 @Composable
-fun EntityAccessEditor(modifier: Modifier = Modifier) {
+fun EntityAccessEditor(
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(bottom = 12.dp),
+) {
     val catalog = HomeAssistant.accessCatalog
     if (catalog == null) {
-        Box(modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        Box(modifier.fillMaxWidth().padding(contentPadding).padding(24.dp), contentAlignment = Alignment.Center) {
             Text(
                 if (HomeAssistant.configured) "Geräte werden aus Home Assistant geladen …" else "Verbinde zuerst Home Assistant.",
                 fontSize = 18.sp,
@@ -97,82 +105,90 @@ fun EntityAccessEditor(modifier: Modifier = Modifier) {
     val onEntries = remember(catalog) { { entries: List<AccessEntry>, on: Boolean -> edit { AccessEdits.setAll(it, catalog, entries, on) } } }
     val onWholeRoom = remember(catalog) { { area: String, on: Boolean -> edit { AccessEdits.setWholeRoom(it, catalog, area, on) } } }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Field(query, { query = it.take(80) }, "Suchen nach Name oder Entity-ID", KeyboardType.Text, onDone = {})
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item(key = "_all") { SelectionChip("Alle Typen", types.isEmpty()) { types = emptySet() } }
-            items(presentTypes, key = { it.name }) { t ->
-                SelectionChip(t.label, t in types, icon = t.icon()) { types = if (t in types) types - t else types + t }
+    // Jeder Raum ist eine eigene Karte: Kopf oben gerundet, Einträge darunter, der letzte unten gerundet.
+    LazyColumn(modifier, state = state, contentPadding = contentPadding) {
+        item(key = "_search", contentType = "search") {
+            Box(Modifier.padding(bottom = 14.dp)) {
+                Field(query, { query = it.take(80) }, "Suchen nach Name oder Entity-ID", KeyboardType.Text, onDone = {})
             }
-            item(key = "_hidden") { SelectionChip("Alle anzeigen", showAll, icon = R.drawable.ic_visibility) { showAll = !showAll } }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("$allowedCount von ${counted.size} ausgewählt", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (!rules.configured) "Noch keine Auswahl – das Tablet sieht alles." else if (showAll) "Alle Typen, auch Sensoren und Verstecktes" else "Nur steuerbare Geräte",
-                    fontSize = 14.sp,
-                    color = HdColors.TextSecondary,
-                )
+        item(key = "_chips", contentType = "chips") {
+            LazyRow(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "_all") { SelectionChip("Alle Typen", types.isEmpty()) { types = emptySet() } }
+                items(presentTypes, key = { it.name }) { t ->
+                    SelectionChip(t.label, t in types, icon = t.icon()) { types = if (t in types) types - t else types + t }
+                }
+                item(key = "_hidden") { SelectionChip("Alle anzeigen", showAll, icon = R.drawable.ic_visibility) { showAll = !showAll } }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val shown = groups.flatMap { it.entries }
-                SelectionChip("Alle", false) { onEntries(shown, true) }
-                SelectionChip("Keine", false) { onEntries(shown, false) }
-                SelectionChip("Empfohlen", false) { EntityAccess.update(catalog.recommended()) }
+        }
+        item(key = "_summary", contentType = "summary") {
+            Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("$allowedCount von ${counted.size} ausgewählt", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (!rules.configured) "Noch keine Auswahl – das Tablet sieht alles." else if (showAll) "Alle Typen, auch Sensoren und Verstecktes" else "Nur steuerbare Geräte",
+                        fontSize = 14.sp,
+                        color = HdColors.TextSecondary,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val shown = groups.flatMap { it.entries }
+                    SelectionChip("Alle", false) { onEntries(shown, true) }
+                    SelectionChip("Keine", false) { onEntries(shown, false) }
+                    SelectionChip("Empfohlen", false) { EntityAccess.update(catalog.recommended()) }
+                }
             }
         }
         if (groups.isEmpty()) {
-            Text("Nichts gefunden.", fontSize = 17.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(8.dp))
+            item(key = "_empty", contentType = "empty") {
+                Text("Nichts gefunden.", fontSize = 17.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(8.dp))
+            }
         }
-        // Jeder Raum ist eine eigene Karte: Kopf oben gerundet, Einträge darunter, der letzte unten gerundet.
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 12.dp)) {
-            var floor: String? = null
-            groups.forEach { group ->
-                val room = group.room
-                if (room.floor != null && room.floor != floor) {
-                    val label = room.floor
-                    item(key = "floor:$label", contentType = "floor") {
-                        Text(
-                            label.uppercase(),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = HdColors.TextSecondary,
-                            modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp),
-                        )
-                    }
-                }
-                floor = room.floor
-                val isArea = room.id != AccessCatalog.NoRoom
-                val whole = isArea && room.id in rules.areas
-                val selected = group.entries.count { rules.allows(it.id, catalog.areaOf(it.id)) }
-                val all = selected == group.entries.size
-                val open = query.isNotBlank() || expanded[room.id] == true
-                item(key = "room:${room.id}", contentType = "room") {
-                    RoomHeader(
-                        name = room.name,
-                        count = "$selected von ${group.entries.size} ausgewählt" + if (whole) " · ganzer Raum" else "",
-                        checked = all,
-                        open = open,
-                        onOpen = { expanded[room.id] = !open },
-                        // Antippen wählt alle an; sind schon alle gewählt, alle ab.
-                        onToggle = { onEntries(group.entries, !all) },
+        var floor: String? = null
+        groups.forEach { group ->
+            val room = group.room
+            if (room.floor != null && room.floor != floor) {
+                val label = room.floor
+                item(key = "floor:$label", contentType = "floor") {
+                    Text(
+                        label.uppercase(),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = HdColors.TextSecondary,
+                        modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp),
                     )
                 }
-                if (open) {
-                    if (isArea) {
-                        item(key = "whole:${room.id}", contentType = "whole") {
-                            Box(Modifier.background(CardFill)) {
-                                SelectableEntityRow(R.drawable.ic_home, "Auch künftige Geräte in diesem Raum", "Neue Geräte aus Home Assistant automatisch freigeben", whole, { onWholeRoom(room.id, !whole) })
-                            }
+            }
+            floor = room.floor
+            val isArea = room.id != AccessCatalog.NoRoom
+            val whole = isArea && room.id in rules.areas
+            val selected = group.entries.count { rules.allows(it.id, catalog.areaOf(it.id)) }
+            val all = selected == group.entries.size
+            val open = query.isNotBlank() || expanded[room.id] == true
+            item(key = "room:${room.id}", contentType = "room") {
+                RoomHeader(
+                    name = room.name,
+                    count = "$selected von ${group.entries.size} ausgewählt" + if (whole) " · ganzer Raum" else "",
+                    checked = all,
+                    open = open,
+                    onOpen = { expanded[room.id] = !open },
+                    // Antippen wählt alle an; sind schon alle gewählt, alle ab.
+                    onToggle = { onEntries(group.entries, !all) },
+                )
+            }
+            if (open) {
+                if (isArea) {
+                    item(key = "whole:${room.id}", contentType = "whole") {
+                        Box(Modifier.background(CardFill)) {
+                            SelectableEntityRow(R.drawable.ic_home, "Auch künftige Geräte in diesem Raum", "Neue Geräte aus Home Assistant automatisch freigeben", whole, { onWholeRoom(room.id, !whole) })
                         }
                     }
-                    items(group.entries, key = { it.id }, contentType = { "entry" }) { e ->
-                        EntryRow(e, rules.allows(e.id, catalog.areaOf(e.id)), last = e === group.entries.last(), onToggle = onEntity)
-                    }
                 }
-                item(key = "gap:${room.id}", contentType = "gap") { Spacer(Modifier.height(10.dp)) }
+                items(group.entries, key = { it.id }, contentType = { "entry" }) { e ->
+                    EntryRow(e, rules.allows(e.id, catalog.areaOf(e.id)), last = e === group.entries.last(), onToggle = onEntity)
+                }
             }
+            item(key = "gap:${room.id}", contentType = "gap") { Spacer(Modifier.height(10.dp)) }
         }
     }
 }
