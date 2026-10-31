@@ -27,6 +27,7 @@
 
     <!-- Gesichtserkennung auf dem Gerät, wählt das Profil (siehe identity/FaceIdentity.kt) -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
     <!-- Updates aus den GitHub-Releases installieren (siehe data/AppUpdate.kt) -->

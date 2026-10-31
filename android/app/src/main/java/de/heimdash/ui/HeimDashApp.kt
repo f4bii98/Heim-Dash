@@ -352,7 +352,7 @@ private fun HeimDashContent(homePresses: Int) {
     var lastTouch by remember { mutableLongStateOf(0L) }
     var dimmed by remember { mutableStateOf(false) }
     // Ruhezustand aus den Einstellungen; im Nacht-Fenster wird statt abgedunkelt ganz schwarz.
-    remember { DisplayRest.load(appContext) }
+    remember(appContext) { DisplayRest.apply { load(appContext) } }
     val restNow by rememberNow()
     val black = dimmed && DisplayRest.settings.isNight(restNow.toLocalTime())
 

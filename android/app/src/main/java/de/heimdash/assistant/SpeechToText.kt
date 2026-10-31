@@ -84,6 +84,7 @@ class AndroidSpeechToText(private val context: Context) : SpeechToText {
     }
 
     private suspend fun check(): SpeechAvailability? {
+        if (Build.VERSION.SDK_INT < 33) return SpeechAvailability.Unknown
         val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
         return try {
             suspendCancellableCoroutine { cont ->
