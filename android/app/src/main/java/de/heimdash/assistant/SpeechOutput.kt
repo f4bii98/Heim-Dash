@@ -90,6 +90,8 @@ class AndroidVoiceOutput(
     private val mode: () -> FeedbackMode,
     /** Gewählte Stimme; `null` oder nicht mehr installiert: die erste deutsche Offline-Stimme. */
     private val voiceName: () -> String? = { null },
+    /** Startton beim Zuhören; abschaltbar in den Einstellungen. */
+    private val startTone: () -> Boolean = { true },
 ) : VoiceOutput {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder()
@@ -143,7 +145,7 @@ class AndroidVoiceOutput(
 
     override suspend fun beginListening() {
         beginQuietly()
-        if (mode() != FeedbackMode.Silent) play(Earcon.Listen)
+        if (mode() != FeedbackMode.Silent && startTone()) play(Earcon.Listen)
     }
 
     override suspend fun beginQuietly() {

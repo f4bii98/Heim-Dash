@@ -274,7 +274,7 @@ private fun HeimDashContent(homePresses: Int) {
             SelectedSpeechToText(AndroidSpeechToText(appContext), SherpaSpeechToText.of(appContext), engine = { VoicePrefs.speech(appContext).engine }),
             scope,
             hereRoomId = { VoicePrefs.hereRoom(appContext) },
-            output = AndroidVoiceOutput(appContext, mode = { VoicePrefs.feedback(appContext) }, voiceName = { VoicePrefs.voice(appContext) }),
+            output = AndroidVoiceOutput(appContext, mode = { VoicePrefs.feedback(appContext) }, voiceName = { VoicePrefs.voice(appContext) }, startTone = { VoicePrefs.startTone(appContext) }),
             identify = { PersonIdentity.resolve(appContext) },
             ai = { who ->
                 AiPrefs.provider(appContext)?.let { provider ->

@@ -141,6 +141,12 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
             VoicePrefs.setFeedback(context, mode)
         })
         RowDivider()
+        var tone by remember { mutableStateOf(VoicePrefs.startTone(context)) }
+        ToggleRow("Startton beim Zuhören", tone, {
+            tone = it
+            VoicePrefs.setStartTone(context, it)
+        })
+        RowDivider()
         val list = voices
         when {
             list == null -> ValueRow("Stimme", "Wird geprüft …")

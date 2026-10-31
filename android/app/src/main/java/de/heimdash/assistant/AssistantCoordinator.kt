@@ -128,10 +128,15 @@ class AssistantCoordinator(
         cancel()
         identity = null
         track(scope.launch {
-            when (speech.availability()) {
-                SpeechAvailability.Unsupported -> { state = AssistantState.Unavailable(canDownload = false); return@launch }
-                SpeechAvailability.NeedsDownload -> { state = AssistantState.Unavailable(canDownload = true); return@launch }
-                SpeechAvailability.Ready, SpeechAvailability.Unknown -> Unit
+            // Startton sofort beim Herunterziehen, nicht erst nach der Prüfung der Spracherkennung (die dauert spürbar).
+            val tone = if (feed == null) async { output.beginListening() } else null
+            val availability = speech.availability()
+            if (availability == SpeechAvailability.Unsupported || availability == SpeechAvailability.NeedsDownload) {
+                // Der Ton läuft schon und hat die Musik abgesenkt: ausklingen lassen, dann wieder laut.
+                tone?.await()
+                output.end()
+                state = AssistantState.Unavailable(canDownload = availability == SpeechAvailability.NeedsDownload)
+                return@launch
             }
             withFeedback {
                 state = AssistantState.Listening()
@@ -140,8 +145,8 @@ class AssistantCoordinator(
                     output.beginQuietly()
                     listenAfterWake(feed, word)
                 } else {
-                    // Startton vor dem Zuhören, damit die Erkennung ihn nicht mithört.
-                    output.beginListening()
+                    // Erst zuhören, wenn der Startton verklungen ist, damit die Erkennung ihn nicht mithört.
+                    tone?.await()
                     listen()
                 }
                 when (heard) {

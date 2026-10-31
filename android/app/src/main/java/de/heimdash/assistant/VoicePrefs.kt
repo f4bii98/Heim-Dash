@@ -18,6 +18,10 @@ object VoicePrefs {
         prefs(context).getString(KEY_FEEDBACK, null)?.let { name -> FeedbackMode.entries.firstOrNull { it.name == name } } ?: FeedbackMode.Auto
     fun setFeedback(context: Context, mode: FeedbackMode) = prefs(context).edit { putString(KEY_FEEDBACK, mode.name) }
 
+    /** Kurzer Ton, sobald das Mikrofon offen ist. */
+    fun startTone(context: Context): Boolean = prefs(context).getBoolean(KEY_START_TONE, true)
+    fun setStartTone(context: Context, on: Boolean) = prefs(context).edit { putBoolean(KEY_START_TONE, on) }
+
     fun voice(context: Context): String? = prefs(context).getString(KEY_VOICE, null)
     fun setVoice(context: Context, name: String?) = prefs(context).edit { putString(KEY_VOICE, name) }
 
@@ -29,4 +33,5 @@ object VoicePrefs {
 
     private const val KEY_FEEDBACK = "feedback"
     private const val KEY_VOICE = "voice"
+    private const val KEY_START_TONE = "start_tone"
 }
