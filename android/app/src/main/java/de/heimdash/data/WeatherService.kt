@@ -72,6 +72,13 @@ object WeatherService {
     var report by mutableStateOf<WeatherReport?>(null)
         private set
 
+    /**
+     * Wetter eines anderen Orts, nach dem gerade per Sprache gefragt wurde. Die Wetter-App zeigt es statt des eigenen,
+     * bis sie geschlossen wird ([endVisit]); der eingestellte Ort bleibt unverändert.
+     */
+    var visit by mutableStateOf<WeatherReport?>(null)
+        private set
+
     /** Woher [report] stammt, für die Quellenangabe. */
     var provider by mutableStateOf<WeatherSource?>(null)
         private set
@@ -125,6 +132,16 @@ object WeatherService {
     fun selectPlace(value: WeatherPlace?) {
         place = value
         prefs.edit().putString("place", value?.let { placeJson(it).toString() }).apply()
+    }
+
+    /** Wetter für den Ort [query] über Open-Meteo, gemerkt als [visit]; `null`, wenn es den Ort nicht gibt. */
+    suspend fun lookup(query: String): WeatherReport? {
+        val target = searchPlaces(query).firstOrNull() ?: return null
+        return parseOpenMeteo(loadOpenMeteo(target), name = target.name).also { visit = it }
+    }
+
+    fun endVisit() {
+        visit = null
     }
 
     /** Ortssuche über die Geocoding-API von Open-Meteo. */
@@ -282,7 +299,7 @@ object WeatherService {
         return result.put("heimdash_place", placeJson(target)).put("heimdash_aqi", aqi ?: JSONObject.NULL)
     }
 
-    private fun parseOpenMeteo(json: JSONObject): WeatherReport {
+    private fun parseOpenMeteo(json: JSONObject, name: String? = null): WeatherReport {
         val current = json.getJSONObject("current")
         val hourly = json.getJSONObject("hourly")
         val daily = json.getJSONObject("daily")
@@ -323,7 +340,7 @@ object WeatherService {
         val pressureBefore = h("pressure_msl", (nowIndex - 3).coerceAtLeast(0))
         return WeatherReport(
             // Nur ein selbst gewählter Ort behält seinen Namen; sonst die ermittelte Stadt statt „Home“ aus Home Assistant.
-            location = place?.name ?: homeLabel,
+            location = name ?: place?.name ?: homeLabel,
             temp = current.getDouble("temperature_2m").roundToInt(),
             condition = wmoCondition(current.getInt("weather_code")),
             night = current.optInt("is_day", 1) == 0,

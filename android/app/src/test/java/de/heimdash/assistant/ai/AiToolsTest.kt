@@ -9,6 +9,7 @@ import de.heimdash.data.ColorSupport
 import de.heimdash.data.DeviceKind
 import de.heimdash.data.HomeState
 import de.heimdash.data.NamedColor
+import de.heimdash.data.demoWeather
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -206,6 +207,22 @@ class AiToolsTest {
         assertFalse(ok.isError)
         assertTrue(bad.isError)
         assertEquals(listOf("weather"), opened)
+    }
+
+    @Test fun weatherForAPlaceShowsTheWeatherApp() = runBlocking {
+        val asked = mutableListOf<String?>()
+        val shown = mutableListOf<String>()
+        val toolbox = AiToolbox(
+            HomeState(),
+            weather = { place -> asked += place; if (place == "Nirgendwo") null else demoWeather().copy(location = place ?: "Zuhause") },
+            showApp = { shown += it },
+        )
+        val there = toolbox.execute(call("get_weather", """{"place":"Freiburg"}""")) { error("kein Befehl") } as ToolOutcome.Result
+        val missing = toolbox.execute(call("get_weather", """{"place":"Nirgendwo"}""")) { error("kein Befehl") } as ToolOutcome.Result
+        assertTrue(there.content.startsWith("Ort: Freiburg"))
+        assertTrue(missing.isError)
+        assertEquals(listOf("Freiburg", "Nirgendwo"), asked)
+        assertEquals(listOf("weather"), shown)
     }
 
     @Test fun catalogIsStableAndHasIds() {

@@ -10,12 +10,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -32,6 +27,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,17 +42,17 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.ui.res.painterResource
-import de.heimdash.R
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,6 +61,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,6 +70,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -80,7 +79,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -91,10 +89,13 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -105,18 +106,16 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import de.heimdash.R
 import de.heimdash.assistant.AssistantCoordinator
-import de.heimdash.data.HouseholdProfile
+import de.heimdash.assistant.AssistantState
+import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.data.Profile
 import de.heimdash.data.ProfileStore
 import de.heimdash.identity.ConversationIdentity
-import de.heimdash.ui.launcher.ProfileAvatar
-import de.heimdash.assistant.AssistantState
-import de.heimdash.assistant.intent.Interpretation
-import de.heimdash.ui.components.Backdrop
-import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.LocalReducedMotion
 import de.heimdash.ui.components.glass
+import de.heimdash.ui.launcher.ProfileAvatar
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -126,31 +125,36 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Ab diesem Zug reißt der Tropfen vom Rand ab, wird zur Glasperle und das Mikrofon geht an. */
+/** Ab diesem Zug ist die Blase ganz da und das Mikrofon geht an. */
 private const val DetachAt = 0.85f
 
-/** So lange bleibt ein Ergebnis stehen, bevor sich das Overlay von selbst schließt. */
+/** So lange bleibt ein ausgeführter Befehl stehen, bevor sich das Overlay von selbst schließt. */
 private const val CloseAfterDone = 2_000L
-/** Eine KI-Antwort bleibt nach dem Vorlesen etwas länger stehen, damit man sie zu Ende lesen kann. */
-private const val CloseAfterAnswer = 6_000L
+/** Eine kurze Auskunft („Noch 3 Minuten“) bleibt etwas länger. */
+private const val CloseAfterInfo = 5_000L
 
-private val PearlSize = 60.dp
-private val PearlGap = 16.dp
-private val CapsuleGap = 14.dp
+/**
+ * Eine KI-Antwort bleibt nach dem Vorlesen so lange stehen, dass man sie in Ruhe lesen kann: ein Sockel plus Zeit pro
+ * Wort, höchstens [AnswerMax]. Jede Berührung der Blase startet die Zählung neu.
+ */
+private const val AnswerBase = 8_000L
+private const val AnswerPerWord = 300L
+private const val AnswerMax = 45_000L
+
+private val CapsuleGap = 20.dp
+private val SymbolSize = 52.dp
 
 /** Dunkles Glas der Kapsel wie bei „Search or Ask“ auf dem Mac. */
-private val CapsuleFill = Color(0xFF0C0C12).copy(alpha = 0.72f)
-private val CapsuleShape = RoundedCornerShape(30.dp)
+private val CapsuleFill = Color(0xFF0C0C12).copy(alpha = 0.78f)
+private val CapsuleShape = RoundedCornerShape(36.dp)
 private val Placeholder = Color.White.copy(alpha = 0.42f)
-
-/** Vergrößerung, mit der die Perle den Hintergrund kopfüber zeigt, wie ein Wassertropfen. */
-private const val Lens = 1.5f
+private val OrbBase = Color(0xFF14141C)
 
 /** Grad pro Sekunde, mit denen das Farbspiel bei Tempo 1 kreist. */
 private const val TurnSpeed = 70f
 private const val BreathPeriod = 2.2f
 
-/** Silbentakt, mit dem die Perle beim Antworten pulsiert (Hz). */
+/** Silbentakt, mit dem das Symbol beim Antworten pulsiert (Hz). */
 private const val TalkRate = 2.7f
 
 /** Versatz, mit dem die Wörter einer Antwort nacheinander erscheinen. */
@@ -174,7 +178,7 @@ private val WarnColors = longArrayOf(0xFFFF5A4F, 0xFFFF9A4F, 0xFFFF3D7F, 0xFFFFB
 private val SiriBlobs = blobs(*SiriColors)
 private val WarnBlobs = blobs(*WarnColors)
 
-/** Ringe für das irisierende Farbspiel am Rand der Perle, Mittelpunkt im Ursprung. */
+/** Ringe für das irisierende Farbspiel am Rand des Symbols, Mittelpunkt im Ursprung. */
 private fun ring(colors: LongArray) = Brush.sweepGradient((colors + colors.first()).map { Color(it) }, center = Offset.Zero)
 private val SiriRing = ring(SiriColors)
 private val WarnRing = ring(WarnColors)
@@ -187,24 +191,19 @@ private val Shine = Brush.radialGradient(
     radius = 1f,
 )
 
-/** Dunkler Saum innen am Rand der Perle, wie bei einer Glaskugel. */
+/** Dunkler Saum innen am Rand des Symbols, wie bei einer Glaskugel. */
 private val Rim = Brush.radialGradient(
     0f to Color.Transparent, 0.62f to Color.Transparent, 0.88f to Color.Black.copy(alpha = 0.22f), 1f to Color.Black.copy(alpha = 0.5f),
     center = Offset.Zero,
     radius = 1f,
 )
-private val DropShadow = Brush.radialGradient(
-    listOf(Color.Black.copy(alpha = 0.5f), Color.Black.copy(alpha = 0f)),
-    center = Offset.Zero,
-    radius = 1f,
-)
 
 /**
- * Sprach-Overlay nach dem Vorbild von Siri auf Apples Home-Hub und dem Mac: Beim Herunterziehen löst sich vom
- * oberen Rand ein klarer Glastropfen, der dem Finger folgt. Ab [DetachAt] reißt er ab und schnappt zu einer kleinen
- * Glasperle oben in der Mitte, das Mikrofon geht an. Darunter erscheint eine schmale dunkle Glaskapsel mit dem
- * Gehörten und danach der Antwort. Beim Schließen läuft es rückwärts: Die Perle wird wieder vom Rand eingesogen.
- * [progress] folgt dem Finger (0 = zu, 1 = offen). Was angezeigt wird, kommt aus [assistant].
+ * Sprach-Overlay nach dem Vorbild von Siri auf dem Mac: Beim Herunterziehen gleitet eine dunkle Glaskapsel vom oberen
+ * Rand herein, die dem Finger folgt. Ab [DetachAt] rastet sie ein und das Mikrofon geht an. Links in der Kapsel sitzt
+ * das Siri-Symbol, das mit der Stimme lebt; sobald klar ist, wer spricht, steht dort dessen Profilbild. Daneben
+ * erst das Gehörte, dann die Antwort. [progress] folgt dem Finger (0 = zu, 1 = offen). Was angezeigt wird, kommt aus
+ * [assistant].
  */
 @Composable
 fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose: () -> Unit, modifier: Modifier = Modifier) {
@@ -212,21 +211,20 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val view = LocalView.current
-    val backdrop = LocalBackdrop.current
     val detached by remember { derivedStateOf { progress() >= DetachAt } }
     val motion = remember { OrbMotion() }
-    // Kapsel erscheint erst, wenn die Perle abgerissen ist, und verschwindet beim Zurückziehen sofort.
+    // Rastet ein, wenn der Zug reicht, und verschwindet beim Zurückziehen sofort.
     val content = remember { Animatable(0f) }
     fun micAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     var askedForMic by remember { mutableStateOf(false) }
     val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) assistant.start(micAllowed = true)
     }
-    // Erst abbrechen, wenn die Blase schon einmal abgerissen war: Beim Öffnen durch das Wakeword läuft das Zuhören
+    // Erst abbrechen, wenn die Blase schon einmal eingerastet war: Beim Öffnen durch das Wakeword läuft das Zuhören
     // bereits, bevor die Blase da ist.
     var wasDetached by remember { mutableStateOf(false) }
     // Zieht man vom obersten Rand, blendet Android kurz die Systemleisten ein. Das lässt sich ohne Kiosk-Modus
-    // nicht verhindern, aber sobald das Overlay erscheint und wenn die Perle abreißt, werden sie wieder versteckt.
+    // nicht verhindern, aber sobald das Overlay erscheint und wenn die Blase einrastet, werden sie wieder versteckt.
     fun hideSystemBars() {
         val window = generateSequence(context) { (it as? ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? Activity }?.window ?: return
         WindowCompat.getInsetsController(window, view).hide(WindowInsetsCompat.Type.systemBars())
@@ -241,27 +239,18 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
         } else if (wasDetached) {
             assistant.cancel()
         }
-        launch {
-            // Leicht überschwingende Feder, damit die Perle nach dem Abreißen nachfedert.
-            motion.detach.animateTo(
-                if (detached) 1f else 0f,
-                if (reducedMotion) snap() else if (detached) spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow) else tween(260),
-            )
-        }
+        // Leicht überschwingende Feder, damit die Kapsel beim Einrasten nachfedert.
         content.animateTo(
             if (detached) 1f else 0f,
-            if (reducedMotion) snap() else tween(if (detached) 320 else 120, delayMillis = if (detached) 140 else 0),
+            if (reducedMotion) snap() else if (detached) spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow) else tween(140),
         )
     }
     // Schließt das Overlay, endet auch die Aufnahme; nichts läuft im Hintergrund weiter.
     DisposableEffect(assistant) { onDispose { assistant.cancel() } }
     val people = remember { ProfileStore.of(context) }
-    val speaker = when (val who = assistant.identity) {
-        is ConversationIdentity.Identified -> people.byId(who.profileId)
-        is ConversationIdentity.Uncertain -> HouseholdProfile.takeIf { people.profiles.isNotEmpty() }
-        null -> null
-    }
-    // Die Lautstärke ändert sich viele Male pro Sekunde. Sie geht nur an die Perle, der Rest sieht den
+    // Nur eine erkannte Person ersetzt das Symbol; solange es unsicher ist, bleibt es beim Symbol.
+    val speaker = (assistant.identity as? ConversationIdentity.Identified)?.let { people.byId(it.profileId) }
+    // Die Lautstärke ändert sich viele Male pro Sekunde. Sie geht nur an das Symbol, der Rest sieht den
     // Zustand ohne sie und komponiert dadurch nicht bei jedem Pegel neu.
     val state by remember(assistant) {
         derivedStateOf { assistant.state.let { if (it is AssistantState.Listening) it.copy(level = 0f) else it } }
@@ -284,21 +273,21 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
         motion.settle(state.mood(), if (reducedMotion) snap() else tween(600))
     }
     LaunchedEffect(reducedMotion) { if (!reducedMotion) motion.run() }
-    LaunchedEffect(state) {
-        if (state is AssistantState.Done) {
-            delay(CloseAfterDone)
-            onClose()
-        }
+    // Wer die Blase berührt (lesen, scrollen), will sie noch sehen: Das Schließen zählt dann von vorn.
+    var touched by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(state, touched) {
+        val done = state as? AssistantState.Done ?: return@LaunchedEffect
+        delay(if (done.answer) CloseAfterInfo else CloseAfterDone)
+        onClose()
     }
-    // Erst schließen, wenn die Antwort vollständig ist und fertig vorgelesen wurde.
+    // Erst schließen, wenn die Antwort vollständig ist und fertig vorgelesen wurde, und dann erst nach der Lesezeit.
     val answered by remember(assistant) {
-        derivedStateOf { (assistant.state as? AssistantState.Answer)?.finished == true && !assistant.active }
+        derivedStateOf { (assistant.state as? AssistantState.Answer)?.takeIf { it.finished && !assistant.active }?.text }
     }
-    LaunchedEffect(answered) {
-        if (answered) {
-            delay(CloseAfterAnswer)
-            onClose()
-        }
+    LaunchedEffect(answered, touched) {
+        val text = answered ?: return@LaunchedEffect
+        delay(readingTime(text))
+        onClose()
     }
     fun onTap() {
         when (val s = state) {
@@ -321,46 +310,52 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val insetTop = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
-        val pearlTop = insetTop + PearlGap
-        // Beim Wegwischen nach oben folgt die Perle ein Stück dem Finger, bevor sie eingesogen wird.
-        fun lift() = ((1f - progress()) / (1f - DetachAt)).coerceIn(0f, 1f)
-
-        Spacer(Modifier.fillMaxSize().glassDrop(motion, progress, pearlTop, backdrop))
-        if (detached) Box(
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset { IntOffset(0, pearlTop.roundToPx()) }
-                .size(PearlSize)
-                .clickable(interactionSource = null, indication = null, onClick = ::onTap),
-        )
+        val top = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() } + CapsuleGap
+        // Leichte Abdunklung vom oberen Rand, damit die Kapsel vor jedem Hintergrund steht, auch vor einer App.
+        val scrim = remember {
+            Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.35f to Color.Black.copy(alpha = 0.16f), 1f to Color.Black.copy(alpha = 0.06f))
+        }
+        Spacer(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = progress().coerceIn(0f, 1f)) })
         VoiceCapsule(
             state = state,
             speaker = speaker,
+            motion = motion,
             animate = !reducedMotion,
+            maxTextHeight = maxHeight * 0.55f,
             onTap = ::onTap,
+            onTouch = { touched = SystemClock.uptimeMillis() },
             onChoose = assistant::choose,
             onCancel = onClose,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset { IntOffset(0, (pearlTop + PearlSize + CapsuleGap).roundToPx()) }
+                .offset { IntOffset(0, top.roundToPx()) }
                 .padding(horizontal = 32.dp)
-                .widthIn(max = 600.dp)
+                .widthIn(max = 760.dp)
                 .graphicsLayer {
-                    // Wächst aus der Perle heraus nach unten.
+                    // Gleitet beim Ziehen vom Rand herein, rastet dann federnd ein; beim Wegwischen folgt sie dem Finger.
+                    val p = progress().coerceIn(0f, 1f)
+                    val pull = (p / DetachAt).coerceIn(0f, 1f)
+                    val lift = ((1f - p) / (1f - DetachAt)).coerceIn(0f, 1f)
                     val v = content.value
-                    alpha = v
-                    scaleX = 0.82f + 0.18f * v
-                    scaleY = 0.82f + 0.18f * v
+                    val shown = if (detached || v > 0.01f) v else pull
+                    alpha = (if (detached || v > 0.01f) v else pull * 0.6f).coerceIn(0f, 1f)
+                    scaleX = 0.9f + 0.1f * shown
+                    scaleY = 0.9f + 0.1f * shown
                     transformOrigin = TransformOrigin(0.5f, 0f)
-                    translationY = -(1f - v) * 24.dp.toPx() - lift() * PearlSize.toPx() * 0.5f
+                    translationY = -(1f - shown) * (top + 48.dp).toPx() - lift * 40.dp.toPx() * v.coerceIn(0f, 1f)
                 },
         )
     }
 }
 
+/** Lesezeit für eine Antwort nach dem Vorlesen. */
+private fun readingTime(text: String): Long {
+    val words = text.split(' ').count { it.isNotBlank() }
+    return (AnswerBase + words * AnswerPerWord).coerceAtMost(AnswerMax)
+}
+
 /**
- * Wie die Perle in einem Zustand wirkt. [energy]: Stärke des Farbspiels, [breath]: Stärke des ruhigen Atmens,
+ * Wie das Symbol in einem Zustand wirkt. [energy]: Stärke des Farbspiels, [breath]: Stärke des ruhigen Atmens,
  * [speed]: Tempo, mit dem die Farben kreisen, [warn]: Anteil der warmen Töne.
  */
 private data class Mood(val energy: Float, val breath: Float, val speed: Float, val warn: Float = 0f)
@@ -376,10 +371,8 @@ private fun AssistantState.mood(): Mood = when (this) {
     else -> Mood(energy = 0.35f, breath = 0.4f, speed = 0.5f)
 }
 
-/** Animationswerte der Perle. Gelesen werden sie nur beim Zeichnen, damit pro Frame nichts neu komponiert. */
+/** Animationswerte des Symbols. Gelesen werden sie nur beim Zeichnen, damit pro Frame nichts neu komponiert. */
 private class OrbMotion {
-    /** 0 = Tropfen hängt am Rand, 1 = abgerissene Perle; federt über 1 hinaus. */
-    val detach = Animatable(0f)
     val level = Animatable(0f)
     val talk = Animatable(0f)
     val confirm = Animatable(0f)
@@ -417,124 +410,69 @@ private class OrbMotion {
 }
 
 /**
- * Glastropfen und Glasperle in einem Zeichenschritt: ein Hals aus Bezier-Kurven vom oberen Rand bis in die Perle,
- * gefüllt mit dem vorab gerenderten Hintergrund, kopfüber und vergrößert wie durch einen Wassertropfen. Dazu ein
- * dunkler Saum, ein Glanzlicht und am Rand ein irisierendes Farbspiel, das mit der Stimme lebt. Kein Weichzeichner;
- * Pfade werden pro Frame nur zurückgesetzt, nicht neu angelegt.
+ * Siri-Symbol links in der Kapsel: eine kleine dunkle Glaskugel mit kreisendem Farbspiel im Inneren und einem
+ * irisierenden Rand, die mit der Stimme leicht wächst. Sie bleibt an ihrem Platz; Pfade werden pro Frame nur
+ * zurückgesetzt, nicht neu angelegt.
  */
-private fun Modifier.glassDrop(motion: OrbMotion, progress: () -> Float, pearlTop: Dp, backdrop: Backdrop?) = drawWithCache {
-    val neck = Path()
-    val sphere = Path()
-    val radius = PearlSize.toPx() / 2f
-    val restCy = pearlTop.toPx() + radius
-    val cx = size.width / 2f
-    val hairline = 1.dp.toPx()
-    // Leichte Abdunklung vom oberen Rand, damit Perle und Kapsel vor jedem Hintergrund stehen.
-    val scrim = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.36f), 0.3f to Color.Black.copy(alpha = 0.12f), 1f to Color.Black.copy(alpha = 0.06f))
-    onDrawBehind {
-        val p = progress()
-        if (p <= 0.001f) return@onDrawBehind
-        drawRect(scrim, alpha = p)
-
-        val pull = (p / DetachAt).coerceIn(0f, 1f)
-        val e = 1f - (1f - pull) * (1f - pull)
-        val d = motion.detach.value
-        val dc = d.coerceIn(0f, 1f)
-        // Der Hals reißt früh im Schnappen und zieht sich dann nach oben in den Rand zurück.
-        val torn = (d * 1.6f).coerceIn(0f, 1f)
-        val lift = ((1f - p) / (1f - DetachAt)).coerceIn(0f, 1f)
-
-        // Hängend wird der Tropfen mit dem Zug größer und schwerer, abgerissen schnappt er an seinen Platz.
-        val hangCy = lerp(-radius * 0.4f, restCy + radius * 0.4f, e)
-        val hangR = radius * lerp(0.45f, 0.85f, e)
-        val cy = lerp(hangCy, restCy - lift * radius * 0.5f, d)
-        val r0 = lerp(hangR, radius, d.coerceAtMost(1.1f))
-
-        val level = motion.level.value
-        val talk = motion.talkPulse()
-        val energy = motion.energy.value
-        val breathe = sin(motion.clock * 2f * PI.toFloat() / BreathPeriod) * motion.breath.value
-        val confirm = motion.confirm.value
-        val voice = maxOf(level, talk * 0.75f)
-        val r = r0 * (1f + (0.12f * voice + 0.04f * breathe + 0.06f * confirm) * dc)
-        val center = Offset(cx, cy)
-
-        sphere.reset()
-        sphere.addOval(Rect(center, r))
-        neck.reset()
-        val hasNeck = torn < 1f
-        if (hasNeck) {
-            val base = r0 * lerp(2.2f, 3f, e) * (1f - torn)
-            val waist = r0 * lerp(1.4f, 0.45f, e) * (1f - torn)
-            val bottom = lerp(cy, 0f, torn)
-            val tip = waist * 0.6f
-            neck.moveTo(cx - base / 2f, -1f)
-            neck.cubicTo(cx - waist / 2f - (base - waist) * 0.08f, bottom * 0.3f, cx - waist / 2f, bottom * 0.55f, cx - waist / 2f, bottom)
-            neck.cubicTo(cx - waist / 2f, bottom + tip, cx + waist / 2f, bottom + tip, cx + waist / 2f, bottom)
-            neck.cubicTo(cx + waist / 2f, bottom * 0.55f, cx + waist / 2f + (base - waist) * 0.08f, bottom * 0.3f, cx + base / 2f, -1f)
-            neck.close()
-        }
-
-        // Weicher Schatten unter der Perle.
-        drawBlob(DropShadow, cx, cy + r * 0.45f, r * 1.3f, 0.45f * e, BlendMode.SrcOver)
-
-        fun glass(shape: Path, lens: Offset) = clipPath(shape) {
-            // Brechung: Der Hintergrund erscheint in der Perle kopfüber und vergrößert.
-            backdrop?.sharp?.let { img ->
-                withTransform({ scale(-Lens, -Lens, pivot = lens) }) { drawImage(img) }
-            }
-            drawRect(Color.White.copy(alpha = 0.06f))
-        }
-        if (hasNeck) glass(neck, Offset(cx, cy * 0.5f))
-        glass(sphere, center)
-
-        clipPath(sphere) {
-            drawBlob(Rim, cx, cy, r, 1f, BlendMode.SrcOver)
-            // Dezentes Farbspiel im Inneren, vor allem beim Zuhören.
-            val warn = motion.warn.value
-            val spin = motion.spin * (PI.toFloat() / 180f)
-            val t = motion.clock
-            val inner = energy * (0.18f + 0.45f * voice) * dc
-            SiriBlobs.indices.forEach { i ->
-                val dir = if (i % 2 == 0) 1f else -1f
-                val a = spin * dir * (1f + 0.23f * i) + i * 2f * PI.toFloat() / SiriBlobs.size
-                val orbit = r * (0.55f + 0.08f * sin(t * 0.9f + i))
-                val br = r * (0.5f + 0.1f * voice)
-                val bx = cx + cos(a) * orbit
-                val by = cy + sin(a) * orbit
-                if (warn < 1f) drawBlob(SiriBlobs[i], bx, by, br, inner * (1f - warn))
-                if (warn > 0f) drawBlob(WarnBlobs[i], bx, by, br, inner * warn)
-            }
-            if (confirm > 0f) drawBlob(OkBlob, cx, cy, r * 1.1f, 0.7f * confirm)
-            // Glanzlicht oben links und ein schwacher Gegenschein unten rechts.
-            drawBlob(Shine, cx - r * 0.3f, cy - r * 0.42f, r * 0.42f, 0.85f, BlendMode.SrcOver)
-            drawBlob(Shine, cx + r * 0.32f, cy + r * 0.5f, r * 0.35f, 0.22f)
-        }
-
-        // Irisierender Rand: wenige Ringe mit kreisendem Farbverlauf, beim Sprechen breiter und heller.
-        val ringAlpha = energy * (0.2f + 0.7f * voice + 0.12f * breathe.coerceAtLeast(0f)) * dc
-        if (ringAlpha > 0.01f) {
-            val warn = motion.warn.value
-            withTransform({
-                translate(cx, cy)
-                rotate(motion.spin, pivot = Offset.Zero)
-            }) {
-                fun rings(brush: Brush, k: Float) {
-                    if (k <= 0.01f) return
-                    drawCircle(brush, r + hairline * (1.5f + 3f * voice), Offset.Zero, alpha = 0.25f * k, style = Stroke(hairline * (4f + 8f * voice)), blendMode = BlendMode.Plus)
-                    drawCircle(brush, r - hairline, Offset.Zero, alpha = 0.9f * k, style = Stroke(hairline * (1.5f + 1.5f * voice)), blendMode = BlendMode.Plus)
+@Composable
+private fun SiriSymbol(motion: OrbMotion, modifier: Modifier = Modifier) {
+    Spacer(
+        modifier.drawWithCache {
+            val sphere = Path()
+            val hairline = 1.dp.toPx()
+            val base = size.minDimension / 2f * 0.84f
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            onDrawBehind {
+                val level = motion.level.value
+                val talk = motion.talkPulse()
+                val energy = motion.energy.value
+                val breathe = sin(motion.clock * 2f * PI.toFloat() / BreathPeriod) * motion.breath.value
+                val confirm = motion.confirm.value
+                val voice = maxOf(level, talk * 0.75f)
+                val r = base * (1f + 0.12f * voice + 0.04f * breathe + 0.06f * confirm)
+                sphere.reset()
+                sphere.addOval(Rect(Offset(cx, cy), r))
+                val warn = motion.warn.value
+                clipPath(sphere) {
+                    drawRect(OrbBase)
+                    // Farbspiel im Inneren, vor allem beim Zuhören.
+                    val spin = motion.spin * (PI.toFloat() / 180f)
+                    val t = motion.clock
+                    val inner = energy * (0.45f + 0.5f * voice)
+                    SiriBlobs.indices.forEach { i ->
+                        val dir = if (i % 2 == 0) 1f else -1f
+                        val a = spin * dir * (1f + 0.23f * i) + i * 2f * PI.toFloat() / SiriBlobs.size
+                        val orbit = r * (0.5f + 0.08f * sin(t * 0.9f + i))
+                        val br = r * (0.62f + 0.1f * voice)
+                        val bx = cx + cos(a) * orbit
+                        val by = cy + sin(a) * orbit
+                        if (warn < 1f) drawBlob(SiriBlobs[i], bx, by, br, inner * (1f - warn))
+                        if (warn > 0f) drawBlob(WarnBlobs[i], bx, by, br, inner * warn)
+                    }
+                    if (confirm > 0f) drawBlob(OkBlob, cx, cy, r * 1.1f, 0.7f * confirm)
+                    drawBlob(Rim, cx, cy, r, 1f, BlendMode.SrcOver)
+                    // Glanzlicht oben links und ein schwacher Gegenschein unten rechts.
+                    drawBlob(Shine, cx - r * 0.3f, cy - r * 0.42f, r * 0.4f, 0.7f, BlendMode.SrcOver)
+                    drawBlob(Shine, cx + r * 0.32f, cy + r * 0.5f, r * 0.32f, 0.18f)
                 }
-                rings(SiriRing, ringAlpha * (1f - warn))
-                rings(WarnRing, ringAlpha * warn)
+                // Irisierender Rand: kreisender Farbverlauf, beim Sprechen breiter und heller.
+                val ringAlpha = energy * (0.35f + 0.6f * voice + 0.12f * breathe.coerceAtLeast(0f))
+                if (ringAlpha > 0.01f) withTransform({
+                    translate(cx, cy)
+                    rotate(motion.spin, pivot = Offset.Zero)
+                }) {
+                    fun rings(brush: Brush, k: Float) {
+                        if (k <= 0.01f) return
+                        drawCircle(brush, r + hairline * (1f + 2f * voice), Offset.Zero, alpha = 0.3f * k, style = Stroke(hairline * (2.5f + 4f * voice)), blendMode = BlendMode.Plus)
+                        drawCircle(brush, r - hairline * 0.5f, Offset.Zero, alpha = 0.9f * k, style = Stroke(hairline * (1.4f + 1f * voice)), blendMode = BlendMode.Plus)
+                    }
+                    rings(SiriRing, ringAlpha * (1f - warn))
+                    rings(WarnRing, ringAlpha * warn)
+                }
             }
-        }
-
-        // Feine dunkle Kontur, beim Hals nur außerhalb der Perle.
-        drawCircle(Color.Black.copy(alpha = 0.28f), r, center, style = Stroke(hairline))
-        if (hasNeck) clipPath(sphere, ClipOp.Difference) {
-            drawPath(neck, Color.Black.copy(alpha = 0.22f), style = Stroke(hairline))
-        }
-    }
+        },
+    )
 }
 
 /** Zeichnet einen der Einheitsflecke an ([x], [y]) mit Radius [r]. */
@@ -581,17 +519,22 @@ private fun AssistantState.textKey(title: String): String = when (this) {
 }
 
 /**
- * Schmale dunkle Glaskapsel wie „Search or Ask“ auf dem Mac: links der Text mit Cursor, rechts das Mikrofon.
- * Beim Zuhören steht „Frag etwas …“ als Platzhalter, dann live das Gehörte, danach die Antwort mit dem Gehörten
- * als Unterzeile. Sie wächst und schrumpft weich mit dem Text; bei Rückfragen folgt die Auswahl.
+ * Dunkle Glaskapsel wie „Search or Ask“ auf dem Mac: links das Siri-Symbol oder das Profilbild, daneben der Text mit
+ * Cursor, rechts das Mikrofon. Beim Zuhören steht „Frag etwas …“ als Platzhalter, dann live das Gehörte, danach die
+ * Antwort mit dem Gehörten als Unterzeile. Sie wächst und schrumpft weich mit dem Text; eine lange Antwort lässt sich
+ * ab [maxTextHeight] in der Kapsel scrollen. Bei Rückfragen folgt die Auswahl.
  */
 @Composable
 private fun VoiceCapsule(
     state: AssistantState,
     /** Mit wem HeimDash spricht; das Haus heißt: nur allgemeine Befehle, nichts Persönliches. */
     speaker: Profile?,
+    motion: OrbMotion,
     animate: Boolean,
+    maxTextHeight: Dp,
     onTap: () -> Unit,
+    /** Jede Berührung der Kapsel, auch Scrollen. */
+    onTouch: () -> Unit,
     onChoose: (Interpretation.Option) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier,
@@ -600,7 +543,12 @@ private fun VoiceCapsule(
     val listening = state is AssistantState.Listening
     val waiting = listening && (state as AssistantState.Listening).partial.isEmpty()
     Column(
-        modifier,
+        modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                onTouch()
+            }
+        },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -611,18 +559,27 @@ private fun VoiceCapsule(
                 .then(if (animate) Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) else Modifier)
                 .glass(CapsuleShape, fill = CapsuleFill)
                 .clickable(interactionSource = null, indication = null, onClick = onTap)
-                .padding(start = 24.dp, end = 18.dp, top = 15.dp, bottom = 15.dp),
+                .padding(start = 14.dp, end = 22.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            AnimatedVisibility(speaker != null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-                speaker?.let { ProfileAvatar(it, 40.dp) }
+            // Das Symbol bleibt oben neben der ersten Zeile, wenn die Antwort lang wird.
+            Box(Modifier.align(Alignment.Top).size(SymbolSize)) {
+                Crossfade(speaker, animationSpec = if (animate) tween(450) else snap(), label = "who") { who ->
+                    if (who != null) ProfileAvatar(who, SymbolSize) else SiriSymbol(motion, Modifier.fillMaxSize())
+                }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = SymbolSize, max = maxTextHeight)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            ) {
                 if (waiting) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.height(SymbolSize), verticalAlignment = Alignment.CenterVertically) {
                         Cursor(animate)
-                        Text("Frag etwas …", style = TextStyle(fontSize = 20.sp, color = Placeholder), modifier = Modifier.padding(start = 6.dp))
+                        Text("Frag etwas …", style = TextStyle(fontSize = 26.sp, color = Placeholder), modifier = Modifier.padding(start = 6.dp))
                     }
                 } else {
                     key(state.textKey(title)) {
@@ -630,7 +587,7 @@ private fun VoiceCapsule(
                             title,
                             animate = animate,
                             cursor = listening,
-                            style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Medium, color = Color.White),
+                            style = TextStyle(fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Medium, color = Color.White),
                         )
                     }
                 }
@@ -638,14 +595,14 @@ private fun VoiceCapsule(
                     Crossfade(subtitle, animationSpec = if (animate) tween(300) else snap(), label = "subtitle") {
                         Text(
                             it,
-                            style = TextStyle(fontSize = 14.sp, color = HdColors.TextSecondary),
-                            maxLines = 1,
+                            style = TextStyle(fontSize = 17.sp, color = HdColors.TextSecondary),
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
             }
-            MicGlyph(if (listening) Color.White else Placeholder)
+            MicGlyph(if (listening) Color.White else Placeholder, Modifier.align(Alignment.Top).padding(top = (SymbolSize - 26.dp) / 2))
         }
         // Was die KI ausgeführt hat, als ruhige Marken unter der Antwort.
         if (state is AssistantState.Answer && state.actions.isNotEmpty()) {
@@ -679,7 +636,7 @@ private fun Cursor(animate: Boolean) {
     Box(
         Modifier
             .width(2.dp)
-            .height(24.dp)
+            .height(30.dp)
             .graphicsLayer { alpha = if (animate) (blink.value * 2f).coerceAtMost(1f) else 1f }
             .background(Color.White, RoundedCornerShape(1.dp)),
     )
@@ -687,8 +644,8 @@ private fun Cursor(animate: Boolean) {
 
 /** Mikrofon-Symbol, gezeichnet statt als Icon-Bibliothek. */
 @Composable
-private fun MicGlyph(color: Color) {
-    Canvas(Modifier.size(22.dp)) {
+private fun MicGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(26.dp)) {
         val w = size.width
         val line = 1.8.dp.toPx()
         drawRoundRect(color, Offset(w * 0.35f, w * 0.04f), Size(w * 0.3f, w * 0.52f), CornerRadius(w * 0.15f))
@@ -709,7 +666,6 @@ private fun WordReveal(text: String, animate: Boolean, cursor: Boolean, style: T
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.Center,
-        maxLines = 6,
     ) {
         words.forEachIndexed { i, word ->
             key(i) {

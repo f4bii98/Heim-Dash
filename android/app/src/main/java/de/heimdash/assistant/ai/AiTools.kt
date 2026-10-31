@@ -48,11 +48,17 @@ sealed interface ToolOutcome {
 class AiToolbox(
     private val home: HomeState,
     private val hereRoomId: () -> String? = { null },
-    private val weather: () -> WeatherReport? = { null },
+    /** Wetter am Ort des Tablets (`null`) oder an einem genannten Ort; `null`, wenn es keine Daten gibt. */
+    private val weather: suspend (place: String?) -> WeatherReport? = { null },
     private val music: MusicControl? = null,
     /** Apps, die die KI öffnen darf: Schlüssel → Anzeigename. */
     private val apps: Map<String, String> = emptyMap(),
     private val openApp: (String) -> Unit = {},
+    /**
+     * Zeigt die App zum Thema einer Antwort hinter der Sprachblase („weather“ beim Wetter, „timer“ beim Timer). Anders
+     * als [openApp] auf Wunsch schließt sie sich nach einer Weile ohne Bedienung wieder.
+     */
+    private val showApp: (String) -> Unit = {},
 ) {
     val tools: List<AiTool> = buildList {
         add(AiTool("get_home", "Aktueller Zustand aller Geräte (an/aus, Helligkeit, Schlösser, Rollläden, Temperaturen). Vor Antworten auf Fragen zum Zustand aufrufen."))
@@ -97,7 +103,13 @@ class AiToolbox(
                 required = listOf("action"),
             ),
         )
-        add(AiTool("get_weather", "Wetter am Ort des Tablets: jetzt, heute und die nächsten Tage."))
+        add(
+            AiTool(
+                "get_weather",
+                "Wetter jetzt, heute und die nächsten Tage. Ohne place am Ort des Tablets, mit place für einen anderen Ort.",
+                properties = mapOf("place" to mapOf("type" to "string", "description" to "Ortsname, z. B. „Stuttgart“; weglassen für hier")),
+            ),
+        )
         if (music != null) add(
             AiTool(
                 "music",
@@ -158,9 +170,9 @@ class AiToolbox(
             if (home.scenes.none { it.id == id }) error("Unbekannte Szene „$id“. Nur IDs aus dem Katalog.")
             else command(Command.ActivateScene(id), run)
         }
-        "timer" -> timer(call.input).then(run)
-        "get_weather" -> ToolOutcome.Result(weather()?.let(::weatherText) ?: "Keine Wetterdaten verfügbar.")
-        "music" -> music(call.input)
+        "timer" -> timer(call.input).then(run).also { if (!it.isError()) showApp("timer") }
+        "get_weather" -> weather(call.input.optString("place").trim().ifEmpty { null })
+        "music" -> music(call.input).also { if (!it.isError() && call.input.optString("action") in setOf("play", "status")) showApp("music") }
         "open_app" -> {
             val app = call.input.optString("app")
             if (app !in apps) error("Unbekannte App „$app“.")
@@ -173,6 +185,14 @@ class AiToolbox(
     }
 
     private fun error(text: String) = ToolOutcome.Result(text, isError = true)
+    private fun ToolOutcome.isError() = this is ToolOutcome.Result && isError
+
+    private suspend fun weather(place: String?): ToolOutcome {
+        val report = runCatching { weather.invoke(place) }.getOrNull()
+            ?: return if (place != null) error("Kein Wetter für „$place“ gefunden.") else error("Keine Wetterdaten verfügbar.")
+        showApp("weather")
+        return ToolOutcome.Result(weatherText(report))
+    }
 
     /** Geprüfte Eingabe: ein Befehl oder eine Fehlermeldung für die KI. */
     private sealed interface Parsed {

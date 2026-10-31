@@ -82,6 +82,8 @@ class AssistantCoordinator(
     /** KI für alles, was lokal nicht verstanden wird; `null`, wenn sie aus ist oder kein Schlüssel hinterlegt ist. */
     private val ai: (ConversationIdentity?) -> AiAssistant? = { null },
     private val firstAnswerLimit: Long = FirstAnswerLimit,
+    /** Ein lokal verstandener Befehl wurde ausgeführt; die Oberfläche zeigt dazu die passende App. */
+    private val onExecuted: (Command) -> Unit = {},
 ) {
     var state by mutableStateOf<AssistantState>(AssistantState.Idle)
         private set
@@ -472,7 +474,7 @@ class AssistantCoordinator(
     private suspend fun execute(transcript: String, command: Command) {
         state = AssistantState.Working(transcript)
         state = when (val outcome = dispatcher.run(command, nextRequest++)) {
-            is Outcome.Done -> AssistantState.Done(transcript, outcome.text, outcome.answer)
+            is Outcome.Done -> AssistantState.Done(transcript, outcome.text, outcome.answer).also { onExecuted(command) }
             is Outcome.Failed -> AssistantState.Failed(transcript, outcome.text)
             is Outcome.Confirm -> AssistantState.Choose(
                 transcript, outcome.question, listOf(Interpretation.Option("Ja", outcome.command)),
