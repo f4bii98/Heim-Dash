@@ -72,6 +72,7 @@ import de.heimdash.data.HourEntry
 import de.heimdash.data.WeatherReport
 import de.heimdash.data.airQualityLabel
 import de.heimdash.data.WeatherService
+import de.heimdash.data.at
 import de.heimdash.data.WeatherSource
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalUriHandler
@@ -107,7 +108,8 @@ private val headerShadow = Shadow(Color.Black.copy(alpha = 0.18f), Offset(0f, 1f
 @Composable
 fun WeatherApp(modifier: Modifier = Modifier) {
     val now by rememberNow()
-    val report = WeatherService.current(now)
+    // Nach einem anderen Ort gefragt: dessen Wetter, sonst das eigene.
+    val report = WeatherService.visit?.at(now) ?: WeatherService.current(now)
     val sky = skyFor(report.condition, report.night)
     val dimens = LocalDimens.current
     val density = LocalDensity.current

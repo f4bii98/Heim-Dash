@@ -141,6 +141,7 @@ import de.heimdash.assistant.VoicePrefs
 import de.heimdash.assistant.ai.AiAssistant
 import de.heimdash.assistant.ai.AiPrefs
 import de.heimdash.assistant.ai.AiToolbox
+import de.heimdash.assistant.intent.Command
 import de.heimdash.data.WeatherService
 import de.heimdash.ui.music.AssistantMusic
 import java.time.LocalDateTime
@@ -183,6 +184,8 @@ import kotlin.math.abs
 
 /** Ohne Berührung: nach dieser Zeit schließen Apps und Panels, die Faces kommen zurück. */
 private const val ReturnAfterMs = 120_000L
+/** So lange bleibt eine App, die zu einer Sprachantwort aufging, ohne Bedienung offen. */
+private const val VoiceAppCloseMs = 90_000L
 /** Mikrofon und Kamera starten erst kurz nach dem Fortsetzen, damit die Rückkehr-Animation nicht ruckelt. */
 private const val ResumeMediaDelayMs = 400L
 
@@ -270,7 +273,10 @@ private fun HeimDashContent(homePresses: Int) {
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     // Die KI öffnet Apps über diesen Wunsch; ausgeführt weiter unten, wo `open` bekannt ist.
-    var appFromAssistant by remember { mutableStateOf<AppId?>(null) }
+    var appFromAssistant by remember { mutableStateOf<AssistantAppRequest?>(null) }
+    fun showBehindVoice(app: AppId?) {
+        app?.let { appFromAssistant = AssistantAppRequest(it, behindAnswer = true) }
+    }
     val assistant = remember {
         AssistantCoordinator(
             home,
@@ -279,6 +285,7 @@ private fun HeimDashContent(homePresses: Int) {
             hereRoomId = { VoicePrefs.hereRoom(appContext) },
             output = AndroidVoiceOutput(appContext, mode = { VoicePrefs.feedback(appContext) }, voiceName = { VoicePrefs.voice(appContext) }, startTone = { VoicePrefs.startTone(appContext) }),
             identify = { PersonIdentity.resolve(appContext) },
+            onExecuted = { command -> showBehindVoice(command.shownApp()) },
             ai = { who ->
                 AiPrefs.provider(appContext)?.let { provider ->
                     val model = AiPrefs.model(appContext)
@@ -287,10 +294,11 @@ private fun HeimDashContent(homePresses: Int) {
                         toolbox = AiToolbox(
                             home,
                             hereRoomId = { VoicePrefs.hereRoom(appContext) },
-                            weather = { WeatherService.current(LocalDateTime.now()) },
+                            weather = { place -> if (place == null) WeatherService.current(LocalDateTime.now()).also { WeatherService.endVisit() } else WeatherService.lookup(place) },
                             music = AssistantMusic,
                             apps = AssistantApps.associate { it.name.lowercase() to it.label },
-                            openApp = { key -> appFromAssistant = AssistantApps.firstOrNull { it.name.lowercase() == key } },
+                            openApp = { key -> appFromAssistant = AssistantApps.firstOrNull { it.name.lowercase() == key }?.let { AssistantAppRequest(it) } },
+                            showApp = { key -> showBehindVoice(AssistantApps.firstOrNull { it.name.lowercase() == key }) },
                         ),
                         speaker = { (who as? ConversationIdentity.Identified)?.let { ProfileStore.of(appContext).byId(it.profileId)?.displayName } },
                         onUsage = { AiPrefs.record(appContext, model, it) },
@@ -360,9 +368,12 @@ private fun HeimDashContent(homePresses: Int) {
         if (openApp != null && appDismiss.half()) appDismiss.settle(0f)
     }
 
+    // Die offene App kam als Hintergrund einer Sprachantwort; dann schließt sie sich ohne Bedienung wieder.
+    var appBehindVoice by remember { mutableStateOf(false) }
     fun open(app: AppId) {
         appDismiss.snapNow(scope, 0f)
         openApp = app
+        appBehindVoice = false
     }
 
     // Aus einem Face geöffnete Apps kommen mit dem Startbildschirm-Übergang und schließen zurück zum Face.
@@ -373,14 +384,32 @@ private fun HeimDashContent(homePresses: Int) {
         launcherAxis = Axis.Vertical
         launcher.settle(1f)
     }
-    // Von der KI gewünscht: wie aus einem Face öffnen, wenn der Startbildschirm gerade nicht zu sehen ist.
+    // Von der KI gewünscht: wie aus einem Face öffnen, wenn der Startbildschirm gerade nicht zu sehen ist. Eine App
+    // zur Antwort ersetzt keine App, die man selbst geöffnet hat.
     LaunchedEffect(appFromAssistant) {
-        appFromAssistant?.let {
-            if (launcher.value > 0.999f) open(it) else openFromFace(it)
+        appFromAssistant?.let { request ->
+            val current = openApp
+            when {
+                current == request.app -> if (!request.behindAnswer) appBehindVoice = false
+                request.behindAnswer && current != null && !appBehindVoice -> if (request.app == AppId.Weather) WeatherService.endVisit()
+                else -> {
+                    if (launcher.value > 0.999f) open(request.app) else openFromFace(request.app)
+                    appBehindVoice = request.behindAnswer
+                }
+            }
             appFromAssistant = null
         }
     }
+    // Erst zählen, wenn die Sprachblase zu ist und niemand mehr spricht; jede Berührung fängt von vorn an.
+    LaunchedEffect(appBehindVoice, openApp, lastTouch, assistant.active, panelVisible) {
+        if (appBehindVoice && openApp != null && !assistant.active && !panelVisible) {
+            delay(VoiceAppCloseMs)
+            openApp = null
+        }
+    }
     LaunchedEffect(openApp) {
+        if (openApp != AppId.Weather) WeatherService.endVisit()
+        if (openApp == null) appBehindVoice = false
         if (openApp == null && appFromFace) {
             appFromFace = false
             launcher.settle(0f)
@@ -478,8 +507,11 @@ private fun HeimDashContent(homePresses: Int) {
             cameraId = null
             editingFaces = false
             levelId = null
-            openApp = null
-            launcher.settle(0f)
+            // Eine selbst geöffnete App bleibt offen; nur Apps zu einer Sprachantwort und der Startbildschirm gehen zu.
+            if (openApp == null || appBehindVoice) {
+                openApp = null
+                launcher.settle(0f)
+            }
         }
         delay(DimAfterMs)
         if (!ringing) dimmed = true
@@ -1215,6 +1247,15 @@ private fun PageDots(count: Int, current: Int, color: Color, modifier: Modifier 
             )
         }
     }
+}
+
+/** Wunsch der Sprachsteuerung, eine App zu öffnen. [behindAnswer]: zum Thema einer Antwort statt auf Wunsch. */
+private data class AssistantAppRequest(val app: AppId, val behindAnswer: Boolean = false)
+
+/** App zu einem lokal ausgeführten Befehl, z. B. die Timer zu „Timer 5 Minuten“. */
+private fun Command.shownApp(): AppId? = when (this) {
+    is Command.StartTimer, is Command.QueryTimer -> AppId.Timer
+    else -> null
 }
 
 /** Apps, die die KI öffnen darf: nur fertige, keine Platzhalter. */
