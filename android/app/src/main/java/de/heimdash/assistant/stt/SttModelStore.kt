@@ -21,51 +21,61 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
+/** Ein Satz Modelldateien mit eigenem Ordner, etwa ein Spracherkennungsmodell oder eine Stimme. */
+interface ModelPack {
+    val dirName: String
+    /** [SttFile.name] darf Unterordner enthalten („espeak-ng-data/lang/gmw/de“). */
+    val files: List<SttFile>
+}
+
+/** Speicher der Spracherkennungsmodelle. */
+typealias SttModelStore = ModelStore<SherpaModel>
+
 /**
- * Die Spracherkennungsmodelle liegen nicht in der APK: Sie sind 70–140 MB groß und stehen unter eigenen Lizenzen
- * (siehe LEGAL.md). Geladen wird erst, wenn jemand die HeimDash-Erkennung wählt, und nur mit passender SHA-256-Prüfsumme
- * übernommen. Ein Download läuft unabhängig von der Einstellungsseite weiter; der Zustand ist für die Oberfläche
- * beobachtbar. Alle Methoden auf dem Hauptthread aufrufen.
+ * Sprachmodelle liegen nicht in der APK: Sie sind 60–140 MB groß und stehen unter eigenen Lizenzen (siehe LEGAL.md).
+ * Geladen wird erst, wenn jemand sie wählt, und nur mit passender SHA-256-Prüfsumme übernommen. Ein Download läuft
+ * unabhängig von der Einstellungsseite weiter; der Zustand ist für die Oberfläche beobachtbar. Alle Methoden auf dem
+ * Hauptthread aufrufen.
  */
-class SttModelStore(context: Context) {
-    val root = File(context.filesDir, "stt")
+class ModelStore<T : ModelPack>(context: Context, folder: String = "stt") {
+    val root = File(context.filesDir, folder)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** Laufende Downloads mit Fortschritt 0..1. */
-    var progress by mutableStateOf<Map<SherpaModel, Float>>(emptyMap())
+    var progress by mutableStateOf<Map<T, Float>>(emptyMap())
         private set
 
     /** Modelle, deren letzter Download fehlgeschlagen ist. */
-    var failed by mutableStateOf<Set<SherpaModel>>(emptySet())
+    var failed by mutableStateOf<Set<T>>(emptySet())
         private set
 
     /** Steigt, wenn sich Dateien geändert haben; wer [isReady] in der Oberfläche liest, liest das mit. */
     var changes by mutableIntStateOf(0)
         private set
 
-    fun dir(model: SherpaModel) = File(root, model.dirName)
-    fun file(model: SherpaModel, file: SttFile) = File(dir(model), file.name)
+    fun dir(model: T) = File(root, model.dirName)
+    fun file(model: T, file: SttFile) = File(dir(model), file.name)
 
     /** Schnelle Prüfung über die Größe; die Prüfsumme wurde beim Laden schon verglichen. */
-    fun isReady(model: SherpaModel): Boolean {
+    fun isReady(model: T): Boolean {
         changes
         return model.files.all { file(model, it).length() == it.bytes }
     }
 
     /** Noch zu ladende Menge in Bytes. */
-    fun missingBytes(model: SherpaModel): Long {
+    fun missingBytes(model: T): Long {
         changes
         return model.files.filter { file(model, it).length() != it.bytes }.sumOf { it.bytes }
     }
 
     /** Belegter Platz auf dem Gerät, auch durch halb geladene Dateien. */
-    fun storedBytes(model: SherpaModel): Long {
+    fun storedBytes(model: T): Long {
         changes
-        return dir(model).listFiles()?.sumOf { it.length() } ?: 0L
+        return dir(model).walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 
     /** Startet den Download, falls er nicht schon läuft; [onDone] nach Erfolg. */
-    fun download(model: SherpaModel, onDone: () -> Unit = {}) {
+    fun download(model: T, onDone: () -> Unit = {}) {
         if (model in progress) return
         failed = failed - model
         progress = progress + (model to 0f)
@@ -77,7 +87,7 @@ class SttModelStore(context: Context) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(Tag, "Modell ${model.name} ließ sich nicht laden", e)
+                Log.w(Tag, "Modell ${model.dirName} ließ sich nicht laden", e)
                 failed = failed + model
             } finally {
                 progress = progress - model
@@ -86,13 +96,13 @@ class SttModelStore(context: Context) {
     }
 
     /** Löscht die Dateien eines Modells, etwa nach dem Wechsel auf das andere. */
-    fun delete(model: SherpaModel) {
+    fun delete(model: T) {
         if (model in progress) return
         dir(model).deleteRecursively()
         changes++
     }
 
-    private suspend fun fetch(model: SherpaModel, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
+    private suspend fun fetch(model: T, progress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         val dir = dir(model)
         dir.mkdirs()
         val missing = model.files.filter { File(dir, it.name).length() != it.bytes }
@@ -101,6 +111,7 @@ class SttModelStore(context: Context) {
         var shown = -1
         for (file in missing) {
             val part = File(dir, file.name + ".part")
+            part.parentFile?.mkdirs()
             val digest = MessageDigest.getInstance("SHA-256")
             client.newCall(Request.Builder().url(file.url).build()).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("HTTP ${response.code} für ${file.name}")

@@ -155,6 +155,9 @@ class AndroidSpeechToText(private val context: Context) : SpeechToText {
         })
         val intent = intent()
         if (feed != null && Build.VERSION.SDK_INT >= 33) {
+            // Nach dem Wakeword setzen viele kurz ab; die Pause nach „Hey Jarvis“ soll den Befehl nicht beenden.
+            intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, AfterWakeSilenceMs)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, AfterWakeSilenceMs)
             intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, feed.readSide)
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
@@ -193,5 +196,6 @@ class AndroidSpeechToText(private val context: Context) : SpeechToText {
     private companion object {
         const val Language = "de-DE"
         const val TimingTag = "VoiceTiming"
+        const val AfterWakeSilenceMs = 1_500L
     }
 }

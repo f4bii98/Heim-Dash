@@ -1,6 +1,7 @@
 package de.heimdash.assistant.intent
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -59,6 +60,7 @@ class VoiceCommandsTest {
         is Command.SetLevel -> "${c.percent}% " + c.deviceIds.joinToString(",")
         is Command.StepLevel -> (if (c.delta > 0) "+ " else "- ") + c.deviceIds.joinToString(",")
         is Command.ActivateScene -> "szene ${c.sceneId}"
+        is Command.SetColor -> "farbe " + c.deviceIds.joinToString(",")
     }
 
     private fun named(name: String?) = name?.let { " $it" }.orEmpty()
@@ -336,6 +338,19 @@ class VoiceCommandsTest {
             "Stehlampe" to "-",
         ),
     )
+
+    @Test fun multipleTargetsAndColorsAreForTheAi() {
+        for (said in listOf(
+            "Mach in der Küche und im Flur das Licht aus", "Mach in beiden Räumen das Licht aus", "Mach es hier blau",
+            "Licht im Wohnzimmer warmweiß", "Wohnzimmer aus, dann Küche an",
+        )) assertTrue(said, VoiceCommands.needsAi(said, home))
+        for (said in listOf("Licht aus", "Küche auf 40 Prozent", "Filmabend", "Mach das Licht im Wohnzimmer an")) {
+            assertFalse(said, VoiceCommands.needsAi(said, home))
+        }
+        // Steht das Wort in einem Namen, ist es kein Zeichen für mehrere Ziele.
+        val named = home.copy(scenes = home.scenes + Catalog.Scene("essen", "Essen und Trinken"))
+        assertFalse(VoiceCommands.needsAi("Essen und Trinken", named))
+    }
 
     @Test fun normalizesNumbersAndCompounds() {
         assertEquals(listOf("wohnzimmer", "licht", "auf", "50", "prozent"), Normalizer.command("Mach bitte das Wohnzimmerlicht auf fünfzig Prozent!"))

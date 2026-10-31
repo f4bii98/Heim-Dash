@@ -26,6 +26,7 @@ class OutputTest {
         assertEquals("Küche, 40 Prozent", spokenText("Küche · 40 %"))
         assertEquals("Noch 3 Minuten 12 Sekunden", spokenText("Noch 3 Minuten 12 Sekunden"))
         assertEquals("Kein Gerät Kronleuchter gefunden", spokenText("Kein Gerät „Kronleuchter“ gefunden"))
+        assertEquals("Draußen 14 Grad, gefühlt 12 Grad", spokenText("Draußen 14 °C, gefühlt 12°"))
     }
 
     @Test fun earconsAreSoftAndClickFree() {

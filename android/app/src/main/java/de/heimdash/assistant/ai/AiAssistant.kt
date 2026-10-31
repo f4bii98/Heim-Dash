@@ -50,8 +50,11 @@ class AiAssistant(
 
         private val ToolRules = "\n\n" + """
             Werkzeuge:
-            - Du kannst Lichter schalten und dimmen, Szenen aktivieren, Timer stellen, Musik steuern, das Wetter abfragen und Apps öffnen. Nutze dafür die Werkzeuge mit den IDs aus dem Haus-Katalog.
-            - Ohne Raumangabe ist der Raum des Tablets gemeint. Ist das Ziel trotzdem unklar, frag kurz nach, statt zu raten.
+            - Du kannst Lichter schalten, dimmen und färben, Szenen aktivieren, Timer stellen, Musik steuern, das Wetter abfragen und Apps öffnen. Nutze dafür die Werkzeuge mit den IDs aus dem Haus-Katalog.
+            - „Hier“, „in diesem Raum“ und Befehle ohne Raumangabe meinen den Raum des Tablets aus dem Katalog. Ist er unbekannt und das Ziel unklar, frag kurz nach, statt zu raten.
+            - Mehrere Räume („in beiden Räumen“, „Küche und Flur“) stehen zusammen in room_ids, ein einziger Aufruf genügt. Verschiedene Aktionen („Küche aus, Wohnzimmer auf 30 Prozent“) sind mehrere Aufrufe in derselben Runde.
+            - Farben („mach es blau“, „gemütlich warm“) gehen über set_lights mit color oder kelvin, nur bei Lichtern mit „Farbe“ bzw. „Weißtöne“ im Katalog. Meldet das Werkzeug Lichter ohne Farbe, sag das kurz.
+            - Szenen: Nimm die Szene, deren Name oder Alias am besten zu Stimmung und Raum passt, etwa „Abend im Wohnzimmer“ → eine Szene wie „Wohnzimmer Abend“. Gibt es keine passende, sag das, statt Lichter einzeln nachzubauen.
             - Für Fragen nach dem Zustand („Ist das Licht im Flur an?“) erst get_home aufrufen. Für Wetter immer get_weather.
             - Melde eine Aktion erst als erledigt, wenn das Werkzeug Erfolg meldet. Bei einem Fehler sag kurz, was nicht ging.
             - Nach einer Aktion reicht eine sehr kurze Bestätigung, etwa „Erledigt, die Küche ist auf 40 Prozent.“

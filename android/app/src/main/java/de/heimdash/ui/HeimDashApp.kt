@@ -136,6 +136,10 @@ import de.heimdash.assistant.stt.SelectedSpeechToText
 import de.heimdash.assistant.stt.SherpaSpeechToText
 import de.heimdash.assistant.stt.SpeechEngine
 import de.heimdash.assistant.AndroidVoiceOutput
+import de.heimdash.assistant.tts.NaturalVoice
+import de.heimdash.assistant.tts.OpenAiTts
+import de.heimdash.assistant.tts.PiperTts
+import de.heimdash.assistant.tts.VoiceEngine
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.VoicePrefs
 import de.heimdash.assistant.ai.AiAssistant
@@ -277,7 +281,12 @@ private fun HeimDashContent(homePresses: Int) {
             SelectedSpeechToText(AndroidSpeechToText(appContext), SherpaSpeechToText.of(appContext), engine = { VoicePrefs.speech(appContext).engine }),
             scope,
             hereRoomId = { VoicePrefs.hereRoom(appContext) },
-            output = AndroidVoiceOutput(appContext, mode = { VoicePrefs.feedback(appContext) }, voiceName = { VoicePrefs.voice(appContext) }, startTone = { VoicePrefs.startTone(appContext) }),
+            output = AndroidVoiceOutput(
+                appContext, mode = { VoicePrefs.feedback(appContext) }, voiceName = { VoicePrefs.voice(appContext) }, startTone = { VoicePrefs.startTone(appContext) },
+                natural = { attributes ->
+                    NaturalVoice({ VoicePrefs.tts(appContext) }, PiperTts.of(appContext), OpenAiTts { AiPrefs.openAiKey(appContext) }, attributes)
+                },
+            ),
             identify = { PersonIdentity.resolve(appContext) },
             ai = { who ->
                 AiPrefs.provider(appContext)?.let { provider ->
@@ -439,6 +448,7 @@ private fun HeimDashContent(homePresses: Int) {
     LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active }.collect(wake::setAssistantBusy) }
     // HeimDash-Erkennung: Modell schon beim Start laden, damit das erste Wakeword nicht darauf wartet.
     LaunchedEffect(Unit) { if (VoicePrefs.speech(appContext).engine == SpeechEngine.HeimDash) SherpaSpeechToText.of(appContext).prepare() }
+    LaunchedEffect(Unit) { if (VoicePrefs.tts(appContext).engine != VoiceEngine.Android) PiperTts.of(appContext).prepare() }
     // Sprechererkennung: bekommt die Wakeword-Äußerung aus dem Ringpuffer, kein eigener Recorder.
     LaunchedEffect(wake) { wake.onWakeAudio = SpeakerIdentity.of(appContext)::onWakeAudio }
     // Erkanntes Wort: sofort zuhören, mit dem Audio ab dem Treffer, und parallel das Overlay öffnen. Dessen eigener
@@ -1010,6 +1020,7 @@ private fun HeimDashContent(homePresses: Int) {
                     onDone = ::closeSetup,
                     Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
                     wake = wake,
+                    home = home,
                     // Nach der Einrichtung startet HeimDash im App-Raster; es liegt beim Aufdecken schon darunter.
                     onReveal = {
                         openApp = null
@@ -1120,7 +1131,12 @@ private fun HeimDashContent(homePresses: Int) {
         })
 
         // Status für den Punkt oben; Start und Stopp regeln Wakeword und Gesichtserkennung selbst.
-        LaunchedEffect(wake.listening) { PrivacyState.report("wake", PrivacySensor.Microphone, "Wakeword hört zu", wake.listening) }
+        // Das Warten auf das Wakeword zeigt keinen Punkt; erst echtes Zuhören (Spracherkennung, Einlernen der Stimme).
+        LaunchedEffect(wake.listening, wake.preparing, wake.capturing) {
+            // Auch schon beim Starten des Recorders, sonst blitzt der Punkt nach jeder Antwort kurz auf.
+            PrivacyState.standby("wake", (wake.listening || wake.preparing) && !wake.capturing)
+            PrivacyState.report("wake", PrivacySensor.Microphone, "Stimme wird eingelernt", wake.listening && wake.capturing)
+        }
         LaunchedEffect(identity.cameraActive) { PrivacyState.report("face", PrivacySensor.Camera, "Gesichtserkennung", identity.cameraActive) }
         PrivacyIndicator(PrivacyState.cameraActive, PrivacyState.micActive, labels = { PrivacyState.labels })
     }

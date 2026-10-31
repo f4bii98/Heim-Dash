@@ -38,6 +38,15 @@ Jede Bibliothek, Schrift, jedes Icon-Set und Modell wird vor der Aufnahme geprü
 
 Die Laufzeit **sherpa-onnx 1.13.8** (Apache 2.0) liegt in der APK, mit fest eingebauter ONNX Runtime 1.28.2 (MIT).
 
+**Stimmen (Sprachausgabe):** Auch die Piper-Stimmen werden nur auf Wunsch geladen (Herkunft und Prüfsummen in `assistant/tts/TtsVoices.kt`).
+
+| Stimme | Lizenz | Hinweis |
+| --- | --- | --- |
+| Piper „Thorsten“ hoch/mittel (`vits-piper-de_DE-thorsten-*`, Export von sherpa-onnx) | Datensatz Thorsten-Voice CC0 | Laut Model Card von der englischen Piper-Stimme „lessac“ aus weitertrainiert; deren Datensatz (Blizzard 2011) hat eigene, enge Bedingungen. Für privaten Einsatz unkritisch, für ein kommerzielles Angebot vorher klären. |
+| espeak-ng-Sprachdaten Deutsch (`phontab`, `phondata`, `de_dict` …) | GPL-3.0 | Nur Daten, zur Laufzeit geladen. espeak-ng selbst steckt als Teil von sherpa-onnx (piper-phonemize) schon in der APK; vor einer Veröffentlichung im Store die GPL-Pflichten (Quelltextangebot) prüfen. |
+
+**OpenAI-Stimme (optional):** Mit eigenem OpenAI-Schlüssel geht der vorzulesende Antworttext an OpenAI (`gpt-4o-mini-tts`), keine Aufnahme. OpenAI verlangt, dass Hörende erfahren, dass die Stimme KI-erzeugt ist; die Fußnote in den Einstellungen sagt das.
+
 ## 3. Keine Geheimnisse und keine privaten Daten
 
 - Keine API-Keys, Tokens, Passwörter, Hausadressen, IP-Adressen oder Entity-Namen aus dem eigenen Zuhause im Code

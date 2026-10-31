@@ -32,7 +32,7 @@ enum class SherpaModel(
     val tokens: SttFile,
     /** `model_type` für sherpa-onnx; leer heißt: aus dem Modell lesen. */
     val modelType: String = "",
-) {
+) : ModelPack {
     Kroko(
         "Kroko", "Kroko zeigt Wörter schon während des Sprechens.", streaming = true, license = "Kroko ASR, CC BY-SA",
         encoder = kroko("encoder.onnx", "6e83993d6967ec7a3498b055b7e85ace85b5d64d1b1e8773cb29a43a11f5edb5", 70_091_557),
@@ -54,9 +54,9 @@ enum class SherpaModel(
     val vad get() = SileroVad
 
     /** Alles, was für dieses Modell auf dem Gerät liegen muss; jedes Modell hat einen eigenen Ordner. */
-    val files get() = listOf(encoder, decoder, joiner, tokens, vad)
+    override val files get() = listOf(encoder, decoder, joiner, tokens, vad)
 
-    val dirName get() = name.lowercase()
+    override val dirName get() = name.lowercase()
 }
 
 private fun kroko(name: String, sha256: String, bytes: Long) =

@@ -20,19 +20,27 @@ internal fun interface VoiceActivity {
 
 /**
  * Satzende: erst nach mindestens [minSpeechMs] Sprache, dann [trailingSilenceMs] Stille am Stück. Vorher endet nichts;
- * wer gar nicht spricht, wird vom Zeitlimit des Assistenten beendet.
+ * wer gar nicht spricht, wird vom Zeitlimit des Assistenten beendet. Die ersten [ignoreMs] zählen weder als Sprache
+ * noch als Stille: Nach dem Wakeword ist das der Vorlauf mit dem Wakeword selbst, sonst endete die Aufnahme schon in
+ * der kurzen Pause nach „Hey Jarvis“.
  */
 internal class Endpointer(
     private val trailingSilenceMs: Int = TrailingSilenceMs,
     private val minSpeechMs: Int = MinSpeechMs,
+    private val ignoreMs: Int = 0,
 ) {
     private var speechMs = 0
     private var silenceMs = 0
+    private var skippedMs = 0
 
     val heardSpeech get() = speechMs >= minSpeechMs
 
     /** Meldet [ms] Audio; `true`, sobald das Satzende erreicht ist. */
     fun offer(speech: Boolean, ms: Int): Boolean {
+        if (skippedMs < ignoreMs) {
+            skippedMs += ms
+            return false
+        }
         if (speech) {
             speechMs += ms
             silenceMs = 0
@@ -47,6 +55,16 @@ internal class Endpointer(
         /** Wie bei Androids Erkenner (`EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS`). */
         const val TrailingSilenceMs = 1_000
         const val MinSpeechMs = 250
+
+        /**
+         * Nach dem Wakeword: Wer „Hey Jarvis“ sagt, setzt oft kurz ab und überlegt; eine längere Pause gehört dann noch
+         * zum Befehl. Etwas mehr Sprache, damit ein Räuspern nicht als ganzer Befehl gilt.
+         */
+        const val AfterWakeSilenceMs = 1_400
+        const val AfterWakeMinSpeechMs = 400
+
+        /** Für Audio ab dem Wakeword mit [preRollMs] Vorlauf. */
+        fun afterWake(preRollMs: Int) = Endpointer(AfterWakeSilenceMs, AfterWakeMinSpeechMs, ignoreMs = preRollMs)
     }
 }
 

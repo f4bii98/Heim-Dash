@@ -1,5 +1,6 @@
 package de.heimdash.assistant.intent
 
+import de.heimdash.data.LightColor
 import java.time.Duration
 import kotlin.math.sqrt
 
@@ -36,6 +37,8 @@ sealed interface Command {
     data class SetLevel(val deviceIds: List<String>, val percent: Int) : Command
     data class StepLevel(val deviceIds: List<String>, val delta: Int) : Command
     data class ActivateScene(val sceneId: String) : Command
+    /** Farbe oder Weißton, optional mit Helligkeit; schaltet ausgeschaltete Lichter ein. Bisher nur über die KI. */
+    data class SetColor(val deviceIds: List<String>, val color: LightColor, val percent: Int? = null) : Command
 }
 
 sealed interface Interpretation {
@@ -59,6 +62,23 @@ object VoiceCommands {
             ?: return Interpretation.NotUnderstood(transcript)
         return EntityResolver.resolve(intent, catalog) ?: Interpretation.NotUnderstood(transcript)
     }
+
+    /**
+     * Klingt nach mehr, als der lokale Parser sicher kann: mehrere Ziele („Küche und Flur“, „beide Räume“), Farben
+     * oder mehrere Schritte. Der Parser verwirft „und“ als Füllwort und kennt keine Farben; er würde so nur einen Teil
+     * ausführen oder das Falsche. Wörter, die in Namen aus dem [catalog] vorkommen („Essen und Trinken“), zählen nicht.
+     */
+    fun needsAi(transcript: String, catalog: Catalog): Boolean {
+        val names = (catalog.rooms.flatMap { listOf(it.name) + it.aliases } + catalog.devices.flatMap { listOf(it.name) + it.aliases } +
+            catalog.scenes.flatMap { listOf(it.name) + it.aliases }).flatMap(Normalizer::name).toSet()
+        return Normalizer.name(transcript).any { it in Complex && it !in names }
+    }
+
+    private val Complex = setOf(
+        "und", "sowie", "sowohl", "beide", "beiden", "beides", "ausser", "ausserdem", "dann", "danach", "anschliessend",
+        "rot", "rote", "roten", "orange", "gelb", "gelbe", "gruen", "gruene", "blau", "blaue", "blauen", "lila", "violett",
+        "pink", "rosa", "tuerkis", "weiss", "warmweiss", "kaltweiss", "farbe", "farben", "bunt", "gemuetlich", "warm", "kalt",
+    )
 
     /** Timernamen so schreiben, wie sie gesagt wurden: `broetchen` → „Brötchen“. */
     private fun spelled(intent: Intent, transcript: String): Intent = when (intent) {

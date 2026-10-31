@@ -379,6 +379,16 @@ object HomeAssistant : HomeRemote {
         call("light", "turn_on", JSONArray(ids), data)
     }
 
+    override suspend fun setLightColor(ids: List<String>, color: LightColor, level: Int?) {
+        val data = JSONObject()
+        if (level != null) data.put("brightness_pct", level)
+        when (color) {
+            is LightColor.Hs -> data.put("hs_color", JSONArray().put(color.hue.toDouble()).put(color.saturation.toDouble()))
+            is LightColor.White -> data.put("color_temp_kelvin", color.kelvin)
+        }
+        callAndWait("light", "turn_on", ids, data)
+    }
+
     override suspend fun activateAndWait(scene: Scene) = callAndWait(scene.id.substringBefore('.'), "turn_on", listOf(scene.id))
 
     /** Sagt dem Echo etwas, als hätte man es ausgesprochen, z. B. „verbinde Bluetooth“. */

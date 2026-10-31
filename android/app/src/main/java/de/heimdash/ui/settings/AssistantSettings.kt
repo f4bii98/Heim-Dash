@@ -122,14 +122,14 @@ internal fun AssistantSettings() {
     }
 }
 
-/** Eingabe des Schlüssels; „Speichern“ erst bei plausiblem Format. */
+/** Eingabe eines Schlüssels mit Anfang [prefix]; „Speichern“ erst bei plausiblem Format. */
 @Composable
-private fun KeyEntry(onSave: (String) -> Unit) {
+internal fun KeyEntry(label: String = "Anthropic-Schlüssel", prefix: String = "sk-ant-", onSave: (String) -> Unit) {
     var key by remember { mutableStateOf("") }
     val trimmed = key.trim()
-    val plausible = trimmed.startsWith("sk-ant-") && trimmed.length > 20
+    val plausible = trimmed.startsWith(prefix) && trimmed.length > 20
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Field(key, { key = it }, "Anthropic-Schlüssel (sk-ant-…)", KeyboardType.Password, secret = true, onDone = { if (plausible) onSave(trimmed) })
+        Field(key, { key = it }, "$label ($prefix…)", KeyboardType.Password, secret = true, onDone = { if (plausible) onSave(trimmed) })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             PillButton(null, "Speichern", highlighted = plausible, onClick = { if (plausible) onSave(trimmed) })
         }

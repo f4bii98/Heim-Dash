@@ -33,6 +33,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -43,6 +44,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.FileInputStream
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * HeimDashs eigene Spracherkennung mit sherpa-onnx, vollständig auf dem Gerät: Audio geht nirgendwohin, das Modell
@@ -115,6 +117,23 @@ class SherpaSpeechToText(
             return@flow
         }
         PrivacyState.report(PrivacyKey, PrivacySensor.Microphone, "Spracheingabe", true)
+        // Das Audio wird sofort und laufend gelesen, auch solange das Modell noch lädt (Kroko braucht beim ersten Mal
+        // auf dem Tablet viele Sekunden). Sonst läuft die Pipe vom Wakeword voll und der Recorder verliert den Befehl.
+        val chunks = Channel<ShortArray>(Channel.UNLIMITED)
+        val reading = AtomicBoolean(true)
+        val reader = Thread({
+            val buffer = ShortArray(ReadSamples)
+            try {
+                while (reading.get()) {
+                    val n = source.read(buffer)
+                    if (n < 0) break
+                    if (n > 0) chunks.trySend(buffer.copyOf(n))
+                }
+            } finally {
+                chunks.close()
+                source.close()
+            }
+        }, "HeimDash-SttAudio").apply { start() }
         try {
             val engine = try {
                 engine(m)
@@ -127,13 +146,13 @@ class SherpaSpeechToText(
             }
             timing("Erkenner bereit")
             emit(Hearing.Ready)
-            val loop = RecognitionLoop(engine.decoder(), engine.vad())
-            val buffer = ShortArray(ReadSamples)
+            val endpointer = if (feed != null) Endpointer.afterWake(feed.preRollMs) else Endpointer()
+            val loop = RecognitionLoop(engine.decoder(), engine.vad(), endpointer)
             var partials = 0
             while (!loop.finished) {
                 currentCoroutineContext().ensureActive()
-                val n = source.read(buffer)
-                val events = if (n < 0) listOf(loop.finish()) else loop.accept(buffer, n)
+                val chunk = chunks.receiveCatching().getOrNull()
+                val events = if (chunk == null) listOf(loop.finish()) else loop.accept(chunk, chunk.size)
                 for (h in events) {
                     if (h is Hearing.Partial && partials++ == 0) timing("Erstes Teilergebnis")
                     if (h is Hearing.Final || h is Hearing.Error) timing("Endergebnis")
@@ -141,7 +160,10 @@ class SherpaSpeechToText(
                 }
             }
         } finally {
-            source.close()
+            // Der Lesethread schließt die Quelle selbst, sobald sein laufendes read() zurückkehrt; die Pipe wird hier
+            // schon geschlossen, damit der Wakeword-Recorder sofort frei wird.
+            reading.set(false)
+            if (source is PipeSource) source.close()
             PrivacyState.report(PrivacyKey, PrivacySensor.Microphone, "Spracheingabe", false)
         }
     }.flowOn(Dispatchers.IO)

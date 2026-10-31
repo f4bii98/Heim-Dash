@@ -3,6 +3,7 @@ package de.heimdash.assistant
 import android.content.Context
 import androidx.core.content.edit
 import de.heimdash.assistant.stt.SpeechSettings
+import de.heimdash.assistant.tts.TtsSettings
 import de.heimdash.assistant.wake.WakeSettings
 
 /** Einstellungen der Sprachsteuerung. */
@@ -22,6 +23,7 @@ object VoicePrefs {
     fun startTone(context: Context): Boolean = prefs(context).getBoolean(KEY_START_TONE, true)
     fun setStartTone(context: Context, on: Boolean) = prefs(context).edit { putBoolean(KEY_START_TONE, on) }
 
+    /** Gewählte Stimme von Androids Sprachausgabe. */
     fun voice(context: Context): String? = prefs(context).getString(KEY_VOICE, null)
     fun setVoice(context: Context, name: String?) = prefs(context).edit { putString(KEY_VOICE, name) }
 
@@ -30,6 +32,10 @@ object VoicePrefs {
 
     fun speech(context: Context): SpeechSettings = prefs(context).let { p -> SpeechSettings.load { p.getString(it, null) } }
     fun setSpeech(context: Context, settings: SpeechSettings) = prefs(context).edit { settings.save { key, value -> putString(key, value) } }
+
+    /** Welche Stimme spricht: Android, Piper auf dem Gerät oder OpenAI. */
+    fun tts(context: Context): TtsSettings = prefs(context).let { p -> TtsSettings.load { p.getString(it, null) } }
+    fun setTts(context: Context, settings: TtsSettings) = prefs(context).edit { settings.save { key, value -> putString(key, value) } }
 
     private const val KEY_FEEDBACK = "feedback"
     private const val KEY_VOICE = "voice"

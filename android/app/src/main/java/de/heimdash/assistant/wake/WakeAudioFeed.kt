@@ -15,6 +15,8 @@ class WakeAudioFeed(
     val word: WakeWord,
     /** [android.os.SystemClock.uptimeMillis] des Treffers, für die Zeitmessung. */
     val detectedAt: Long,
+    /** So viel Audio von vor dem Treffer steht am Anfang; es gehört fast ganz zum Wakeword. */
+    val preRollMs: Int = 0,
 ) {
     private val pipe = ParcelFileDescriptor.createPipe()
     /** Für den Erkenner; der Aufrufer behält die Verantwortung und schließt sie mit [close]. */
@@ -105,6 +107,14 @@ fun stripWakeWord(text: String, word: WakeWord): String {
             return text.substring(tokens[i].range.last + 1).trimStart(' ', ',', '.', '!', '?', ';', ':', '-').trimEnd()
         }
     }
+    // Nur ein Rest des Wakewords („Hey“, „Jar“), der Rest des Worts ging im Vorlauf verloren: ebenfalls weg, sonst
+    // gälte „Hey“ als ganzer Befehl.
+    var cut = 0
+    while (cut < minOf(tokens.size, wakeTokens.size)) {
+        val token = tokens[cut].value.lowercase().trim { !it.isLetter() }
+        if (token in Greetings || (token.length >= 3 && wakeTokens.any { similarity(token, it) >= 0.5 })) cut++ else break
+    }
+    if (cut > 0) return text.substring(tokens[cut - 1].range.last + 1).trimStart(' ', ',', '.', '!', '?', ';', ':', '-').trimEnd()
     return text.trim()
 }
 
