@@ -50,8 +50,8 @@ val MicOrange = Color(0xFFFF9500)
 /** Rundung der schwarzen Bildschirmecken, deutlich runder als die des Displays selbst. */
 private val ScreenCorner = 34.dp
 
-/** Höhe der schwarzen Lasche oben rechts, in der die Symbole sitzen; tiefer als die Ecke, damit sie diese ganz deckt. */
-private val TabHeight = 40.dp
+/** Höhe der schwarzen Lasche oben rechts: tiefer als die Ecke, damit sie diese ganz deckt, und so, dass die Symbole mit dem System-Punkt auf einer Linie liegen. */
+private val TabHeight = 36.dp
 private val TabCorner = 16.dp
 private val TabFillet = 10.dp
 private val IconSize = 20.dp
