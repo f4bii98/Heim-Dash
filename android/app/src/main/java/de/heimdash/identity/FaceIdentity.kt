@@ -4,6 +4,10 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
+import android.hardware.camera2.TotalCaptureResult
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -11,6 +15,8 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.Size
 import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.CameraState
 import androidx.camera.core.ExperimentalGetImage
@@ -36,6 +42,8 @@ import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
+import de.heimdash.data.AmbientLight
+import de.heimdash.data.DisplayRest
 import de.heimdash.data.ProfileStore
 import de.heimdash.data.SignInSource
 import kotlinx.coroutines.MainScope
@@ -75,9 +83,13 @@ data class EnrollmentState(val profileId: String, val count: Int, val target: In
  * stabil über das Profil. Bilder bleiben im Speicher der Kamera und werden nach jedem Bild verworfen; nichts verlässt
  * das Gerät, gespeichert werden nur verschlüsselte Vektoren.
  *
- * Die Kamera läuft nur, solange HeimDash sichtbar ist ([setVisible]), die Erkennung eingeschaltet ist und Vorlagen
- * existieren. Ist der Bildschirm eine Weile abgedunkelt, pausiert sie ([setDimmed]); Berührung oder Wakeword heben das
- * Abdunkeln und damit die Pause auf. Alle Methoden auf dem Hauptthread aufrufen.
+ * Die Kamera läuft nur, solange HeimDash sichtbar ist ([setVisible]). Meist im sparsamen Bewegungsmodus: 320×240,
+ * etwa 3 Bilder pro Sekunde, nur ein grobes Helligkeitsraster wird mit dem vorigen Bild verglichen. Erst Bewegung,
+ * eine Berührung ([nudge]) oder das Sichtbarwerden starten die Gesichtssuche; ist [SearchIdleMs] lang kein Gesicht
+ * mehr zu sehen, geht es zurück in den Bewegungsmodus. Der Bewegungsmodus läuft, wenn Gesichtserkennung,
+ * Bewegungs-Wecken oder die Helligkeit per Kamera ihn brauchen. Ist der Bildschirm eine Weile abgedunkelt, sucht
+ * die Kamera keine Gesichter mehr ([setDimmed]); Bewegung weckt die Anzeige und hebt das wieder auf.
+ * Alle Methoden auf dem Hauptthread aufrufen.
  */
 class FaceIdentity private constructor(private val context: Context) {
     private val prefs = context.getSharedPreferences("faces", Context.MODE_PRIVATE)
@@ -107,6 +119,14 @@ class FaceIdentity private constructor(private val context: Context) {
     var cameraActive by mutableStateOf(false)
         private set
 
+    /** Wofür die Kamera gerade läuft, für den Datenschutz-Hinweis. */
+    var cameraLabel by mutableStateOf("Gesichtserkennung")
+        private set
+
+    /** Profil, das die Kamera gerade erkannt hat und das noch vor dem Tablet steht; sonst `null`. */
+    var present by mutableStateOf<String?>(null)
+        private set
+
     /** Verständlicher Fehler, etwa wenn eine andere App die Kamera belegt. */
     var problem by mutableStateOf<String?>(null)
         private set
@@ -126,7 +146,12 @@ class FaceIdentity private constructor(private val context: Context) {
         refresh()
     }
 
-    private enum class Mode { Off, Recognize, Enroll }
+    /** Gesichtssuche läuft, bis [SearchIdleMs] lang kein Gesicht zu sehen war. */
+    private var searching = true
+    private var searchSince = 0L
+    private var lastFaceAt = 0L
+
+    private enum class Mode { Off, Motion, Recognize, Enroll }
     private var mode = Mode.Off
     private var provider: ProcessCameraProvider? = null
     private var providerRequested = false
@@ -147,6 +172,8 @@ class FaceIdentity private constructor(private val context: Context) {
                 if (source == SignInSource.Manual) tracker.manual(profile.id, SystemClock.uptimeMillis())
             }
         }
+        DisplayRest.load(context)
+        MainScope().launch { snapshotFlow { DisplayRest.settings }.drop(1).collect { refresh() } }
     }
 
     fun cameraAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -160,12 +187,29 @@ class FaceIdentity private constructor(private val context: Context) {
 
     fun setVisible(visible: Boolean) {
         this.visible = visible
+        // Wieder sichtbar: erst einmal nach Gesichtern schauen, statt auf Bewegung zu warten.
+        if (visible) {
+            searching = true
+            searchSince = SystemClock.uptimeMillis()
+        }
         refresh()
     }
 
     /** Kamera kurz abgeben, etwa für ein Profilfoto; die Erkennung pausiert so lange. */
     fun holdCamera(hold: Boolean) {
         held = hold
+        refresh()
+    }
+
+    /** Jemand ist da (Berührung, Wakeword): Gesichter suchen, falls die Erkennung gerade nur auf Bewegung wartet. */
+    fun nudge() {
+        if (mode == Mode.Recognize) return
+        startSearch()
+    }
+
+    private fun startSearch() {
+        searching = true
+        searchSince = SystemClock.uptimeMillis()
         refresh()
     }
 
@@ -236,12 +280,18 @@ class FaceIdentity private constructor(private val context: Context) {
 
     /** Prüft alle Bedingungen und startet oder stoppt die Kamera. Auch nach geänderter Kamerafreigabe aufrufen. */
     fun refresh() {
-        val ready = cameraAllowed() && model.isReady() && visible && !held
+        val camera = cameraAllowed() && visible && !held
+        val ready = camera && model.isReady()
+        val recognition = ready && settings.enabled && store.templates.isNotEmpty()
+        val display = DisplayRest.settings
+        val motion = camera && (recognition || display.motionWake || (display.autoBrightness && !AmbientLight.hasSensor(context)))
         val wanted = when {
             ready && enrollment?.done == false -> Mode.Enroll
-            ready && settings.enabled && !dimmedPause && store.templates.isNotEmpty() -> Mode.Recognize
+            recognition && searching && !dimmedPause -> Mode.Recognize
+            motion -> Mode.Motion
             else -> Mode.Off
         }
+        if (wanted != Mode.Recognize && present != null && mode == Mode.Recognize) present = null
         bind(wanted)
     }
 
@@ -274,15 +324,21 @@ class FaceIdentity private constructor(private val context: Context) {
         mode = Mode.Off
         cameraActive = false
         analyzer.mode = Mode.Off
-        if (wanted == Mode.Off) return
+        if (wanted == Mode.Off) {
+            AmbientLight.clearCamera()
+            return
+        }
 
+        // Bewegung braucht nur ein grobes Bild; für Gesichter etwa 640×480.
+        val size = if (wanted == Mode.Motion) Size(320, 240) else Size(640, 480)
         val analysis = ImageAnalysis.Builder()
             .setResolutionSelector(
                 ResolutionSelector.Builder()
-                    .setResolutionStrategy(ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                    .setResolutionStrategy(ResolutionStrategy(size, ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
                     .build(),
             )
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .also(::watchExposure)
             .build()
             .also { it.setAnalyzer(executor, analyzer) }
         val preview = previewSurface?.takeIf { wanted == Mode.Enroll }?.let { surface ->
@@ -294,11 +350,16 @@ class FaceIdentity private constructor(private val context: Context) {
             } else {
                 camera.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
             }
+            Log.i(Tag, "Kamera: $wanted")
             mode = wanted
             analyzer.mode = wanted
             cameraActive = true
+            cameraLabel = if (wanted == Mode.Motion) "Bewegungserkennung" else "Gesichtserkennung"
             problem = null
-            if (wanted == Mode.Recognize) tracker.restart(SystemClock.uptimeMillis())
+            if (wanted == Mode.Recognize) {
+                tracker.restart(SystemClock.uptimeMillis())
+                searchSince = SystemClock.uptimeMillis()
+            }
             cameraState = bound.cameraInfo.cameraState
             bound.cameraInfo.cameraState.observe(owner) { state ->
                 if (state.error != null && mode != Mode.Off) {
@@ -313,16 +374,44 @@ class FaceIdentity private constructor(private val context: Context) {
         }
     }
 
+    /** Belichtungszeit und ISO jedes Bildes mitlesen; daraus schätzt [AmbientLight] ohne Lichtsensor die Raumhelligkeit. */
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun watchExposure(builder: ImageAnalysis.Builder) {
+        Camera2Interop.Extender(builder).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
+            override fun onCaptureCompleted(session: CameraCaptureSession, request: CaptureRequest, result: TotalCaptureResult) {
+                val exposure = result.get(CaptureResult.SENSOR_EXPOSURE_TIME) ?: return
+                val iso = result.get(CaptureResult.SENSOR_SENSITIVITY) ?: return
+                analyzer.exposureSec = exposure / 1e9f
+                analyzer.iso = iso
+            }
+        })
+    }
+
     private fun onSighting(sighting: Sighting) {
         if (mode != Mode.Recognize) return
         val now = SystemClock.uptimeMillis()
         lastSighting = sighting
         lastSightingAt = now
+        if (sighting != Sighting.Nobody) lastFaceAt = now
         tracker.offer(sighting, now)?.let(::apply)
+        // Länger niemand zu sehen: zurück in den Bewegungsmodus. Die Frist liegt über der Abwesenheit des Trackers,
+        // damit vorher noch die Haushaltsansicht kommt.
+        if (now - maxOf(lastFaceAt, searchSince) > SearchIdleMs) {
+            searching = false
+            refresh()
+        }
+    }
+
+    private fun onMotion() {
+        val now = SystemClock.uptimeMillis()
+        if (DisplayRest.settings.motionWake) DisplayRest.motion(now)
+        if (mode == Mode.Motion) startSearch()
     }
 
     /** Was die Kamera gerade stabil sieht; für den Identitätskontext eines Gesprächs. */
     fun presence(): FacePresence {
+        // Im Bewegungsmodus war seit [SearchIdleMs] kein Gesicht mehr zu sehen.
+        if (mode == Mode.Motion && settings.enabled && store.templates.isNotEmpty()) return FacePresence.Nobody
         if (mode != Mode.Recognize || SystemClock.uptimeMillis() - lastSightingAt > PresenceMaxAgeMs) return FacePresence.Off
         if (lastSighting == Sighting.Nobody) return FacePresence.Nobody
         return when (val stable = tracker.stable) {
@@ -335,8 +424,14 @@ class FaceIdentity private constructor(private val context: Context) {
 
     private fun apply(decision: IdentityDecision) {
         when (decision) {
-            is IdentityDecision.SignIn -> profiles.profiles.firstOrNull { it.id == decision.profileId }?.let { profiles.signIn(it, SignInSource.Face) }
-            IdentityDecision.Household -> profiles.showHousehold()
+            is IdentityDecision.SignIn -> profiles.profiles.firstOrNull { it.id == decision.profileId }?.let {
+                profiles.signIn(it, SignInSource.Face)
+                present = it.id
+            }
+            IdentityDecision.Household -> {
+                profiles.showHousehold()
+                present = null
+            }
         }
     }
 
@@ -370,6 +465,8 @@ class FaceIdentity private constructor(private val context: Context) {
         @Volatile var templates: List<FaceTemplate> = store.templates.values.toList()
         @Volatile var session: EnrollmentSession? = null
         @Volatile var forceNext = false
+        @Volatile var exposureSec = 0f
+        @Volatile var iso = 0
 
         private val detector by lazy {
             FaceDetection.getClient(
@@ -390,6 +487,12 @@ class FaceIdentity private constructor(private val context: Context) {
         private var faceSeen = false
         private var lastHint: String? = null
         private var prioritySet = false
+        private val grid = IntArray(GridW * GridH)
+        private val previous = IntArray(GridW * GridH)
+        private var hasPrevious = false
+        private var lastLight = 0L
+        private var lastMode = Mode.Off
+        private var modeSince = 0L
 
         @OptIn(ExperimentalGetImage::class)
         override fun analyze(proxy: ImageProxy) {
@@ -399,13 +502,25 @@ class FaceIdentity private constructor(private val context: Context) {
             }
             val now = SystemClock.uptimeMillis()
             val current = mode
-            val interval = if (current == Mode.Enroll || faceSeen) FastIntervalMs else IdleIntervalMs
+            val interval = when {
+                current == Mode.Motion -> MotionIntervalMs
+                current == Mode.Enroll || faceSeen -> FastIntervalMs
+                else -> IdleIntervalMs
+            }
             if (current == Mode.Off || now - lastRun < interval) {
                 proxy.close()
                 return
             }
             lastRun = now
+            if (current != lastMode) {
+                lastMode = current
+                hasPrevious = false
+                modeSince = now
+            }
             try {
+                // Bewegung auch während der Gesichtssuche: Sie hält die Anzeige wach.
+                if (current != Mode.Enroll && sampleGrid(proxy, now)) main.post { onMotion() }
+                if (current == Mode.Motion) return
                 val image = proxy.image ?: return
                 val rotation = proxy.imageInfo.rotationDegrees
                 val faces = Tasks.await(detector.process(InputImage.fromMediaImage(image, rotation)), 2, TimeUnit.SECONDS)
@@ -421,13 +536,64 @@ class FaceIdentity private constructor(private val context: Context) {
                         main.post { onSighting(sighting) }
                     }
                     Mode.Enroll -> enroll(sizable, proxy, rotation, now)
-                    Mode.Off -> Unit
+                    Mode.Off, Mode.Motion -> Unit
                 }
             } catch (e: Exception) {
                 Log.w(Tag, "Bild nicht auswertbar", e)
             } finally {
                 proxy.close()
             }
+        }
+
+        /**
+         * Rastert die Y-Ebene in [GridW]×[GridH] Mittelwerte und vergleicht mit dem vorigen Raster. Ein gemeinsamer
+         * Helligkeitssprung (Belichtungsautomatik) wird vorher abgezogen. Meldet nebenbei die Helligkeit an
+         * [AmbientLight]. Gibt zurück, ob sich genug Felder geändert haben.
+         */
+        private fun sampleGrid(proxy: ImageProxy, now: Long): Boolean {
+            val plane = proxy.planes[0]
+            val buffer = plane.buffer
+            val rowStride = plane.rowStride
+            val pixelStride = plane.pixelStride
+            val w = proxy.width
+            val h = proxy.height
+            var total = 0L
+            for (gy in 0 until GridH) {
+                for (gx in 0 until GridW) {
+                    // Je Feld 4×4 Stichproben genügen.
+                    var sum = 0
+                    for (sy in 0 until 4) {
+                        val y = (gy * h + (sy * 2 + 1) * h / 8) / GridH
+                        for (sx in 0 until 4) {
+                            val x = (gx * w + (sx * 2 + 1) * w / 8) / GridW
+                            sum += buffer.get(y.coerceAtMost(h - 1) * rowStride + x.coerceAtMost(w - 1) * pixelStride).toInt() and 0xFF
+                        }
+                    }
+                    val v = sum / 16
+                    grid[gy * GridW + gx] = v
+                    total += v
+                }
+            }
+            val mean = total.toFloat() / grid.size
+            if (now - lastLight > LightIntervalMs) {
+                lastLight = now
+                val e = exposureSec
+                val i = iso
+                main.post { AmbientLight.fromCamera(mean, e, i) }
+            }
+            var moved = false
+            if (hasPrevious) {
+                var shift = 0
+                for (k in grid.indices) shift += grid[k] - previous[k]
+                shift /= grid.size
+                var changed = 0
+                for (k in grid.indices) if (abs(grid[k] - previous[k] - shift) > MotionCellDelta) changed++
+                // Gleich nach dem Start regelt die Belichtung noch nach; das ist keine Bewegung.
+                moved = changed >= grid.size * MotionShare && now - modeSince > MotionWarmupMs
+            }
+            grid.copyInto(previous)
+            hasPrevious = true
+            return moved
         }
 
         private fun recognize(face: Face, proxy: ImageProxy, rotation: Int): Sighting {
@@ -522,6 +688,19 @@ class FaceIdentity private constructor(private val context: Context) {
         private const val Tag = "FaceIdentity"
         private const val IdleIntervalMs = 500L
         private const val FastIntervalMs = 200L
+        /** Bewegungsmodus: etwa 3 Bilder pro Sekunde. */
+        private const val MotionIntervalMs = 330L
+        /** Helligkeit misst die Kamera während der Gesichtssuche nur gelegentlich mit. */
+        private const val LightIntervalMs = 2_000L
+        /** Ohne Gesicht so lange, bis die Suche in den Bewegungsmodus zurückfällt; länger als die Abwesenheit im Tracker. */
+        private const val SearchIdleMs = 20_000L
+        // Bewegungsraster: Felder, Schwelle je Feld (0..255) und Anteil geänderter Felder.
+        private const val GridW = 32
+        private const val GridH = 24
+        private const val MotionCellDelta = 14
+        private const val MotionShare = 0.025f
+        /** So lange nach dem Umschalten der Kamera zählt keine Bewegung. */
+        private const val MotionWarmupMs = 2_000L
         /** Abgedunkelt so lange, bis die Kamera pausiert. */
         private const val PauseWhenDimmedMs = 2 * 60_000L
         /** Ältere Bilder zählen für den Identitätskontext nicht mehr. */

@@ -64,6 +64,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import de.heimdash.data.AppUpdate
 import de.heimdash.data.Calendars
+import de.heimdash.data.DisplayRest
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
@@ -100,6 +101,7 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
     Voice("Sprache", R.drawable.ic_mic, listOf(Color(0xFFB98CFF), Color(0xFF6A3DE8))),
     Assistant("Assistent", R.drawable.ic_sparkle, listOf(Color(0xFFFFB86B), Color(0xFFE5733B))),
     People("Personen", R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7))),
+    Display("Anzeige", R.drawable.ic_wb_sunny, listOf(Color(0xFF5E9BFF), Color(0xFF2F5BEA))),
     Apps("Apps", R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
     Widgets("Widgets", R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0))),
     Permissions("Freigaben", R.drawable.ic_check, listOf(Color(0xFFFFA25C), Color(0xFFF0532B))),
@@ -177,6 +179,7 @@ fun SettingsApp(
                                 SettingsPage.Voice -> VoiceSettings(home, assistant, wake)
                                 SettingsPage.Assistant -> AssistantSettings()
                                 SettingsPage.People -> PeopleSettings(wake)
+                                SettingsPage.Display -> DisplaySettingsPage()
                                 SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
                                 SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
                                 SettingsPage.Permissions -> PermissionSettings(onOpenSetup)
@@ -249,7 +252,7 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
             listOf(
                 listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Calendar, SettingsPage.Music, SettingsPage.Voice, SettingsPage.Assistant, SettingsPage.People),
                 listOf(SettingsPage.Apps, SettingsPage.Widgets),
-                listOf(SettingsPage.Permissions, SettingsPage.System),
+                listOf(SettingsPage.Display, SettingsPage.Permissions, SettingsPage.System),
             ).forEach { group ->
                 InsetGroup {
                     group.forEachIndexed { i, page ->
@@ -286,6 +289,7 @@ private fun sidebarStatus(page: SettingsPage): String? = when (page) {
     SettingsPage.Weather -> if (WeatherService.isDemo) "Demo-Daten" else WeatherService.provider?.label
     SettingsPage.Calendar -> if (Calendars.live) "${Calendars.sources.size} Kalender" else "Demo-Daten"
     SettingsPage.System -> if (AppUpdate.state is UpdateState.Available) "Update verfügbar" else null
+    SettingsPage.Display -> DisplayRest.settings.dimAfterMin.let { if (it == 0) "Nie abdunkeln" else "Abdunkeln nach $it Min." }
     SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { "Nicht verbunden" }
     else -> null
 }

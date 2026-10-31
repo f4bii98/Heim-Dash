@@ -148,7 +148,9 @@ import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.identity.ConversationIdentity
 import de.heimdash.identity.FaceIdentity
 import de.heimdash.identity.PersonIdentity
+import de.heimdash.data.DisplayRest
 import de.heimdash.data.ProfileStore
+import de.heimdash.data.SignInSource
 import de.heimdash.identity.voice.SpeakerIdentity
 import de.heimdash.ui.components.PrivacyIndicator
 import de.heimdash.data.PrivacySensor
@@ -178,6 +180,8 @@ import de.heimdash.ui.faces.FaceEditor
 import de.heimdash.ui.faces.FaceGalleryControls
 import de.heimdash.ui.faces.isLight
 import de.heimdash.ui.music.MusicApp
+import de.heimdash.ui.faces.PresenceBadge
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 
@@ -185,9 +189,6 @@ import kotlin.math.abs
 private const val ReturnAfterMs = 120_000L
 /** Mikrofon und Kamera starten erst kurz nach dem Fortsetzen, damit die Rückkehr-Animation nicht ruckelt. */
 private const val ResumeMediaDelayMs = 400L
-
-/** Ohne Berührung auf den Faces: danach dunkelt der Bildschirm gegen Einbrennen ab. */
-private const val DimAfterMs = 60_000L
 
 /** Leichter Versatz im abgedunkelten Zustand, jede Minute ein Schritt, damit keine Pixel dauerhaft gleich leuchten. */
 private val BurnInShift = listOf(0 to 0, 3 to 2, 0 to 4, -3 to 2)
@@ -327,6 +328,10 @@ private fun HeimDashContent(homePresses: Int) {
     var ringing by remember { mutableStateOf(false) }
     var lastTouch by remember { mutableLongStateOf(0L) }
     var dimmed by remember { mutableStateOf(false) }
+    // Ruhezustand aus den Einstellungen; im Nacht-Fenster wird statt abgedunkelt ganz schwarz.
+    remember { DisplayRest.load(appContext) }
+    val restNow by rememberNow()
+    val black = dimmed && DisplayRest.settings.isNight(restNow.toLocalTime())
 
     val launcherVisible by remember { derivedStateOf { launcher.value > 0.001f } }
     val onHomeScreen by remember { derivedStateOf { launcher.value > 0.999f && openApp == null } }
@@ -467,9 +472,12 @@ private fun HeimDashContent(homePresses: Int) {
     }
     LaunchedEffect(identity) { snapshotFlow { dimmed }.collect(identity::setDimmed) }
 
-    // Ruhe: erst zurück zu den Faces, dann abdunkeln. Jede Berührung startet die Zählung neu.
-    LaunchedEffect(lastTouch) {
+    // Ruhe: erst zurück zu den Faces, dann abdunkeln. Jede Berührung und jede Bewegung vor der Kamera startet die
+    // Zählung neu.
+    LaunchedEffect(DisplayRest.motionAt) { if (DisplayRest.motionAt > 0L) lastTouch = DisplayRest.motionAt }
+    LaunchedEffect(lastTouch, DisplayRest.settings) {
         dimmed = false
+        identity.nudge()
         if (openApp != null || launcherVisible || panelVisible || editingFaces || levelId != null || overlayOpen) {
             delay(ReturnAfterMs)
             panel.settle(0f)
@@ -481,7 +489,10 @@ private fun HeimDashContent(homePresses: Int) {
             openApp = null
             launcher.settle(0f)
         }
-        delay(DimAfterMs)
+        // „Nie“ abdunkeln gilt nur außerhalb des Nacht-Fensters; dort wird nach einer Minute schwarz.
+        val rest = DisplayRest.settings
+        delay(rest.dimAfterMin.coerceAtLeast(1) * 60_000L)
+        while (rest.dimAfterMin == 0 && !rest.isNight(LocalTime.now())) delay(30_000)
         if (!ringing) dimmed = true
     }
 
@@ -858,6 +869,10 @@ private fun HeimDashContent(homePresses: Int) {
                     color = if (dark) Color(0xFF1D2B53) else Color.White,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).graphicsLayer { alpha = dotsAlpha },
                 )
+                // Von der Kamera erkannt und noch da: kleines Profilbild oben rechts.
+                val people = remember { ProfileStore.of(appContext) }
+                val seen = identity.present?.takeIf { it == people.active.id && people.source == SignInSource.Face && !dimmed && !editingFaces }
+                PresenceBadge(seen?.let(people::byId))
             }
 
             if (launcherVisible) {
@@ -1121,7 +1136,9 @@ private fun HeimDashContent(homePresses: Int) {
 
         // Status für den Punkt oben; Start und Stopp regeln Wakeword und Gesichtserkennung selbst.
         LaunchedEffect(wake.listening) { PrivacyState.report("wake", PrivacySensor.Microphone, "Wakeword hört zu", wake.listening) }
-        LaunchedEffect(identity.cameraActive) { PrivacyState.report("face", PrivacySensor.Camera, "Gesichtserkennung", identity.cameraActive) }
+        LaunchedEffect(identity.cameraActive, identity.cameraLabel) { PrivacyState.report("face", PrivacySensor.Camera, identity.cameraLabel, identity.cameraActive) }
+        BlackoutLayer(black)
+        ScreenBrightness(black)
         PrivacyIndicator(PrivacyState.cameraActive, PrivacyState.micActive, labels = { PrivacyState.labels })
     }
 }
