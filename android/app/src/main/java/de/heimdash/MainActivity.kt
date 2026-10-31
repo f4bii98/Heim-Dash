@@ -2,6 +2,7 @@ package de.heimdash
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -45,14 +46,6 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
-        // Ein Wisch vom Rand blendet die Leisten kurz ein. Im Kiosk lässt MagicOS sie dann leer stehen; daher wieder weg.
-        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
-            if (insets.isVisible(WindowInsetsCompat.Type.systemBars())) {
-                view.removeCallbacks(hideBars)
-                view.postDelayed(hideBars, 1500)
-            }
-            ViewCompat.onApplyWindowInsets(view, insets)
-        }
         setContent {
             HeimDashTheme {
                 HeimDashApp(homePresses = homePresses.intValue)
@@ -60,7 +53,49 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val hideBars = Runnable { hideSystemBars() }
+    /**
+     * Ein Wisch vom Rand blendet die Leisten ein. Im Kiosk lässt MagicOS sie dann leer stehen und meldet das der App
+     * nicht zuverlässig; daher regelmäßig nachsehen und wieder ausblenden, solange HeimDash vorne ist.
+     */
+    private val hideBars = object : Runnable {
+        override fun run() {
+            val insets = ViewCompat.getRootWindowInsets(window.decorView)
+            if (insets == null || insets.isVisible(WindowInsetsCompat.Type.systemBars())) hideSystemBars()
+            window.decorView.postDelayed(this, 700)
+        }
+    }
+
+    /** Wisch von der unteren Kante nach oben, wie die Home-Geste: einen Schritt Richtung Faces. Im Kiosk ist die Systemgeste aus. */
+    private var edgeStart = Float.NaN
+    private var edgeSwallow = false
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val density = resources.displayMetrics.density
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                edgeSwallow = false
+                edgeStart = if (ev.y > window.decorView.height - 28 * density) ev.y else Float.NaN
+            }
+            MotionEvent.ACTION_MOVE -> if (!edgeStart.isNaN() && edgeStart - ev.y > 64 * density) {
+                edgeStart = Float.NaN
+                edgeSwallow = true
+                homePresses.intValue++
+                // Was darunter lag, bekommt den Wisch nicht als Tippen oder Ziehen mit.
+                val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                super.dispatchTouchEvent(cancel)
+                cancel.recycle()
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                edgeStart = Float.NaN
+                if (edgeSwallow) {
+                    edgeSwallow = false
+                    return true
+                }
+            }
+        }
+        return edgeSwallow || super.dispatchTouchEvent(ev)
+    }
 
     private fun hideSystemBars() {
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -80,12 +115,15 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stopped = true
+        window.decorView.removeCallbacks(hideBars)
         Kiosk.onStopped(this)
     }
 
     override fun onResume() {
         super.onResume()
         stopped = false
+        window.decorView.removeCallbacks(hideBars)
+        window.decorView.post(hideBars)
         // Die Kalender-Freigabe kann sich inzwischen geändert haben, z. B. in den Android-Einstellungen.
         Calendars.refresh()
         de.heimdash.data.TabletAudio.restore()
