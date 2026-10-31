@@ -226,7 +226,7 @@ private fun WeatherWidget(accent: Color, h: Float) {
     val weather = WeatherService.current(now)
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Zuhause", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
+            Text(weather.location, fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
             Icon(painterResource(R.drawable.ic_near_me), null, tint = accent, modifier = Modifier.size((h * 0.08f).dp))
         }
         Text("${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, fontSize = (h * 0.44f).sp, lineHeight = (h * 0.48f).sp)

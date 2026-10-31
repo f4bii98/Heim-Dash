@@ -37,6 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -110,6 +113,7 @@ fun WeatherApp(modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val maxHeader = with(density) { 250.dp.toPx() }
     val minHeader = with(density) { 96.dp.toPx() }
+    val fadePx = with(density) { 44.dp.toPx() }
     val scroll = rememberScrollState()
     // Der Kopf schrumpft mit dem Scrollen, der Inhalt läuft darunter weich in den Himmel aus.
     val header = { (maxHeader - scroll.value).coerceAtLeast(minHeader) }
@@ -121,7 +125,9 @@ fun WeatherApp(modifier: Modifier = Modifier) {
             Modifier
                 .fillMaxSize()
                 .softEdges(
-                    top = header,
+                    // Bis zur Unterkante des Kopfs ist der Inhalt ganz verdeckt und läuft erst darunter aus,
+                    // damit er nie halb durchscheinend unter Temperatur und Zustand liegt.
+                    top = { header() + fadePx },
                     background = EdgeBackground.Custom { drawRect(Brush.verticalGradient(listOf(sky.top, sky.bottom))) },
                     fade = 44.dp,
                     bottom = 28.dp,
@@ -173,7 +179,25 @@ fun WeatherApp(modifier: Modifier = Modifier) {
 @Composable
 private fun Header(report: WeatherReport, progress: () -> Float, modifier: Modifier) {
     val shadow = TextStyle(shadow = headerShadow)
-    Box(modifier.fillMaxWidth().clipToBounds(), contentAlignment = Alignment.TopCenter) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            // Die Unterkante schneidet den Text nicht hart ab, sondern lässt ihn weich ausblenden; eingeklappt
+            // bleibt die kurze Zeile voll stehen.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                val rest = 1f - ((progress() - 0.75f) * 4f).coerceIn(0f, 1f)
+                if (rest > 0f) {
+                    drawRect(
+                        Brush.verticalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - rest)), startY = size.height - 24.dp.toPx(), endY = size.height),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+            },
+        contentAlignment = Alignment.TopCenter,
+    ) {
         Column(Modifier.padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(report.location, style = shadow, fontSize = 34.sp, fontWeight = FontWeight.Medium)
             Box(contentAlignment = Alignment.TopCenter) {

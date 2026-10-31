@@ -172,7 +172,7 @@ object WeatherService {
                     }
                     else -> {
                         val target = place ?: HomeAssistant.coordinates?.let { (lat, lon) ->
-                            WeatherPlace(HomeAssistant.locationName ?: "Zuhause", "", lat, lon)
+                            WeatherPlace("Zuhause", "", lat, lon)
                         } ?: deviceLocation() ?: return@runCatching
                         if (place == null) resolveCity(target.latitude, target.longitude)
                         val raw = loadOpenMeteo(target)
@@ -321,9 +321,8 @@ object WeatherService {
             .sumOf { h("precipitation", it).takeUnless(Double::isNaN) ?: 0.0 }
         val pressureNow = h("pressure_msl", nowIndex)
         val pressureBefore = h("pressure_msl", (nowIndex - 3).coerceAtLeast(0))
-        val place = json.optJSONObject("heimdash_place")?.let(::placeFrom)
-
         return WeatherReport(
+            // Nur ein selbst gewählter Ort behält seinen Namen; sonst die ermittelte Stadt statt „Home“ aus Home Assistant.
             location = place?.name ?: homeLabel,
             temp = current.getDouble("temperature_2m").roundToInt(),
             condition = wmoCondition(current.getInt("weather_code")),

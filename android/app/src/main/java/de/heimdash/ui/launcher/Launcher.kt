@@ -100,6 +100,7 @@ import de.heimdash.data.ProfileStore
 import de.heimdash.data.WeatherService
 import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.glass
+import de.heimdash.ui.components.liquidRim
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.rememberNow
 import de.heimdash.ui.theme.HdColors
@@ -200,8 +201,8 @@ fun AppGrid(
             Modifier
                 .fillMaxSize()
                 .glass(panel, panelFill)
-                // Breiter, kaum sichtbarer Rand innen wie die Kante einer dicken Glasscheibe.
-                .border(10.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.03f))), panel)
+                // Dicke Glaskante wie beim Home-Bildschirm von Apple statt eines flachen Farbrands.
+                .liquidRim(44.dp)
                 .nestedScroll(pull),
         ) {
             val gapX = 24.dp
@@ -646,7 +647,7 @@ private fun WeatherWidget(modifier: Modifier) {
             .background(Brush.verticalGradient(listOf(Color(0xFF1F57AE), Color(0xFF3D82D6))))
             .padding(22.dp),
     ) {
-        Text("Zuhause", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+        Text(weather.location, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text("${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Light, fontSize = 76.sp, lineHeight = 80.sp)
         Spacer(Modifier.weight(1f))
         WeatherGlyph(weather.condition, weather.night, Modifier.size(32.dp))

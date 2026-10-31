@@ -108,6 +108,9 @@ import de.heimdash.ui.components.BackdropHost
 import de.heimdash.ui.components.Edge
 import de.heimdash.ui.components.edgeSwipe
 import de.heimdash.ui.components.GlassCloseButton
+import de.heimdash.ui.components.LiveLens
+import de.heimdash.ui.components.liveLensSource
+import de.heimdash.ui.components.rememberLiveLens
 import de.heimdash.ui.components.frostedBackground
 import de.heimdash.ui.components.longPressAnywhere
 import de.heimdash.ui.components.pressable
@@ -918,19 +921,24 @@ private fun HeimDashContent(homePresses: Int) {
                                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
                                 ) {
                                     val bottomInset = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                                    when (app) {
-                                        AppId.Home -> HomeScreen(home, bottomInset, onOpenLevel = { levelId = it })
-                                        AppId.Weather -> WeatherApp()
-                                        AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
-                                        AppId.Timer -> TimerApp(timers)
-                                        AppId.Music -> MusicApp()
-                                        AppId.Calendar -> CalendarApp()
-                                        AppId.WorldClock -> WorldClockApp()
-                                        AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null }, bottomInset)
-                                        else -> ComingSoon(app, bottomInset)
+                                    // Apps mit eigenem Hintergrund werden mitgeschnitten, damit das Schließen-Glas ihren Inhalt bricht.
+                                    val ownBackground = app in OwnBackgroundApps
+                                    val lens = rememberLiveLens()
+                                    Box(Modifier.fillMaxSize().then(if (ownBackground) Modifier.liveLensSource(lens) else Modifier)) {
+                                        when (app) {
+                                            AppId.Home -> HomeScreen(home, bottomInset, onOpenLevel = { levelId = it })
+                                            AppId.Weather -> WeatherApp()
+                                            AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
+                                            AppId.Timer -> TimerApp(timers)
+                                            AppId.Music -> MusicApp()
+                                            AppId.Calendar -> CalendarApp()
+                                            AppId.WorldClock -> WorldClockApp()
+                                            AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null }, bottomInset)
+                                            else -> ComingSoon(app, bottomInset)
+                                        }
                                     }
                                     // Die Kamera-App hat oben eigene Knöpfe.
-                                    if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar, ownBackground = app in OwnBackgroundApps)
+                                    if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar, lens = lens.takeIf { ownBackground })
                                 }
                             }
                         }
@@ -1150,14 +1158,14 @@ private val OwnBackgroundApps = setOf(AppId.Music, AppId.Weather, AppId.WorldClo
 
 /**
  * Liquid-Glass-Kreuz oben links, Uhrzeit oben rechts und unten ein Griff als Hinweis auf die Wischgeste.
- * Apps mit eigenem Hintergrund ([ownBackground]) bekommen das Glas ohne Hintergrundbild darin.
+ * Apps mit eigenem Hintergrund reichen über [lens] ihren Inhalt herein, den das Glas statt des Hintergrundbilds bricht.
  */
 @Composable
-private fun AppChrome(onClose: () -> Unit, light: Boolean = false, ownBackground: Boolean = false) {
+private fun AppChrome(onClose: () -> Unit, light: Boolean = false, lens: LiveLens? = null) {
     val now by rememberNow()
     val ink = if (light) Color(0xFF1C2433) else Color.White
     Box(Modifier.fillMaxSize().padding(20.dp)) {
-        GlassCloseButton(onClose, light = light, useBackdrop = !ownBackground && !light)
+        GlassCloseButton(onClose, light = light, useBackdrop = !light, lens = lens)
         Text(
             now.format(chromeTime),
             Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 8.dp),
