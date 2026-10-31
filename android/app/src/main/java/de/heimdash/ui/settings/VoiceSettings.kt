@@ -35,6 +35,10 @@ import de.heimdash.assistant.AssistantState
 import de.heimdash.assistant.FeedbackMode
 import de.heimdash.assistant.SpeechAvailability
 import de.heimdash.assistant.VoicePrefs
+import de.heimdash.assistant.stt.SherpaModel
+import de.heimdash.assistant.stt.SherpaSpeechToText
+import de.heimdash.assistant.stt.SpeechEngine
+import de.heimdash.assistant.stt.SpeechSettings
 import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
@@ -62,7 +66,20 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
     val availability by produceState<SpeechAvailability?>(null, checks) { value = assistant.speechAvailability() }
     val voices by produceState<List<String>?>(null, checks) { value = assistant.germanVoices() }
 
-    RowSection("Sprachsteuerung") {
+    val sherpa = remember { SherpaSpeechToText.of(context) }
+    var speech by remember { mutableStateOf(VoicePrefs.speech(context)) }
+    fun updateSpeech(settings: SpeechSettings) {
+        speech = settings
+        VoicePrefs.setSpeech(context, settings)
+        // Gewählte HeimDash-Erkennung gleich vorladen, sonst den Speicher freigeben.
+        if (settings.engine == SpeechEngine.HeimDash) sherpa.prepare() else sherpa.release()
+        checks++
+    }
+
+    RowSection(
+        "Sprachsteuerung",
+        footnote = if (speech.engine == SpeechEngine.HeimDash) "${speech.model.description} Modell: ${speech.model.license}. Audio bleibt auf dem Gerät." else null,
+    ) {
         val mic = remember(checks) { micAllowed() }
         ValueRow("Mikrofon", if (mic) null else "Nicht erlaubt", error = !mic) {
             if (mic) CheckBadge(size = 24.dp)
@@ -80,16 +97,15 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
             })
         }
         RowDivider()
-        val (text, ok) = when (availability) {
-            null -> "Wird geprüft …" to null
-            SpeechAvailability.Ready -> "Deutsch, offline" to true
-            SpeechAvailability.NeedsDownload -> "Sprachpaket fehlt" to false
-            SpeechAvailability.Unsupported -> "Nicht verfügbar" to false
-            SpeechAvailability.Unknown -> "Nicht geprüft" to null
-        }
-        ValueRow("Spracherkennung", text, error = ok == false) {
-            if (ok == true) CheckBadge(size = 24.dp)
-            if (availability == SpeechAvailability.NeedsDownload) PillButton(null, "Laden", highlighted = true, onClick = assistant::downloadLanguage)
+        val engines = SpeechEngine.entries
+        SegmentedRow("Spracherkennung", engines.map { it.label }, engines.indexOf(speech.engine), onSelect = {
+            if (engines[it] != speech.engine) updateSpeech(speech.copy(engine = engines[it]))
+        })
+        RowDivider()
+        if (speech.engine == SpeechEngine.HeimDash) {
+            SherpaModelRows(sherpa, speech.model, onModel = { updateSpeech(speech.copy(model = it)) })
+        } else {
+            AndroidSpeechRow(availability, onDownload = assistant::downloadLanguage)
         }
         RowDivider()
         val state = assistant.state
@@ -150,6 +166,61 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
                 RowDivider()
                 ActionRow("Hörprobe", onClick = { scope.launch { assistant.previewVoice() } })
             }
+        }
+    }
+}
+
+/** Status von Androids eingebauter Erkennung; fehlt das Sprachpaket, lässt es sich hier laden. */
+@Composable
+private fun AndroidSpeechRow(availability: SpeechAvailability?, onDownload: () -> Unit) {
+    val (text, ok) = when (availability) {
+        null -> "Wird geprüft …" to null
+        SpeechAvailability.Ready -> "Deutsch, offline" to true
+        SpeechAvailability.NeedsDownload -> "Sprachpaket fehlt" to false
+        SpeechAvailability.Unsupported -> "Nicht verfügbar" to false
+        SpeechAvailability.Unknown -> "Nicht geprüft" to null
+    }
+    ValueRow("Status", text, error = ok == false) {
+        if (ok == true) CheckBadge(size = 24.dp)
+        if (availability == SpeechAvailability.NeedsDownload) PillButton(null, "Laden", highlighted = true, onClick = onDownload)
+    }
+}
+
+/**
+ * HeimDash-Erkennung: Modellwahl, Status mit Download und, falls noch das andere Modell Platz belegt, dessen Entfernen.
+ * Geladen wird nur auf Tippen, die Modelle sind 70–140 MB groß.
+ */
+@Composable
+private fun SherpaModelRows(sherpa: SherpaSpeechToText, model: SherpaModel, onModel: (SherpaModel) -> Unit) {
+    val store = sherpa.store
+    val models = SherpaModel.entries
+    SegmentedRow("Modell", models.map { it.label }, models.indexOf(model), onSelect = { if (models[it] != model) onModel(models[it]) })
+    RowDivider()
+    val progress = store.progress[model]
+    val ready = store.isReady(model)
+    val failed = model in store.failed
+    val supported = SherpaSpeechToText.nativeReady
+    val (text, error) = when {
+        !supported -> "Auf diesem Gerät nicht verfügbar" to true
+        progress != null -> "Wird geladen … ${(progress * 100).toInt()} %" to false
+        ready -> "Deutsch, offline · ${megabytes(store.storedBytes(model))}" to false
+        failed -> "Laden fehlgeschlagen" to true
+        else -> "Fehlt (${megabytes(store.missingBytes(model))})" to true
+    }
+    ValueRow("Status", text, error) {
+        when {
+            !supported || progress != null -> Unit
+            ready -> CheckBadge(size = 24.dp)
+            else -> PillButton(null, if (failed) "Erneut laden" else "Laden", highlighted = true, onClick = { store.download(model) { sherpa.prepare() } })
+        }
+    }
+    for (other in models) {
+        if (other == model || other in store.progress) continue
+        val bytes = store.storedBytes(other)
+        if (bytes == 0L) continue
+        RowDivider()
+        ValueRow(other.label, "Gespeichert · ${megabytes(bytes)}") {
+            PillButton(null, "Entfernen", onClick = { store.delete(other) })
         }
     }
 }

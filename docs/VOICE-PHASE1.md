@@ -42,6 +42,8 @@ Hinter der Schnittstelle `SpeechToText` (`start()`, `Flow` aus Zwischen- und End
 | **Android on-device** (`SpeechRecognizer.createOnDeviceSpeechRecognizer`, ab API 31) | Standard, falls verfügbar: kostenlos, streamt Zwischenergebnisse, kein Download in der App | `isOnDeviceRecognitionAvailable` und ob das deutsche Sprachpaket wirklich offline installiert ist; auf dem Honor Pad testen |
 | **Vosk** oder **sherpa-onnx** mit deutschem Modell | Rückfallebene ohne Google-Paket; Download beim Einrichten | Modellgröße, Lizenz, Genauigkeit und Latenz auf dem Gerät; Vosk kann auf eine Wortliste beschränkt werden, was Befehle sehr treffsicher macht |
 
+Umgesetzt (31.10.2026): sherpa-onnx als zweite Engine, wählbar in den Einstellungen, siehe [SPEECH-RECOGNITION.md](SPEECH-RECOGNITION.md).
+
 Entscheidung in Schritt 3: Mit der Android-Engine beginnen. Den Rückfall nur bauen, wenn das Gerät kein Offline-Deutsch liefert oder die Trefferquote im Test unter dem Ziel liegt. Ein stiller Wechsel zu einer Cloud-Erkennung findet nie statt. Ist nichts verfügbar, zeigt das Overlay das klar an.
 
 Berechtigung: `RECORD_AUDIO` neu im Manifest, beim ersten Öffnen des Overlays mit kurzer Erklärung anfragen. Bei Ablehnung zeigt die Blase einen Hinweis mit Link zu den Einstellungen.

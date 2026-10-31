@@ -189,4 +189,4 @@ private fun Meter(label: String, value: Float, marker: Float?) {
     }
 }
 
-private fun megabytes(bytes: Long) = String.format(Locale.GERMANY, "%.1f MB", bytes / 1_000_000.0)
+internal fun megabytes(bytes: Long) = String.format(Locale.GERMANY, "%.1f MB", bytes / 1_000_000.0)
