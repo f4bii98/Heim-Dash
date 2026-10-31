@@ -3,6 +3,8 @@ package de.heimdash.ui.settings
 import de.heimdash.ui.components.softEdges
 import androidx.compose.ui.platform.LocalDensity
 import android.app.Activity
+import android.content.Context
+import de.heimdash.assistant.ai.AiPrefs
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -94,17 +96,29 @@ import de.heimdash.ui.theme.HdColors
 
 private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, val colors: List<Color>, val tint: Color = Color.White) {
     HomeAssistant("Home Assistant", R.drawable.ic_logo_homeassistant, haColors, HaBlue),
-    Weather("Wetter", R.drawable.ic_partly_cloudy_day, listOf(Color(0xFF6FC3FF), Color(0xFF2F7BEA))),
+    Music("Musikdienste", R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))),
+    Assistant("KI-Anbieter", R.drawable.ic_sparkle, listOf(Color(0xFFFFB86B), Color(0xFFE5733B))),
     Calendar("Kalender", R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B))),
-    Music("Musik", R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))),
-    Voice("Sprache", R.drawable.ic_mic, listOf(Color(0xFFB98CFF), Color(0xFF6A3DE8))),
-    Assistant("Assistent", R.drawable.ic_sparkle, listOf(Color(0xFFFFB86B), Color(0xFFE5733B))),
+    Weather("Wetter", R.drawable.ic_partly_cloudy_day, listOf(Color(0xFF6FC3FF), Color(0xFF2F7BEA))),
     People("Personen", R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7))),
+    Voice("Sprache", R.drawable.ic_mic, listOf(Color(0xFFB98CFF), Color(0xFF6A3DE8))),
     Apps("Apps", R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
     Widgets("Widgets", R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0))),
-    Permissions("Freigaben", R.drawable.ic_check, listOf(Color(0xFFFFA25C), Color(0xFFF0532B))),
+    Screen("Bildschirm", R.drawable.ic_wb_sunny, listOf(Color(0xFF6E8BFF), Color(0xFF3A4FD8))),
+    Permissions("Berechtigungen", R.drawable.ic_lock, listOf(Color(0xFFFFA25C), Color(0xFFF0532B))),
     System("System", R.drawable.ic_settings, listOf(Color(0xFFA7ADB8), Color(0xFF636A76))),
 }
+
+/**
+ * Gliederung der Seitenleiste: erst die Konten und Dienste, mit denen HeimDash spricht, dann wer im
+ * Haushalt lebt und wie man mit dem Tablet spricht, dann der Startbildschirm, zuletzt das Gerät selbst.
+ */
+private val SettingsGroups = listOf(
+    "Konten & Dienste" to listOf(SettingsPage.HomeAssistant, SettingsPage.Music, SettingsPage.Assistant, SettingsPage.Calendar, SettingsPage.Weather),
+    "Haushalt & Sprache" to listOf(SettingsPage.People, SettingsPage.Voice),
+    "Startbildschirm" to listOf(SettingsPage.Apps, SettingsPage.Widgets),
+    "Gerät" to listOf(SettingsPage.Screen, SettingsPage.Permissions, SettingsPage.System),
+)
 
 /**
  * Einstellungen wie auf dem iPad: links die Bereiche als gruppierte Liste, rechts der gewählte Bereich.
@@ -179,6 +193,7 @@ fun SettingsApp(
                                 SettingsPage.People -> PeopleSettings(wake)
                                 SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
                                 SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
+                                SettingsPage.Screen -> ScreenSettings()
                                 SettingsPage.Permissions -> PermissionSettings(onOpenSetup)
                                 SettingsPage.System -> SystemSettings(nativeApps)
                             }
@@ -246,32 +261,32 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
             Modifier.fillMaxSize().headerGlass { scroll.value }.verticalScroll(scroll).padding(start = 32.dp, top = SettingsHeader, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            listOf(
-                listOf(SettingsPage.HomeAssistant, SettingsPage.Weather, SettingsPage.Calendar, SettingsPage.Music, SettingsPage.Voice, SettingsPage.Assistant, SettingsPage.People),
-                listOf(SettingsPage.Apps, SettingsPage.Widgets),
-                listOf(SettingsPage.Permissions, SettingsPage.System),
-            ).forEach { group ->
-                InsetGroup {
-                    group.forEachIndexed { i, page ->
-                        if (i > 0) GroupDivider(inset = 68.dp)
-                        val active = page == selected
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(if (active) SetupBlue else Color.Transparent)
-                                .pressable(pressedScale = 0.98f, onClick = { onSelect(page) })
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconTile(page.icon, page.colors, 38.dp, tint = page.tint)
-                            Spacer(Modifier.width(14.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(page.title, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                                sidebarStatus(page)?.let {
-                                    Text(it, fontSize = 14.sp, color = if (active) Color.White.copy(alpha = 0.85f) else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val context = LocalContext.current
+            SettingsGroups.forEach { (title, group) ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, modifier = Modifier.padding(start = 6.dp))
+                    InsetGroup {
+                        group.forEachIndexed { i, page ->
+                            if (i > 0) GroupDivider(inset = 68.dp)
+                            val active = page == selected
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(if (active) SetupBlue else Color.Transparent)
+                                    .pressable(pressedScale = 0.98f, onClick = { onSelect(page) })
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconTile(page.icon, page.colors, 38.dp, tint = page.tint)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(page.title, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                                    sidebarStatus(page, context)?.let {
+                                        Text(it, fontSize = 14.sp, color = if (active) Color.White.copy(alpha = 0.85f) else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
                                 }
+                                if (selected == null) Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(22.dp))
                             }
-                            if (selected == null) Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -281,12 +296,18 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
     }
 }
 
-private fun sidebarStatus(page: SettingsPage): String? = when (page) {
+private fun sidebarStatus(page: SettingsPage, context: Context): String? = when (page) {
     SettingsPage.HomeAssistant -> if (HomeAssistant.configured) HomeAssistant.status.label else "Nicht verbunden"
     SettingsPage.Weather -> if (WeatherService.isDemo) "Demo-Daten" else WeatherService.provider?.label
     SettingsPage.Calendar -> if (Calendars.live) "${Calendars.sources.size} Kalender" else "Demo-Daten"
     SettingsPage.System -> if (AppUpdate.state is UpdateState.Available) "Update verfügbar" else null
     SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { "Nicht verbunden" }
+    SettingsPage.Assistant -> when {
+        !AiPrefs.hasKey(context) -> "Nicht verbunden"
+        !AiPrefs.enabled(context) -> "Claude · Aus"
+        else -> "Claude · ${AiPrefs.model(context).label}"
+    }
+    SettingsPage.Screen -> if (Kiosk.available) (if (Kiosk.enabled) "Kiosk-Modus an" else "Kiosk-Modus aus") else null
     else -> null
 }
 
@@ -439,29 +460,7 @@ private fun PermissionSettings(onOpenSetup: () -> Unit) {
 @Composable
 private fun SystemSettings(nativeApps: NativeApps) {
     val activity = LocalActivity.current
-    var release by remember { mutableStateOf(false) }
     UpdateSettings()
-    if (Kiosk.available && activity != null) {
-        InsetGroup {
-            ToggleRow("Kiosk-Modus", Kiosk.enabled, { Kiosk.updateEnabled(activity, it) })
-            GroupDivider(inset = 18.dp)
-            ActionRow("Kiosk-Rechte abgeben", onClick = { release = true })
-        }
-    }
-    if (release && activity != null) {
-        AlertDialog(
-            onDismissRequest = { release = false },
-            title = { Text("Kiosk-Rechte abgeben?") },
-            text = { Text("HeimDash ist danach wieder eine normale App. Für den Kiosk-Modus muss es erneut per ADB eingetragen werden.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    Kiosk.release(activity)
-                    release = false
-                }) { Text("Abgeben") }
-            },
-            dismissButton = { TextButton(onClick = { release = false }) { Text("Abbrechen") } },
-        )
-    }
     InsetGroup {
         SettingsRow(R.drawable.ic_logout, "Zu Android wechseln", "Öffnet den normalen Android-Startbildschirm") {
             activity?.let(Kiosk::suspend)
