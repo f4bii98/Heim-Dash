@@ -17,7 +17,8 @@ android {
         val release = System.getenv("RELEASE_VERSION")
         versionName = release ?: "0.1.0"
         versionCode = release?.split(".")?.map(String::toInt)?.let { (a, b, c) -> a * 10000 + b * 100 + c } ?: 1
-        testInstrumentationRunner = "de.heimdash.MusicIntegrationTest"
+        // Eine Test-APK kennt nur einen Einstieg; -PtestRunner=de.heimdash.SpeechFileCheck für die Spracherkennung.
+        testInstrumentationRunner = (findProperty("testRunner") as String?) ?: "de.heimdash.MusicIntegrationTest"
         // Optional: Client ID der eigenen Spotify-App, sonst wird sie in der Einrichtung eingegeben.
         val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
         buildConfigField("String", "SPOTIFY_CLIENT_ID", "\"${local.getProperty("spotify.clientId", "")}\"")
@@ -46,6 +47,12 @@ android {
         }
     }
 
+    packaging {
+        // Nur das sherpa-onnx-AAR legt für 32-Bit-x86 zusätzlich eine eigene libonnxruntime.so bei; dort genügt eine.
+        // Die lokale Spracherkennung läuft auf 32-Bit-x86 deshalb nicht, alle anderen Architekturen sind getrennt.
+        jniLibs.pickFirsts += "lib/x86/libonnxruntime.so"
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
@@ -64,6 +71,7 @@ dependencies {
     implementation(libs.okhttp)
     implementation("com.anthropic:anthropic-java:3.3.0")
     implementation(libs.onnxruntime.android)
+    implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)

@@ -28,6 +28,16 @@ Jede Bibliothek, Schrift, jedes Icon-Set und Modell wird vor der Aufnahme geprü
 
 **Wichtig – Wakeword-Modelle:** Der Code von openWakeWord ist frei, die **vortrainierten Modelle** („Hey Jarvis“ usw.) stehen aber unter CC BY-NC-SA 4.0 (nicht kommerziell). Sie werden deshalb **nicht ins Repo eingecheckt**, sondern beim Einrichten heruntergeladen. Langfristig: eigenes Modell mit klar lizenzierten Trainingsdaten.
 
+**Spracherkennungsmodelle (HeimDash offline):** Die Modelle werden wie die Wakeword-Modelle nur beim Einrichten heruntergeladen, nicht eingecheckt und nicht in die APK gepackt. Herkunft und Prüfsummen stehen in `assistant/stt/SttModels.kt`, Details in [SPEECH-RECOGNITION.md](SPEECH-RECOGNITION.md).
+
+| Modell | Lizenz | Hinweis |
+| --- | --- | --- |
+| Kroko DE (Banafo Kroko ASR, Community-Modell, über sherpa-onnx) | CC BY-SA | Namensnennung, Weitergabe nur unter gleicher Lizenz. Banafo nennt die Community-Modelle für Hobby, Forschung und kostenlose Angebote; kommerzielle Nutzung ist nicht ausdrücklich geregelt. Für ein späteres kommerzielles Angebot vorher klären oder nur FastConformer anbieten. |
+| NVIDIA NeMo `stt_de_fastconformer_hybrid_large_pc` (int8-Export von sherpa-onnx) | CC BY 4.0 | Namensnennung genügt |
+| Silero VAD v4 | MIT | – |
+
+Die Laufzeit **sherpa-onnx 1.13.8** (Apache 2.0) liegt in der APK, mit fest eingebauter ONNX Runtime 1.28.2 (MIT).
+
 ## 3. Keine Geheimnisse und keine privaten Daten
 
 - Keine API-Keys, Tokens, Passwörter, Hausadressen, IP-Adressen oder Entity-Namen aus dem eigenen Zuhause im Code

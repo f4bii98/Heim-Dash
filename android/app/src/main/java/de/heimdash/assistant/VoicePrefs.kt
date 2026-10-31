@@ -2,6 +2,7 @@ package de.heimdash.assistant
 
 import android.content.Context
 import androidx.core.content.edit
+import de.heimdash.assistant.stt.SpeechSettings
 import de.heimdash.assistant.wake.WakeSettings
 
 /** Einstellungen der Sprachsteuerung. */
@@ -22,6 +23,9 @@ object VoicePrefs {
 
     fun wake(context: Context): WakeSettings = prefs(context).let { p -> WakeSettings.load { p.getString(it, null) } }
     fun setWake(context: Context, settings: WakeSettings) = prefs(context).edit { settings.save { key, value -> putString(key, value) } }
+
+    fun speech(context: Context): SpeechSettings = prefs(context).let { p -> SpeechSettings.load { p.getString(it, null) } }
+    fun setSpeech(context: Context, settings: SpeechSettings) = prefs(context).edit { settings.save { key, value -> putString(key, value) } }
 
     private const val KEY_FEEDBACK = "feedback"
     private const val KEY_VOICE = "voice"

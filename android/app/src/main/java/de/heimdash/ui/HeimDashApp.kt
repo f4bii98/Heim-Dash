@@ -129,6 +129,9 @@ import de.heimdash.ui.weather.WeatherApp
 import de.heimdash.ui.panels.ControlCenter
 import de.heimdash.ui.panels.VoiceOverlay
 import de.heimdash.assistant.AndroidSpeechToText
+import de.heimdash.assistant.stt.SelectedSpeechToText
+import de.heimdash.assistant.stt.SherpaSpeechToText
+import de.heimdash.assistant.stt.SpeechEngine
 import de.heimdash.assistant.AndroidVoiceOutput
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.VoicePrefs
@@ -257,7 +260,9 @@ private fun HeimDashContent(homePresses: Int) {
     val haptic = LocalHapticFeedback.current
     val assistant = remember {
         AssistantCoordinator(
-            home, AndroidSpeechToText(appContext), scope,
+            home,
+            SelectedSpeechToText(AndroidSpeechToText(appContext), SherpaSpeechToText.of(appContext), engine = { VoicePrefs.speech(appContext).engine }),
+            scope,
             hereRoomId = { VoicePrefs.hereRoom(appContext) },
             output = AndroidVoiceOutput(appContext, mode = { VoicePrefs.feedback(appContext) }, voiceName = { VoicePrefs.voice(appContext) }),
             identify = { PersonIdentity.resolve(appContext) },
@@ -387,6 +392,8 @@ private fun HeimDashContent(homePresses: Int) {
         }
     }
     LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active }.collect(wake::setAssistantBusy) }
+    // HeimDash-Erkennung: Modell schon beim Start laden, damit das erste Wakeword nicht darauf wartet.
+    LaunchedEffect(Unit) { if (VoicePrefs.speech(appContext).engine == SpeechEngine.HeimDash) SherpaSpeechToText.of(appContext).prepare() }
     // Sprechererkennung: bekommt die Wakeword-Äußerung aus dem Ringpuffer, kein eigener Recorder.
     LaunchedEffect(wake) { wake.onWakeAudio = SpeakerIdentity.of(appContext)::onWakeAudio }
     // Erkanntes Wort: sofort zuhören, mit dem Audio ab dem Treffer, und parallel das Overlay öffnen. Dessen eigener
