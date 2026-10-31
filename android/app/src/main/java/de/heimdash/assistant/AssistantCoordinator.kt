@@ -7,6 +7,10 @@ import de.heimdash.assistant.ai.AiAssistant
 import de.heimdash.assistant.ai.AiEvent
 import de.heimdash.assistant.ai.AiException
 import de.heimdash.assistant.ai.AiStop
+import de.heimdash.assistant.ai.AiToolResult
+import de.heimdash.assistant.ai.AiTurn
+import de.heimdash.assistant.ai.AiUsage
+import de.heimdash.assistant.ai.ToolOutcome
 import de.heimdash.assistant.ai.SentenceChunker
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
@@ -49,7 +53,13 @@ sealed interface AssistantState {
      * Antwort der KI auf etwas, das HeimDash nicht selbst versteht. [text] wächst mit dem Strom, gesprochen wird
      * Satz für Satz schon währenddessen; [finished], wenn die Antwort vollständig ist.
      */
-    data class Answer(val transcript: String, val text: String, val finished: Boolean = false) : AssistantState
+    data class Answer(
+        val transcript: String,
+        val text: String,
+        val finished: Boolean = false,
+        /** Was die KI dabei ausgeführt hat, z. B. „Küche · 40 %“. */
+        val actions: List<String> = emptyList(),
+    ) : AssistantState
     data class Failed(val transcript: String?, val text: String) : AssistantState
 }
 
@@ -289,8 +299,10 @@ class AssistantCoordinator(
     }
 
     /**
-     * Fragt die KI. Sätze werden vorgelesen, sobald sie fertig sind, während der Rest noch kommt. Kommt nach
-     * [firstAnswerLimit] noch nichts, wird abgebrochen. Ein Fehler mitten in der Antwort lässt das Gesagte stehen.
+     * Fragt die KI. Sätze werden vorgelesen, sobald sie fertig sind, während der Rest noch kommt. Will die KI
+     * Werkzeuge nutzen, laufen sie über den [dispatcher] und das Ergebnis geht zurück, höchstens [MaxToolRounds]
+     * Runden lang. Braucht ein Werkzeug eine Entscheidung des Menschen (Timer ersetzen?), endet die KI-Runde mit
+     * Auswahl-Chips. Ein Fehler mitten in der Antwort lässt das schon Gesagte und Erledigte stehen.
      */
     private suspend fun ask(transcript: String, assistant: AiAssistant) = coroutineScope {
         state = AssistantState.Working(transcript)
@@ -303,23 +315,107 @@ class AssistantCoordinator(
             }
         }
         val chunker = SentenceChunker()
+        val history = mutableListOf<AiTurn>(assistant.question(transcript))
+        val actions = mutableListOf<String>()
         var text = ""
         var stop: AiStop? = null
+        var failure: String? = null
+        var question: ToolOutcome.Ask? = null
+        var rounds = 0
+        fun show() { state = AssistantState.Answer(transcript, text.trim(), actions = actions.toList()) }
+
+        while (true) {
+            // Zwischen den Runden ein Leerzeichen, sonst kleben „Moment.“ und die Antwort aneinander.
+            if (text.isNotEmpty() && !text.last().isWhitespace()) text += " "
+            val round = round(assistant, history) { delta ->
+                text += delta
+                show()
+                chunker.add(delta).forEach { sentences.send(it) }
+            }
+            chunker.rest()?.let { sentences.send(it) }
+            round.usage?.let(assistant.onUsage)
+            if (round.failure != null) {
+                failure = round.failure
+                break
+            }
+            round.reply?.let { history += AiTurn.Reply(it) }
+            stop = round.stop
+            if (round.stop != AiStop.ToolUse || round.calls.isEmpty()) break
+            if (++rounds > MaxToolRounds) {
+                failure = "Das war mir zu verschachtelt"
+                break
+            }
+            val results = mutableListOf<AiToolResult>()
+            for (call in round.calls) {
+                val outcome = assistant.toolbox?.execute(call) { command -> dispatcher.run(command, nextRequest++) }
+                    ?: ToolOutcome.Result("Keine Werkzeuge verfügbar.", isError = true)
+                when (outcome) {
+                    is ToolOutcome.Result -> {
+                        results += AiToolResult(call.id, outcome.content, outcome.isError)
+                        outcome.shown?.let {
+                            actions += it
+                            show()
+                        }
+                    }
+                    is ToolOutcome.Ask -> {
+                        question = outcome
+                        break
+                    }
+                }
+            }
+            if (question != null) break
+            history += AiTurn.ToolResults(results)
+        }
+        sentences.close()
+        val asked = question
+        when {
+            asked != null -> {
+                speaker.join()
+                state = AssistantState.Choose(transcript, asked.question, asked.options)
+            }
+            text.isBlank() && actions.isNotEmpty() -> {
+                speaker.cancel()
+                state = AssistantState.Done(transcript, actions.joinToString(" · "))
+            }
+            text.isBlank() -> {
+                speaker.cancel()
+                state = AssistantState.Failed(
+                    transcript,
+                    failure ?: if (stop == AiStop.Refused) "Dabei kann ich nicht helfen" else AiException.Kind.Other.text,
+                )
+            }
+            else -> {
+                val cut = failure != null || stop == AiStop.Truncated
+                state = AssistantState.Answer(transcript, text.trim() + if (cut) " …" else "", finished = true, actions = actions.toList())
+                speaker.join()
+            }
+        }
+        Unit
+    }
+
+    private class Round(
+        val stop: AiStop? = null,
+        val reply: Any? = null,
+        val calls: List<AiEvent.ToolCall> = emptyList(),
+        val usage: AiUsage? = null,
+        val failure: String? = null,
+    )
+
+    /** Ein Zug der KI. Kommt nach [firstAnswerLimit] gar nichts, gilt er als zu langsam. */
+    private suspend fun round(assistant: AiAssistant, history: List<AiTurn>, onText: suspend (String) -> Unit): Round = coroutineScope {
+        var heard = false
         var slow = false
+        val calls = mutableListOf<AiEvent.ToolCall>()
+        var finished: AiEvent.Finished? = null
         // Fehler bleiben in diesem Kind; ein fehlgeschlagenes async würde sonst den ganzen Ablauf abbrechen.
         val reading = async {
             try {
-                assistant.provider.turn(assistant.request(transcript)).collect { event ->
+                assistant.provider.turn(assistant.request(history.toList())).collect { event ->
+                    heard = true
                     when (event) {
-                        is AiEvent.Text -> {
-                            text += event.delta
-                            state = AssistantState.Answer(transcript, text.trim())
-                            chunker.add(event.delta).forEach { sentences.send(it) }
-                        }
-                        is AiEvent.Finished -> {
-                            stop = event.stop
-                            assistant.onUsage(event.usage)
-                        }
+                        is AiEvent.Text -> onText(event.delta)
+                        is AiEvent.ToolCall -> calls += event
+                        is AiEvent.Finished -> finished = event
                     }
                 }
                 null
@@ -329,7 +425,7 @@ class AssistantCoordinator(
         }
         val watchdog = launch {
             delay(firstAnswerLimit)
-            if (text.isEmpty()) {
+            if (!heard) {
                 slow = true
                 reading.cancel()
             }
@@ -338,26 +434,11 @@ class AssistantCoordinator(
             reading.await()
         } catch (e: CancellationException) {
             ensureActive()
-            if (slow) AiException.Kind.Timeout.text else null
+            if (slow) AiException.Kind.Timeout.text else AiException.Kind.Other.text
         }
         watchdog.cancel()
-        chunker.rest()?.let { sentences.send(it) }
-        sentences.close()
-        when {
-            stop == AiStop.Refused && text.isBlank() -> {
-                speaker.cancel()
-                state = AssistantState.Failed(transcript, "Dabei kann ich nicht helfen")
-            }
-            text.isBlank() -> {
-                speaker.cancel()
-                state = AssistantState.Failed(transcript, failure ?: AiException.Kind.Other.text)
-            }
-            else -> {
-                state = AssistantState.Answer(transcript, text.trim() + if (failure != null || stop == AiStop.Truncated) " …" else "", finished = true)
-                speaker.join()
-            }
-        }
-        Unit
+        val done = finished
+        Round(done?.stop, done?.reply, calls, done?.usage, failure)
     }
 
     private suspend fun execute(transcript: String, command: Command) {
@@ -379,5 +460,7 @@ class AssistantCoordinator(
         const val ListenLimit = 10_000L
         /** Bis hierhin muss das erste Wort der KI da sein. */
         const val FirstAnswerLimit = 15_000L
+        /** So viele Werkzeug-Runden darf eine Anfrage brauchen; mehr deutet auf eine Schleife. */
+        const val MaxToolRounds = 3
     }
 }

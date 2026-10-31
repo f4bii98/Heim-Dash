@@ -42,7 +42,7 @@ class AiAnswerTest {
                 emit(AiEvent.Text(chunk))
             }
             error?.let { throw it }
-            emit(AiEvent.Finished(stop, AiUsage(input = 100, output = 20)))
+            emit(AiEvent.Finished(stop, AiUsage(input = 100, output = 20), reply = "antwort"))
         }
     }
 
@@ -84,8 +84,9 @@ class AiAnswerTest {
         )
         assertEquals(listOf("Answer:Der Mount Everest ist 8849 Meter hoch.", "more:Er liegt im Himalaya."), output.spoken)
         assertEquals(listOf(AiUsage(input = 100, output = 20)), usage)
-        assertEquals("wie hoch ist der mount everest", provider.requests.single().text)
-        assertTrue(provider.requests.single().context.contains("Flix"))
+        val question = provider.requests.single().history.single() as AiTurn.User
+        assertTrue(question.text.endsWith("wie hoch ist der mount everest"))
+        assertTrue(question.text.contains("Flix"))
     }
 
     @Test fun localCommandsNeverReachTheAi() {

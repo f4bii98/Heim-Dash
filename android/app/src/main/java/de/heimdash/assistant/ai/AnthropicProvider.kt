@@ -2,18 +2,26 @@ package de.heimdash.assistant.ai
 
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.anthropic.core.JsonValue
+import com.anthropic.core.jsonMapper
 import com.anthropic.core.http.StreamResponse
 import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.PermissionDeniedException
 import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnauthorizedException
+import com.anthropic.helpers.MessageAccumulator
 import com.anthropic.models.messages.CacheControlEphemeral
+import com.anthropic.models.messages.ContentBlockParam
+import com.anthropic.models.messages.Message
 import com.anthropic.models.messages.MessageCreateParams
 import com.anthropic.models.messages.OutputConfig
 import com.anthropic.models.messages.RawMessageStreamEvent
 import com.anthropic.models.messages.StopReason
 import com.anthropic.models.messages.TextBlockParam
+import com.anthropic.models.messages.Tool
+import com.anthropic.models.messages.ToolResultBlockParam
+import com.anthropic.models.messages.UserMessageParam
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
@@ -24,6 +32,7 @@ import kotlinx.coroutines.launch
 import java.io.InterruptedIOException
 import java.net.UnknownHostException
 import java.time.Duration
+import org.json.JSONObject
 
 /**
  * Claude über das offizielle Java-SDK, gestreamt. Der Schlüssel kommt vom Nutzer (BYOK) und wird nie geloggt.
@@ -45,7 +54,10 @@ class AnthropicProvider(apiKey: String, private val model: String) : AiProvider 
                     if (!isActive) return@use
                     var usage = AiUsage()
                     var stop = AiStop.Other
+                    // Sammelt die vollständige Antwort mit Denk- und Tool-Blöcken für den Verlauf.
+                    val accumulator = MessageAccumulator.create()
                     stream.stream().forEach { event ->
+                        accumulator.accumulate(event)
                         event.messageStart().ifPresent { start ->
                             val u = start.message().usage()
                             usage = usage.copy(
@@ -62,7 +74,14 @@ class AnthropicProvider(apiKey: String, private val model: String) : AiProvider 
                             delta.delta().stopReason().ifPresent { stop = it.toStop() }
                         }
                     }
-                    trySendBlocking(AiEvent.Finished(stop, usage))
+                    val message = accumulator.message()
+                    for (block in message.content()) {
+                        block.toolUse().ifPresent { call ->
+                            val input = runCatching { JSONObject(jsonMapper().writeValueAsString(call._input())) }.getOrElse { JSONObject() }
+                            trySendBlocking(AiEvent.ToolCall(call.id(), call.name(), input))
+                        }
+                    }
+                    trySendBlocking(AiEvent.Finished(stop, usage, message))
                 }
                 close()
             } catch (e: Exception) {
@@ -75,25 +94,66 @@ class AnthropicProvider(apiKey: String, private val model: String) : AiProvider 
         }
     }
 
-    /** Fester Teil zuerst (System), Wechselndes im letzten User-Turn, damit der Präfix zwischenspeicherbar bleibt. */
+    /**
+     * Reihenfolge wie im Prompt: Tools, System, Katalog (Cache-Grenze), dann der Verlauf. Alles bis zum Katalog
+     * bleibt zwischen Anfragen byte-gleich und wird aus dem Cache gelesen.
+     */
     private fun params(request: AiRequest): MessageCreateParams {
         val builder = MessageCreateParams.builder()
             .model(model)
             .maxTokens(MaxTokens)
             // Explizit gesetzt: Haiku 5.5 hätte sonst „medium“; ein wechselnder Wert würde den Cache verwerfen.
             .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
-            .systemOfTextBlockParams(
-                listOf(TextBlockParam.builder().text(request.system).cacheControl(CacheControlEphemeral.builder().build()).build()),
-            )
-        for (message in request.history) {
-            if (message.fromUser) builder.addUserMessage(message.text) else builder.addAssistantMessage(message.text)
+        request.tools.forEach { builder.addTool(it.toSdk()) }
+        // Automatische Cache-Grenze am Ende des Verlaufs: Folgerunden im Tool-Loop lesen das Bisherige aus dem Cache.
+        builder.cacheControl(CacheControlEphemeral.builder().build())
+        val system = listOfNotNull(request.system, request.catalog)
+        builder.systemOfTextBlockParams(
+            system.mapIndexed { i, text ->
+                TextBlockParam.builder().text(text)
+                    .apply { if (i == system.lastIndex) cacheControl(CacheControlEphemeral.builder().build()) }
+                    .build()
+            },
+        )
+        for (turn in request.history) {
+            when (turn) {
+                is AiTurn.User -> builder.addUserMessage(turn.text)
+                is AiTurn.Reply -> builder.addMessage(turn.raw as Message)
+                is AiTurn.ToolResults -> builder.addMessage(
+                    UserMessageParam.builder()
+                        .contentOfContentBlockParams(
+                            turn.results.map {
+                                ContentBlockParam.ofToolResult(
+                                    ToolResultBlockParam.builder().toolUseId(it.id).content(it.content).isError(it.isError).build(),
+                                )
+                            },
+                        )
+                        .build(),
+                )
+            }
         }
-        builder.addUserMessage("${request.context}\n\n${request.text}")
         return builder.build()
     }
 
+    private fun AiTool.toSdk(): Tool = Tool.builder()
+        .name(name)
+        .description(description)
+        .inputSchema(
+            Tool.InputSchema.builder()
+                .properties(
+                    Tool.InputSchema.Properties.builder()
+                        .apply { properties.forEach { (key, schema) -> putAdditionalProperty(key, JsonValue.from(schema)) } }
+                        .build(),
+                )
+                .required(required)
+                .putAdditionalProperty("additionalProperties", JsonValue.from(false))
+                .build(),
+        )
+        .build()
+
     private fun StopReason.toStop() = when (this) {
         StopReason.END_TURN, StopReason.STOP_SEQUENCE -> AiStop.Done
+        StopReason.TOOL_USE -> AiStop.ToolUse
         StopReason.MAX_TOKENS -> AiStop.Truncated
         StopReason.REFUSAL -> AiStop.Refused
         else -> AiStop.Other

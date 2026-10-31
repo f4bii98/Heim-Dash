@@ -49,6 +49,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import de.heimdash.R
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -644,6 +647,15 @@ private fun VoiceCapsule(
             }
             MicGlyph(if (listening) Color.White else Placeholder)
         }
+        // Was die KI ausgeführt hat, als ruhige Marken unter der Antwort.
+        if (state is AssistantState.Answer && state.actions.isNotEmpty()) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                state.actions.forEach { ActionTag(it) }
+            }
+        }
         if (state is AssistantState.Choose) {
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
@@ -738,6 +750,23 @@ private fun Chip(label: String, primary: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 12.dp),
     )
+}
+
+/** Erledigte Aktion mit Haken, nicht antippbar. */
+@Composable
+private fun ActionTag(label: String) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(CapsuleFill)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+            .padding(start = 14.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = HdColors.Lock, modifier = Modifier.size(18.dp))
+        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
+    }
 }
 
 private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t

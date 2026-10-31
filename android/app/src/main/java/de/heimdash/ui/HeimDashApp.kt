@@ -134,6 +134,10 @@ import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.VoicePrefs
 import de.heimdash.assistant.ai.AiAssistant
 import de.heimdash.assistant.ai.AiPrefs
+import de.heimdash.assistant.ai.AiToolbox
+import de.heimdash.data.WeatherService
+import de.heimdash.ui.music.AssistantMusic
+import java.time.LocalDateTime
 import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.identity.ConversationIdentity
 import de.heimdash.identity.FaceIdentity
@@ -255,6 +259,8 @@ private fun HeimDashContent(homePresses: Int) {
     val backdrop = rememberBackdrop()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    // Die KI öffnet Apps über diesen Wunsch; ausgeführt weiter unten, wo `open` bekannt ist.
+    var appFromAssistant by remember { mutableStateOf<AppId?>(null) }
     val assistant = remember {
         AssistantCoordinator(
             home, AndroidSpeechToText(appContext), scope,
@@ -266,8 +272,15 @@ private fun HeimDashContent(homePresses: Int) {
                     val model = AiPrefs.model(appContext)
                     AiAssistant(
                         provider,
+                        toolbox = AiToolbox(
+                            home,
+                            hereRoomId = { VoicePrefs.hereRoom(appContext) },
+                            weather = { WeatherService.current(LocalDateTime.now()) },
+                            music = AssistantMusic,
+                            apps = AssistantApps.associate { it.name.lowercase() to it.label },
+                            openApp = { key -> appFromAssistant = AssistantApps.firstOrNull { it.name.lowercase() == key } },
+                        ),
                         speaker = { (who as? ConversationIdentity.Identified)?.let { ProfileStore.of(appContext).byId(it.profileId)?.displayName } },
-                        hereRoom = { VoicePrefs.hereRoom(appContext)?.let { id -> home.rooms.firstOrNull { it.id == id }?.name } },
                         onUsage = { AiPrefs.record(appContext, model, it) },
                     )
                 }
@@ -331,6 +344,13 @@ private fun HeimDashContent(homePresses: Int) {
         appFromFace = true
         launcherAxis = Axis.Vertical
         launcher.settle(1f)
+    }
+    // Von der KI gewünscht: wie aus einem Face öffnen, wenn der Startbildschirm gerade nicht zu sehen ist.
+    LaunchedEffect(appFromAssistant) {
+        appFromAssistant?.let {
+            if (launcher.value > 0.999f) open(it) else openFromFace(it)
+            appFromAssistant = null
+        }
     }
     LaunchedEffect(openApp) {
         if (openApp == null && appFromFace) {
@@ -1130,3 +1150,6 @@ private fun PageDots(count: Int, current: Int, color: Color, modifier: Modifier 
         }
     }
 }
+
+/** Apps, die die KI öffnen darf: nur fertige, keine Platzhalter. */
+private val AssistantApps = listOf(AppId.Home, AppId.Weather, AppId.Timer, AppId.Music, AppId.Calendar, AppId.WorldClock, AppId.Cameras)

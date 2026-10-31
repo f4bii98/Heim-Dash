@@ -1,33 +1,58 @@
 package de.heimdash.assistant.ai
 
 import kotlinx.coroutines.flow.Flow
+import org.json.JSONObject
 
 /**
  * Eine Cloud-KI hinter gemeinsamer Schnittstelle (Anthropic, später OpenAI). Bekommt nur Text, nie Audio,
  * Gesichts- oder Stimmvorlagen. Siehe docs/AI-PHASE2.md.
  */
 interface AiProvider {
-    /** Ein Zug: Antwort als Strom von Textstücken, am Ende [AiEvent.Finished]. Fehler als [AiException]. */
+    /** Ein Zug: Antwort als Strom von Textstücken, dann Tool-Aufrufe, am Ende [AiEvent.Finished]. Fehler als [AiException]. */
     fun turn(request: AiRequest): Flow<AiEvent>
 }
 
-/** Eine Anfrage. [context] wechselt pro Anfrage (Uhrzeit, wer spricht) und steht deshalb nach dem festen [system]. */
+/**
+ * Eine Anfrage, von stabil nach veränderlich geordnet, damit der Anfang zwischengespeichert werden kann:
+ * [tools], [system] und [catalog] bleiben über Anfragen gleich; alles Wechselnde steht in [history].
+ */
 data class AiRequest(
     val system: String,
-    val context: String,
-    val history: List<AiMessage>,
-    val text: String,
+    val history: List<AiTurn>,
+    val tools: List<AiTool> = emptyList(),
+    /** Räume, Geräte und Szenen mit IDs; ändert sich selten. */
+    val catalog: String? = null,
 )
 
-data class AiMessage(val fromUser: Boolean, val text: String)
+/** Ein Schritt des Gesprächs. Der Verlauf wird nur angehängt, nie nachträglich verändert. */
+sealed interface AiTurn {
+    data class User(val text: String) : AiTurn
+    /** Antwort der KI im Format des Anbieters, unverändert zurückzugeben (enthält auch Denk- und Tool-Blöcke). */
+    data class Reply(val raw: Any) : AiTurn
+    data class ToolResults(val results: List<AiToolResult>) : AiTurn
+}
+
+/** Ein Werkzeug für die KI. [properties] und [required] bilden das JSON-Schema der Eingabe. */
+data class AiTool(
+    val name: String,
+    val description: String,
+    val properties: Map<String, Map<String, Any>> = emptyMap(),
+    val required: List<String> = emptyList(),
+)
+
+data class AiToolResult(val id: String, val content: String, val isError: Boolean = false)
 
 sealed interface AiEvent {
     data class Text(val delta: String) : AiEvent
-    data class Finished(val stop: AiStop, val usage: AiUsage) : AiEvent
+    data class ToolCall(val id: String, val name: String, val input: JSONObject) : AiEvent
+    /** [reply]: die vollständige Antwort für den Verlauf ([AiTurn.Reply]). */
+    data class Finished(val stop: AiStop, val usage: AiUsage, val reply: Any? = null) : AiEvent
 }
 
 enum class AiStop {
     Done,
+    /** Die KI will Werkzeuge benutzen; ihre Aufrufe kamen als [AiEvent.ToolCall]. */
+    ToolUse,
     /** Antwort am Längenlimit abgeschnitten. */
     Truncated,
     /** Die KI lehnt die Anfrage ab. */

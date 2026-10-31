@@ -24,6 +24,7 @@ import de.heimdash.assistant.ai.AiModel
 import de.heimdash.assistant.ai.AiPrefs
 import de.heimdash.assistant.ai.AiRequest
 import de.heimdash.assistant.ai.AiStop
+import de.heimdash.assistant.ai.AiTurn
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filterIsInstance
@@ -55,7 +56,7 @@ internal fun AssistantSettings() {
         testJob = scope.launch {
             test = try {
                 val events = withTimeout(20_000) {
-                    provider.turn(AiRequest(AiAssistant.SystemPrompt, "Verbindungstest aus den Einstellungen.", emptyList(), "Sag nur: Verbindung steht.")).toList()
+                    provider.turn(AiRequest(AiAssistant.SystemPrompt, listOf(AiTurn.User("Verbindungstest aus den Einstellungen. Sag nur: Verbindung steht.")))).toList()
                 }
                 events.filterIsInstance<AiEvent.Finished>().firstOrNull()?.let {
                     AiPrefs.record(context, model, it.usage)

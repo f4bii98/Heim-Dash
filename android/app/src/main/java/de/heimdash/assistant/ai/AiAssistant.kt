@@ -5,28 +5,30 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Baut aus einer nicht lokal verstandenen Frage die KI-Anfrage. In Phase 2a ohne Tools: Die KI beantwortet
- * Allgemeines und sagt ehrlich, was sie (noch) nicht kann, statt Geräte- oder Wetterdaten zu erfinden.
+ * Baut aus einer nicht lokal verstandenen Frage die KI-Anfrage. Mit [toolbox] darf die KI Licht, Szenen, Timer,
+ * Musik, Wetter und Apps über geprüfte Werkzeuge nutzen; ohne beantwortet sie nur Allgemeines.
  */
 class AiAssistant(
     val provider: AiProvider,
+    val toolbox: AiToolbox? = null,
     /** Wie die sprechende Person heißt, oder `null`, wenn unklar ist, wer spricht. */
     private val speaker: () -> String? = { null },
-    private val hereRoom: () -> String? = { null },
     private val now: () -> LocalDateTime = LocalDateTime::now,
     /** Nach jeder Antwort mit dem abgerechneten Verbrauch. */
     val onUsage: (AiUsage) -> Unit = {},
 ) {
-    fun request(transcript: String) = AiRequest(
-        system = SystemPrompt,
-        context = context(),
-        history = emptyList(),
-        text = transcript,
+    /** Erster Schritt des Gesprächs: wechselnder Kontext und die Frage. */
+    fun question(transcript: String) = AiTurn.User("${context()}\n\n$transcript")
+
+    fun request(history: List<AiTurn>) = AiRequest(
+        system = if (toolbox != null) SystemPrompt + ToolRules else SystemPrompt + NoToolRules,
+        history = history,
+        tools = toolbox?.tools.orEmpty(),
+        catalog = toolbox?.catalog(),
     )
 
     private fun context(): String = buildString {
         append("Jetzt: ").append(now().format(DateFormat))
-        hereRoom()?.let { append("\nTablet im Raum: ").append(it) }
         append("\nEs spricht: ").append(speaker() ?: "unbekannt")
         append("\nDie Frage kommt aus der Spracherkennung und kann falsch erkannte Wörter enthalten.")
     }
@@ -42,13 +44,24 @@ class AiAssistant(
             - Auf Deutsch, in ein bis drei kurzen Sätzen, wie im Gespräch. Nur wenn ausdrücklich nach Details gefragt wird, etwas länger.
             - Reiner Text: kein Markdown, keine Listen, keine Emojis, keine Links. Zahlen und Einheiten so, dass man sie gut vorlesen kann.
             - Du duzt die Person.
-
-            Was du kannst und was nicht:
-            - Du beantwortest allgemeine Fragen, erklärst, rechnest, hilfst beim Formulieren und gibst Ideen.
-            - Du kannst in dieser Version weder Geräte schalten noch Timer stellen, Musik steuern, Termine lesen, Wetter abrufen oder im Internet suchen.
-              Fragt jemand danach, sag kurz, dass du das hier noch nicht kannst. Behaupte nie, etwas ausgeführt zu haben.
-            - Für aktuelle Ereignisse, Preise, Wetter oder Öffnungszeiten hast du keine aktuellen Daten. Sag das, statt zu raten.
+            - Für aktuelle Ereignisse, Preise oder Öffnungszeiten hast du keine aktuellen Daten. Sag das, statt zu raten.
             - Klingt die Frage nach einem Erkennungsfehler, antworte auf das Wahrscheinlichste oder frag kurz nach.
+        """.trimIndent()
+
+        private val ToolRules = "\n\n" + """
+            Werkzeuge:
+            - Du kannst Lichter schalten und dimmen, Szenen aktivieren, Timer stellen, Musik steuern, das Wetter abfragen und Apps öffnen. Nutze dafür die Werkzeuge mit den IDs aus dem Haus-Katalog.
+            - Ohne Raumangabe ist der Raum des Tablets gemeint. Ist das Ziel trotzdem unklar, frag kurz nach, statt zu raten.
+            - Für Fragen nach dem Zustand („Ist das Licht im Flur an?“) erst get_home aufrufen. Für Wetter immer get_weather.
+            - Melde eine Aktion erst als erledigt, wenn das Werkzeug Erfolg meldet. Bei einem Fehler sag kurz, was nicht ging.
+            - Nach einer Aktion reicht eine sehr kurze Bestätigung, etwa „Erledigt, die Küche ist auf 40 Prozent.“
+            - Schlösser, Türen, Alarmanlagen, Heizung, Rollläden und Kalender kannst du nicht steuern. Sag das, wenn jemand danach fragt.
+            - Freie Wünsche darfst du sinnvoll umsetzen, etwa „gemütlich“ als warmes, gedimmtes Licht oder eine passende Szene.
+        """.trimIndent()
+
+        private val NoToolRules = "\n\n" + """
+            Du kannst in dieser Version weder Geräte schalten noch Timer stellen, Musik steuern, Termine lesen, Wetter abrufen oder im Internet suchen.
+            Fragt jemand danach, sag kurz, dass du das hier noch nicht kannst. Behaupte nie, etwas ausgeführt zu haben.
         """.trimIndent()
     }
 }

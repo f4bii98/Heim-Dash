@@ -1,0 +1,54 @@
+package de.heimdash.ui.music
+
+import de.heimdash.assistant.ai.MusicControl
+import de.heimdash.data.MusicServices
+
+/**
+ * Musik für die KI über denselben aktiven Dienst wie die Musik-App: das Konto der angemeldeten Person, sonst das
+ * zuletzt gültige ([MusicServices.active]).
+ */
+object AssistantMusic : MusicControl {
+    private val source get() = MusicServices.active?.let(MusicSource::of)
+
+    override val available get() = source != null
+
+    override val status: String?
+        get() {
+            val source = source ?: return null
+            val entry = source.current ?: return null
+            val what = listOf(entry.title, entry.subtitle).filter { it.isNotBlank() }.joinToString(" – ")
+            return "${if (source.playing) "Läuft" else "Pausiert"}: $what (${source.service.label})"
+        }
+
+    override fun pause() { source?.takeIf { it.playing }?.toggle() }
+    override fun resume() { source?.takeIf { !it.playing && it.current != null }?.toggle() }
+    override fun next() { source?.next() }
+    override fun previous() { source?.previous() }
+
+    /**
+     * Erster abspielbarer Treffer der Suche: ein Titel direkt, sonst das erste Album bzw. die erste Playlist als
+     * Ganzes. Liefert, was jetzt läuft.
+     */
+    override suspend fun play(query: String): String? {
+        val source = source ?: return null
+        val route = MusicRoute(query, "search", query = query)
+        val page = source.load(route)
+        val track = page.entries.firstOrNull(source::isTrack)
+        val first = page.entries.firstOrNull()
+        if (track != null && (first == null || first == track || !isCollection(first))) {
+            source.play(track, page, route)
+            return describe(track.title, track.subtitle)
+        }
+        val collection = first ?: return null
+        val inner = MusicRoute(collection.title, collection.id, collection.params)
+        val content = source.load(inner)
+        if (!source.canPlayAll(content, inner)) return track?.let { source.play(it, page, route); describe(it.title, it.subtitle) }
+        source.playAll(content, inner, shuffled = false)
+        return describe(collection.title, collection.subtitle)
+    }
+
+    /** Alben, Playlists und Interpreten haben bei beiden Diensten keine Titel-ID. */
+    private fun isCollection(entry: de.heimdash.data.ytmusic.MusicEntry) = !entry.video && !entry.id.startsWith("spotify:track:")
+
+    private fun describe(title: String, subtitle: String) = listOf(title, subtitle).filter { it.isNotBlank() }.joinToString(" – ")
+}
