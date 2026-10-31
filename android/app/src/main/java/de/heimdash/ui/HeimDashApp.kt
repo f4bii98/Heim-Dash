@@ -209,6 +209,9 @@ private enum class Axis { Vertical, Horizontal }
 
 private enum class TopPanel { Voice, Controls }
 
+/** So lange nach dem Loslassen bekommen Gesten Zeit, ihr Ziel selbst anzusteuern, bevor das Sicherheitsnetz nachhilft. */
+private const val SettleCheckMs = 80L
+
 /** Randzone, in der Wischgesten vom oberen oder unteren Rand beginnen. */
 private val EdgeZone = 56.dp
 
@@ -217,6 +220,12 @@ private val EdgeZone = 56.dp
  * Sprachgeste, damit sie nicht mit der Statusleiste zusammen aufgeht.
  */
 private val SystemEdge = 28.dp
+
+/**
+ * Höhe der rechten oberen Ecke, aus der das Kontrollzentrum kommt. Reicht deutlich unter die Randzone: Im Kiosk-Modus
+ * fängt das System Wische direkt vom Rand teils ab, die Geste greift deshalb auch, wenn sie etwas tiefer beginnt.
+ */
+private val ControlsCorner = 220.dp
 
 /**
  * Oberste Ebene nach dem Vorbild von HomeView:
@@ -250,7 +259,8 @@ private fun HeimDashContent(homePresses: Int) {
     var customizing by remember { mutableStateOf<FaceConfig?>(null) }
     var addingFace by remember { mutableStateOf(false) }
     var cameraId by remember { mutableStateOf<String?>(null) }
-    val overlayOpen = pickingApps || showSetup || customizing != null || addingFace || cameraId != null
+    // Als State, damit Gesten mit festem Schlüssel immer den aktuellen Wert lesen.
+    val overlayOpen by remember { derivedStateOf { pickingApps || showSetup || customizing != null || addingFace || cameraId != null } }
     // Nach der allerersten Einrichtung einmal die wichtigsten Gesten zeigen.
     var coaching by remember { mutableStateOf(false) }
     fun closeSetup() {
@@ -308,6 +318,10 @@ private fun HeimDashContent(homePresses: Int) {
     var activeEdge by remember { mutableStateOf(Edge.Top) }
     var rootWidth by remember { mutableFloatStateOf(1f) }
     var rootHeight by remember { mutableFloatStateOf(1f) }
+    val controlsCornerPx = with(LocalDensity.current) { ControlsCorner.toPx() }
+    // Aus der rechten oberen Ecke kommt das Kontrollzentrum, sonst die Sprachsteuerung.
+    fun topPanelAt(start: Offset) =
+        if (start.x > rootWidth * 0.66f && start.y < controlsCornerPx) TopPanel.Controls else TopPanel.Voice
 
     // Vollbild-Regler (Halten auf Licht oder Rollladen) und Türklingel
     var levelId by remember { mutableStateOf<String?>(null) }
@@ -335,6 +349,16 @@ private fun HeimDashContent(homePresses: Int) {
 
     fun Animatable<Float, AnimationVector1D>.settle(target: Float, velocity: Float = 0f) {
         scope.launch { animateTo(target, settleSpec, initialVelocity = velocity) }
+    }
+
+    // Sicherheitsnetz nach dem Loslassen: Jede Geste setzt ihr Ziel selbst. Wurde sie unterbrochen (Neustart des
+    // Gestenerkenners, abgebrochener Fling), bleibt sonst eine Fläche zwischen zwei Zuständen stehen.
+    fun settleLeftovers() {
+        fun Animatable<Float, AnimationVector1D>.half() = !isRunning && value > 0f && value < 1f
+        if (launcher.half()) launcher.settle(if (launcher.value > 0.5f) 1f else 0f)
+        if (panel.half()) panel.settle(if (panel.value > 0.5f) 1f else 0f)
+        // Nach dem Schließen einer App bleibt appDismiss bewusst stehen: Sie fliegt verkleinert zum Icon zurück.
+        if (openApp != null && appDismiss.half()) appDismiss.settle(0f)
     }
 
     fun open(app: AppId) {
@@ -389,7 +413,9 @@ private fun HeimDashContent(homePresses: Int) {
                     vy < -600f -> 1f
                     else -> if (launcher.value > 0.5f) 1f else 0f
                 }
-                launcher.animateTo(target, settleSpec, initialVelocity = -vy / (rootHeight * 0.6f))
+                // Im eigenen Scope, nicht im Fling des Rasters: Den bricht schon die nächste Berührung ab, und der
+                // Startbildschirm blieb dann halb geschlossen stehen.
+                launcher.settle(target, -vy / (rootHeight * 0.6f))
                 return available
             }
         }
@@ -529,15 +555,28 @@ private fun HeimDashContent(homePresses: Int) {
             // Jede Berührung zählt als Aktivität. Im abgedunkelten Zustand weckt die erste Berührung nur auf,
             // damit kein Licht aus Versehen schaltet.
             .pointerInput(Unit) {
+                var touching = false
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     lastTouch = down.uptimeMillis
-                    if (!dimmed) return@awaitEachGesture
-                    down.consume()
-                    do {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        event.changes.forEach { it.consume() }
-                    } while (event.changes.any { it.pressed })
+                    touching = true
+                    if (dimmed) {
+                        down.consume()
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    } else {
+                        // Final-Pass: Die Gesten darunter haben das Loslassen schon ausgewertet.
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Final)
+                        } while (event.changes.any { it.pressed })
+                    }
+                    touching = false
+                    scope.launch {
+                        delay(SettleCheckMs)
+                        if (!touching) settleLeftovers()
+                    }
                 }
             }
             .onSizeChanged {
@@ -552,7 +591,7 @@ private fun HeimDashContent(homePresses: Int) {
                     when {
                         editingFaces || panelVisible || levelId != null || ringing || overlayOpen -> false
                         edge == Edge.Top -> {
-                            panelKind = if (start.x > rootWidth * 0.66f) TopPanel.Controls else TopPanel.Voice
+                            panelKind = topPanelAt(start)
                             activeEdge = Edge.Top
                             true
                         }
@@ -586,18 +625,22 @@ private fun HeimDashContent(homePresses: Int) {
                     }
                 },
             )
-            // panelVisible ist bewusst kein Schlüssel: Das Sprach-Overlay öffnet sich mitten in dieser Geste.
-            .pointerInput(openApp, editingFaces, levelId, ringing, overlayOpen) {
-                if (openApp != null || editingFaces || levelId != null || ringing || overlayOpen) return@pointerInput
+            // Ohne Schlüssel: Ein Neustart mitten in der Geste ließe Startbildschirm oder Panel halb offen stehen.
+            // Ob die Geste gilt, entscheidet sich deshalb erst beim Start.
+            .pointerInput(Unit) {
                 val tracker = VelocityTracker()
-                // Auf den Faces nach unten gewischt: Sprach-Overlay statt Startbildschirm. Entschieden beim ersten Schritt.
+                // Auf den Faces nach unten gewischt: Sprach-Overlay bzw. aus der rechten oberen Ecke das
+                // Kontrollzentrum statt Startbildschirm. Entschieden beim ersten Schritt.
                 var voice: Boolean? = null
                 var tracking = false
+                var start = Offset.Zero
                 detectVerticalDragGestures(
-                    onDragStart = { start ->
+                    onDragStart = {
                         tracker.resetTracking()
                         voice = null
-                        tracking = !panelVisible && start.y >= SystemEdge.toPx()
+                        start = it
+                        tracking = openApp == null && !editingFaces && levelId == null && !ringing && !overlayOpen &&
+                            !panelVisible && it.y >= SystemEdge.toPx()
                     },
                     onVerticalDrag = { change, dy ->
                         if (!tracking) return@detectVerticalDragGestures
@@ -605,7 +648,7 @@ private fun HeimDashContent(homePresses: Int) {
                         change.consume()
                         val toVoice = voice ?: (dy > 0f && !launcherVisible).also {
                             voice = it
-                            if (it) panelKind = TopPanel.Voice else launcherAxis = Axis.Vertical
+                            if (it) panelKind = topPanelAt(start) else launcherAxis = Axis.Vertical
                         }
                         if (toVoice) {
                             panel.snapNow(scope, (panel.value + dy / (size.height * 0.45f)).coerceIn(0f, 1f))
@@ -640,8 +683,7 @@ private fun HeimDashContent(homePresses: Int) {
                 )
             }
             // Auf dem Startbildschirm nach rechts wischen führt zurück zum letzten Face.
-            .pointerInput(openApp, panelVisible, overlayOpen) {
-                if (openApp != null || panelVisible || overlayOpen) return@pointerInput
+            .pointerInput(Unit) {
                 val tracker = VelocityTracker()
                 // Nur Gesten, die auf dem fertig geöffneten Startbildschirm beginnen. Bewusst nicht als
                 // Schlüssel, sonst bricht ein Neustart die Geste ab, sobald der Bildschirm sich bewegt.
@@ -649,7 +691,7 @@ private fun HeimDashContent(homePresses: Int) {
                 detectHorizontalDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
-                        tracking = onHomeScreen
+                        tracking = onHomeScreen && !panelVisible && !overlayOpen
                         if (tracking) launcherAxis = Axis.Horizontal
                     },
                     onHorizontalDrag = { change, dx ->
@@ -728,6 +770,10 @@ private fun HeimDashContent(homePresses: Int) {
                     userScrollEnabled = !launcherVisible,
                     // Nachbarn bleiben komponiert, damit sie im Bearbeiten-Modus hervorschauen können.
                     beyondViewportPageCount = 1,
+                    // Ohne Overscroll: Das Einrasten endet mit Restschwung, den der Pager an den Overscroll-Effekt
+                    // weiterreicht. Der schob danach alle Faces noch einmal ~30 px weiter und federte zurück.
+                    // Über das letzte Face hinaus übernimmt ohnehin swipePastEnd.
+                    overscrollEffect = null,
                     // Gegen Einbrennen wandert nur der Inhalt; der Hintergrund bleibt stehen, sonst blitzt
                     // am Rand ein ungefilterter Streifen des Hintergrunds hervor.
                     modifier = Modifier.fillMaxSize().graphicsLayer {
