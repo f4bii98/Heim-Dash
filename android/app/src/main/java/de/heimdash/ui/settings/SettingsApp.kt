@@ -80,6 +80,7 @@ import de.heimdash.ui.music.SpotifyConnect
 import de.heimdash.ui.music.YouTubeLogin
 import de.heimdash.R
 import de.heimdash.data.HostedWidgets
+import de.heimdash.data.Kiosk
 import de.heimdash.data.LaunchMode
 import de.heimdash.data.NativeApp
 import de.heimdash.data.NativeApps
@@ -437,9 +438,35 @@ private fun PermissionSettings(onOpenSetup: () -> Unit) {
 
 @Composable
 private fun SystemSettings(nativeApps: NativeApps) {
+    val activity = LocalActivity.current
+    var release by remember { mutableStateOf(false) }
     UpdateSettings()
+    if (Kiosk.available && activity != null) {
+        InsetGroup {
+            ToggleRow("Kiosk-Modus", Kiosk.enabled, { Kiosk.updateEnabled(activity, it) })
+            GroupDivider(inset = 18.dp)
+            ActionRow("Kiosk-Rechte abgeben", onClick = { release = true })
+        }
+    }
+    if (release && activity != null) {
+        AlertDialog(
+            onDismissRequest = { release = false },
+            title = { Text("Kiosk-Rechte abgeben?") },
+            text = { Text("HeimDash ist danach wieder eine normale App. Für den Kiosk-Modus muss es erneut per ADB eingetragen werden.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    Kiosk.release(activity)
+                    release = false
+                }) { Text("Abgeben") }
+            },
+            dismissButton = { TextButton(onClick = { release = false }) { Text("Abbrechen") } },
+        )
+    }
     InsetGroup {
-        SettingsRow(R.drawable.ic_logout, "Zu Android wechseln", "Öffnet den normalen Android-Startbildschirm", nativeApps::exitToAndroid)
+        SettingsRow(R.drawable.ic_logout, "Zu Android wechseln", "Öffnet den normalen Android-Startbildschirm") {
+            activity?.let(Kiosk::suspend)
+            nativeApps.exitToAndroid()
+        }
         GroupDivider(inset = 78.dp)
         SettingsRow(R.drawable.ic_settings, "Android-Einstellungen", "WLAN, Bluetooth, Apps und mehr", nativeApps::openAndroidSettings)
         GroupDivider(inset = 78.dp)

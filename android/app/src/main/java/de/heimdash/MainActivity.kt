@@ -14,6 +14,7 @@ import de.heimdash.data.AppUpdate
 import de.heimdash.data.Calendars
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HostedWidgets
+import de.heimdash.data.Kiosk
 import de.heimdash.data.TimerAlarm
 import de.heimdash.ui.HeimDashApp
 import de.heimdash.ui.theme.HeimDashTheme
@@ -35,6 +36,7 @@ class MainActivity : ComponentActivity() {
         HomeAssistant.init(this)
         de.heimdash.data.WeatherService.init(this)
         AppUpdate.init(this)
+        Kiosk.init(this)
         if (intent.getBooleanExtra(AppUpdate.EXTRA_OPEN_UPDATE, false)) AppUpdate.openRequests++
         // Ein klingelnder Timer schaltet den Bildschirm ein und zeigt HeimDash auch über der Sperre.
         TimerAlarm.wakeScreen = wakeScreen
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
         // Die Kalender-Freigabe kann sich inzwischen geändert haben, z. B. in den Android-Einstellungen.
         Calendars.refresh()
         de.heimdash.data.TabletAudio.restore()
+        Kiosk.apply(this)
     }
 
     override fun onDestroy() {

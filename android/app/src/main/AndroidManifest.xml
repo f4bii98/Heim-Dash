@@ -71,6 +71,7 @@
             android:exported="true"
             android:screenOrientation="sensorLandscape"
             android:launchMode="singleTask"
+            android:lockTaskMode="if_whitelisted"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -89,6 +90,17 @@
         </service>
 
         <receiver android:name=".data.InstallResultReceiver" android:exported="false" />
+
+        <!-- Kiosk-Modus, sobald HeimDash per ADB Device Owner ist (siehe data/Kiosk.kt, docs/KIOSK.md) -->
+        <receiver
+            android:name=".data.KioskAdmin"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/kiosk_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
 
         <service android:name=".data.TabletAudioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
