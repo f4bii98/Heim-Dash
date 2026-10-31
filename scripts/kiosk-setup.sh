@@ -51,6 +51,13 @@ if [[ "$(shell pm path "$PKG")" != *package:* ]]; then
     "$ADB" install -r "$APK" >/dev/null
 fi
 
+# Ältere Versionen kennen den Kiosk-Modus noch nicht; dpm meldet dann nur irreführend „Not active admin“.
+if [[ "$(shell dumpsys package "$PKG")" != *KioskAdmin* ]]; then
+    echo "Die installierte HeimDash-Version ($(shell dumpsys package "$PKG" | sed -n 's/^ *versionName=//p' | head -1)) kennt den Kiosk-Modus noch nicht."
+    echo "Zuerst HeimDash aktualisieren (Einstellungen → System → Update) und das Skript dann erneut starten."
+    exit 1
+fi
+
 # Android lehnt den Device Owner ab, solange Konten oder weitere Benutzer da sind.
 while true; do
     accounts=$(shell dumpsys account | sed -n 's/^ *Account {name=\(.*\), type=\(.*\)}$/  • \1  (\2)/p' | sort -u)
