@@ -119,8 +119,12 @@ fun WeatherApp(modifier: Modifier = Modifier) {
     val header = { (maxHeader - scroll.value).coerceAtLeast(minHeader) }
     val progress = { (maxHeader - header()) / (maxHeader - minHeader) }
 
+    val scene = rememberWeatherScene(report.condition, report.night)
+    // Wie weit der Inhalt den Kopf schon verdeckt; dort zeichnet die Szene ihre Partikel noch einmal darüber.
+    val covered = { (scroll.value / with(density) { 24.dp.toPx() }).coerceIn(0f, 1f) }
+
     Box(modifier.fillMaxSize()) {
-        WeatherSky(report.condition, report.night)
+        WeatherSky(scene)
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -128,11 +132,11 @@ fun WeatherApp(modifier: Modifier = Modifier) {
                     // Bis zur Unterkante des Kopfs ist der Inhalt ganz verdeckt und läuft erst darunter aus,
                     // damit er nie halb durchscheinend unter Temperatur und Zustand liegt.
                     top = { header() + fadePx },
-                    background = EdgeBackground.Custom { drawRect(Brush.verticalGradient(listOf(sky.top, sky.bottom))) },
+                    background = EdgeBackground.Custom { with(scene) { drawSky() } },
                     fade = 44.dp,
                     bottom = 28.dp,
                     // In Ruhe liegt nichts unter dem Kopf; dann bleiben auch Wolken und Regen dort sichtbar.
-                    strength = { scroll.value / with(density) { 24.dp.toPx() } },
+                    strength = covered,
                 ),
         ) {
             val wide = maxWidth >= 840.dp
@@ -163,6 +167,16 @@ fun WeatherApp(modifier: Modifier = Modifier) {
                     Tiles(report, sky, now, gap)
                 }
                 SourceNote()
+            }
+        }
+        // Regen, Schnee und Blitze laufen auch über dem Kopf weiter, wenn der Inhalt darunter verdeckt ist.
+        Canvas(Modifier.fillMaxSize()) {
+            val c = covered()
+            if (c > 0f) clipRect(bottom = header()) {
+                with(scene) {
+                    drawBolt(c)
+                    drawParticles(c)
+                }
             }
         }
         Header(

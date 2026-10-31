@@ -1,5 +1,7 @@
 package de.heimdash.ui.weather
 
+import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,9 +14,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
@@ -22,10 +27,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import de.heimdash.data.Condition
 import de.heimdash.ui.components.LocalReducedMotion
@@ -52,31 +66,151 @@ internal fun skyFor(condition: Condition, night: Boolean): Sky = when {
 }
 
 /**
- * Animierter Himmel nach dem Vorbild der HouseView-Wetterszene: Verlauf nach Wetter und Tageszeit,
- * langsam ziehende Wolken und je nach Lage Regen, Schnee, Nebelbänke, Blitze, Sterne oder Sonnenstrahlen.
- * Höchstens drei Animationen gleichzeitig; alles wird nur im Draw-Schritt bewegt, ohne Recomposition.
- * Bei reduzierter Bewegung steht die Szene still.
+ * Laufende Wetterszene: Himmel, Partikel und Blitz teilen sich eine Uhr, damit die Wetter-App dieselbe Szene
+ * unter ihrem Kopf noch einmal zeichnen kann, ohne dass Wolken oder Regen springen. [time] läuft mit
+ * höchstens 30 Bildern pro Sekunde für den Himmel, [fall] flüssig für Regen und Schnee; bei reduzierter
+ * Bewegung stehen beide still.
+ */
+@Stable
+class WeatherScene internal constructor(
+    val condition: Condition,
+    val night: Boolean,
+    internal val time: State<Float>,
+    internal val fall: State<Float>,
+    internal val flash: State<Float>,
+    private val shader: Any?,
+) {
+    internal val sky = skyFor(condition, night)
+    private val drops = rainFor(condition)
+    private val flakes = if (condition == Condition.Snow) snowFlakes else null
+
+    /** Himmel samt Wolken, Sonne, Sternen und Nebel; ohne Shader (vor Android 13) nur der Verlauf. */
+    fun DrawScope.drawSky() {
+        if (Build.VERSION.SDK_INT >= 33 && shader != null) {
+            val s = shader as RuntimeShader
+            s.setFloatUniform("res", size.width, size.height)
+            s.setFloatUniform("time", time.value)
+            s.setFloatUniform("flash", flash.value)
+            drawRect(ShaderBrush(s))
+        } else {
+            drawRect(Brush.verticalGradient(listOf(sky.top, sky.bottom)))
+        }
+    }
+
+    /** Regen oder Schnee, in mehreren Tiefen: hinten fein und langsam, vorne kräftiger und schneller. */
+    fun DrawScope.drawParticles(alpha: Float = 1f) {
+        // Ohne Niederschlag die Uhr gar nicht erst lesen, sonst würde jedes Bild neu gezeichnet.
+        if (alpha <= 0f || (drops == null && flakes == null)) return
+        val t = fall.value
+        val w = size.width
+        val h = size.height
+        drops?.let { rain ->
+            val length = rain.length
+            rain.drops.forEach { d ->
+                val l = length * d.depth
+                val y = frac(d.y + t * d.speed) * (h * (1f + l)) - h * l
+                val top = Offset(d.x * w * 1.15f - w * 0.05f, y)
+                val slant = Offset(-h * l * 0.22f, h * l)
+                drawLine(
+                    Color.White.copy(alpha = alpha * rain.alpha * (0.35f + 0.65f * d.depth)),
+                    top, top + slant, (0.8f + 1.4f * d.depth).dp.toPx(), StrokeCap.Round,
+                )
+            }
+        }
+        flakes?.forEach { f ->
+            // Fallzahl und Pendeln ganzzahlig pro Schleife, damit sie nahtlos weiterläuft.
+            val y = frac(f.y + t * f.speed) * (h + 20f) - 10f
+            val x = f.x * w + sin(2 * PI.toFloat() * (t * f.sway + f.phase)) * (8f + 14f * f.depth).dp.toPx()
+            drawCircle(Color.White.copy(alpha = alpha * (0.45f + 0.5f * f.depth)), (1.2f + 3.2f * f.depth).dp.toPx(), Offset(x, y))
+        }
+    }
+
+    /** Blitz als gezackter Strahl, solange der Himmel aufleuchtet. */
+    fun DrawScope.drawBolt(alpha: Float = 1f) {
+        if (condition != Condition.Thunder) return
+        val f = flash.value
+        if (f < 0.25f) return
+        val path = Path()
+        bolt.forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x * size.width, y * size.height) else path.lineTo(x * size.width, y * size.height) }
+        val a = alpha * ((f - 0.25f) / 0.45f).coerceIn(0f, 1f)
+        drawPath(path, Color(0xFFDCE6FF).copy(alpha = 0.35f * a), style = Stroke(10.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(path, Color.White.copy(alpha = a), style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+fun rememberWeatherScene(condition: Condition, night: Boolean): WeatherScene {
+    val reduced = LocalReducedMotion.current
+    val time = remember { mutableFloatStateOf(40f) }
+    // Der Himmel ändert sich langsam; 30 Bilder pro Sekunde reichen und halbieren die Arbeit des Shaders.
+    if (!reduced) {
+        LaunchedEffect(Unit) {
+            val start = withFrameMillis { it } - (time.floatValue * 1000).toLong()
+            var last = 0L
+            while (true) {
+                withFrameMillis { now ->
+                    if (now - last >= 33) {
+                        last = now
+                        time.floatValue = (now - start) / 1000f
+                    }
+                }
+            }
+        }
+    }
+    val falling = condition == Condition.Snow || rainFor(condition) != null
+    val fall = if (falling) loop(if (condition == Condition.Snow) 14_000 else 1_100, "fall") else remember { mutableFloatStateOf(0f) }
+    val flash = if (condition == Condition.Thunder) lightning() else remember { mutableFloatStateOf(0f) }
+    val sky = skyFor(condition, night)
+    val shader = remember(condition, night) { if (Build.VERSION.SDK_INT >= 33) skyShader(condition, night, sky) else null }
+    return remember(condition, night, shader) { WeatherScene(condition, night, time, fall, flash, shader) }
+}
+
+/**
+ * Animierter Himmel wie in der Wetter-App von Apple: Ein Shader malt Verlauf, weich ziehende Wolken in zwei
+ * Ebenen, Sonnenschein mit Strahlen, funkelnde Sterne und Nebel; darüber fallen Regen oder Schnee in
+ * mehreren Tiefen, bei Gewitter leuchten die Wolken mit Blitzen auf. Der Shader rechnet in einem Drittel der Auflösung
+ * und mit höchstens 30 Bildern pro Sekunde. Bei reduzierter Bewegung steht die Szene still.
  */
 @Composable
 fun WeatherSky(condition: Condition, night: Boolean, modifier: Modifier = Modifier) {
-    val sky = skyFor(condition, night)
-    Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(sky.top, sky.bottom)))) {
-        when {
-            night && (condition == Condition.Clear || condition == Condition.PartlyCloudy) -> Stars()
-            !night && condition == Condition.Clear -> SunRays()
-        }
-        if (condition == Condition.Fog) FogBanks()
-        DriftingClouds(sky)
-        when (condition) {
-            Condition.Drizzle -> Rain(count = 50, length = 0.025f, alpha = 0.35f)
-            Condition.Rain -> Rain(count = 110, length = 0.04f, alpha = 0.45f)
-            Condition.HeavyRain -> Rain(count = 200, length = 0.06f, alpha = 0.55f)
-            Condition.Thunder -> {
-                Rain(count = 140, length = 0.05f, alpha = 0.5f)
-                Lightning()
+    WeatherSky(rememberWeatherScene(condition, night), modifier)
+}
+
+@Composable
+fun WeatherSky(scene: WeatherScene, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize()) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            // Ein Drittel der Auflösung in eigenem Puffer, hochskaliert; Wolken und Licht sind ohnehin weich.
+            Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth / 3, constraints.maxHeight / 3))
+                        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
+                    }
+                    .graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = 3f
+                        scaleY = 3f
+                    },
+            ) { with(scene) { drawSky() } }
+        } else {
+            val sky = scene.sky
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(sky.top, sky.bottom))))
+            when {
+                scene.night && (scene.condition == Condition.Clear || scene.condition == Condition.PartlyCloudy) -> Stars()
+                !scene.night && scene.condition == Condition.Clear -> SunRays()
             }
-            Condition.Snow -> Snow()
-            else -> Unit
+            if (scene.condition == Condition.Fog) FogBanks()
+            DriftingClouds(sky)
+            if (scene.condition == Condition.Thunder) Canvas(Modifier.fillMaxSize()) { drawRect(Color.White.copy(alpha = scene.flash.value * 0.6f)) }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            with(scene) {
+                drawBolt()
+                drawParticles()
+            }
         }
     }
 }
@@ -127,44 +261,35 @@ internal fun DriftingClouds(sky: Sky) {
     }
 }
 
-/** Regen als schräge Striche. Jeder Tropfen fällt pro Schleife ein- oder zweimal durchs Bild, so schließt die Schleife nahtlos. */
-@Composable
-private fun Rain(count: Int, length: Float, alpha: Float) {
-    val drops = remember(count) {
-        val rnd = Random(7)
-        List(count) { Triple(rnd.nextFloat(), rnd.nextFloat(), 1 + rnd.nextInt(2)) }
-    }
-    val t = loop(1_100, "rain")
-    Canvas(Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        val slant = Offset(-h * length * 0.25f, h * length)
-        drops.forEach { (x, y0, speed) ->
-            val y = frac(y0 + t.value * speed) * (h * (1f + length)) - h * length
-            val top = Offset(x * w * 1.1f, y)
-            drawLine(Color.White.copy(alpha = alpha * (0.6f + 0.4f * (speed - 1))), top, top + slant, 1.5.dp.toPx(), StrokeCap.Round)
-        }
+private class Drop(val x: Float, val y: Float, val speed: Int, val depth: Float)
+private class RainKind(val drops: List<Drop>, val length: Float, val alpha: Float)
+
+/** Regentropfen in drei Tiefen; jeder fällt pro Schleife ein- bis dreimal durchs Bild, so schließt sie nahtlos. */
+private fun rainDrops(count: Int): List<Drop> {
+    val rnd = Random(7)
+    return List(count) {
+        val depth = listOf(0.35f, 0.65f, 1f)[rnd.nextInt(3)]
+        Drop(rnd.nextFloat(), rnd.nextFloat(), if (depth < 0.5f) 1 else if (depth < 0.9f) 2 else 3, depth)
     }
 }
 
-/** Schneeflocken mit leichtem Pendeln; Pendel- und Fallfrequenz sind ganzzahlig, damit die Schleife nahtlos ist. */
-@Composable
-private fun Snow() {
-    val flakes = remember {
-        val rnd = Random(11)
-        List(120) { floatArrayOf(rnd.nextFloat(), rnd.nextFloat(), 1f + rnd.nextInt(2), rnd.nextFloat(), 1.5f + rnd.nextFloat() * 2.5f) }
-    }
-    val t = loop(14_000, "snow")
-    Canvas(Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        flakes.forEach { (x0, y0, speed, phase, radius) ->
-            val y = frac(y0 + t.value * speed) * (h + 20f) - 10f
-            val x = x0 * w + sin(2 * PI.toFloat() * (t.value * 3 + phase)) * 18.dp.toPx()
-            drawCircle(Color.White.copy(alpha = 0.85f), radius.dp.toPx(), Offset(x, y))
-        }
-    }
+private fun rainFor(condition: Condition): RainKind? = when (condition) {
+    Condition.Drizzle -> RainKind(rainDrops(70), 0.025f, 0.4f)
+    Condition.Rain -> RainKind(rainDrops(150), 0.045f, 0.5f)
+    Condition.HeavyRain -> RainKind(rainDrops(260), 0.065f, 0.6f)
+    Condition.Thunder -> RainKind(rainDrops(190), 0.055f, 0.55f)
+    else -> null
 }
+
+private class Flake(val x: Float, val y: Float, val speed: Int, val sway: Int, val phase: Float, val depth: Float)
+
+private val snowFlakes by lazy {
+    val rnd = Random(11)
+    List(140) { Flake(rnd.nextFloat(), rnd.nextFloat(), 1 + rnd.nextInt(2), 2 + rnd.nextInt(3), rnd.nextFloat(), 0.2f + rnd.nextFloat() * 0.8f) }
+}
+
+/** Ein fester, gezackter Blitz von oben bis etwa zur Bildmitte. */
+private val bolt = listOf(0.62f to 0f, 0.6f to 0.08f, 0.64f to 0.14f, 0.58f to 0.24f, 0.61f to 0.3f, 0.55f to 0.42f, 0.57f to 0.47f, 0.52f to 0.56f)
 
 /** Funkelnde Sterne für klare Nächte; jeder Stern hat seine eigene Phase. */
 @Composable
@@ -223,11 +348,11 @@ private fun FogBanks() {
     }
 }
 
-/** Ein heller Doppelblitz alle neun Sekunden. */
+/** Helligkeit eines Doppelblitzes alle neun Sekunden; bei reduzierter Bewegung kein Blitz. */
 @Composable
-private fun Lightning() {
-    if (LocalReducedMotion.current) return
-    val flash = rememberInfiniteTransition(label = "flash").animateFloat(
+private fun lightning(): State<Float> {
+    if (LocalReducedMotion.current) return remember { mutableFloatStateOf(0f) }
+    return rememberInfiniteTransition(label = "flash").animateFloat(
         initialValue = 0f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
@@ -242,5 +367,4 @@ private fun Lightning() {
         ),
         label = "flash",
     )
-    Canvas(Modifier.fillMaxSize()) { drawRect(Color.White.copy(alpha = flash.value)) }
 }
