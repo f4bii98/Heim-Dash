@@ -17,6 +17,7 @@ import de.heimdash.data.Kiosk
  */
 @Composable
 internal fun ScreenSettings() {
+    DisplaySettingsPage()
     KioskSettings()
 }
 
