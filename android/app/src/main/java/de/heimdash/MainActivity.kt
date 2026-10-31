@@ -9,7 +9,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import de.heimdash.data.AppUpdate
@@ -46,6 +49,18 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
+        // HeimDash zeigt die Systemleisten nie. Damit das kurze show() in dismissBars nichts verschiebt, sieht das Layout
+        // die Leisten gar nicht: Ihr Platz wird schon an der Wurzel aus den Insets gestrichen, auch während Animationen.
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
+            ViewCompat.onApplyWindowInsets(view, withoutSystemBars(insets))
+        }
+        ViewCompat.setWindowInsetsAnimationCallback(
+            window.decorView,
+            object : WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                override fun onProgress(insets: WindowInsetsCompat, running: List<WindowInsetsAnimationCompat>) =
+                    withoutSystemBars(insets)
+            },
+        )
         setContent {
             HeimDashTheme {
                 HeimDashApp(homePresses = homePresses.intValue)
@@ -63,46 +78,31 @@ class MainActivity : ComponentActivity() {
         window.decorView.postDelayed({ hideSystemBars() }, 32)
     }
 
+    private fun withoutSystemBars(insets: WindowInsetsCompat): WindowInsetsCompat {
+        val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.tappableElement()
+        return WindowInsetsCompat.Builder(insets)
+            .setInsets(bars, Insets.NONE)
+            .setInsetsIgnoringVisibility(bars, Insets.NONE)
+            .setVisible(bars, false)
+            .build()
+    }
+
     /** Die laufende Berührung begann am oberen oder unteren Rand, wo das System die Leisten einblendet. */
     private var touchedEdge = false
-
-    /** Wisch von der unteren Kante nach oben, wie die Home-Geste: einen Schritt Richtung Faces. Im Kiosk ist die Systemgeste aus. */
-    private var edgeStart = Float.NaN
-    private var edgeSwallow = false
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val density = resources.displayMetrics.density
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                edgeSwallow = false
+            MotionEvent.ACTION_DOWN ->
                 touchedEdge = ev.y < 48 * density || ev.y > window.decorView.height - 48 * density
-                edgeStart = if (ev.y > window.decorView.height - 28 * density) ev.y else Float.NaN
-            }
-            MotionEvent.ACTION_MOVE -> if (!edgeStart.isNaN() && edgeStart - ev.y > 64 * density) {
-                edgeStart = Float.NaN
-                edgeSwallow = true
-                homePresses.intValue++
-                // Was darunter lag, bekommt den Wisch nicht als Tippen oder Ziehen mit.
-                val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
-                super.dispatchTouchEvent(cancel)
-                cancel.recycle()
-                return true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                edgeStart = Float.NaN
-                if (touchedEdge) {
-                    touchedEdge = false
-                    // Erst wenn die Leisten fertig eingeblendet sind, lässt sich das Einblenden abbrechen.
-                    window.decorView.removeCallbacks(dismissBars)
-                    window.decorView.postDelayed(dismissBars, 400)
-                }
-                if (edgeSwallow) {
-                    edgeSwallow = false
-                    return true
-                }
+            // Erst wenn die Leisten fertig eingeblendet sind, lässt sich das Einblenden abbrechen.
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (touchedEdge) {
+                touchedEdge = false
+                window.decorView.removeCallbacks(dismissBars)
+                window.decorView.postDelayed(dismissBars, 400)
             }
         }
-        return edgeSwallow || super.dispatchTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun hideSystemBars() {

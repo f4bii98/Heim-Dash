@@ -108,6 +108,9 @@ import de.heimdash.ui.components.BackdropHost
 import de.heimdash.ui.components.Edge
 import de.heimdash.ui.components.edgeSwipe
 import de.heimdash.ui.components.GlassCloseButton
+import de.heimdash.ui.components.LiveLens
+import de.heimdash.ui.components.liveLensSource
+import de.heimdash.ui.components.rememberLiveLens
 import de.heimdash.ui.components.frostedBackground
 import de.heimdash.ui.components.longPressAnywhere
 import de.heimdash.ui.components.pressable
@@ -216,14 +219,8 @@ private const val SettleCheckMs = 80L
 private val EdgeZone = 56.dp
 
 /**
- * Streifen am oberen Rand, in dem Android selbst die versteckten Systemleisten herunterzieht. Dort beginnt keine
- * Sprachgeste, damit sie nicht mit der Statusleiste zusammen aufgeht.
- */
-private val SystemEdge = 28.dp
-
-/**
- * Höhe der rechten oberen Ecke, aus der das Kontrollzentrum kommt. Reicht deutlich unter die Randzone: Im Kiosk-Modus
- * fängt das System Wische direkt vom Rand teils ab, die Geste greift deshalb auch, wenn sie etwas tiefer beginnt.
+ * Höhe der rechten oberen Ecke, aus der das Kontrollzentrum kommt. Die Geste beginnt auch direkt an der Kante; blendet
+ * Android dabei kurz seine Leisten ein, nimmt HeimDash sie gleich wieder weg (siehe MainActivity).
  */
 private val ControlsCorner = 220.dp
 
@@ -316,6 +313,8 @@ private fun HeimDashContent(homePresses: Int) {
     val panel = remember { Animatable(0f) }
     var panelKind by remember { mutableStateOf(TopPanel.Controls) }
     var activeEdge by remember { mutableStateOf(Edge.Top) }
+    // Strecke des Wischs von unten auf dem Startbildschirm
+    var bottomTravel by remember { mutableFloatStateOf(0f) }
     var rootWidth by remember { mutableFloatStateOf(1f) }
     var rootHeight by remember { mutableFloatStateOf(1f) }
     val controlsCornerPx = with(LocalDensity.current) { ControlsCorner.toPx() }
@@ -586,7 +585,6 @@ private fun HeimDashContent(homePresses: Int) {
             .edgeSwipe(
                 key = Unit,
                 zone = EdgeZone,
-                topInset = SystemEdge,
                 accept = { edge, start ->
                     when {
                         editingFaces || panelVisible || levelId != null || ringing || overlayOpen -> false
@@ -599,14 +597,22 @@ private fun HeimDashContent(homePresses: Int) {
                             activeEdge = Edge.Bottom
                             true
                         }
+                        // Vom Startbildschirm wie die Home-Geste zurück zu den Faces; im Kiosk fehlt die Systemgeste.
+                        launcherVisible -> {
+                            activeEdge = Edge.Bottom
+                            bottomTravel = 0f
+                            true
+                        }
                         else -> false
                     }
                 },
                 onDrag = { dy ->
                     if (activeEdge == Edge.Top) {
                         panel.snapNow(scope, (panel.value + dy / (rootHeight * 0.45f)).coerceIn(0f, 1f))
-                    } else {
+                    } else if (openApp != null) {
                         appDismiss.snapNow(scope, (appDismiss.value - dy / (rootHeight * 0.4f)).coerceIn(0f, 1f))
+                    } else {
+                        bottomTravel -= dy
                     }
                 },
                 onEnd = { vy ->
@@ -617,6 +623,8 @@ private fun HeimDashContent(homePresses: Int) {
                             else -> if (panel.value > 0.4f) 1f else 0f
                         }
                         panel.settle(target, vy / (rootHeight * 0.45f))
+                    } else if (openApp == null) {
+                        if (vy < -600f || bottomTravel > rootHeight * 0.08f) launcher.settle(0f)
                     } else if (vy < -600f || (vy < 600f && appDismiss.value > 0.3f)) {
                         // Die App fliegt im aktuellen, verkleinerten Zustand zurück zu ihrem Icon.
                         openApp = null
@@ -640,7 +648,7 @@ private fun HeimDashContent(homePresses: Int) {
                         voice = null
                         start = it
                         tracking = openApp == null && !editingFaces && levelId == null && !ringing && !overlayOpen &&
-                            !panelVisible && it.y >= SystemEdge.toPx()
+                            !panelVisible
                     },
                     onVerticalDrag = { change, dy ->
                         if (!tracking) return@detectVerticalDragGestures
@@ -913,6 +921,10 @@ private fun HeimDashContent(homePresses: Int) {
                                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
                                 ) {
                                     val bottomInset = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                                    // Apps mit eigenem Hintergrund werden mitgeschnitten, damit das Schließen-Glas ihren Inhalt bricht.
+                                    val ownBackground = app in OwnBackgroundApps
+                                    val lens = rememberLiveLens()
+                                    Box(Modifier.fillMaxSize().then(if (ownBackground) Modifier.liveLensSource(lens) else Modifier)) {
                                     when (app) {
                                         AppId.Home -> HomeScreen(home, bottomInset, onOpenLevel = { levelId = it })
                                         AppId.Weather -> WeatherApp()
@@ -924,8 +936,9 @@ private fun HeimDashContent(homePresses: Int) {
                                         AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null }, bottomInset)
                                         else -> ComingSoon(app, bottomInset)
                                     }
+                                    }
                                     // Die Kamera-App hat oben eigene Knöpfe.
-                                    if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar, ownBackground = app in OwnBackgroundApps)
+                                    if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar, lens = lens.takeIf { ownBackground })
                                 }
                             }
                         }
@@ -1145,14 +1158,14 @@ private val OwnBackgroundApps = setOf(AppId.Music, AppId.Weather, AppId.WorldClo
 
 /**
  * Liquid-Glass-Kreuz oben links, Uhrzeit oben rechts und unten ein Griff als Hinweis auf die Wischgeste.
- * Apps mit eigenem Hintergrund ([ownBackground]) bekommen das Glas ohne Hintergrundbild darin.
+ * Apps mit eigenem Hintergrund reichen über [lens] ihren Inhalt herein, den das Glas statt des Hintergrundbilds bricht.
  */
 @Composable
-private fun AppChrome(onClose: () -> Unit, light: Boolean = false, ownBackground: Boolean = false) {
+private fun AppChrome(onClose: () -> Unit, light: Boolean = false, lens: LiveLens? = null) {
     val now by rememberNow()
     val ink = if (light) Color(0xFF1C2433) else Color.White
     Box(Modifier.fillMaxSize().padding(20.dp)) {
-        GlassCloseButton(onClose, light = light, useBackdrop = !ownBackground && !light)
+        GlassCloseButton(onClose, light = light, useBackdrop = !light, lens = lens)
         Text(
             now.format(chromeTime),
             Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 8.dp),
