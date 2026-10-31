@@ -3,12 +3,12 @@ package de.heimdash
 import android.content.Intent
 import android.os.Bundle
 import android.view.MotionEvent
+import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -54,16 +54,17 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Ein Wisch vom Rand blendet die Leisten ein. Im Kiosk lässt MagicOS sie dann leer stehen und meldet das der App
-     * nicht zuverlässig; daher regelmäßig nachsehen und wieder ausblenden, solange HeimDash vorne ist.
+     * Ein Wisch vom Bildschirmrand blendet die Systemleisten vorübergehend ein. Unter MagicOS im Kiosk blendet das System
+     * sie danach nicht wieder aus, und ein erneutes hide() ändert nichts, weil HeimDash sie ja schon ausgeblendet will.
+     * Erst ein kurzes show() mit sofortigem hide() bricht das vorübergehende Einblenden ab.
      */
-    private val hideBars = object : Runnable {
-        override fun run() {
-            val insets = ViewCompat.getRootWindowInsets(window.decorView)
-            if (insets == null || insets.isVisible(WindowInsetsCompat.Type.systemBars())) hideSystemBars()
-            window.decorView.postDelayed(this, 700)
-        }
+    private val dismissBars = Runnable {
+        window.insetsController?.show(WindowInsets.Type.systemBars())
+        window.decorView.postDelayed({ hideSystemBars() }, 32)
     }
+
+    /** Die laufende Berührung begann am oberen oder unteren Rand, wo das System die Leisten einblendet. */
+    private var touchedEdge = false
 
     /** Wisch von der unteren Kante nach oben, wie die Home-Geste: einen Schritt Richtung Faces. Im Kiosk ist die Systemgeste aus. */
     private var edgeStart = Float.NaN
@@ -74,6 +75,7 @@ class MainActivity : ComponentActivity() {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 edgeSwallow = false
+                touchedEdge = ev.y < 48 * density || ev.y > window.decorView.height - 48 * density
                 edgeStart = if (ev.y > window.decorView.height - 28 * density) ev.y else Float.NaN
             }
             MotionEvent.ACTION_MOVE -> if (!edgeStart.isNaN() && edgeStart - ev.y > 64 * density) {
@@ -88,6 +90,12 @@ class MainActivity : ComponentActivity() {
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 edgeStart = Float.NaN
+                if (touchedEdge) {
+                    touchedEdge = false
+                    // Erst wenn die Leisten fertig eingeblendet sind, lässt sich das Einblenden abbrechen.
+                    window.decorView.removeCallbacks(dismissBars)
+                    window.decorView.postDelayed(dismissBars, 400)
+                }
                 if (edgeSwallow) {
                     edgeSwallow = false
                     return true
@@ -115,15 +123,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stopped = true
-        window.decorView.removeCallbacks(hideBars)
         Kiosk.onStopped(this)
     }
 
     override fun onResume() {
         super.onResume()
         stopped = false
-        window.decorView.removeCallbacks(hideBars)
-        window.decorView.post(hideBars)
         // Die Kalender-Freigabe kann sich inzwischen geändert haben, z. B. in den Android-Einstellungen.
         Calendars.refresh()
         de.heimdash.data.TabletAudio.restore()
