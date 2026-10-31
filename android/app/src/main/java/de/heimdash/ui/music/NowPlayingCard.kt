@@ -1,13 +1,20 @@
 package de.heimdash.ui.music
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -126,6 +133,7 @@ fun NowPlayingCard(modifier: Modifier = Modifier, scale: Float = 1f) {
     if (service == MusicService.Spotify || (Spotify.connected && !DirectMusic.playing)) WatchSpotify()
     val track = ActiveMusic.track
     val scrim = remember { Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.8f)) }
+    var choosing by remember { mutableStateOf(false) }
     Box(modifier) {
         if (track != null) {
             DirectArtwork(track.artwork, Modifier.fillMaxSize()) { CoverPlaceholder(service, Modifier.fillMaxSize()) }
@@ -174,6 +182,11 @@ fun NowPlayingCard(modifier: Modifier = Modifier, scale: Float = 1f) {
                     TransportButton(R.drawable.ic_skip_next, "Nächster Titel", 44.dp * scale, enabled = ActiveMusic.hasNext, onClick = ActiveMusic::next)
                 }
             }
+        }
+        // Geräteauswahl wie AirPlay: oben rechts, öffnet die Ausgaben als Ebene über der Kachel.
+        if (!choosing) OutputButton(36.dp * scale, onClick = { choosing = true }, Modifier.align(Alignment.TopEnd).padding(10.dp * scale))
+        AnimatedVisibility(choosing, Modifier.matchParentSize(), enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
+            OutputChooser(service, onClose = { choosing = false }, Modifier.fillMaxSize(), scale = scale.coerceAtMost(1.15f))
         }
     }
 }
