@@ -3,6 +3,7 @@ package de.heimdash.ui.music
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import de.heimdash.ui.components.SlidingSegmented
@@ -70,14 +71,19 @@ fun MusicApp(modifier: Modifier = Modifier) {
     // Gewählt, aber evtl. noch nicht verbunden; sonst der aktive Dienst.
     var picked by remember { mutableStateOf<MusicService?>(null) }
     val shown = picked ?: MusicServices.active
-    val trailing: @Composable RowScope.() -> Unit = {
-        if (shown != null) {
-            ServiceSwitch(shown) { service -> picked = service; if (service.connected) MusicServices.select(service) }
-            if (shown.connected) {
+    // Beim Dienstwechsel tauscht die ganze Ansicht; als bewegliche Komposition behält der Umschalter dabei seinen
+    // Zustand, so gleitet die Auswahl weiter, statt neu einzublenden. Der Kontoplatz ist immer reserviert.
+    val switch = remember {
+        movableContentOf { current: MusicService, onPick: (MusicService) -> Unit, onAccount: () -> Unit ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ServiceSwitch(current, onPick)
                 Spacer(Modifier.width(12.dp))
-                AccountButton(shown, onRelogin = { connecting = shown })
+                AccountSlot(current, onAccount)
             }
         }
+    }
+    val trailing: @Composable RowScope.() -> Unit = {
+        if (shown != null) switch(shown, { service -> picked = service; if (service.connected) MusicServices.select(service) }, { connecting = shown })
     }
     when {
         connecting == MusicService.YouTubeMusic -> YouTubeLogin(onDone = { connecting = null }, modifier.fillMaxSize().background(Color(0xFF131724)).padding(start = 28.dp, end = 28.dp, top = 80.dp, bottom = 24.dp))
@@ -101,6 +107,22 @@ private fun ServiceSwitch(selected: MusicService, onSelect: (MusicService) -> Un
         val scale by animateFloatAsState(if (active) 1f else 0.86f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "serviceScale")
         Box(Modifier.size(44.dp).padding(3.dp).graphicsLayer { alpha = dim; scaleX = scale; scaleY = scale }) {
             MusicServiceIcon(services[i], 38.dp, round = true)
+        }
+    }
+}
+
+/**
+ * Fester Platz rechts neben der Dienstwahl: das Kontobild, ohne Anmeldung ein gläserner Kreis zum Verbinden.
+ * Gleiche Größe in beiden Fällen, damit die Dienstwahl beim Wechsel nicht verrutscht.
+ */
+@Composable
+private fun AccountSlot(service: MusicService, onConnect: () -> Unit) {
+    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Crossfade(service to service.connected, animationSpec = tween(220), label = "accountSlot") { (s, connected) ->
+            if (connected) AccountButton(s, onRelogin = onConnect)
+            else Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).pressable(pressedScale = 0.9f, onClick = onConnect), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_person), "${s.label} verbinden", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(26.dp))
+            }
         }
     }
 }

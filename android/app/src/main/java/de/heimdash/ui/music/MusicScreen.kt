@@ -414,7 +414,7 @@ private fun OutputButton(source: MusicSource, output: TabletOutput?, active: Boo
 
 /** Ausgabe-Zeichen wie AirPlay-Audio: zwei Bögen über einem Dreieck. */
 @Composable
-private fun AudioOutputGlyph(color: Color, modifier: Modifier) {
+internal fun AudioOutputGlyph(color: Color, modifier: Modifier) {
     Canvas(modifier) {
         val s = size.minDimension
         val stroke = Stroke(width = s * 0.09f, cap = StrokeCap.Round)
@@ -498,7 +498,7 @@ private fun OutputPanel(source: MusicSource, output: TabletOutput?) {
     }
 }
 
-private fun iconFor(type: String) = when {
+internal fun iconFor(type: String) = when {
     type.equals("Speaker", true) -> R.drawable.ic_speaker
     type.equals("TV", true) -> R.drawable.ic_tv
     else -> R.drawable.ic_music_note
