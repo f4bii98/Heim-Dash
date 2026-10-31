@@ -8,6 +8,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import de.heimdash.assistant.tts.NaturalVoice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -74,15 +75,17 @@ object SilentOutput : VoiceOutput {
     override fun end() = Unit
 }
 
-/** Anzeige-Text zum Vorlesen: „Küche · 40 %“ → „Küche, 40 Prozent“. */
+/** Anzeige-Text zum Vorlesen: „Küche · 40 %“ → „Küche, 40 Prozent“, „21 °C“ → „21 Grad“. */
 fun spokenText(text: String): String = text
     .replace(" · ", ", ")
     .replace(Regex("(\\d)\\s*%"), "$1 Prozent")
+    .replace(Regex("(\\d)\\s*°\\s*C?"), "$1 Grad")
     .replace("„", "").replace("“", "")
 
 /**
- * Androids Sprachausgabe mit deutscher Offline-Stimme, dazu synthetisierte Töne. Gibt es keine deutsche Stimme,
- * die ohne Netz auskommt, wird statt Sprache ein Ton gespielt – nie still in eine Cloud-Stimme gewechselt.
+ * Sprache und synthetisierte Töne. Gesprochen wird mit der natürlichen Stimme ([natural], Piper oder OpenAI), sonst
+ * mit Androids Sprachausgabe und deutscher Offline-Stimme. Gibt es keine deutsche Stimme, die ohne Netz auskommt,
+ * wird statt Sprache ein Ton gespielt – nie still in eine Cloud-Stimme gewechselt.
  * Während der ganzen Anfrage hält sie Audio-Fokus mit „Absenken erlaubt“, damit Musik leiser weiterläuft.
  */
 class AndroidVoiceOutput(
@@ -92,6 +95,8 @@ class AndroidVoiceOutput(
     private val voiceName: () -> String? = { null },
     /** Startton beim Zuhören; abschaltbar in den Einstellungen. */
     private val startTone: () -> Boolean = { true },
+    /** Natürliche Stimme vor Android; `null` oder ohne geladene Stimme spricht Android. */
+    natural: ((AudioAttributes) -> NaturalVoice)? = null,
 ) : VoiceOutput {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder()
@@ -108,6 +113,15 @@ class AndroidVoiceOutput(
         ready.complete(status == TextToSpeech.SUCCESS)
     }
     private val sounds = Earcon.entries.associateWith(EarconSynth::render)
+    private val natural = natural?.invoke(attributes)
+
+    /** Spricht mit der natürlichen Stimme, sonst mit Android; `false`, wenn es keine Stimme gibt. */
+    private suspend fun say(text: String): Boolean {
+        if (natural?.speak(text) == true) return true
+        if (!useGermanVoice()) return false
+        speak(text)
+        return true
+    }
 
     /**
      * Deutsche Stimmen ohne Netz, Deutschland zuerst. Jedes Mal neu, falls inzwischen eine installiert wurde.
@@ -137,7 +151,7 @@ class AndroidVoiceOutput(
     override suspend fun preview() {
         if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         try {
-            if (useGermanVoice()) speak("Hallo, so klinge ich. Das Licht in der Küche ist jetzt aus.") else play(Earcon.Done)
+            if (!say("Hallo, so klinge ich. Das Licht in der Küche ist jetzt aus, und draußen sind es 14 Grad.")) play(Earcon.Done)
         } finally {
             end()
         }
@@ -155,18 +169,16 @@ class AndroidVoiceOutput(
     override suspend fun respond(cue: Cue, text: String) {
         val reaction = Reaction.of(mode(), cue)
         reaction.earcon?.let { play(it) }
-        if (reaction.speak) {
-            if (useGermanVoice()) speak(spokenText(text))
-            else play(if (cue == Cue.Problem) Earcon.Problem else Earcon.Done)
-        }
+        if (reaction.speak && !say(spokenText(text))) play(if (cue == Cue.Problem) Earcon.Problem else Earcon.Done)
     }
 
     override suspend fun continueAnswer(text: String) {
-        if (Reaction.of(mode(), Cue.Answer).speak && useGermanVoice()) speak(spokenText(text))
+        if (Reaction.of(mode(), Cue.Answer).speak) say(spokenText(text))
     }
 
     override fun end() {
         tts.stop()
+        natural?.stop()
         if (focused) audio.abandonAudioFocusRequest(focus)
         focused = false
     }

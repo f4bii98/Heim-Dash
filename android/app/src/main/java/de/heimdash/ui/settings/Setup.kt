@@ -115,6 +115,8 @@ import de.heimdash.data.ProfileStore
 import de.heimdash.data.Calendars
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
+import de.heimdash.data.HomeState
+import de.heimdash.assistant.VoicePrefs
 import de.heimdash.data.MusicService
 import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.frostedBackground
@@ -247,6 +249,8 @@ internal sealed interface SetupPage {
     data class Permission(val index: Int) : SetupPage
     /** Verbinden und danach auf derselben Seite die Geräte auswählen. */
     data object HomeAssistant : SetupPage
+    /** In welchem Raum das Tablet hängt: Ziel von „Mach das Licht aus“ ohne Raum. */
+    data object Room : SetupPage
     data object People : SetupPage
     data object Finish : SetupPage
 
@@ -256,7 +260,7 @@ internal sealed interface SetupPage {
          * Alles Persönliche (Bild, Gesicht, Stimme, Kalender, Musikkonto) richtet jede Person in ihrem Onboarding ein.
          */
         val order: List<SetupPage> = listOf(
-            Welcome, Language, HomeAssistant,
+            Welcome, Language, HomeAssistant, Room,
             Permission(0), Permission(1), Permission(2), Permission(3),
             People, Finish,
         )
@@ -274,7 +278,14 @@ internal val musicColors = listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))
  * Wird eine Freigabe erteilt, geht es von selbst weiter.
  */
 @Composable
-fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWordEngine? = null, onReveal: () -> Unit = {}) {
+fun SetupScreen(
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    wake: WakeWordEngine? = null,
+    /** Räume für die Frage nach dem Raum des Tablets; ohne sie entfällt die Seite nicht, zeigt aber nichts. */
+    home: HomeState? = null,
+    onReveal: () -> Unit = {},
+) {
     // Am Ende zoomt die Einrichtung durch und gibt den Blick auf das App-Raster frei, das darunter schon geöffnet ist.
     val reveal = remember { Animatable(0f) }
     val revealScope = rememberCoroutineScope()
@@ -285,6 +296,7 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWor
     var forward by remember { mutableStateOf(true) }
     val context = LocalContext.current
     val people = remember { ProfileStore.of(context) }
+    var hereRoom by remember { mutableStateOf(VoicePrefs.hereRoom(context)) }
     var onboarding by remember { mutableStateOf<OnboardingRequest?>(null) }
     fun goTo(next: Int) {
         forward = next > index
@@ -295,6 +307,7 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWor
         is SetupPage.Permission -> permissions[p.index].done
         SetupPage.HomeAssistant -> HomeAssistant.configured && EntityAccess.configured
         SetupPage.People -> people.profiles.isNotEmpty()
+        SetupPage.Room -> hereRoom != null
         else -> false
     }
 
@@ -362,10 +375,11 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWor
                 // Rechts oben geht es immer einen Schritt weiter: offene Schritte „später einrichten“, erledigte „Weiter“,
                 // vor der letzten Seite „Abschließen“. Begrüßung und Abschluss haben ihren eigenen Knopf.
                 if (page != SetupPage.Welcome && page != SetupPage.Finish) {
-                    val skippable = page is SetupPage.Permission || page == SetupPage.HomeAssistant || page == SetupPage.People
+                    val skippable = page is SetupPage.Permission || page == SetupPage.HomeAssistant || page == SetupPage.Room || page == SetupPage.People
                     val name = when (page) {
                         is SetupPage.Permission -> permissions[page.index].title
                         SetupPage.HomeAssistant -> "Home Assistant"
+                        SetupPage.Room -> "Raum"
                         else -> "Personen"
                     }
                     val label = when {
@@ -417,6 +431,10 @@ fun SetupScreen(onDone: () -> Unit, modifier: Modifier = Modifier, wake: WakeWor
                     ) { PermissionStatus(step) }
                 }
                 SetupPage.HomeAssistant -> HomeAssistantPage()
+                SetupPage.Room -> RoomPage(home, hereRoom, onSelect = {
+                    hereRoom = it
+                    VoicePrefs.setHereRoom(context, it)
+                }, onNext = next)
                 SetupPage.People -> SetupPageLayout(
                     icon = { IconTile(R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7)), 104.dp, done = people.profiles.isNotEmpty()) },
                     title = "Wer wohnt hier?",
@@ -511,6 +529,42 @@ private fun HomeAssistantPage() {
             HomeAssistantStatus()
             Spacer(Modifier.height(16.dp))
             EntityAccessEditor(Modifier.weight(1f).widthIn(max = 720.dp).fillMaxWidth())
+        }
+    }
+}
+
+/**
+ * Raum des Tablets. Wer „Mach das Licht aus“ sagt, meint diesen Raum; „hier“ ebenso, auch für die KI. Nach der Wahl
+ * geht es von selbst weiter; ändern lässt es sich unter Einstellungen → Sprache.
+ */
+@Composable
+private fun RoomPage(home: HomeState?, selected: String?, onSelect: (String) -> Unit, onNext: () -> Unit) {
+    val rooms = home?.rooms?.filter { it.id != HomeAssistant.NO_ROOM }.orEmpty()
+    SetupPageLayout(
+        icon = { IconTile(R.drawable.ic_home, listOf(Color(0xFFFFB35C), Color(0xFFF07B1F)), 104.dp, done = selected != null) },
+        title = "Wo hängt das Tablet?",
+        description = "„Mach das Licht aus“ ohne Raum meint dann diesen Raum.",
+        primary = if (selected != null) "Weiter" else null,
+        onPrimary = onNext,
+    ) {
+        if (rooms.isEmpty()) {
+            Text(
+                "Noch keine Räume. Verbinde zuerst Home Assistant oder wähle den Raum später unter Einstellungen → Sprache.",
+                fontSize = 17.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
+            )
+            return@SetupPageLayout
+        }
+        InsetGroup {
+            rooms.forEachIndexed { i, room ->
+                if (i > 0) GroupDivider()
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 60.dp).pressable(onClick = { onSelect(room.id) }).padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(room.name, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    if (room.id == selected) Icon(painterResource(R.drawable.ic_check), "Ausgewählt", tint = SetupBlue, modifier = Modifier.size(26.dp))
+                }
+            }
         }
     }
 }

@@ -34,6 +34,12 @@ object AiPrefs {
         if (key == null) secrets(context).remove(KEY_ANTHROPIC) else secrets(context).save(key, KEY_ANTHROPIC)
     }
 
+    /** OpenAI-Schlüssel, bisher nur für die Cloud-Stimme. */
+    fun openAiKey(context: Context): String? = secrets(context).load(KEY_OPENAI)
+    fun setOpenAiKey(context: Context, key: String?) {
+        if (key == null) secrets(context).remove(KEY_OPENAI) else secrets(context).save(key, KEY_OPENAI)
+    }
+
     /** Fragen an die KI; ohne Schlüssel ohnehin aus. */
     fun enabled(context: Context) = prefs(context).getBoolean(KEY_ENABLED, true)
     fun setEnabled(context: Context, on: Boolean) = prefs(context).edit { putBoolean(KEY_ENABLED, on) }
@@ -71,6 +77,7 @@ object AiPrefs {
     @Volatile private var cached: Pair<String, AiProvider>? = null
 
     private const val KEY_ANTHROPIC = "anthropic"
+    private const val KEY_OPENAI = "openai"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_MODEL = "model"
     private const val KEY_MONTH = "month"

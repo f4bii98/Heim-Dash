@@ -7,6 +7,8 @@ import de.heimdash.data.DeviceKind
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
+import de.heimdash.data.LightColor
+import de.heimdash.data.NamedColor
 import de.heimdash.data.TimerEntry
 import de.heimdash.data.TimerPhase
 import de.heimdash.data.clockText
@@ -97,6 +99,10 @@ class ActionDispatcher(private val home: HomeState) {
                     "${label(command.deviceIds)} " +
                         if (single != null) "· $single %" else if (command.delta > 0) "heller" else "dunkler",
                 )
+            }
+            is Command.SetColor -> {
+                home.setLightColor(command.deviceIds, command.color, command.percent)
+                Outcome.Done("${label(command.deviceIds)} · ${colorName(command.color)}" + (command.percent?.let { " · $it %" } ?: ""))
             }
             is Command.ActivateScene -> {
                 val scene = home.scenes.firstOrNull { it.id == command.sceneId } ?: return Outcome.Failed("Szene nicht gefunden")
@@ -211,9 +217,13 @@ class ActionDispatcher(private val home: HomeState) {
         is Command.SetPower -> deviceIds
         is Command.SetLevel -> deviceIds
         is Command.StepLevel -> deviceIds
+        is Command.SetColor -> deviceIds
         is Command.ActivateScene -> listOf(sceneId)
         else -> emptyList()
     }
+
+    /** „Blau“, „Warmweiß“: der nächste bekannte Name, sonst „Farbe“. */
+    private fun colorName(color: LightColor): String = NamedColor.closest(color)?.label ?: "Farbe"
 
     /** „Wohnzimmer“, wenn alle Lichter eines Raums gemeint sind; „Alle Lichter“ fürs ganze Haus; sonst Gerätenamen. */
     private fun label(ids: List<String>): String {

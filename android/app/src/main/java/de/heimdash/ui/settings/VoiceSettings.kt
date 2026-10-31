@@ -46,7 +46,7 @@ import de.heimdash.ui.panels.lines
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.launch
 
-/** Sprache: Mikrofon und Erkennung, Wakeword, dann Raum, Rückmeldung und Stimme. */
+/** Sprache: Mikrofon und Erkennung, Wakeword, dann Raum und Rückmeldung, zuletzt die Stimme. */
 @Composable
 internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wake: WakeWordEngine) {
     val context = LocalContext.current
@@ -146,34 +146,9 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
             tone = it
             VoicePrefs.setStartTone(context, it)
         })
-        RowDivider()
-        val list = voices
-        when {
-            list == null -> ValueRow("Stimme", "Wird geprüft …")
-            // Ohne deutsche Offline-Stimme gibt es Töne statt Sprache.
-            list.isEmpty() -> ValueRow("Stimme", "Keine installiert", error = true) {
-                PillButton(null, "Installieren", onClick = {
-                    context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                })
-            }
-            else -> {
-                var chosen by remember { mutableStateOf(VoicePrefs.voice(context)) }
-                val current = chosen?.takeIf { it in list } ?: list.first()
-                PickerRow(
-                    "Stimme",
-                    list.mapIndexed { i, name -> "Stimme ${i + 1} · ${voiceLabel(name)}" },
-                    selected = list.indexOf(current),
-                    onSelect = { i ->
-                        chosen = list[i]
-                        VoicePrefs.setVoice(context, list[i])
-                        scope.launch { assistant.previewVoice() }
-                    },
-                )
-                RowDivider()
-                ActionRow("Hörprobe", onClick = { scope.launch { assistant.previewVoice() } })
-            }
-        }
     }
+
+    VoiceOutputSettings(assistant, voices)
 }
 
 /** Status von Androids eingebauter Erkennung; fehlt das Sprachpaket, lässt es sich hier laden. */
@@ -229,16 +204,6 @@ private fun SherpaModelRows(sherpa: SherpaSpeechToText, model: SherpaModel, onMo
             PillButton(null, "Entfernen", onClick = { store.delete(other) })
         }
     }
-}
-
-/** „de-DE-x-deb-local“ → „Deutschland“; Google-Platzhalter → „Standardstimme“. */
-private fun voiceLabel(name: String): String {
-    val region = when (name.lowercase().substringAfter("de-", "").take(2)) {
-        "at" -> "Österreich"
-        "ch" -> "Schweiz"
-        else -> "Deutschland"
-    }
-    return if (name.endsWith("-language")) "Standardstimme · $region" else region
 }
 
 /** Zeile mit Zustand: Haken wenn [ok], sonst [action]; `null` = noch offen, ohne Zeichen. */

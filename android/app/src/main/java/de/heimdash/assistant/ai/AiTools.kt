@@ -8,6 +8,8 @@ import de.heimdash.data.Device
 import de.heimdash.data.DeviceKind
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
+import de.heimdash.data.LightColor
+import de.heimdash.data.NamedColor
 import de.heimdash.data.WeatherReport
 import de.heimdash.data.statusText
 import org.json.JSONArray
@@ -57,7 +59,9 @@ class AiToolbox(
         add(
             AiTool(
                 "set_lights",
-                "Lichter schalten oder dimmen. Ziele per device_ids, room_ids oder everywhere angeben, genau eine Aktion: on, brightness oder change.",
+                "Lichter schalten, dimmen oder färben. Ziele per device_ids, room_ids (auch mehrere Räume auf einmal) oder everywhere. " +
+                    "Genau eine Aktion: on, brightness, change, color oder kelvin; brightness darf zusätzlich zu color oder kelvin stehen. " +
+                    "Farbe oder Weißton schaltet ausgeschaltete Lichter mit ein.",
                 properties = mapOf(
                     "device_ids" to mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to "Geräte-IDs aus dem Katalog"),
                     "room_ids" to mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to "Alle Lichter dieser Räume"),
@@ -65,6 +69,11 @@ class AiToolbox(
                     "on" to mapOf("type" to "boolean", "description" to "Einschalten (true) oder ausschalten (false)"),
                     "brightness" to mapOf("type" to "integer", "description" to "Helligkeit in Prozent, 1 bis 100"),
                     "change" to mapOf("type" to "integer", "description" to "Relativ heller (positiv) oder dunkler (negativ) in Prozentpunkten"),
+                    "color" to mapOf(
+                        "type" to "string", "enum" to NamedColor.entries.map { it.key },
+                        "description" to "Farbe oder Weißton; nur Lichter, die im Katalog „Farbe“ bzw. „Weißtöne“ haben",
+                    ),
+                    "kelvin" to mapOf("type" to "integer", "description" to "Weißton in Kelvin, 2000 (warm) bis 6500 (kalt), statt color"),
                 ),
             ),
         )
@@ -130,7 +139,14 @@ class AiToolbox(
         }
     }.trimEnd()
 
-    private fun deviceLine(d: Device) = "${d.name} [${d.id}], ${kindLabel(d.kind)}${aliases(d.aliases)}"
+    private fun deviceLine(d: Device) = "${d.name} [${d.id}], ${kindLabel(d.kind)}${colorLabel(d)}${aliases(d.aliases)}"
+
+    private fun colorLabel(d: Device) = when {
+        d.kind != DeviceKind.Light -> ""
+        d.colorSupport.colors -> ", Farbe"
+        d.colorSupport.temperature -> ", Weißtöne"
+        else -> ""
+    }
     private fun aliases(list: List<String>) = if (list.isEmpty()) "" else ", auch: ${list.joinToString(", ")}"
 
     /** Führt einen Aufruf aus; [run] ist der Dispatcher des laufenden Gesprächs (mit eigener Anfrage-ID). */
@@ -160,12 +176,15 @@ class AiToolbox(
 
     /** Geprüfte Eingabe: ein Befehl oder eine Fehlermeldung für die KI. */
     private sealed interface Parsed {
-        data class Ok(val command: Command) : Parsed
+        /** [note] geht zusätzlich an die KI, etwa welche Lichter keine Farbe können. */
+        data class Ok(val command: Command, val note: String? = null) : Parsed
         data class Bad(val problem: String) : Parsed
     }
 
     private suspend fun Parsed.then(run: suspend (Command) -> Outcome) = when (this) {
-        is Parsed.Ok -> command(command, run)
+        is Parsed.Ok -> command(command, run).let { r ->
+            if (note != null && r is ToolOutcome.Result && !r.isError) r.copy(content = "${r.content} $note") else r
+        }
         is Parsed.Bad -> error(problem)
     }
 
@@ -194,9 +213,10 @@ class AiToolbox(
         if (input.optBoolean("everywhere")) lights.forEach { ids += it.id }
         if (ids.isEmpty()) return Parsed.Bad("Kein Ziel: device_ids, room_ids oder everywhere angeben.")
 
-        val actions = listOf("on", "brightness", "change").filter(input::has)
-        if (actions.size != 1) return Parsed.Bad("Genau eine Aktion angeben: on, brightness oder change.")
         val targets = ids.toList()
+        if (input.has("color") || input.has("kelvin")) return color(input, targets)
+        val actions = listOf("on", "brightness", "change").filter(input::has)
+        if (actions.size != 1) return Parsed.Bad("Genau eine Aktion angeben: on, brightness, change, color oder kelvin.")
         return when (actions.single()) {
             "on" -> Parsed.Ok(Command.SetPower(targets, input.optBoolean("on")))
             "brightness" -> {
@@ -210,6 +230,32 @@ class AiToolbox(
             }
         }
     }
+
+    /** Farbe oder Weißton für [targets]; Lichter, die das nicht können, bleiben unverändert und werden genannt. */
+    private fun color(input: JSONObject, targets: List<String>): Parsed {
+        if (input.has("color") && input.has("kelvin")) return Parsed.Bad("Entweder color oder kelvin, nicht beides.")
+        if (input.has("change")) return Parsed.Bad("change lässt sich nicht mit color oder kelvin verbinden; brightness geht.")
+        if (input.has("on") && !input.optBoolean("on")) return Parsed.Bad("Ausschalten und Farbe zugleich geht nicht.")
+        val color = if (input.has("kelvin")) {
+            val kelvin = input.optInt("kelvin", -1)
+            if (kelvin !in 2000..6500) return Parsed.Bad("kelvin muss zwischen 2000 und 6500 liegen.")
+            LightColor.White(kelvin)
+        } else {
+            val key = input.optString("color")
+            NamedColor.of(key)?.color ?: return Parsed.Bad("Unbekannte Farbe „$key“.")
+        }
+        val level = if (input.has("brightness")) input.optInt("brightness", -1).also {
+            if (it !in 1..100) return Parsed.Bad("brightness muss zusammen mit einer Farbe zwischen 1 und 100 liegen.")
+        } else null
+        val devices = targets.mapNotNull(home::device)
+        val (able, unable) = devices.partition { if (color is LightColor.White) it.colorSupport.temperature else it.colorSupport.colors }
+        val what = if (color is LightColor.White) "Weißtöne" else "Farben"
+        if (able.isEmpty()) return Parsed.Bad("${names(unable)} ${if (unable.size == 1) "kann" else "können"} keine $what.")
+        val note = if (unable.isEmpty()) null else "Unverändert, weil ohne $what: ${names(unable)}."
+        return Parsed.Ok(Command.SetColor(able.map { it.id }, color, level), note)
+    }
+
+    private fun names(devices: List<Device>) = devices.joinToString(", ") { "${it.name} (${home.roomName(it.roomId)})" }
 
     private fun timer(input: JSONObject): Parsed {
         val name = input.optString("name").trim().ifEmpty { null }

@@ -76,6 +76,9 @@ interface HomeRemote {
     /** Wie [activate], wartet aber auf die Antwort; wirft bei Fehler. */
     suspend fun activateAndWait(scene: Scene)
 
+    /** Für Sprachbefehle: Farbe (und optional Helligkeit) setzen und auf die Antwort warten; wirft bei Fehler. */
+    suspend fun setLightColor(ids: List<String>, color: LightColor, level: Int? = null) = sendLights(ids, level, color)
+
     /**
      * Für Regler: mehrere Lichter in einem Aufruf auf Helligkeit und/oder Farbe setzen, ohne auf die Antwort
      * zu warten. [level] 0 schaltet aus. Gedrosselt wird vorher (siehe [CommandThrottle]).
@@ -242,6 +245,20 @@ class HomeState {
             remote?.setLights(lights, on, level)
         } catch (e: Exception) {
             // Home Assistant hat den echten Zustand schon neu gemeldet; er gilt ab jetzt wieder.
+            pending.clear(lights)
+            throw e
+        }
+    }
+
+    /** Für Sprachbefehle: Farbe sofort anzeigen und bei Home Assistant auf die Bestätigung warten. */
+    suspend fun setLightColor(ids: List<String>, color: LightColor, level: Int? = null) {
+        val lights = ids.filter { device(it)?.kind == DeviceKind.Light }
+        if (lights.isEmpty()) return
+        lights.forEach { id -> update(id) { it.copy(color = color, isOn = true, level = level ?: if (it.level == 0) 100 else it.level) } }
+        pending.expect(lights, on = true, level = level)
+        try {
+            remote?.setLightColor(lights, color, level)
+        } catch (e: Exception) {
             pending.clear(lights)
             throw e
         }

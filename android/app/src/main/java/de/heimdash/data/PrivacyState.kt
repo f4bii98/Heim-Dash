@@ -27,10 +27,18 @@ object PrivacyState {
     private val uses = mutableStateMapOf<String, PrivacyUse>()
     private var systemMic by mutableStateOf(false)
     private var busyCameras by mutableStateOf(emptySet<String>())
+    private val standby = mutableStateMapOf<String, Boolean>()
     private var watching = false
 
+    /**
+     * Eigene Aufnahmen, die das System meldet, zählen nicht, solange nur ein Bereitschafts-Zuhörer läuft ([standby]):
+     * Das Wakeword prüft lokal, ob es fiel, und behält nichts. Wie bei „Hey Siri“ erscheint der Punkt erst, wenn
+     * wirklich zugehört wird; das meldet die Spracherkennung selbst.
+     */
+    private val systemMicCounts get() = systemMic && standby.isEmpty()
+
     val cameraActive get() = busyCameras.isNotEmpty() || uses.values.any { it.sensor == PrivacySensor.Camera }
-    val micActive get() = systemMic || uses.values.any { it.sensor == PrivacySensor.Microphone }
+    val micActive get() = systemMicCounts || uses.values.any { it.sensor == PrivacySensor.Microphone }
 
     /** Lesbare Gründe; ohne eigene Meldung nur „Kamera“ bzw. „Mikrofon“. */
     val labels: List<String>
@@ -39,12 +47,17 @@ object PrivacyState {
             if (isEmpty() && busyCameras.isNotEmpty()) add("Kamera")
             val mic = uses.values.filter { it.sensor == PrivacySensor.Microphone }.map { it.label }
             addAll(mic)
-            if (mic.isEmpty() && systemMic) add("Mikrofon")
+            if (mic.isEmpty() && systemMicCounts) add("Mikrofon")
         }.distinct()
 
     /** Meldet einen Zugriff unter [key] an ([active] = true) oder ab. */
     fun report(key: String, sensor: PrivacySensor, label: String, active: Boolean) {
         if (active) uses[key] = PrivacyUse(sensor, label) else uses.remove(key)
+    }
+
+    /** Meldet unter [key] eine Aufnahme an oder ab, die nur auf das Wakeword wartet und keinen Punkt zeigt. */
+    fun standby(key: String, active: Boolean) {
+        if (active) standby[key] = true else standby.remove(key)
     }
 
     /** Einmalig beim Start: System-Rückmeldungen zu Aufnahmen und Kameras abonnieren. */

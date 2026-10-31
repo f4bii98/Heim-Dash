@@ -21,6 +21,7 @@ import de.heimdash.assistant.wake.WakeAudioFeed
 import de.heimdash.assistant.wake.WakeWord
 import de.heimdash.assistant.wake.stripWakeWord
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import de.heimdash.identity.ConversationIdentity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -170,7 +171,7 @@ class AssistantCoordinator(
      * Mikrofon weiter zugehört; vorher gibt der Wakeword-Recorder das Mikrofon frei.
      */
     private suspend fun listenAfterWake(feed: WakeAudioFeed, word: WakeWord): Hearing {
-        val first = listen(feed)
+        val first = listen(feed, word)
         val text = (first as? Hearing.Final)?.text?.let { stripWakeWord(it, word) }
         if (text != null && text.isNotBlank()) return Hearing.Final(text)
         val rejected = first is Hearing.Error && first.reason in setOf(HearingError.Other, HearingError.Busy)
@@ -239,35 +240,43 @@ class AssistantCoordinator(
 
     /**
      * Sammelt bis zum Endergebnis. Nach [silenceLimit] ohne Sprache Abbruch, nach [listenLimit] gilt das bisher
-     * Erkannte als Endergebnis. Startwerte aus dem Plan: [SilenceLimit], [ListenLimit].
+     * Erkannte als Endergebnis. Beide Zeiten laufen erst, wenn der Erkenner bereit ist ([Hearing.Ready]): Ein Modell,
+     * das beim ersten Mal noch lädt, frisst sonst die ganze Zeit, und es hieße „nichts gehört“, obwohl gesprochen wurde.
+     * Höchstens [ReadyLimit] wird darauf gewartet; jede andere Meldung zählt ebenfalls als bereit. Mit [word] zählt nur, was nach dem Wakeword kam, auch in der Anzeige.
+     * Startwerte aus dem Plan: [SilenceLimit], [ListenLimit].
      */
-    private suspend fun listen(feed: WakeAudioFeed? = null): Hearing = coroutineScope {
+    private suspend fun listen(feed: WakeAudioFeed? = null, word: WakeWord? = null): Hearing = coroutineScope {
         var partial = ""
         var silent = false
+        val ready = CompletableDeferred<Unit>()
         val heard = async {
-            withTimeoutOrNull(listenLimit) {
-                speech.listen(feed)
-                    .transformWhile { emit(it); !it.isEnd() }
-                    .onEach { h ->
-                        when (h) {
-                            is Hearing.Partial -> {
-                                partial = h.text
-                                state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f)
-                            }
-                            is Hearing.Level -> state = AssistantState.Listening(partial, h.value)
-                            else -> Unit
+            speech.listen(feed)
+                .transformWhile { emit(it); !it.isEnd() }
+                .onEach { h ->
+                    // Wer schon Pegel oder Text liefert, ist auch bereit.
+                    ready.complete(Unit)
+                    when (h) {
+                        is Hearing.Partial -> {
+                            partial = word?.let { stripWakeWord(h.text, it) } ?: h.text
+                            state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f)
                         }
+                        is Hearing.Level -> state = AssistantState.Listening(partial, h.value)
+                        else -> Unit
                     }
-                    .filter { it.isEnd() }
-                    .lastOrNull()
-            }
+                }
+                .filter { it.isEnd() }
+                .lastOrNull()
         }
         val watchdog = launch {
+            withTimeoutOrNull(ReadyLimit) { ready.await() }
             delay(silenceLimit)
             if (partial.isEmpty()) {
                 silent = true
                 heard.cancel()
+                return@launch
             }
+            delay((listenLimit - silenceLimit).coerceAtLeast(0))
+            heard.cancel()
         }
         val result = try {
             heard.await()
@@ -287,14 +296,28 @@ class AssistantCoordinator(
 
     private fun Hearing.isEnd() = this is Hearing.Final || this is Hearing.Error
 
+    /**
+     * Lokal zuerst; ist sich der Parser nicht sicher, entscheidet die KI, falls eingerichtet: bei Licht- und
+     * Szenenbefehlen mit mehreren Zielen, Farben oder Schritten ([VoiceCommands.needsAi]), wenn er kein passendes Ziel
+     * findet, und bei allem, was er gar nicht versteht. Timer bleiben lokal, auch mit „und“ („eine Stunde und zehn Minuten“).
+     */
     private suspend fun understand(transcript: String) {
         state = AssistantState.Working(transcript)
         if (identity == null) identity = identify()
-        state = when (val meaning = VoiceCommands.interpret(transcript, home.voiceCatalog(hereRoomId()))) {
+        val catalog = home.voiceCatalog(hereRoomId())
+        val meaning = VoiceCommands.interpret(transcript, catalog)
+        val homeCommand = when (meaning) {
+            is Interpretation.Run -> meaning.command.let { it is Command.SetPower || it is Command.SetLevel || it is Command.StepLevel || it is Command.ActivateScene }
+            is Interpretation.Clarify -> meaning.options.none { it.command is Command.StartTimer || it.command is Command.QueryTimer }
+            else -> false
+        }
+        if (homeCommand && VoiceCommands.needsAi(transcript, catalog)) ai(identity)?.let { return ask(transcript, it) }
+        state = when (meaning) {
             is Interpretation.Run -> return execute(transcript, meaning.command)
             is Interpretation.Clarify -> AssistantState.Choose(transcript, meaning.question, meaning.options)
             is Interpretation.Refused -> {
-                if (meaning.unmatched) ai(identity)?.let { return ask(transcript, it) }
+                // Eine bewusste Absage („Haustür kann ich nicht steuern“) bleibt lokal; nur „nichts gefunden“ geht weiter.
+                if (meaning.unmatched || VoiceCommands.needsAi(transcript, catalog)) ai(identity)?.let { return ask(transcript, it) }
                 AssistantState.Failed(transcript, meaning.message)
             }
             is Interpretation.NotUnderstood -> return ai(identity)?.let { ask(transcript, it) } ?: run {
@@ -463,6 +486,8 @@ class AssistantCoordinator(
         private const val TimingTag = "VoiceTiming"
         const val SilenceLimit = 5_000L
         const val ListenLimit = 10_000L
+        /** So lange darf der Erkenner zum Laden brauchen, bevor die Zeitlimits trotzdem anlaufen. */
+        const val ReadyLimit = 30_000L
         /** Bis hierhin muss das erste Wort der KI da sein. */
         const val FirstAnswerLimit = 15_000L
         /** So viele Werkzeug-Runden darf eine Anfrage brauchen; mehr deutet auf eine Schleife. */

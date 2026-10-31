@@ -75,6 +75,10 @@ class WakeWordEngine(private val context: Context) {
     /** Rohaudio für das Einlernen der Stimme, auf dem Aufnahme-Thread; dabei wird nicht auf das Wort gehört. */
     private var captureSink: ((samples: ShortArray, count: Int) -> Unit)? = null
 
+    /** Der Recorder nimmt für das Einlernen der Stimme auf, statt nur auf das Wort zu warten. */
+    var capturing by mutableStateOf(false)
+        private set
+
     private var visible = false
     private var assistantBusy = false
     private var holdUntil = 0L
@@ -124,6 +128,7 @@ class WakeWordEngine(private val context: Context) {
      */
     fun capture(sink: ((samples: ShortArray, count: Int) -> Unit)?) {
         captureSink = sink
+        capturing = sink != null
         stopListener()
         refresh()
     }
@@ -338,7 +343,7 @@ class WakeWordEngine(private val context: Context) {
         private fun handOver(ring: ShortArray, head: Int): WakeAudioFeed? {
             if (Build.VERSION.SDK_INT < 33) return null
             return try {
-                val f = WakeAudioFeed(word, SystemClock.uptimeMillis())
+                val f = WakeAudioFeed(word, SystemClock.uptimeMillis(), preRollMs = PreRollSamples / 16)
                 val pre = ShortArray(PreRollSamples)
                 ringTail(ring, head, PreRollSamples, pre)
                 f.write(pre, 0, pre.size)

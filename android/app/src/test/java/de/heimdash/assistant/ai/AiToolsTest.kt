@@ -5,7 +5,10 @@ import de.heimdash.assistant.AssistantState
 import de.heimdash.assistant.Hearing
 import de.heimdash.assistant.SpeechAvailability
 import de.heimdash.assistant.SpeechToText
+import de.heimdash.data.ColorSupport
+import de.heimdash.data.DeviceKind
 import de.heimdash.data.HomeState
+import de.heimdash.data.NamedColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -94,6 +97,40 @@ class AiToolsTest {
         val result = (history[2] as AiTurn.ToolResults).results.single()
         assertEquals("t1", result.id)
         assertFalse(result.isError)
+    }
+
+    @Test fun colorHereAppliesToColorLightsAndNamesTheRest() {
+        val home = HomeState()
+        val i = home.devices.indexOfFirst { it.id == "l3" }
+        home.devices[i] = home.devices[i].copy(colorSupport = ColorSupport.Full)
+        val provider = ScriptedProvider(
+            listOf(
+                tools(call("set_lights", """{"room_ids":["kitchen"],"color":"blau"}""")),
+                answer("Die Arbeitsplatte leuchtet jetzt blau."),
+            ),
+        )
+        val c = run("mach es hier blau", provider, home)
+        assertEquals(NamedColor.Blue.color, home.device("l3")!!.color)
+        assertEquals(null, home.device("l4")!!.color)
+        val result = (provider.requests[1].history[2] as AiTurn.ToolResults).results.single()
+        assertFalse(result.isError)
+        assertTrue(result.content, result.content.contains("Esstisch"))
+        assertEquals(listOf("Arbeitsplatte · Blau"), (c.state as AssistantState.Answer).actions)
+        assertTrue(provider.requests[0].catalog!!.contains("Arbeitsplatte [l3], Licht, Farbe"))
+    }
+
+    @Test fun twoRoomsGoToTheAiInsteadOfHalfDone() {
+        val home = HomeState()
+        val provider = ScriptedProvider(
+            listOf(
+                tools(call("set_lights", """{"room_ids":["kitchen","living"],"on":false}""")),
+                answer("Beide Räume sind aus."),
+            ),
+        )
+        // Lokal würde „und“ verworfen und nur die Küche geschaltet.
+        run("mach in der küche und im wohnzimmer das licht aus", provider, home)
+        assertTrue(provider.requests.isNotEmpty())
+        assertTrue(home.devices.filter { it.roomId in setOf("kitchen", "living") && it.kind == DeviceKind.Light }.none { it.isOn })
     }
 
     @Test fun inventedIdsAndLocksAreRejected() {

@@ -56,6 +56,14 @@ class WakeHandOverTest {
         assertEquals("", strip("Jarvis."))
     }
 
+    @Test fun aLeftoverOfTheWakeWordIsNoCommand() {
+        // Ging „Jarvis“ im Vorlauf unter, blieb früher „Hey“ stehen und wurde als Befehl ausgeführt.
+        assertEquals("", strip("Hey"))
+        assertEquals("", strip("Hey Jar"))
+        assertEquals("mach das Licht aus", strip("Hey, mach das Licht aus"))
+        assertEquals("Licht aus", strip("Jar Licht aus"))
+    }
+
     @Test fun normalCommandsStayUntouched() {
         assertEquals("Licht im Wohnzimmer an", strip("Licht im Wohnzimmer an"))
         assertEquals("mach das Licht an", strip("mach das Licht an"))

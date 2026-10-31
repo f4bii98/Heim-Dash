@@ -37,6 +37,37 @@ sealed interface LightColor {
     data class White(val kelvin: Int) : LightColor
 }
 
+/** Farben mit Namen, wie man sie sagt; die KI wählt per [key], die Rückmeldung zeigt [label]. */
+enum class NamedColor(val key: String, val label: String, val color: LightColor) {
+    Red("rot", "Rot", LightColor.Hs(0f, 100f)),
+    Orange("orange", "Orange", LightColor.Hs(28f, 100f)),
+    Yellow("gelb", "Gelb", LightColor.Hs(52f, 100f)),
+    Green("gruen", "Grün", LightColor.Hs(120f, 100f)),
+    Turquoise("tuerkis", "Türkis", LightColor.Hs(175f, 90f)),
+    Blue("blau", "Blau", LightColor.Hs(230f, 100f)),
+    Purple("lila", "Lila", LightColor.Hs(275f, 90f)),
+    Pink("pink", "Pink", LightColor.Hs(320f, 80f)),
+    WarmWhite("warmweiss", "Warmweiß", LightColor.White(2700)),
+    NeutralWhite("neutralweiss", "Neutralweiß", LightColor.White(4000)),
+    ColdWhite("kaltweiss", "Kaltweiß", LightColor.White(6000)),
+    ;
+
+    val white get() = color is LightColor.White
+
+    companion object {
+        fun of(key: String): NamedColor? = entries.firstOrNull { it.key == key }
+
+        /** Nächster Name zu [color]: gleiche Art, kleinster Abstand im Farbton bzw. in Kelvin. */
+        fun closest(color: LightColor): NamedColor? = when (color) {
+            is LightColor.Hs -> if (color.saturation < 20f) null else entries.filter { it.color is LightColor.Hs }.minByOrNull {
+                val d = abs((it.color as LightColor.Hs).hue - color.hue) % 360f
+                minOf(d, 360f - d)
+            }
+            is LightColor.White -> entries.filter { it.white }.minByOrNull { abs((it.color as LightColor.White).kelvin - color.kelvin) }
+        }
+    }
+}
+
 /**
  * Optimistische Anzeige: Nach einem Befehl zeigt die Oberfläche sofort den erwarteten Zustand und hält ihn,
  * bis Home Assistant ihn meldet oder [holdMs] vorbei ist. Zwischenstände (Lampen, die noch ausdimmen und
