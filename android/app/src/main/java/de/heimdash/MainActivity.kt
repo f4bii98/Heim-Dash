@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         stopped = true
+        Kiosk.onStopped(this)
     }
 
     override fun onResume() {

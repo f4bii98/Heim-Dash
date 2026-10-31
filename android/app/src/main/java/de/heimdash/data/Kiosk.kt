@@ -8,10 +8,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
 import de.heimdash.MainActivity
 
 /** Nur nötig, damit Android HeimDash als Geräteverwaltung (Device Owner) eintragen kann. */
@@ -43,6 +48,8 @@ object Kiosk {
 
     /** Bei jedem Zurückkehren: Freigaben auffrischen (neue Apps) und die Sperre setzen oder lösen. */
     fun apply(activity: Activity) {
+        // Erneut prüfen: Das Einrichtungsskript macht HeimDash zum Device Owner, während es schon läuft.
+        available = dpm.isDeviceOwnerApp(app.packageName)
         if (!available) return
         if (enabled) {
             configure()
@@ -56,6 +63,20 @@ object Kiosk {
         enabled = on
         prefs.edit { putBoolean(KEY_ENABLED, on) }
         apply(activity)
+    }
+
+    /**
+     * Nach dem Hochfahren schiebt MagicOS seine vorgeladene App-Übersicht noch einmal vor HeimDash; dann steht man vor
+     * „Keine Apps“. In den ersten Minuten nach dem Start holt sich HeimDash deshalb sofort wieder nach vorne.
+     * Später nicht mehr, damit Apps aus dem App-Raster und Systemseiten offen bleiben.
+     */
+    fun onStopped(activity: ComponentActivity) {
+        if (!available || !enabled || SystemClock.elapsedRealtime() > BOOT_WINDOW_MS) return
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (!activity.isDestroyed && !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                activity.startActivity(Intent(activity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            }
+        }, 500)
     }
 
     /** Kurz raus ins normale Android; beim nächsten Öffnen von HeimDash greift die Sperre wieder. */
@@ -81,11 +102,10 @@ object Kiosk {
             .map { it.activityInfo.packageName }
         val widgets = AppWidgetManager.getInstance(app).installedProviders.map { it.provider.packageName }
         dpm.setLockTaskPackages(admin, (listOf(app.packageName) + launchable + widgets).distinct().toTypedArray())
-        // Home führt zu HeimDash, der Ein/Aus-Dialog bleibt zum Neustarten; Statusleiste und Benachrichtigungen bleiben weg.
-        dpm.setLockTaskFeatures(
-            admin,
-            DevicePolicyManager.LOCK_TASK_FEATURE_HOME or DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS,
-        )
+        // Nur der Ein/Aus-Dialog bleibt zum Neustarten. Ohne Home sperrt Android auch die Wischgesten; sonst öffnet
+        // die Honor-Oberfläche beim Wischen von unten ihre App-Übersicht, aus der man nur mit „Zurück“ herauskommt.
+        // Aus anderen Apps geht es mit „Zurück“ wieder zu HeimDash.
+        dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS)
         // HeimDash ist fest der Startbildschirm, auch nach einem Neustart.
         val home = IntentFilter(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
@@ -103,4 +123,5 @@ object Kiosk {
     }
 
     private const val KEY_ENABLED = "enabled"
+    private const val BOOT_WINDOW_MS = 3 * 60_000L
 }
