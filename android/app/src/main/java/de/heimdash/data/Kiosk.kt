@@ -1,6 +1,7 @@
 package de.heimdash.data
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
 import android.appwidget.AppWidgetManager
@@ -11,6 +12,7 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +55,11 @@ object Kiosk {
         if (!available) return
         if (enabled) {
             configure()
-            activity.startLockTask()
+            // Ist HeimDash beim Fortsetzen noch nicht ganz vorne (z. B. direkt nach einem Update), wirft Android hier.
+            // Dann einfach beim nächsten Fortsetzen erneut versuchen, statt abzustürzen.
+            if (lockTaskState(activity) == ActivityManager.LOCK_TASK_MODE_NONE) {
+                runCatching { activity.startLockTask() }.onFailure { Log.w("Kiosk", "Sperre nicht gesetzt", it) }
+            }
         } else {
             unpin(activity)
         }
@@ -112,15 +118,18 @@ object Kiosk {
             addCategory(Intent.CATEGORY_DEFAULT)
         }
         dpm.addPersistentPreferredActivity(admin, home, ComponentName(app, MainActivity::class.java))
+        // Statusleiste ganz aus: kein Herunterziehen von Benachrichtigungen oder Schnelleinstellungen.
+        dpm.setStatusBarDisabled(admin, true)
         // Kein Sperrbildschirm an der Wand; mit eingerichteter PIN lehnt Android das ab und es bleibt, wie es ist.
         dpm.setKeyguardDisabled(admin, true)
     }
 
     private fun unpin(activity: Activity) {
-        if (activity.getSystemService(android.app.ActivityManager::class.java).lockTaskModeState !=
-            android.app.ActivityManager.LOCK_TASK_MODE_NONE
-        ) activity.stopLockTask()
+        dpm.setStatusBarDisabled(admin, false)
+        if (lockTaskState(activity) != ActivityManager.LOCK_TASK_MODE_NONE) activity.stopLockTask()
     }
+
+    private fun lockTaskState(activity: Activity) = activity.getSystemService(ActivityManager::class.java).lockTaskModeState
 
     private const val KEY_ENABLED = "enabled"
     private const val BOOT_WINDOW_MS = 3 * 60_000L

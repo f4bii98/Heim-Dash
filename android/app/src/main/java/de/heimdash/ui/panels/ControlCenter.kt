@@ -20,11 +20,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
+import de.heimdash.data.Kiosk
+import de.heimdash.data.NativeApps
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.rememberNow
@@ -59,6 +64,9 @@ fun ControlCenter(onOpenSettings: () -> Unit, onEditFaces: () -> Unit, onRingDoo
     val now by rememberNow()
     val brightness = rememberBrightness()
     val volume = rememberVolume()
+    val activity = LocalActivity.current
+    val context = LocalContext.current
+    var leaving by remember { mutableStateOf(false) }
     // Raster wie im iOS-Kontrollzentrum: quadratische Zellen, runde Knöpfe, hohe Regler über zwei Zeilen.
     val cell = 108.dp
     val gap = 14.dp
@@ -79,6 +87,22 @@ fun ControlCenter(onOpenSettings: () -> Unit, onEditFaces: () -> Unit, onRingDoo
             LevelSlider(brightness, R.drawable.ic_wb_sunny, "Helligkeit", Modifier.width(cell).fillMaxHeight())
             LevelSlider(volume, R.drawable.ic_speaker, "Lautstärke", Modifier.width(cell).fillMaxHeight())
         }
+        WideButton(R.drawable.ic_logout, "Zum Android-Startbildschirm", { leaving = true }, Modifier.fillMaxWidth().height(cell * 0.75f))
+    }
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text("HeimDash verlassen?") },
+            text = { Text("Der normale Android-Startbildschirm öffnet sich. Mit dem Home-Knopf geht es zurück zu HeimDash.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    leaving = false
+                    activity?.let(Kiosk::suspend)
+                    NativeApps(context).exitToAndroid()
+                }) { Text("Verlassen") }
+            },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text("Abbrechen") } },
+        )
     }
 }
 

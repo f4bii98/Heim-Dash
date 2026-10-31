@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -43,15 +44,34 @@ class MainActivity : ComponentActivity() {
         if (intent.action == TimerAlarm.ACTION) TimerAlarm.wakeScreen?.invoke(true)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        hideSystemBars()
+        // Ein Wisch vom Rand blendet die Leisten kurz ein. Im Kiosk lässt MagicOS sie dann leer stehen; daher wieder weg.
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
+            if (insets.isVisible(WindowInsetsCompat.Type.systemBars())) {
+                view.removeCallbacks(hideBars)
+                view.postDelayed(hideBars, 1500)
+            }
+            ViewCompat.onApplyWindowInsets(view, insets)
         }
         setContent {
             HeimDashTheme {
                 HeimDashApp(homePresses = homePresses.intValue)
             }
         }
+    }
+
+    private val hideBars = Runnable { hideSystemBars() }
+
+    private fun hideSystemBars() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
     }
 
     /** Stand eine andere App im Vordergrund? Dann ist ein Home-Intent eine Rückkehr und kein Home-Druck. */
