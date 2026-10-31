@@ -215,6 +215,9 @@ private enum class TopPanel { Voice, Controls }
 /** So lange nach dem Loslassen bekommen Gesten Zeit, ihr Ziel selbst anzusteuern, bevor das Sicherheitsnetz nachhilft. */
 private const val SettleCheckMs = 80L
 
+/** Fingerstrecke (Anteil der Höhe), die beim Hochziehen einer App einer Einheit von appDismiss entspricht. */
+private const val DismissTravel = 0.4f
+
 /** Randzone, in der Wischgesten vom oberen oder unteren Rand beginnen. */
 private val EdgeZone = 56.dp
 
@@ -309,7 +312,10 @@ private fun HeimDashContent(homePresses: Int) {
     val launcher = remember { Animatable(0f) }
     var launcherAxis by remember { mutableStateOf(Axis.Vertical) }
     var openApp by remember { mutableStateOf<AppId?>(null) }
+    // Strecke, um die eine App beim Wisch von unten hochgezogen ist, in Anteilen von [DismissTravel] der Höhe; ohne Anschlag.
     val appDismiss = remember { Animatable(0f) }
+    // Per Wisch geschlossen: Die App fliegt weg statt über die geteilten Grenzen zurück ins Icon.
+    var flyAway by remember { mutableStateOf(false) }
     val panel = remember { Animatable(0f) }
     var panelKind by remember { mutableStateOf(TopPanel.Controls) }
     var activeEdge by remember { mutableStateOf(Edge.Top) }
@@ -356,12 +362,13 @@ private fun HeimDashContent(homePresses: Int) {
         fun Animatable<Float, AnimationVector1D>.half() = !isRunning && value > 0f && value < 1f
         if (launcher.half()) launcher.settle(if (launcher.value > 0.5f) 1f else 0f)
         if (panel.half()) panel.settle(if (panel.value > 0.5f) 1f else 0f)
-        // Nach dem Schließen einer App bleibt appDismiss bewusst stehen: Sie fliegt verkleinert zum Icon zurück.
-        if (openApp != null && appDismiss.half()) appDismiss.settle(0f)
+        // Nach dem Schließen einer App bleibt appDismiss bewusst stehen: Sie fliegt aus dem verkleinerten Zustand weg.
+        if (openApp != null && !appDismiss.isRunning && appDismiss.value > 0f) appDismiss.settle(0f)
     }
 
     fun open(app: AppId) {
         appDismiss.snapNow(scope, 0f)
+        flyAway = false
         openApp = app
     }
 
@@ -610,7 +617,8 @@ private fun HeimDashContent(homePresses: Int) {
                     if (activeEdge == Edge.Top) {
                         panel.snapNow(scope, (panel.value + dy / (rootHeight * 0.45f)).coerceIn(0f, 1f))
                     } else if (openApp != null) {
-                        appDismiss.snapNow(scope, (appDismiss.value - dy / (rootHeight * 0.4f)).coerceIn(0f, 1f))
+                        // Ohne Anschlag: Das verkleinerte Fenster folgt dem Finger frei.
+                        appDismiss.snapNow(scope, (appDismiss.value - dy / (rootHeight * DismissTravel)).coerceAtLeast(0f))
                     } else {
                         bottomTravel -= dy
                     }
@@ -626,10 +634,18 @@ private fun HeimDashContent(homePresses: Int) {
                     } else if (openApp == null) {
                         if (vy < -600f || bottomTravel > rootHeight * 0.08f) launcher.settle(0f)
                     } else if (vy < -600f || (vy < 600f && appDismiss.value > 0.3f)) {
-                        // Die App fliegt im aktuellen, verkleinerten Zustand zurück zu ihrem Icon.
+                        // Wie bei iOS: Mit dem Schwung des Fingers weiter nach oben und hinten, dabei blendet sie aus.
+                        flyAway = true
                         openApp = null
+                        scope.launch {
+                            appDismiss.animateTo(
+                                appDismiss.value + 1.6f,
+                                spring(stiffness = Spring.StiffnessLow),
+                                initialVelocity = (-vy / (rootHeight * DismissTravel)).coerceAtLeast(2f),
+                            )
+                        }
                     } else {
-                        appDismiss.settle(0f)
+                        appDismiss.settle(0f, -vy / (rootHeight * DismissTravel))
                     }
                 },
             )
@@ -884,7 +900,10 @@ private fun HeimDashContent(homePresses: Int) {
                     SharedTransitionLayout {
                         AnimatedContent(
                             targetState = openApp,
-                            transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(160)) },
+                            transitionSpec = {
+                                // Weggewischte Apps blenden langsamer aus, damit man sie noch davonfliegen sieht.
+                                fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(if (flyAway) 320 else 160))
+                            },
                             label = "app",
                         ) { app ->
                             if (app == null) {
@@ -904,17 +923,21 @@ private fun HeimDashContent(homePresses: Int) {
                                     Modifier
                                         .fillMaxSize()
                                         .sharedBounds(
-                                            rememberSharedContentState(key = "app-${app.name}"),
+                                            // Weggewischt gibt es kein Gegenstück: Die App fliegt frei weg statt ins Icon.
+                                            rememberSharedContentState(key = if (flyAway) "app-${app.name}-weg" else "app-${app.name}"),
                                             animatedVisibilityScope = this@AnimatedContent,
                                             boundsTransform = appBoundsTransform,
                                         )
                                         .graphicsLayer {
                                             val d = appDismiss.value
-                                            scaleX = 1f - 0.18f * d
-                                            scaleY = 1f - 0.18f * d
-                                            translationY = -d * 80.dp.toPx()
+                                            // Die Unterkante bleibt unter dem Finger, das Fenster schrumpft weich gegen 40 %.
+                                            val s = 1f - 0.6f * d / (d + 0.6f)
+                                            scaleX = s
+                                            scaleY = s
+                                            transformOrigin = TransformOrigin(0.5f, 1f)
+                                            translationY = -d * size.height * DismissTravel
                                             clip = d > 0f
-                                            shape = RoundedCornerShape(48.dp * d)
+                                            shape = RoundedCornerShape(48.dp * d.coerceAtMost(1f))
                                         }
                                         .frostedBackground()
                                         // Unten reichen die Apps bis an den Rand; AppScaffold rechnet die Leiste selbst ein.
@@ -1157,7 +1180,8 @@ private fun rememberNativeApps(): NativeApps {
 private val OwnBackgroundApps = setOf(AppId.Music, AppId.Weather, AppId.WorldClock)
 
 /**
- * Liquid-Glass-Kreuz oben links, Uhrzeit oben rechts und unten ein Griff als Hinweis auf die Wischgeste.
+ * Liquid-Glass-Kreuz oben links, Uhrzeit oben rechts. Unten gibt es bewusst keinen Griff: Der Wisch vom unteren
+ * Rand greift auf der ganzen Breite.
  * Apps mit eigenem Hintergrund reichen über [lens] ihren Inhalt herein, den das Glas statt des Hintergrundbilds bricht.
  */
 @Composable
@@ -1172,13 +1196,6 @@ private fun AppChrome(onClose: () -> Unit, light: Boolean = false, lens: LiveLen
             fontSize = 24.sp,
             fontWeight = FontWeight.SemiBold,
             color = ink,
-        )
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .size(width = 140.dp, height = 5.dp)
-                .clip(RoundedCornerShape(3.dp))
-                .background(ink.copy(alpha = 0.45f)),
         )
     }
 }

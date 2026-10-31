@@ -53,7 +53,10 @@ fun Modifier.edgeSwipe(
             tracker.addPosition(change.uptimeMillis, change.position)
             val d = change.position - down.position
             val inward = if (edge == Edge.Top) d.y else -d.y
-            if (abs(d.x) > slop && abs(d.x) > abs(d.y)) return@awaitEachGesture
+            // Unten greift auch ein schräger Wisch aus der Ecke, wie man ihn am Wandtablet mit dem Daumen macht.
+            // Oben bleibt es streng, sonst bekäme das Panel waagrechte Wische über die Faces.
+            val sideways = if (edge == Edge.Bottom) 2.5f * abs(d.y) else abs(d.y)
+            if (abs(d.x) > slop && abs(d.x) > sideways) return@awaitEachGesture
             if (inward < -slop) return@awaitEachGesture
             if (inward > slop) {
                 if (!accept(edge, down.position)) return@awaitEachGesture
