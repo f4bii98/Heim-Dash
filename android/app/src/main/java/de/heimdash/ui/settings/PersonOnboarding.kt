@@ -744,7 +744,7 @@ private fun CalendarStep(profile: Profile, store: ProfileStore) {
         Calendars.refresh()
         onPauseOrDispose { }
     }
-    val calendars = remember(Calendars.accounts, Calendars.haCalendars) { Calendars.accounts.flatMap { it.calendars } + Calendars.haCalendars }
+    val calendars = remember(Calendars.accounts, Calendars.haCalendars, Calendars.subscriptions) { Calendars.allCalendars }
     SetupPageLayout(
         icon = { IconTile(R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B)), 104.dp, done = profile.calendars.isNotEmpty()) },
         title = "Deine Kalender",
@@ -839,7 +839,7 @@ private fun WelcomeStep(profile: Profile) {
     val items = remember(profile.id) {
         val faces = FaceIdentity.of(context)
         val voices = SpeakerIdentity.of(context)
-        val calendars = (Calendars.accounts.flatMap { it.calendars } + Calendars.haCalendars).filter { it.id in profile.calendars }
+        val calendars = Calendars.allCalendars.filter { it.id in profile.calendars }
         buildList {
             if (profile.id in faces.enrolled) add(SetUpItem("Gesicht", Color(0xFF1E88C7)) { ItemIcon(R.drawable.ic_person) })
             if (profile.id in voices.enrolled) add(SetUpItem("Stimme", Color(0xFF6A3DE8)) { ItemIcon(R.drawable.ic_mic) })
