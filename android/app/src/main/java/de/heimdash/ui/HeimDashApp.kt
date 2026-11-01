@@ -19,7 +19,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import de.heimdash.data.TimerAlarm
+import de.heimdash.ui.components.GlassFrame
+import de.heimdash.ui.components.LocalGlassFrame
 import de.heimdash.ui.components.LocalReducedMotion
+import de.heimdash.ui.components.glassFrame
 import de.heimdash.ui.components.rememberReducedMotion
 import de.heimdash.ui.faces.MusicFace
 import de.heimdash.ui.faces.PhotoFace
@@ -224,6 +227,9 @@ private enum class TopPanel { Voice, Controls }
 /** So lange nach dem Loslassen bekommen Gesten Zeit, ihr Ziel selbst anzusteuern, bevor das Sicherheitsnetz nachhilft. */
 private const val SettleCheckMs = 80L
 
+/** Bis dahin ist die Öffnen-Animation einer App sicher vorbei; danach verdeckt sie alles darunter. */
+private const val AppSettleMs = 700L
+
 /** Fingerstrecke (Anteil der Höhe), die beim Hochziehen einer App einer Einheit von appDismiss entspricht. */
 private const val DismissTravel = 0.4f
 
@@ -339,6 +345,18 @@ private fun HeimDashContent(homePresses: Int) {
     val appDismiss = remember { Animatable(0f) }
     // Per Wisch geschlossen: Die App fliegt weg statt über die geteilten Grenzen zurück ins Icon.
     var flyAway by remember { mutableStateOf(false) }
+    val launcherFrame = remember { GlassFrame() }
+    // Ist eine App ganz geöffnet und liegt still, verdeckt sie Faces und Startbildschirm vollständig. Die werden dann
+    // gar nicht gezeichnet; sonst rechnet der Grafikchip bei jedem Frame der App alles darunter mit.
+    var appSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(openApp) {
+        appSettled = false
+        if (openApp != null) {
+            delay(AppSettleMs)
+            appSettled = true
+        }
+    }
+    val appCovers by remember { derivedStateOf { appSettled && openApp != null && appDismiss.value == 0f && launcher.value > 0.999f } }
     val panel = remember { Animatable(0f) }
     var panelKind by remember { mutableStateOf(TopPanel.Controls) }
     var activeEdge by remember { mutableStateOf(Edge.Top) }
@@ -823,6 +841,7 @@ private fun HeimDashContent(homePresses: Int) {
                         renderEffect = if (dim > 0.01f && launcher.value < 0.001f) nightFilter(dim) else null
                     }
                     .drawWithContent {
+                        if (appCovers) return@drawWithContent
                         val p = if (appFromFace && openApp != null) 0f else launcher.value
                         // Ganz geöffnet verdeckt der Startbildschirm die Faces samt scharfem Hintergrund: dann gar nicht erst zeichnen.
                         if (p < 0.999f) {
@@ -969,11 +988,13 @@ private fun HeimDashContent(homePresses: Int) {
                             // Als zwischengespeicherte Textur verschieben und überblenden statt jedes Frame neu zu zeichnen.
                             compositingStrategy = if (p < 0.999f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                         }
+                        // Glas misst hier statt am Bildschirm: Das Einfahren verschiebt nur die fertige Ebene.
+                        .glassFrame(launcherFrame)
                         .background(if (appFromFace) Color.Transparent else Color.Black.copy(alpha = 0.12f))
                         // Tippen auf leere Flächen nicht an die Faces darunter durchreichen.
                         .pointerInput(Unit) { detectTapGestures { } },
                 ) {
-                    SharedTransitionLayout {
+                    SharedTransitionLayout { CompositionLocalProvider(LocalGlassFrame provides launcherFrame) {
                         Box(Modifier.fillMaxSize()) {
                             // Die tatsächliche Herkunft bleibt unter dem Fenster sichtbar, statt erst beim Schließen einzublenden.
                             AnimatedVisibility(
@@ -985,7 +1006,9 @@ private fun HeimDashContent(homePresses: Int) {
                                     home = home, onOpen = ::open, pull = launcherPull,
                                     nativeApps = nativeApps, widgets = widgets, onAddApps = { pickingApps = true },
                                     sharedScope = this@SharedTransitionLayout, animatedScope = this@AnimatedVisibility,
-                                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                                    modifier = Modifier
+                                        .drawWithContent { if (!appCovers) drawContent() }
+                                        .windowInsetsPadding(WindowInsets.safeDrawing),
                                 )
                             }
                             AnimatedContent(
@@ -994,6 +1017,7 @@ private fun HeimDashContent(homePresses: Int) {
                                 label = "app",
                             ) { app ->
                                 if (app != null) {
+                                    val appFrame = remember { GlassFrame() }
                                     Box(
                                         Modifier
                                             .fillMaxSize()
@@ -1008,11 +1032,13 @@ private fun HeimDashContent(homePresses: Int) {
                                                 clip = d > 0f
                                                 shape = RoundedCornerShape(48.dp * d.coerceAtMost(1f))
                                             }
+                                            .glassFrame(appFrame)
                                             .appPullDown { closeApp() }
                                             .frostedBackground()
                                             // Unten reichen die Apps bis an den Rand; AppScaffold rechnet die Leiste selbst ein.
                                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
                                     ) {
+                                      CompositionLocalProvider(LocalGlassFrame provides appFrame) {
                                         val bottomInset = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                                         // Apps mit eigenem Hintergrund werden mitgeschnitten, damit das Schließen-Glas ihren Inhalt bricht.
                                         val ownBackground = app in OwnBackgroundApps
@@ -1032,11 +1058,12 @@ private fun HeimDashContent(homePresses: Int) {
                                         }
                                         // Die Kamera-App hat oben eigene Knöpfe.
                                         if (app != AppId.Cameras) AppChrome(onClose = { closeApp() }, light = app == AppId.Calendar, lens = lens.takeIf { ownBackground })
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
+                    } }
                 }
             }
 

@@ -27,7 +27,11 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -266,6 +270,27 @@ class Backdrop(kind: WallpaperKind) {
 }
 
 val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
+ * Bezugsfläche, an der Glas seine Lage im Hintergrund misst. Liegt sie innerhalb einer Ebene, die als Ganzes
+ * verschoben oder skaliert wird (der einfahrende Startbildschirm, ein App-Fenster beim Wegziehen), bleibt die Lage
+ * des Glases dabei gleich. Sonst würde jedes Glas in jedem Frame neu zeichnen, und die Ebene könnte ihr
+ * zwischengespeichertes Bild nicht einfach verschieben.
+ */
+class GlassFrame {
+    internal var coordinates: LayoutCoordinates? = null
+}
+
+val LocalGlassFrame = staticCompositionLocalOf<GlassFrame?> { null }
+
+/** Macht diese Fläche zur [GlassFrame]; muss nach dem graphicsLayer stehen, der sie bewegt. */
+fun Modifier.glassFrame(frame: GlassFrame): Modifier = onPlaced { frame.coordinates = it }
+
+/** Lage dieses Elements für [Backdrop.drawBlurredAt], gemessen an [frame] oder sonst am Bildschirm. */
+fun LayoutCoordinates.glassOrigin(frame: GlassFrame?): Offset {
+    val reference = frame?.coordinates?.takeIf { it.isAttached }
+    return reference?.localPositionOf(this, Offset.Zero) ?: positionInRoot()
+}
 
 /**
  * Bildschirmfüllender Hintergrund; stellt [LocalBackdrop] für Glasflächen bereit. Ohne [drawSharp] zeichnet der Inhalt

@@ -134,7 +134,7 @@ fun WeatherApp(modifier: Modifier = Modifier) {
                     // Bis zur Unterkante des Kopfs ist der Inhalt ganz verdeckt und läuft erst darunter aus,
                     // damit er nie halb durchscheinend unter Temperatur und Zustand liegt.
                     top = { header() + fadePx },
-                    background = EdgeBackground.Custom { with(scene) { drawSky() } },
+                    background = EdgeBackground.Custom { with(scene) { drawSkyAgain() } },
                     fade = 44.dp,
                     bottom = 28.dp,
                     // In Ruhe liegt nichts unter dem Kopf; dann bleiben auch Wolken und Regen dort sichtbar.

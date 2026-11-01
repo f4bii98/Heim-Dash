@@ -31,7 +31,6 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,8 +53,14 @@ fun rememberLiveLens(): LiveLens {
 }
 
 /** Zeichnet den Inhalt wie gewohnt und nimmt ihn dabei für [lens] auf. */
-fun Modifier.liveLensSource(lens: LiveLens): Modifier = this
-    .onGloballyPositioned { lens.origin = it.positionInRoot() }
+@Composable
+fun Modifier.liveLensSource(lens: LiveLens): Modifier {
+    val frame = LocalGlassFrame.current
+    return this.liveLensSource(lens, frame)
+}
+
+private fun Modifier.liveLensSource(lens: LiveLens, frame: GlassFrame?): Modifier = this
+    .onGloballyPositioned { lens.origin = it.glassOrigin(frame) }
     .drawWithContent {
         lens.layer.record { this@drawWithContent.drawContent() }
         drawLayer(lens.layer)
@@ -81,6 +86,7 @@ fun GlassButton(
 ) {
     val backdrop = if (useBackdrop && lens == null) LocalBackdrop.current else null
     val glassy = backdrop != null || lens != null
+    val frame = LocalGlassFrame.current
     val origin = remember { mutableStateOf(Offset.Zero) }
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -89,7 +95,7 @@ fun GlassButton(
     Box(
         modifier
             .size(size)
-            .then(if (glassy) Modifier.onGloballyPositioned { origin.value = it.positionInRoot() } else Modifier)
+            .then(if (glassy) Modifier.onGloballyPositioned { origin.value = it.glassOrigin(frame) } else Modifier)
             .pressable(pressedScale = 0.88f, interactionSource = source, onClick = onClick)
             .clip(CircleShape)
             .then(

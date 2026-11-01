@@ -57,7 +57,6 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -99,6 +98,8 @@ import de.heimdash.data.Playback
 import de.heimdash.data.ProfileStore
 import de.heimdash.data.WeatherService
 import de.heimdash.ui.components.LocalBackdrop
+import de.heimdash.ui.components.LocalGlassFrame
+import de.heimdash.ui.components.glassOrigin
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.liquidRim
 import de.heimdash.ui.components.pressable
@@ -301,9 +302,10 @@ fun AppGrid(
 @Composable
 private fun Modifier.softEdges(fadeStart: Dp, fadeEnd: Dp, bottom: Dp, fill: Color): Modifier {
     val backdrop = LocalBackdrop.current
+    val frame = LocalGlassFrame.current
     val origin = remember { mutableStateOf(Offset.Zero) }
     return this
-        .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.positionInRoot() } else Modifier)
+        .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.glassOrigin(frame) } else Modifier)
         .drawWithContent {
             drawContent()
             val w = size.width

@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,10 +80,11 @@ fun Modifier.softEdges(
     strength: () -> Float = { 1f },
 ): Modifier {
     val backdrop = if (background is EdgeBackground.Frosted) LocalBackdrop.current else null
+    val frame = LocalGlassFrame.current
     val origin = remember { mutableStateOf(Offset.Zero) }
     val frost = remember { FrostStrip() }
     return this
-        .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.positionInRoot() } else Modifier)
+        .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.glassOrigin(frame) } else Modifier)
         .drawWithContent {
             drawContent()
             val s = strength().coerceIn(0f, 1f)

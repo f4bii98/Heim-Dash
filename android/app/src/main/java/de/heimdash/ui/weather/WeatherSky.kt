@@ -12,8 +12,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
@@ -23,23 +25,26 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import de.heimdash.data.Condition
 import de.heimdash.ui.components.LocalReducedMotion
@@ -83,6 +88,18 @@ class WeatherScene internal constructor(
     internal val sky = skyFor(condition, night)
     private val drops = rainFor(condition)
     private val flakes = if (condition == Condition.Snow) snowFlakes else null
+
+    /** Von [WeatherSky] in einem Drittel der Auflösung gerenderter Himmel; null, solange keiner zu sehen ist. */
+    internal var lowRes: GraphicsLayer? = null
+
+    /**
+     * Derselbe Himmel noch einmal, z. B. unter den weichen Rändern der Wetter-App: das fertige Bild aus [WeatherSky]
+     * statt den Shader ein zweites Mal in voller Auflösung zu rechnen.
+     */
+    fun DrawScope.drawSkyAgain() {
+        val layer = lowRes
+        if (layer == null) drawSky() else scale(SkyScale.toFloat(), Offset.Zero) { drawLayer(layer) }
+    }
 
     /** Himmel samt Wolken, Sonne, Sternen und Nebel; ohne Shader (vor Android 13) nur der Verlauf. */
     fun DrawScope.drawSky() {
@@ -181,20 +198,21 @@ fun WeatherSky(scene: WeatherScene, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
         if (Build.VERSION.SDK_INT >= 33) {
             // Ein Drittel der Auflösung in eigenem Puffer, hochskaliert; Wolken und Licht sind ohnehin weich.
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .layout { measurable, constraints ->
-                        val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth / 3, constraints.maxHeight / 3))
-                        layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
+            // Der Puffer steht auch anderen Stellen zur Verfügung, die den Himmel noch einmal zeigen.
+            val layer = rememberGraphicsLayer()
+            DisposableEffect(scene, layer) {
+                scene.lowRes = layer
+                onDispose { if (scene.lowRes === layer) scene.lowRes = null }
+            }
+            Spacer(
+                Modifier.fillMaxSize().drawBehind {
+                    layer.compositingStrategy = CompositingStrategy.Offscreen
+                    layer.record(IntSize((size.width / SkyScale).toInt().coerceAtLeast(1), (size.height / SkyScale).toInt().coerceAtLeast(1))) {
+                        with(scene) { drawSky() }
                     }
-                    .graphicsLayer {
-                        compositingStrategy = CompositingStrategy.Offscreen
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        scaleX = 3f
-                        scaleY = 3f
-                    },
-            ) { with(scene) { drawSky() } }
+                    scale(SkyScale.toFloat(), Offset.Zero) { drawLayer(layer) }
+                },
+            )
         } else {
             val sky = scene.sky
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(sky.top, sky.bottom))))
@@ -214,6 +232,9 @@ fun WeatherSky(scene: WeatherScene, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** Der Himmel wird in 1/SkyScale der Auflösung gerechnet und hochskaliert. */
+private const val SkyScale = 3
 
 /** Endlosschleife 0..1; bei reduzierter Bewegung ein fester Wert. */
 @Composable
