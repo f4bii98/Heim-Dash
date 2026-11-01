@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
+import de.heimdash.data.MusicAssistant
 import de.heimdash.data.MusicService
 import de.heimdash.data.spotify.Spotify
 import de.heimdash.data.ytmusic.MusicEntry
@@ -93,8 +94,12 @@ private val InkSoft = Color.White.copy(alpha = 0.62f)
 private val Glass = Color.White.copy(alpha = 0.1f)
 private val GlassStrong = Color.White.copy(alpha = 0.18f)
 
-/** Apple-Pink für YouTube Music, Spotify-Grün für Spotify: nur für kleine Hinweise wie den laufenden Titel. */
-private val MusicService.accent get() = if (this == MusicService.Spotify) SpotifyGreen else Color(0xFFFF375F)
+/** Apple-Pink für YouTube Music, Spotify-Grün, Music-Assistant-Blau: nur für kleine Hinweise wie den laufenden Titel. */
+private val MusicService.accent get() = when (this) {
+    MusicService.Spotify -> SpotifyGreen
+    MusicService.YouTubeMusic -> Color(0xFFFF375F)
+    MusicService.MusicAssistant -> MusicAssistantBlue
+}
 
 /**
  * Musik-App im Stil von Apple Music für YouTube Music und Spotify: oben die Bereiche, rechts davon die
@@ -104,6 +109,7 @@ private val MusicService.accent get() = if (this == MusicService.Spotify) Spotif
 @Composable
 internal fun MusicScreen(source: MusicSource, trailing: @Composable RowScope.() -> Unit, modifier: Modifier = Modifier) {
     if (source.service == MusicService.Spotify) WatchSpotify()
+    if (source.service == MusicService.MusicAssistant) WatchMusicAssistant()
     var tab by rememberSaveable { mutableStateOf(if (source.current != null) MusicTab.NowPlaying else MusicTab.Discover) }
     var stack by remember { mutableStateOf<List<MusicRoute>>(emptyList()) }
     var libraryIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -373,6 +379,13 @@ private fun Volume(source: MusicSource, output: TabletOutput?) {
         Spacer(Modifier.width(12.dp))
         if (output != null) {
             MusicSlider(value = { output.volume }, onCommit = output::set, onDrag = output::set, modifier = Modifier.weight(1f))
+        } else if (source.service == MusicService.MusicAssistant) {
+            MusicSlider(
+                value = { (MusicAssistant.volume ?: 0) / 100f },
+                onCommit = { MusicAssistant.setVolume((it * 100).toInt()) },
+                enabled = MusicAssistant.volume != null,
+                modifier = Modifier.weight(1f),
+            )
         } else {
             val device = Spotify.device
             val usable = device != null && device.supportsVolume && device.volume != null
@@ -399,7 +412,11 @@ private fun RoundToggle(icon: Int, label: String, active: Boolean, onClick: () -
 
 @Composable
 private fun OutputButton(source: MusicSource, output: TabletOutput?, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val name = if (output != null) output.external ?: "Dieses Tablet" else Spotify.device?.name ?: "Gerät wählen"
+    val name = when {
+        output != null -> output.external ?: "Dieses Tablet"
+        source.service == MusicService.MusicAssistant -> MusicAssistant.player?.name ?: "Player wählen"
+        else -> Spotify.device?.name ?: "Gerät wählen"
+    }
     val fill by animateColorAsState(if (active) Color.White.copy(alpha = 0.92f) else Glass, tween(200), label = "output")
     val ink = if (active) Color(0xFF1D1D21) else Ink
     Row(
@@ -454,6 +471,7 @@ private fun QueuePanel(source: MusicSource) {
             return@PanelFrame
         }
         if (source.service == MusicService.Spotify) Text("Spotify zeigt die Warteschlange, springen kannst du mit „Weiter“.", fontSize = 14.sp, color = InkSoft, modifier = Modifier.padding(bottom = 8.dp))
+        if (source.service == MusicService.MusicAssistant) Text("Music Assistant verrät nur den nächsten Titel.", fontSize = 14.sp, color = InkSoft, modifier = Modifier.padding(bottom = 8.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(upNext, key = { pos, (index, entry) -> "${index ?: pos}:${entry.id}" }) { _, (index, entry) ->
                 TrackRow(entry, current = false, playing = false, accent = source.service.accent, modifier = Modifier.animateItem(), onClick = index?.let { { source.jumpTo(it) } })
@@ -464,7 +482,22 @@ private fun QueuePanel(source: MusicSource) {
 
 @Composable
 private fun OutputPanel(source: MusicSource, output: TabletOutput?) {
-    if (output == null) {
+    if (source.service == MusicService.MusicAssistant) {
+        PanelFrame("Wiedergabe auf") {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(MusicAssistant.players, key = { it.id }) { player ->
+                    val active = player.id == MusicAssistant.player?.id
+                    DeviceChoice(player.name, player.stateLabel(), active, R.drawable.ic_speaker) { if (player.available) MusicAssistant.select(player) }
+                }
+                item {
+                    Text(
+                        "Music Assistant spielt auf seinen eigenen Playern. Fehlt einer, gib ihn in den Einstellungen unter Home Assistant für das Tablet frei.",
+                        fontSize = 15.sp, color = InkSoft, modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+            }
+        }
+    } else if (output == null) {
         LaunchedEffect(Unit) { Spotify.refreshDevices() }
         PanelFrame("Wiedergabe auf", action = { PillButton("Aktualisieren", onClick = Spotify::refreshDevices) }) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {

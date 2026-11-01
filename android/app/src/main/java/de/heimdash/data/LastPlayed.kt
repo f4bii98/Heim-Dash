@@ -71,6 +71,9 @@ object LastPlayed {
         tracks = MusicService.entries.mapNotNull { decodeLastTrack(it, prefs.getString(it.name, null)) }.associateBy { it.service }
         follow(MusicService.YouTubeMusic) { Triple(DirectMusic.connected, DirectMusic.current, DirectMusic.playing) }
         follow(MusicService.Spotify) { Triple(Spotify.connected, Spotify.current, Spotify.playing) }
+        // Die Player verschwinden bei jeder Neuverbindung kurz; vergessen erst, wenn HA ganz getrennt ist.
+        follow(MusicService.MusicAssistant) { Triple(HomeAssistant.configured, MusicAssistant.current, MusicAssistant.playing) }
+        follow(MusicService.MusicAssistant) { Triple(MusicAssistant.connected, MusicAssistant.current, MusicAssistant.playing) }
     }
 
     /** Schreibt nur bei Titelwechsel oder Wiedergabestart, nicht bei Fortschritts-Ticks. */

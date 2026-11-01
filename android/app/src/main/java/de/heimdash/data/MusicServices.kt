@@ -14,15 +14,19 @@ import de.heimdash.data.ytmusic.DirectMusic
 /** Musikdienste, die HeimDash direkt anbindet. */
 enum class MusicService(val label: String) {
     YouTubeMusic("YouTube Music"),
-    Spotify("Spotify");
+    Spotify("Spotify"),
+    MusicAssistant("Music Assistant");
 
     val connected get() = when (this) {
         YouTubeMusic -> DirectMusic.connected
         Spotify -> de.heimdash.data.spotify.Spotify.connected
+        MusicAssistant -> de.heimdash.data.MusicAssistant.connected
     }
+    /** Music Assistant hat kein Konto im Tablet; seine Dienste meldet man in Music Assistant selbst an. */
     val accountName get() = when (this) {
         YouTubeMusic -> DirectMusic.accountName
         Spotify -> de.heimdash.data.spotify.Spotify.accountName
+        MusicAssistant -> if (connected) "Home Assistant" else null
     }
 }
 
@@ -38,6 +42,7 @@ object MusicServices {
         this.context = context.applicationContext
         DirectMusic.init(context)
         Spotify.init(context)
+        MusicAssistant.init(context)
         preferred = MusicService.entries.firstOrNull { it.name == prefs.getString("service", null) } ?: MusicService.YouTubeMusic
         LastPlayed.init(context)
         // Wer angemeldet ist, bestimmt das Musikkonto; die Haushaltsansicht behält das bisherige.

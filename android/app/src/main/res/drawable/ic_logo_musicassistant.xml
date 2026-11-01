@@ -1,0 +1,11 @@
+<!-- Eigenes Zeichen für Music Assistant: Haus mit Note, ausgespart. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="@android:color/white"
+      android:fillType="evenOdd"
+      android:pathData="M12,2L1.5,10.6L3,12.4L4,11.6V22H20V11.6L21,12.4L22.5,10.6Z M12.6,9.5H13.7L17,11V12.8L13.7,11.3V17.5H12.6Z M10.5,15.4A2.1,2.1 0,1 0,10.5 19.6A2.1,2.1 0,1 0,10.5 15.4Z"/>
+</vector>

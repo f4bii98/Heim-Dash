@@ -946,6 +946,8 @@ private val MusicService.info get() = when (this) {
         "Es ist ein inoffizieller Client; Google kann gelegentlich eine erneute Anmeldung verlangen."
     MusicService.Spotify -> "Spotify spielt per Spotify Connect auf dem Tablet, einem Echo oder einem anderen Lautsprecher und braucht Premium. " +
         "Einmalig ist eine kostenlose Spotify-Entwickler-App nötig; die Anleitung erscheint beim Verbinden."
+    MusicService.MusicAssistant -> "Music Assistant läuft in Home Assistant und spielt auf dessen Lautsprechern. Apple Music, Tidal und andere " +
+        "Dienste meldest du dort an; HeimDash zeigt Bibliothek, Suche und Steuerung. Die Player müssen für das Tablet freigegeben sein."
 }
 
 /** Rechte Spalte einer Freigabe: aktueller Stand und was als Nächstes passiert. */

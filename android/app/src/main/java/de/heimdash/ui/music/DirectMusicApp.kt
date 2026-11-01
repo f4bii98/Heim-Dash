@@ -17,6 +17,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import de.heimdash.R
+import de.heimdash.data.HomeAssistant
 import de.heimdash.data.ytmusic.*
 import kotlinx.coroutines.*
 import okhttp3.OkHttpClient
@@ -25,17 +26,15 @@ import java.util.concurrent.TimeUnit
 
 private val artworkClient = OkHttpClient.Builder().followRedirects(false).callTimeout(12, TimeUnit.SECONDS).build()
 private val artworkCache = android.util.LruCache<String, ImageBitmap>(24)
-/** Cover von YouTube Music oder Spotify; ohne Bild (fehlt, lädt noch, Fehler) zeigt es [fallback] oder eine Note. */
+/** Cover von YouTube Music, Spotify oder Music Assistant; ohne Bild (fehlt, lädt noch, Fehler) zeigt es [fallback] oder eine Note. */
 @Composable
 internal fun DirectArtwork(url: String?, modifier: Modifier, fallback: (@Composable () -> Unit)? = null) {
     val artwork by produceState<ImageBitmap?>(null, url) {
         value = null
         if (url != null) value = withContext(Dispatchers.IO) {
-            artworkCache.get(url) ?: runCatching {
+            artworkCache.get(url) ?: if (url.startsWith("/")) HomeAssistant.musicArtwork(url)?.also { artworkCache.put(url, it) } else runCatching {
                 val request = Request.Builder().url(url).build()
-                val host = request.url.host
-                require(request.url.isHttps && (host.endsWith(".googleusercontent.com") || host.endsWith(".ytimg.com") || host == "yt3.ggpht.com" ||
-                    host.endsWith(".scdn.co") || host.endsWith(".spotifycdn.com")))
+                require(trustedArtwork(request.url))
                 artworkClient.newCall(request).execute().use { response ->
                     check(response.isSuccessful)
                     val bytes = response.body.byteStream().readBounded(2 * 1024 * 1024)

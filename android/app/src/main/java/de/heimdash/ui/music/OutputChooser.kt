@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.data.HomeAssistant
+import de.heimdash.data.MusicAssistant
 import de.heimdash.data.MusicService
 import de.heimdash.data.spotify.Spotify
 import de.heimdash.ui.components.pressable
@@ -56,7 +57,8 @@ internal fun BluetoothConnectionIcons(output: TabletOutput, color: Color, size: 
 }
 
 /**
- * Wohin die Musik geht, als Ebene über der Kachel. Spotify wählt eines seiner Connect-Geräte; YouTube Music
+ * Wohin die Musik geht, als Ebene über der Kachel. Spotify wählt eines seiner Connect-Geräte, Music Assistant
+ * einen seiner Player; YouTube Music
  * spielt auf dem Tablet, dessen Ton auf Wunsch ein Echo aus Home Assistant per Bluetooth übernimmt. Beim
  * ersten Mal koppelt man den Echo einmal, danach verbindet ein Tippen.
  */
@@ -82,6 +84,7 @@ internal fun OutputChooser(service: MusicService?, onClose: () -> Unit, modifier
         }
         Spacer(Modifier.height(8.dp * scale))
         if (service == MusicService.Spotify) SpotifyOutputs(onClose, scale)
+        else if (service == MusicService.MusicAssistant) MusicAssistantOutputs(onClose, scale)
         else TabletOutputs(pairing, { pairing = true }, onClose, scale)
     }
 }
@@ -99,6 +102,18 @@ private fun ColumnScope.SpotifyOutputs(onClose: () -> Unit, scale: Float) {
     }
     if (Spotify.devices.isEmpty()) Hint("Kein Gerät gefunden. Spotify zeigt nur Geräte, die gerade online sind.", scale)
     if (Spotify.appInstalled) OutputRow(R.drawable.ic_add, "Spotify auf dem Tablet starten", "Meldet das Tablet als Gerät an", false, scale) { Spotify.openApp() }
+}
+
+/** Music Assistant: seine Player, die für das Tablet freigegeben sind. */
+@Composable
+private fun ColumnScope.MusicAssistantOutputs(onClose: () -> Unit, scale: Float) {
+    MusicAssistant.players.forEach { player ->
+        OutputRow(R.drawable.ic_speaker, player.name, player.stateLabel(), player.id == MusicAssistant.player?.id, scale) {
+            if (player.available) MusicAssistant.select(player)
+            onClose()
+        }
+    }
+    if (MusicAssistant.players.isEmpty()) Hint("Kein Player gefunden. Gib die Player von Music Assistant für das Tablet frei.", scale)
 }
 
 /** YouTube Music spielt auf dem Tablet: Tablet-Lautsprecher oder ein Echo per Bluetooth über Home Assistant. */

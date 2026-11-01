@@ -78,6 +78,7 @@ import de.heimdash.data.MusicServices
 import de.heimdash.data.spotify.Spotify
 import de.heimdash.data.spotify.SpotifyAuth
 import de.heimdash.data.ytmusic.DirectMusic
+import de.heimdash.ui.music.MUSIC_ASSISTANT_SETUP
 import de.heimdash.ui.music.SpotifyConnect
 import de.heimdash.ui.music.YouTubeLogin
 import de.heimdash.R
@@ -323,6 +324,7 @@ private fun MusicSettings() {
     var connecting by remember { mutableStateOf<MusicService?>(null) }
     var editClientId by remember { mutableStateOf(false) }
     var signOut by remember { mutableStateOf<MusicService?>(null) }
+    var massHelp by remember { mutableStateOf(false) }
     when (connecting) {
         MusicService.YouTubeMusic -> {
             YouTubeLogin(onDone = { connecting = null }, Modifier.fillMaxWidth().height(680.dp))
@@ -332,13 +334,17 @@ private fun MusicSettings() {
             SpotifyConnect(onDone = { connecting = null; editClientId = false }, Modifier.fillMaxWidth().height(720.dp), editClientId = editClientId)
             return
         }
-        null -> Unit
+        MusicService.MusicAssistant, null -> Unit
     }
     Section("Dienste") {
         InsetGroup {
             MusicService.entries.forEachIndexed { i, service ->
                 if (i > 0) GroupDivider(inset = 84.dp)
-                MusicServiceRow(service, onConnect = { if (!service.connected) connecting = service }) {
+                // Music Assistant verbindet sich über Home Assistant: kein Anmelden und Abmelden auf dem Tablet.
+                if (service == MusicService.MusicAssistant) MusicServiceRow(service, onConnect = { massHelp = true }) {
+                    if (!service.connected) PillButton(null, "So geht’s", onClick = { massHelp = true })
+                }
+                else MusicServiceRow(service, onConnect = { if (!service.connected) connecting = service }) {
                     if (service.connected) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PillButton(null, "Neu anmelden", onClick = { connecting = service })
@@ -374,6 +380,12 @@ private fun MusicSettings() {
         }
         Text("Redirect URI in der Spotify-App: ${SpotifyAuth.REDIRECT_URI}", fontSize = 15.sp, color = HdColors.TextSecondary)
     }
+    if (massHelp) AlertDialog(
+        onDismissRequest = { massHelp = false },
+        title = { Text("Music Assistant") },
+        text = { Text(MUSIC_ASSISTANT_SETUP) },
+        confirmButton = { TextButton(onClick = { massHelp = false }) { Text("OK") } },
+    )
     signOut?.let { service ->
         AlertDialog(
             onDismissRequest = { signOut = null },

@@ -20,6 +20,9 @@ import androidx.compose.ui.layout.ContentScale
 import de.heimdash.data.ytmusic.readBounded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import de.heimdash.data.HomeAssistant
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -42,12 +45,12 @@ internal object CoverArt {
 
     suspend fun load(url: String, size: CoverSize): ImageBitmap? {
         cached(url, size)?.let { return it }
+        // Music Assistant: Cover über den Bild-Proxy von Home Assistant.
+        if (url.startsWith("/")) return HomeAssistant.musicArtwork(url)?.also { bitmaps.put("${size.px}|$url", it) }
         return withContext(Dispatchers.IO) {
             runCatching {
                 val request = Request.Builder().url(url).build()
-                val host = request.url.host
-                require(request.url.isHttps && (host.endsWith(".googleusercontent.com") || host.endsWith(".ytimg.com") || host == "yt3.ggpht.com" ||
-                    host.endsWith(".scdn.co") || host.endsWith(".spotifycdn.com")))
+                require(trustedArtwork(request.url))
                 client.newCall(request).execute().use { response ->
                     check(response.isSuccessful)
                     val bytes = response.body.byteStream().readBounded(2 * 1024 * 1024)
@@ -81,6 +84,18 @@ internal object CoverArt {
         fun calm(c: Color, value: Float) = Color(CoverColors.tone(floatArrayOf(c.red, c.green, c.blue), value, 0.6f))
         return calm(light, 0.46f) to calm(dark, 0.2f)
     }
+}
+
+/**
+ * Woher Cover geladen werden dürfen: die CDNs von YouTube, Spotify und Apple Music, dazu der Bild-Proxy von
+ * Music Assistant auf dem Rechner von Home Assistant.
+ */
+internal fun trustedArtwork(url: HttpUrl): Boolean {
+    val host = url.host
+    if (url.isHttps && (host.endsWith(".googleusercontent.com") || host.endsWith(".ytimg.com") || host == "yt3.ggpht.com" ||
+            host.endsWith(".scdn.co") || host.endsWith(".spotifycdn.com") || host.endsWith(".mzstatic.com"))) return true
+    val home = HomeAssistant.credentials?.url?.toHttpUrlOrNull() ?: return false
+    return host == home.host && url.encodedPath == "/imageproxy"
 }
 
 /** Cover mit weichem Einblenden; ohne Bild oder beim Laden das [ArtworkPlaceholder]. Die Rundung gibt der Aufrufer vor. */

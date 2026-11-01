@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
+import de.heimdash.data.MusicAssistant
 import de.heimdash.data.MusicService
 import de.heimdash.data.MusicServices
 import de.heimdash.data.spotify.Spotify
@@ -42,15 +43,18 @@ import de.heimdash.ui.theme.HdColors
 internal val MusicService.logoBackground get() = when (this) {
     MusicService.YouTubeMusic -> Color.White
     MusicService.Spotify -> Color.Black
+    MusicService.MusicAssistant -> Color(0xFF0E2A3B)
 }
 internal val MusicService.logoColor get() = when (this) {
     MusicService.YouTubeMusic -> Color(0xFFFF0000)
     MusicService.Spotify -> Color(0xFF1ED760)
+    MusicService.MusicAssistant -> MusicAssistantBlue
 }
 
 internal val MusicService.logo get() = when (this) {
     MusicService.YouTubeMusic -> R.drawable.ic_logo_youtubemusic
     MusicService.Spotify -> R.drawable.ic_logo_spotify
+    MusicService.MusicAssistant -> R.drawable.ic_logo_musicassistant
 }
 
 /** Icon-Kachel eines Musikdienstes im Stil eines App-Icons. */
@@ -63,7 +67,7 @@ fun MusicServiceIcon(service: MusicService, size: Dp, modifier: Modifier = Modif
 
 /**
  * Musik-App: zeigt den gewählten Dienst im Stil von Apple Music. Oben rechts wechselt ein dezentes
- * Segment zwischen YouTube Music und Spotify; ein nicht verbundener Dienst zeigt den Weg zur Einrichtung.
+ * Segment zwischen YouTube Music, Spotify und Music Assistant; ein nicht verbundener Dienst zeigt den Weg zur Einrichtung.
  */
 @Composable
 fun MusicApp(modifier: Modifier = Modifier) {
@@ -71,6 +75,8 @@ fun MusicApp(modifier: Modifier = Modifier) {
     // Gewählt, aber evtl. noch nicht verbunden; sonst der aktive Dienst.
     var picked by remember { mutableStateOf<MusicService?>(null) }
     val shown = picked ?: MusicServices.active
+    // Music Assistant meldet man in Home Assistant an; hier zeigt die Seite des Dienstes nur den Weg dorthin.
+    fun connect(service: MusicService) { if (service == MusicService.MusicAssistant) picked = service else connecting = service }
     // Beim Dienstwechsel tauscht die ganze Ansicht; als bewegliche Komposition behält der Umschalter dabei seinen
     // Zustand, so gleitet die Auswahl weiter, statt neu einzublenden. Der Kontoplatz ist immer reserviert.
     val switch = remember {
@@ -83,13 +89,13 @@ fun MusicApp(modifier: Modifier = Modifier) {
         }
     }
     val trailing: @Composable RowScope.() -> Unit = {
-        if (shown != null) switch(shown, { service -> picked = service; if (service.connected) MusicServices.select(service) }, { connecting = shown })
+        if (shown != null) switch(shown, { service -> picked = service; if (service.connected) MusicServices.select(service) }, { connect(shown) })
     }
     when {
         connecting == MusicService.YouTubeMusic -> YouTubeLogin(onDone = { connecting = null }, modifier.fillMaxSize().background(Color(0xFF131724)).padding(start = 28.dp, end = 28.dp, top = 80.dp, bottom = 24.dp))
         connecting == MusicService.Spotify -> SpotifyConnect(onDone = { connecting = null }, modifier.fillMaxSize().background(Color(0xFF121614)).padding(start = 28.dp, end = 28.dp, top = 80.dp, bottom = 24.dp))
-        shown == null -> MusicWelcome(onConnect = { connecting = it }, modifier)
-        !shown.connected -> NotConnected(shown, trailing, onConnect = { connecting = shown }, modifier)
+        shown == null -> MusicWelcome(onConnect = ::connect, modifier)
+        !shown.connected -> NotConnected(shown, trailing, onConnect = { connect(shown) }, modifier)
         // Neues Konto: frischer Zustand ohne Seiten des alten.
         else -> key(shown, shown.accountName) { MusicScreen(MusicSource.of(shown), trailing, modifier) }
     }
@@ -127,9 +133,10 @@ private fun AccountSlot(service: MusicService, onConnect: () -> Unit) {
     }
 }
 
-/** Rundes Kontobild mit Menü zum neu Anmelden und Abmelden. */
+/** Rundes Kontobild mit Menü zum neu Anmelden und Abmelden; bei Music Assistant der Player mit seiner Auswahl. */
 @Composable
 private fun AccountButton(service: MusicService, onRelogin: () -> Unit) {
+    if (service == MusicService.MusicAssistant) return PlayerButton()
     val account = service.accountName ?: return
     var menu by remember { mutableStateOf(false) }
     var signOut by remember { mutableStateOf(false) }
@@ -167,6 +174,26 @@ private fun AccountButton(service: MusicService, onRelogin: () -> Unit) {
     )
 }
 
+/** Music Assistant hat kein Konto im Tablet: der Knopf wählt, auf welchem Player die Musik läuft. */
+@Composable
+private fun PlayerButton() {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).pressable(pressedScale = 0.9f) { menu = true }, contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_speaker), "Player wählen", tint = Color.White, modifier = Modifier.size(26.dp))
+        }
+        DropdownMenu(menu, { menu = false }) {
+            MusicAssistant.players.forEach { player ->
+                DropdownMenuItem(
+                    text = { Text("${if (player.id == MusicAssistant.player?.id) "✓ " else ""}${player.name}") },
+                    enabled = player.available,
+                    onClick = { menu = false; MusicAssistant.select(player) },
+                )
+            }
+        }
+    }
+}
+
 /** Freundlicher Hinweis, wenn der gewählte Dienst noch nicht verbunden ist. */
 @Composable
 private fun NotConnected(service: MusicService, trailing: @Composable RowScope.() -> Unit, onConnect: () -> Unit, modifier: Modifier) {
@@ -179,11 +206,16 @@ private fun NotConnected(service: MusicService, trailing: @Composable RowScope.(
             Text("${service.label} ist noch nicht verbunden", fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(10.dp))
             Text(
-                if (service == MusicService.Spotify) "Melde dich einmal an. Abgespielt wird per Spotify Connect auf dem Tablet oder deinen Lautsprechern (Premium nötig)."
-                else "Melde dich einmal mit deinem Google-Konto an. Danach spielt die Musik direkt auf dem Tablet.",
+                when (service) {
+                    MusicService.Spotify -> "Melde dich einmal an. Abgespielt wird per Spotify Connect auf dem Tablet oder deinen Lautsprechern (Premium nötig)."
+                    MusicService.YouTubeMusic -> "Melde dich einmal mit deinem Google-Konto an. Danach spielt die Musik direkt auf dem Tablet."
+                    MusicService.MusicAssistant -> MUSIC_ASSISTANT_SETUP
+                },
                 fontSize = 18.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(28.dp))
+            // Verbunden wird Music Assistant in Home Assistant; einen Knopf dafür gibt es hier nicht.
+            if (service == MusicService.MusicAssistant) return@Column
             Text(
                 "${service.label} verbinden",
                 Modifier.height(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)).pressable(pressedScale = 0.94f, onClick = onConnect).padding(horizontal = 28.dp, vertical = 16.dp),
@@ -209,7 +241,7 @@ private fun MusicWelcome(onConnect: (MusicService) -> Unit, modifier: Modifier) 
                         Spacer(Modifier.width(18.dp))
                         Column(Modifier.weight(1f)) {
                             Text(service.label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                            Text(if (service == MusicService.Spotify) "Wiedergabe per Spotify Connect · Premium" else "Wiedergabe direkt auf dem Tablet", fontSize = 15.sp, color = HdColors.TextSecondary)
+                            Text(service.playbackHint, fontSize = 15.sp, color = HdColors.TextSecondary)
                         }
                         Text("Verbinden", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF6AB8FF))
                     }
@@ -217,6 +249,17 @@ private fun MusicWelcome(onConnect: (MusicService) -> Unit, modifier: Modifier) 
             }
         }
     }
+}
+
+/** Wie der Dienst eingerichtet wird, wenn er noch fehlt. */
+internal const val MUSIC_ASSISTANT_SETUP = "Richte Music Assistant in Home Assistant ein und melde dort Apple Music, Tidal oder andere Dienste an. " +
+    "Sobald seine Player für das Tablet freigegeben sind, erscheinen sie hier."
+
+/** Kurz, wo der Dienst abspielt. */
+internal val MusicService.playbackHint get() = when (this) {
+    MusicService.Spotify -> "Wiedergabe per Spotify Connect · Premium"
+    MusicService.YouTubeMusic -> "Wiedergabe direkt auf dem Tablet"
+    MusicService.MusicAssistant -> "Über Home Assistant auf deinen Lautsprechern"
 }
 
 /** Kachel und Face: zeigen den aktiven Dienst. */

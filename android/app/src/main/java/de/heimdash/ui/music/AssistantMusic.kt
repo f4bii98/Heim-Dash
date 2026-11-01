@@ -13,6 +13,7 @@ object AssistantMusic : MusicControl {
 
     override val volume: Int?
         get() = if (source?.service == de.heimdash.data.MusicService.Spotify) de.heimdash.data.spotify.Spotify.device?.volume
+        else if (source?.service == de.heimdash.data.MusicService.MusicAssistant) de.heimdash.data.MusicAssistant.volume
         else appContext?.let { context ->
             val audio = context.getSystemService(android.media.AudioManager::class.java)
             audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100 / audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -20,6 +21,7 @@ object AssistantMusic : MusicControl {
 
     override suspend fun setVolume(percent: Int): Boolean {
         if (source?.service == de.heimdash.data.MusicService.Spotify) return de.heimdash.data.spotify.Spotify.setVolumeAndWait(percent)
+        if (source?.service == de.heimdash.data.MusicService.MusicAssistant) return de.heimdash.data.MusicAssistant.setVolumeAndWait(percent)
         val audio = appContext?.getSystemService(android.media.AudioManager::class.java) ?: return false
         if (audio.isVolumeFixed) return false
         val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
@@ -66,7 +68,7 @@ object AssistantMusic : MusicControl {
         return describe(collection.title, collection.subtitle)
     }
 
-    /** Alben, Playlists und Interpreten haben bei beiden Diensten keine Titel-ID. */
+    /** Alben, Playlists und Interpreten haben bei keinem Dienst eine Titel-ID. */
     private fun isCollection(entry: de.heimdash.data.ytmusic.MusicEntry) = !entry.video && !entry.id.startsWith("spotify:track:")
 
     private fun describe(title: String, subtitle: String) = listOf(title, subtitle).filter { it.isNotBlank() }.joinToString(" – ")

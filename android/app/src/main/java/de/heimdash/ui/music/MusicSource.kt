@@ -1,5 +1,6 @@
 package de.heimdash.ui.music
 
+import de.heimdash.data.MusicAssistant
 import de.heimdash.data.MusicService
 import de.heimdash.data.spotify.Spotify
 import de.heimdash.data.spotify.SpotifyClient
@@ -21,8 +22,8 @@ internal data class MusicRoute(
 )
 
 /**
- * YouTube Music und Spotify hinter einer Schnittstelle, damit „Jetzt läuft“, Bibliothek und Suche
- * für beide Dienste dieselbe Oberfläche nutzen. Alle Werte lesen den Compose-Zustand der Datenschicht.
+ * YouTube Music, Spotify und Music Assistant hinter einer Schnittstelle, damit „Jetzt läuft“, Bibliothek und Suche
+ * für alle Dienste dieselbe Oberfläche nutzen. Alle Werte lesen den Compose-Zustand der Datenschicht.
  */
 internal sealed interface MusicSource {
     val service: MusicService
@@ -161,10 +162,64 @@ internal sealed interface MusicSource {
         }
     }
 
+    /**
+     * Music Assistant über Home Assistant: spielt auf seinen Playern, die Bereiche kommen aus dessen Bibliothek.
+     * [MusicRoute.params] trägt den Medientyp, den browse_media zum Öffnen braucht.
+     */
+    data object Mass : MusicSource {
+        override val service = MusicService.MusicAssistant
+        override val current get() = MusicAssistant.current
+        override val playing get() = MusicAssistant.playing
+        override val loading get() = MusicAssistant.loading
+        override val position get() = MusicAssistant.position
+        override val duration get() = MusicAssistant.duration
+        override val shuffle get() = MusicAssistant.shuffle
+        override val repeat get() = MusicAssistant.repeat
+        override val error get() = MusicAssistant.error
+        override val hasNext get() = MusicAssistant.current != null
+        override val upNext get() = listOfNotNull(MusicAssistant.next).map { null to it }
+        // Bis die Bereiche geladen sind, zeigt die Wurzel sie als Kacheln zum Öffnen.
+        override val discover get() = MusicAssistant.sections.map { MusicRoute(sectionTitle(it.title), it.id, it.type) }
+            .ifEmpty { listOf(MusicRoute("Bibliothek", "")) }
+        override val library get() = discover
+        override fun toggle() = MusicAssistant.toggle()
+        override fun next() = MusicAssistant.next()
+        override fun previous() = MusicAssistant.previous()
+        override fun seek(ms: Long) = MusicAssistant.seek(ms)
+        override fun toggleShuffle() = MusicAssistant.toggleShuffle()
+        override fun toggleRepeat() = MusicAssistant.toggleRepeat()
+        override fun jumpTo(index: Int) = Unit
+        override fun refreshQueue() = MusicAssistant.loadQueue()
+        /** Music Assistant benennt seine Bereiche englisch. */
+        private fun sectionTitle(title: String) = when (title.lowercase()) {
+            "artists" -> "Interpreten"
+            "albums" -> "Alben"
+            "tracks" -> "Titel"
+            "radio", "radios" -> "Radio"
+            "audiobooks" -> "Hörbücher"
+            else -> title
+        }
+        override suspend fun load(route: MusicRoute, continuation: String?): MusicPage =
+            if (route.query != null) MusicAssistant.search(route.query) else MusicAssistant.browse(route.id, route.params)
+        override fun isTrack(entry: MusicEntry) = entry.video
+        private fun isContext(route: MusicRoute) = route.query == null && route.params in setOf("album", "playlist", "artist")
+        override fun play(entry: MusicEntry, page: MusicPage, route: MusicRoute) {
+            val tracks = page.entries.filter(::isTrack)
+            MusicAssistant.play(tracks.dropWhile { it != entry }.ifEmpty { listOf(entry) })
+        }
+        override fun canPlayAll(page: MusicPage, route: MusicRoute) = isContext(route) || page.entries.any(::isTrack)
+        override fun playAll(page: MusicPage, route: MusicRoute, shuffled: Boolean) {
+            if (isContext(route)) { MusicAssistant.playContext(route.id, route.params, shuffled); return }
+            val tracks = page.entries.filter(::isTrack).ifEmpty { return }
+            MusicAssistant.play(if (shuffled) tracks.shuffled() else tracks)
+        }
+    }
+
     companion object {
         fun of(service: MusicService): MusicSource = when (service) {
             MusicService.YouTubeMusic -> YouTube
             MusicService.Spotify -> SpotifyConnect
+            MusicService.MusicAssistant -> Mass
         }
     }
 }

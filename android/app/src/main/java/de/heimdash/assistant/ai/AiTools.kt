@@ -19,7 +19,7 @@ import java.time.Duration
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** Musik so, wie die KI sie steuern darf; umgesetzt über den aktiven Musikdienst (YouTube Music, Spotify). */
+/** Musik so, wie die KI sie steuern darf; umgesetzt über den aktiven Musikdienst (YouTube Music, Spotify, Music Assistant). */
 interface MusicControl {
     /** Ein Dienst ist verbunden. */
     val available: Boolean

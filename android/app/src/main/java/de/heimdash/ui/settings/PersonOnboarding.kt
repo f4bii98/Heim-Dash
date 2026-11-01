@@ -805,17 +805,19 @@ private fun MusicStep(profile: Profile, connecting: MusicService?, onConnecting:
     when (connecting) {
         MusicService.YouTubeMusic -> return YouTubeLogin(onDone = { onConnecting(null) }, Modifier.fillMaxSize().padding(horizontal = 24.dp))
         MusicService.Spotify -> return SpotifyConnect(onDone = { onConnecting(null) }, Modifier.fillMaxSize().padding(horizontal = 32.dp))
-        null -> Unit
+        MusicService.MusicAssistant, null -> Unit
     }
+    // Music Assistant gehört dem ganzen Haushalt und hat kein Konto pro Person.
+    val personal = MusicService.entries.filter { it != MusicService.MusicAssistant }
     SetupPageLayout(
-        icon = { IconTile(R.drawable.ic_music_note, musicColors, 104.dp, done = MusicService.entries.any { it.connected }) },
+        icon = { IconTile(R.drawable.ic_music_note, musicColors, 104.dp, done = personal.any { it.connected }) },
         title = "Deine Musik",
         description = "Deine Playlists, wenn du angemeldet bist.",
         primary = null,
         onPrimary = {},
     ) {
         InsetGroup {
-            MusicService.entries.forEachIndexed { i, service ->
+            personal.forEachIndexed { i, service ->
                 if (i > 0) GroupDivider(inset = 84.dp)
                 MusicServiceRow(service, onConnect = { onConnecting(service) })
             }
