@@ -28,6 +28,9 @@ import kotlin.math.sign
  * federt zurück. Androids Stretch-Effekt skaliert dagegen die gerenderte Ebene, dabei werden Text und
  * Icons unscharf. Hier wird nur um ganze Pixel verschoben, also bleibt alles scharf.
  */
+/** Restschwung (px/s), ab dem ein Schwung tatsächlich am Ende angeschlagen ist und überziehen darf. */
+private const val MinOvershootVelocity = 600f
+
 object RubberBandOverscrollFactory : OverscrollFactory {
     override fun createOverscrollEffect(): OverscrollEffect = RubberBandOverscroll()
     override fun equals(other: Any?): Boolean = other === this
@@ -77,10 +80,13 @@ private class RubberBandOverscroll : OverscrollEffect {
         val left = if (offset == Offset.Zero) performFling(velocity) else velocity
         settling = true
         try {
-            // Übrig gebliebener Schwung schiebt den Inhalt kurz über das Ende, dann federt er zurück.
+            // Übrig gebliebener Schwung schiebt den Inhalt kurz über das Ende, dann federt er zurück. Läuft ein Schwung
+            // von selbst aus, bleibt ein kleiner Rest Geschwindigkeit übrig; der darf nicht überziehen, sonst wackelt
+            // der Inhalt nach jedem Auslaufen einmal, auch mitten in der Liste.
             val start = offset
-            val vx = if (start.x != 0f) 0f else left.x.coerceIn(-4000f, 4000f) * 0.35f
-            val vy = if (start.y != 0f) 0f else left.y.coerceIn(-4000f, 4000f) * 0.35f
+            fun overshoot(v: Float) = if (abs(v) < MinOvershootVelocity) 0f else v.coerceIn(-4000f, 4000f) * 0.35f
+            val vx = if (start.x != 0f) 0f else overshoot(left.x)
+            val vy = if (start.y != 0f) 0f else overshoot(left.y)
             val spec = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 260f)
             if (start.x != 0f || vx != 0f) animate(start.x, 0f, vx, spec) { v, _ -> offset = offset.copy(x = v) }
             if (start.y != 0f || vy != 0f) animate(start.y, 0f, vy, spec) { v, _ -> offset = offset.copy(y = v) }
