@@ -71,11 +71,12 @@ object AiPrefs {
     }
 
     /** Anbieter nach den Einstellungen, oder `null`, wenn die KI aus ist oder der Schlüssel fehlt. */
-    fun provider(context: Context): AiProvider? {
-        if (!enabled(context)) return null
-        val model = model(context)
+    fun provider(context: Context): AiProvider? = if (enabled(context)) providerFor(context, model(context)) else null
+
+    /** Anbieter für [model], auch wenn die KI im Alltag aus ist; `null` ohne Schlüssel. Für das Testlabor. */
+    fun providerFor(context: Context, model: AiModel): AiProvider? {
         val key = (if (model.isOpenAi) openAiKey(context) else key(context))?.takeIf { it.isNotBlank() } ?: return null
-        val id = "${model(context).id}|${key.hashCode()}"
+        val id = "${model.id}|${key.hashCode()}"
         // Ein Client pro Schlüssel und Modell, damit Verbindungen wiederverwendet werden.
         cached?.let { (cachedId, provider) -> if (cachedId == id) return provider }
         return (if (model.isOpenAi) OpenAiProvider(key, model.id) else AnthropicProvider(key, model.id)).also { cached = id to it }

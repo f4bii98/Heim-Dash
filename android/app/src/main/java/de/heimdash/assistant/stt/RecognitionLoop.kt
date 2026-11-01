@@ -128,32 +128,7 @@ internal class RecognitionLoop(
     }
 }
 
-/**
- * Wann der nicht streamende Erkenner den bisherigen Satz neu rechnet: alle [minStepSamples], aber nie öfter, als es
- * die letzte Rechenzeit erlaubt. So bleibt bei langsamer CPU Zeit zum Lesen des Audios und die Anzeige hinkt nur nach.
- */
-internal class PartialSchedule(private val minStepSamples: Int = MinStepSamples) {
-    private var pending = 0
-    private var step = minStepSamples
-
-    fun add(samples: Int) { pending += samples }
-
-    val due get() = pending >= step
-
-    /** Nach einer Neuberechnung, die [decodeMs] gedauert hat. */
-    fun decoded(decodeMs: Long) {
-        pending = 0
-        val budget = (decodeMs * 2 * RecognitionLoop.SampleRate / 1_000).toInt()
-        step = maxOf(minStepSamples, budget)
-    }
-
-    companion object {
-        /** 0,7 s: genug, dass sich der Text meist geändert hat. */
-        const val MinStepSamples = 11_200
-    }
-}
-
-/** Leerzeichen bereinigen, erstes Zeichen groß; die NeMo-Modelle beginnen Sätze klein. */
+/** Leerzeichen bereinigen, erstes Zeichen groß. */
 internal fun tidy(text: String): String {
     val clean = text.trim().replace(Regex("\\s+"), " ")
     return clean.replaceFirstChar { it.titlecase() }
@@ -180,3 +155,31 @@ internal class PcmAssembler {
         return n
     }
 }
+
+/**
+ * Entfernt Reste des Wakewords am Satzanfang anhand der Zeitstempel des Erkenners: höchstens zwei Wörter, die vor
+ * [untilSec] beginnen und wie ein verhörtes „Jarvis“ klingen („das“, „es“, „aber ich“, „wis“). Später gesagte Wörter
+ * bleiben immer stehen. `null`, wenn nichts zu entfernen ist. [tokens] sind BPE-Stücke, „▁“ beginnt ein Wort.
+ */
+internal fun dropWakeRemnant(tokens: Array<String>, timestamps: FloatArray, untilSec: Float): String? {
+    if (tokens.isEmpty() || tokens.size != timestamps.size) return null
+    val words = mutableListOf<Pair<StringBuilder, Float>>()
+    tokens.forEachIndexed { i, token ->
+        if (token.startsWith(WordStart) || words.isEmpty()) words += StringBuilder(token.removePrefix(WordStart)) to timestamps[i]
+        else words.last().first.append(token)
+    }
+    var drop = 0
+    while (drop < minOf(2, words.size - 1) && words[drop].second < untilSec && isWakeRemnant(words[drop].first.toString())) drop++
+    if (drop == 0) return null
+    return words.drop(drop).joinToString(" ") { it.first }.trim()
+}
+
+private const val WordStart = "▁"
+
+private fun isWakeRemnant(word: String): Boolean {
+    val w = word.lowercase().filter { it.isLetter() }
+    return w in WakeRemnants || (w.length >= 4 && de.heimdash.assistant.wake.similarity(w, "jarvis") >= 0.5)
+}
+
+/** So hörte Kroko im Test das Ende von „Hey Jarvis“. */
+private val WakeRemnants = setOf("das", "dass", "des", "es", "is", "aber", "ich", "wis", "vis", "bis", "wiss", "dis", "ja", "hey", "he")

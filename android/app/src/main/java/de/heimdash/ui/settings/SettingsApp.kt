@@ -140,8 +140,14 @@ fun SettingsApp(
     // Unterseite „Freigegebene Geräte“ unter Home Assistant; die Liste scrollt selbst und braucht die volle Höhe.
     var accessOpen by rememberSaveable { mutableStateOf(false) }
     val showAccess = accessOpen && selected == SettingsPage.HomeAssistant && HomeAssistant.configured
+    // Testlabor des Sprachassistenten als ganze Seite, ohne Seitenleiste.
+    var benchOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(AppUpdate.openRequests) {
         if (AppUpdate.openRequests > 0) { selected = SettingsPage.System; detailOpen = true }
+    }
+    if (benchOpen) {
+        AssistantBenchPage(home, assistant, wake, onClose = { benchOpen = false })
+        return
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 900.dp
@@ -188,7 +194,7 @@ fun SettingsApp(
                                 SettingsPage.Weather -> WeatherSettings()
                                 SettingsPage.Calendar -> CalendarSettings()
                                 SettingsPage.Music -> MusicSettings()
-                                SettingsPage.Voice -> VoiceSettings(home, assistant, wake)
+                                SettingsPage.Voice -> VoiceSettings(home, assistant, wake, onOpenBench = { benchOpen = true })
                                 SettingsPage.Assistant -> AssistantSettings()
                                 SettingsPage.People -> PeopleSettings(wake)
                                 SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)

@@ -161,6 +161,16 @@ class VoiceCommandsTest {
         ),
     )
 
+    /** Die Erkennung hört Befehle oft in der 3. Person („Macht“, „Schaltet“) oder „dem“ statt „dimm“. */
+    @Test fun misheardVerbForms() = check(
+        listOf(
+            "Macht das Licht in der Küche an" to "an $kue",
+            "Schaltet das Licht im Wohnzimmer aus" to "aus $wz",
+            "Stellt das Wohnzimmer auf 30 Prozent" to "30% $wz",
+            "Dimmt das Schlafzimmer auf 30 Prozent" to "30% sz_nacht",
+        ),
+    )
+
     @Test fun lightPower() = check(
         listOf(
             "Licht an" to "an $kue",

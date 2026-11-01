@@ -22,3 +22,6 @@ secrets.properties
 __pycache__/
 *.py[cod]
 home-view-screenshots/
+
+# Auswertungen vom Tablet (scripts/assistant-bench.py)
+scripts/out/

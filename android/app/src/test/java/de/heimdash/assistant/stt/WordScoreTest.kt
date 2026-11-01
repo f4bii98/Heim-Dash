@@ -3,7 +3,7 @@ package de.heimdash.assistant.stt
 import org.junit.Assert.*
 import org.junit.Test
 
-class SpeechBenchTest {
+class WordScoreTest {
     @Test fun identicalTextHasNoErrors() {
         val score = scoreWords("Mach im Wohnzimmer das Licht an.", "mach im wohnzimmer das licht an")
         assertEquals(0, score.errors)
@@ -34,5 +34,12 @@ class SpeechBenchTest {
         assertEquals("einundzwanzig", germanNumber(21))
         assertEquals("dreissig", germanNumber(30))
         assertEquals("siebenundneunzig", germanNumber(97))
+        assertEquals("zweihundertvierzig", germanNumber(240))
+        assertEquals("hunderteins", germanNumber(101))
+    }
+
+    @Test fun hundredsMatchWithOrWithoutDigits() {
+        assertEquals(0, scoreWords("siebzehn Prozent von zweihundertvierzig Euro", "17 % von 240 Euro").errors)
+        assertEquals(0, scoreWords("einhundert Gramm", "100 Gramm").errors)
     }
 }

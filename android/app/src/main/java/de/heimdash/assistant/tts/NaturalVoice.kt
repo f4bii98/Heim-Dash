@@ -12,8 +12,10 @@ class NaturalVoice(
     private val piper: PiperTts,
     private val openAi: OpenAiTts,
     attributes: AudioAttributes,
+    /** Sobald hörbar gesprochen wird. */
+    onAudioStart: () -> Unit = {},
 ) {
-    private val player = PcmPlayer(attributes)
+    private val player = PcmPlayer(attributes, onAudioStart)
 
     /** `true`, wenn gesprochen wurde. */
     suspend fun speak(text: String): Boolean {
