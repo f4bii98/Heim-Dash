@@ -214,15 +214,16 @@ fun AppGrid(
             val gapY = 24.dp
             val labelH = 31.dp
             val gridW = maxWidth - padX * 2
-            val gridH = maxHeight - headerH - padBottom
+            // Mit offener Tastatur (etwa in den Einstellungen darüber) bleibt kaum Höhe; nichts darf negativ werden.
+            val gridH = (maxHeight - headerH - padBottom).coerceAtLeast(0.dp)
             val rows = if (gridH > gridW) 5 else 3
-            val cellH = (gridH - gapY * (rows - 1)) / rows
+            val cellH = ((gridH - gapY * (rows - 1)) / rows).coerceAtLeast(0.dp)
             val columns = ((gridW + gapX) / (cellH * 0.85f + gapX)).toInt().coerceIn(4, 8)
             val cellW = (gridW - gapX * (columns - 1)) / columns
             val pages = layoutPages(columns, rows, nativeApps.pinned, widgets.ids)
-            val iconSize = min(min(cellW * 0.84f, cellH - labelH - 8.dp), 160.dp)
+            val iconSize = min(min(cellW * 0.84f, cellH - labelH - 8.dp), 160.dp).coerceAtLeast(0.dp)
             // Icon samt Beschriftung sitzt mittig in der Zelle.
-            val inset = (cellH - iconSize - labelH) / 2
+            val inset = ((cellH - iconSize - labelH) / 2).coerceAtLeast(0.dp)
             val usedRows = (pages.size - 1) * rows + (pages.last().maxOfOrNull { it.y + it.span } ?: 0)
             val scroll = rememberScrollState()
             // Während der Profilwahl tritt alles dahinter unscharf zurück. Erst im Layer gelesen: Die Animation
