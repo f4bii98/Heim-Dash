@@ -55,20 +55,27 @@ class IdentityTrackerTest {
     }
 
     @Test
-    fun cooldownPreventsFlicker() {
+    fun anotherKnownPersonTakesOverRightAway() {
         val t = tracker()
         t.offer(anna, 0); t.offer(anna, 200); t.offer(anna, 400)
-        // Jonas sofort danach: erst nach der Ruhezeit.
+        // Jonas direkt danach: nach drei stabilen Treffern, ohne Ruhezeit.
         assertNull(t.offer(jonas, 600))
         assertNull(t.offer(jonas, 800))
-        assertNull(t.offer(jonas, 1_000))
+        assertEquals(SignIn("jonas"), t.offer(jonas, 1_000))
+    }
+
+    @Test
+    fun cooldownKeepsHouseholdFromFlickering() {
+        val t = tracker()
+        t.offer(anna, 0); t.offer(anna, 200); t.offer(anna, 400)
+        // Gleich danach mehrere Gesichter: die Haushaltsansicht erst nach der Ruhezeit.
         var decision: IdentityDecision? = null
-        var now = 1_000L
+        var now = 400L
         while (decision == null && now < 9_000) {
             now += 200
-            decision = t.offer(jonas, now)
+            decision = t.offer(Sighting.Several, now)
         }
-        assertEquals(SignIn("jonas"), decision)
+        assertEquals(Household, decision)
         assertTrue(now >= 8_400)
     }
 

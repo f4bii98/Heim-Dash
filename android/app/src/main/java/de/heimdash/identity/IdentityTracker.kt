@@ -22,8 +22,9 @@ sealed interface IdentityDecision {
 
 /**
  * Zeitliche Stabilisierung, damit ein einzelnes Bild nichts umschaltet:
- * - Profilwechsel erst nach [stableHits] gleichen Treffern in Folge, ohne Lücke über [maxGapMs].
- * - Nach einem Wechsel [cooldownMs] Ruhe gegen Flackern.
+ * - Profilwechsel erst nach [stableHits] gleichen Treffern in Folge, ohne Lücke über [maxGapMs]. Eine andere bekannte
+ *   Person übernimmt dann sofort.
+ * - Zur Haushaltsansicht erst [cooldownMs] nach dem letzten Wechsel, gegen Flackern.
  * - Unbekannt oder mehrere Personen (ebenso stabil): Haushaltsansicht.
  * - Niemand für [absentMs]: Haushaltsansicht; die Sperre nach manueller Wahl endet damit.
  * - Nach manueller Profilwahl schaltet die Kamera nicht um, bis die Person gegangen ist.
@@ -92,9 +93,9 @@ class IdentityTracker(
             hits = 1
         }
         if (hits < stableHits || locked) return null
-        if (sinceSwitch(nowMs) < cooldownMs) return null
         return when (sighting) {
-            is Sighting.Known -> decide(IdentityDecision.SignIn(sighting.profileId), nowMs)
+            // Die stabilen Treffer schützen schon vor Fehlgriffen; wer neu vor dem Tablet steht, sieht sofort sein Profil.
+            is Sighting.Known -> decide(IdentityDecision.SignIn(sighting.profileId), nowMs, ignoreCooldown = true)
             Sighting.Unknown, Sighting.Several -> decide(IdentityDecision.Household, nowMs)
             else -> null
         }
