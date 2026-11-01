@@ -53,6 +53,12 @@ class AssistantCoordinatorTest {
         while (c.state is AssistantState.Listening || c.state is AssistantState.Working || c.state == AssistantState.Idle) delay(10)
     }
 
+    @Test fun liveTextHidesPrematureSentenceEndings() {
+        assertEquals("wie ist das Wetter", liveTranscript("wie ist das Wetter."))
+        assertEquals("Timer für 1.5 Minuten", liveTranscript("Timer für 1.5 Minuten… "))
+        assertEquals("am 3. Oktober", liveTranscript("am 3. Oktober?"))
+    }
+
     @Test fun activeWhileRunningSoTheWakewordPauses() = runBlocking {
         val c = AssistantCoordinator(HomeState(), FakeSpeech(script = listOf(10L to Hearing.Ready, 0L to null)), this, silenceLimit = 5_000)
         assertFalse(c.active)

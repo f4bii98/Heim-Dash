@@ -82,6 +82,7 @@ class AssistantCoordinator(
     /** KI für alles, was lokal nicht verstanden wird; `null`, wenn sie aus ist oder kein Schlüssel hinterlegt ist. */
     private val ai: (ConversationIdentity?) -> AiAssistant? = { null },
     private val firstAnswerLimit: Long = FirstAnswerLimit,
+    private val speechOutputLimit: Long = 60_000L,
     /** Ein lokal verstandener Befehl wurde ausgeführt; die Oberfläche zeigt dazu die passende App. */
     private val onExecuted: (Command) -> Unit = {},
 ) {
@@ -174,7 +175,7 @@ class AssistantCoordinator(
      */
     private suspend fun listenAfterWake(feed: WakeAudioFeed, word: WakeWord): Hearing {
         val first = listen(feed, word)
-        val text = (first as? Hearing.Final)?.text?.let { stripWakeWord(it, word) }
+        val text = (first as? Hearing.Final)?.text
         if (text != null && text.isNotBlank()) return Hearing.Final(text)
         val rejected = first is Hearing.Error && first.reason in setOf(HearingError.Other, HearingError.Busy)
         if (text == null && !rejected) return first
@@ -182,7 +183,7 @@ class AssistantCoordinator(
         feed.closeAndAwait()
         state = AssistantState.Listening()
         output.beginListening()
-        return listen()
+        return listen(word = word)
     }
 
     private fun track(running: Job) {
@@ -204,15 +205,20 @@ class AssistantCoordinator(
         try {
             block()
             when (val s = state) {
-                is AssistantState.Done -> output.respond(if (s.answer) Cue.Answer else Cue.Done, s.text)
-                is AssistantState.Choose -> output.respond(Cue.Question, s.question)
-                is AssistantState.NotUnderstood -> output.respond(Cue.Problem, "Das kann ich noch nicht")
-                is AssistantState.Failed -> output.respond(Cue.Problem, s.text)
+                is AssistantState.Done -> boundedSpeech { output.respond(if (s.answer) Cue.Answer else Cue.Done, s.text) }
+                is AssistantState.Choose -> boundedSpeech { output.respond(Cue.Question, s.question) }
+                is AssistantState.NotUnderstood -> boundedSpeech { output.respond(Cue.Problem, "Das kann ich noch nicht") }
+                is AssistantState.Failed -> boundedSpeech { output.respond(Cue.Problem, s.text) }
                 else -> Unit
             }
         } finally {
             output.end()
         }
+    }
+
+    /** Auch bei fehlendem TTS-Endsignal das Gespräch und die Musik wieder freigeben. */
+    private suspend fun boundedSpeech(block: suspend () -> Unit) {
+        if (withTimeoutOrNull(speechOutputLimit) { block(); true } == null) output.end()
     }
 
     /** Antwort auf eine Rückfrage. */
@@ -259,7 +265,7 @@ class AssistantCoordinator(
                     ready.complete(Unit)
                     when (h) {
                         is Hearing.Partial -> {
-                            partial = word?.let { stripWakeWord(h.text, it) } ?: h.text
+                            partial = liveTranscript(word?.let { stripWakeWord(h.text, it) } ?: h.text)
                             state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f)
                         }
                         is Hearing.Level -> state = AssistantState.Listening(partial, h.value)
@@ -292,6 +298,7 @@ class AssistantCoordinator(
             silent -> nothing
             // Zeit abgelaufen oder „nichts erkannt“, obwohl schon Text da war: das Erkannte nehmen.
             (result == null || result == nothing) && partial.isNotBlank() -> Hearing.Final(partial)
+            result is Hearing.Final && word != null -> Hearing.Final(stripWakeWord(result.text, word))
             else -> result ?: nothing
         }
     }
@@ -340,7 +347,9 @@ class AssistantCoordinator(
         val speaker = launch {
             var first = true
             for (sentence in sentences) {
-                if (first) output.respond(Cue.Answer, sentence) else output.continueAnswer(sentence)
+                boundedSpeech {
+                    if (first) output.respond(Cue.Answer, sentence) else output.continueAnswer(sentence)
+                }
                 first = false
             }
         }
@@ -496,3 +505,6 @@ class AssistantCoordinator(
         const val MaxToolRounds = 3
     }
 }
+
+/** Automatische Satzzeichen des Erkenners erst im fertigen Transkript zeigen. */
+internal fun liveTranscript(text: String): String = text.trimEnd().trimEnd('.', ',', '!', '?', '…').trimEnd()

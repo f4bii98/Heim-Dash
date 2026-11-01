@@ -73,6 +73,25 @@ class AiAnswerTest {
         c
     }
 
+    @Test fun missingSpeechCompletionReleasesTheAssistant() = runBlocking {
+        var ended = false
+        val output = object : VoiceOutput {
+            override suspend fun beginListening() = Unit
+            override suspend fun respond(cue: Cue, text: String) = awaitCancellation()
+            override fun end() { ended = true }
+        }
+        val c = AssistantCoordinator(
+            HomeState(), Said("wie hoch ist der Everest"), this, output = output,
+            speechOutputLimit = 50,
+            ai = { AiAssistant(FakeProvider(listOf("Er ist sehr hoch."))) },
+        )
+        c.start(true)
+        withTimeout(2_000) { while (c.active) delay(10) }
+        assertTrue(ended)
+        assertTrue((c.state as AssistantState.Answer).finished)
+        assertFalse(c.active)
+    }
+
     @Test fun unknownQuestionIsAnsweredAndSpokenSentenceBySentence() {
         val output = RecordingOutput()
         val usage = mutableListOf<AiUsage>()

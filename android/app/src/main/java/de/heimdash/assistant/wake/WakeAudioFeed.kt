@@ -97,6 +97,18 @@ fun stripWakeWord(text: String, word: WakeWord): String {
     val wakeTokens = word.label.lowercase().split(' ')
     val key = wakeTokens.last()
     val tokens = Regex("\\S+").findAll(text).toList()
+    // Manche Erkenner trennen den Namen („Hey Jar Vis“, „Dsch arvis“).
+    for (start in 0..minOf(1, tokens.size - 1)) {
+        if (start == 1 && tokens[0].value.lowercase().trim { !it.isLetter() } !in Greetings) continue
+        val parts = tokens.drop(start).take(2)
+        if (parts.size != 2 || key.length < 5) continue
+        val letters = parts.map { it.value.lowercase().trim { c -> !c.isLetter() } }
+        if (letters.any { it.length < 2 || it.length >= key.length }) continue
+        val joined = letters.joinToString("")
+        if (similarity(joined, key) >= 0.75) {
+            return text.substring(parts.last().range.last + 1).trimStart(' ', ',', '.', '!', '?', ';', ':', '-').trimEnd()
+        }
+    }
     for (i in 0 until minOf(tokens.size, wakeTokens.size + 1)) {
         val token = tokens[i].value.lowercase().trim { !it.isLetter() }
         if (similarity(token, key) >= if (key.length >= 5) 0.5 else 0.6) {

@@ -64,6 +64,15 @@ class WakeHandOverTest {
         assertEquals("Licht aus", strip("Jar Licht aus"))
     }
 
+    @Test fun splitWakeNameIsRemovedCompletely() {
+        assertEquals("Licht aus", strip("Hey Jar Vis, Licht aus"))
+        assertEquals("Timer 5 Minuten", strip("Jar Vis Timer 5 Minuten"))
+        assertEquals("", strip("Hey Jar Vis."))
+        assertEquals("wie ist das Wetter", strip("wie ist das Wetter"))
+        assertEquals("an", strip("Jarvis an"))
+        assertEquals("Timer", strip("Hey Jarvis Timer"))
+    }
+
     @Test fun normalCommandsStayUntouched() {
         assertEquals("Licht im Wohnzimmer an", strip("Licht im Wohnzimmer an"))
         assertEquals("mach das Licht an", strip("mach das Licht an"))
