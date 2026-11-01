@@ -6,14 +6,17 @@ import de.heimdash.data.SecretStore
 import java.time.YearMonth
 
 /**
- * Modelle, die HeimDash anbietet; feste, geprüfte Liste statt beliebiger IDs. Preise in US-Dollar pro
+ * Modelle, die HeimDash anbietet; feste Liste statt beliebiger IDs. Preise in US-Dollar pro
  * 1 Mio. Tokens laut Anbieter am 31.10.2026, nur für die Verbrauchsschätzung.
  */
 enum class AiModel(val id: String, val label: String, val input: Double, val output: Double, val cacheRead: Double) {
     Haiku("claude-haiku-5-5", "Haiku 5.5 · schnell", 0.10, 0.50, 0.01),
     Sonnet("claude-sonnet-5-5", "Sonnet 5.5 · gründlicher", 2.00, 10.00, 0.20),
     Opus("claude-opus-5-5", "Opus 5.5 · am stärksten", 4.00, 20.00, 0.20),
+    OpenAi("gpt-5.6-terra", "OpenAI · GPT-5.6 Terra", 2.00, 12.00, 0.20),
     ;
+
+    val isOpenAi get() = id.startsWith("gpt-")
 
     /** Geschätzte Kosten; neu in den Cache geschriebene Tokens kosten 1,25 × Eingabe. */
     fun cost(usage: AiUsage): Double =
@@ -28,13 +31,13 @@ object AiPrefs {
     private fun prefs(context: Context) = context.getSharedPreferences("ai", Context.MODE_PRIVATE)
     private fun secrets(context: Context) = SecretStore(context, "ai_secret", "heimdash_ai_key")
 
-    fun hasKey(context: Context) = secrets(context).load(KEY_ANTHROPIC) != null
+    fun hasKey(context: Context) = if (model(context).isOpenAi) !openAiKey(context).isNullOrBlank() else !key(context).isNullOrBlank()
     fun key(context: Context): String? = secrets(context).load(KEY_ANTHROPIC)
     fun setKey(context: Context, key: String?) {
         if (key == null) secrets(context).remove(KEY_ANTHROPIC) else secrets(context).save(key, KEY_ANTHROPIC)
     }
 
-    /** OpenAI-Schlüssel, bisher nur für die Cloud-Stimme. */
+    /** OpenAI-Schlüssel für KI, Cloud-Erkennung und Stimme. */
     fun openAiKey(context: Context): String? = secrets(context).load(KEY_OPENAI)
     fun setOpenAiKey(context: Context, key: String?) {
         if (key == null) secrets(context).remove(KEY_OPENAI) else secrets(context).save(key, KEY_OPENAI)
@@ -47,6 +50,9 @@ object AiPrefs {
     fun model(context: Context): AiModel =
         prefs(context).getString(KEY_MODEL, null)?.let { id -> AiModel.entries.firstOrNull { it.id == id } } ?: AiModel.Haiku
     fun setModel(context: Context, model: AiModel) = prefs(context).edit { putString(KEY_MODEL, model.id) }
+
+    fun webSearch(context: Context) = prefs(context).getBoolean("web_search", true)
+    fun setWebSearch(context: Context, on: Boolean) = prefs(context).edit { putBoolean("web_search", on) }
 
     /** Eine Antwort zählen; beim Monatswechsel beginnt die Zählung neu. */
     fun record(context: Context, model: AiModel, usage: AiUsage) {
@@ -67,11 +73,12 @@ object AiPrefs {
     /** Anbieter nach den Einstellungen, oder `null`, wenn die KI aus ist oder der Schlüssel fehlt. */
     fun provider(context: Context): AiProvider? {
         if (!enabled(context)) return null
-        val key = key(context) ?: return null
+        val model = model(context)
+        val key = (if (model.isOpenAi) openAiKey(context) else key(context))?.takeIf { it.isNotBlank() } ?: return null
         val id = "${model(context).id}|${key.hashCode()}"
         // Ein Client pro Schlüssel und Modell, damit Verbindungen wiederverwendet werden.
         cached?.let { (cachedId, provider) -> if (cachedId == id) return provider }
-        return AnthropicProvider(key, model(context).id).also { cached = id to it }
+        return (if (model.isOpenAi) OpenAiProvider(key, model.id) else AnthropicProvider(key, model.id)).also { cached = id to it }
     }
 
     @Volatile private var cached: Pair<String, AiProvider>? = null

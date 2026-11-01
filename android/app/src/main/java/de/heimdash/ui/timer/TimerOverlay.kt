@@ -162,9 +162,13 @@ private fun RingingBubble(entry: TimerEntry, timers: Timers, extra: Int, onOpen:
                 Icon(painterResource(R.drawable.ic_timer), null, tint = Color.Black, modifier = Modifier.size(32.dp))
             }
             Column {
-                Text(entry.name ?: "Timer", fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (entry.kind == de.heimdash.data.TimerKind.Timer) entry.name ?: "Timer" else entry.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    if (extra > 0) "Timer abgelaufen · $extra weitere" else "Timer abgelaufen",
+                    when (entry.kind) {
+                        de.heimdash.data.TimerKind.Alarm -> "Weckzeit erreicht"
+                        de.heimdash.data.TimerKind.Reminder -> "Jetzt erinnern"
+                        de.heimdash.data.TimerKind.Timer -> "Timer abgelaufen"
+                    } + if (extra > 0) " · $extra weitere" else "",
                     fontSize = 17.sp,
                     color = TimerOrange,
                 )

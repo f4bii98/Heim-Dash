@@ -128,6 +128,12 @@ object TimerAlarm {
         }
     }
 
+    /** Nach Neustart/Update sind AlarmManager-Einträge weg; aus den gespeicherten Endzeiten neu planen. */
+    fun restoreSchedule(context: Context) {
+        val saved = context.getSharedPreferences("timers", Context.MODE_PRIVATE).getString("state", null).orEmpty()
+        schedule(context, nextRestoredAlarm(TimerCodec.decode(saved).first, Instant.now()))
+    }
+
     /** Schaltet einen ausgegangenen Bildschirm kurz ein; danach hält die Activity ihn an. */
     @Suppress("DEPRECATION")
     private fun wake(context: Context) {
@@ -276,4 +282,20 @@ object AlarmSynth {
 
     /** Lautstärke nach [elapsedMs]: leise beginnen, in 20 Sekunden auf voll. */
     fun volumeAt(elapsedMs: Long): Float = (0.15f + 0.85f * elapsedMs / 20_000f).coerceIn(0.15f, 1f)
+}
+
+/** Überfälliges innerhalb der Nachklingelzeit sofort, sonst den nächsten zukünftigen Ablauf planen. */
+internal fun nextRestoredAlarm(entries: List<TimerEntry>, now: Instant): Instant? = entries.mapNotNull { entry ->
+    when {
+        entry.phase == TimerPhase.Paused -> null
+        entry.endsAt > now -> entry.endsAt
+        java.time.Duration.between(entry.endsAt, now) <= Timers.MissedLimit -> now.plusSeconds(1)
+        else -> null
+    }
+}.minOrNull()
+
+class TimerRestoreReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) TimerAlarm.restoreSchedule(context)
+    }
 }

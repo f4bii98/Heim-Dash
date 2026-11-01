@@ -13,11 +13,16 @@ import kotlinx.coroutines.flow.Flow
 class SelectedSpeechToText(
     private val android: SpeechToText,
     private val sherpa: SpeechToText,
+    private val cloud: SpeechToText = object : SpeechToText {
+        override suspend fun availability() = de.heimdash.assistant.SpeechAvailability.MissingCloudKey
+        override fun listen(): Flow<Hearing> = kotlinx.coroutines.flow.flowOf(Hearing.Error(de.heimdash.assistant.HearingError.CloudKeyMissing))
+    },
     private val engine: () -> SpeechEngine,
 ) : SpeechToText {
     private fun current() = when (engine()) {
         SpeechEngine.Android -> android
         SpeechEngine.HeimDash -> sherpa
+        SpeechEngine.OpenAi -> cloud
     }
 
     override suspend fun availability(): SpeechAvailability = current().availability()

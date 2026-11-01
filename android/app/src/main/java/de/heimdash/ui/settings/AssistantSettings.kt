@@ -41,9 +41,9 @@ import java.util.Locale
 internal fun AssistantSettings() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var hasKey by remember { mutableStateOf(AiPrefs.hasKey(context)) }
-    var enabled by remember { mutableStateOf(AiPrefs.enabled(context)) }
     var model by remember { mutableStateOf(AiPrefs.model(context)) }
+    var hasKey by remember(model) { mutableStateOf(AiPrefs.hasKey(context)) }
+    var enabled by remember { mutableStateOf(AiPrefs.enabled(context)) }
     var test by remember { mutableStateOf<TestResult?>(null) }
     var testJob by remember { mutableStateOf<Job?>(null) }
     // Nach einem Test hat sich der Verbrauch geändert.
@@ -72,10 +72,17 @@ internal fun AssistantSettings() {
         }
     }
 
+    RowSection("Modell", footnote = "Claude und OpenAI nutzen dieselben HeimDash-Aktionen. OpenAI verwendet denselben Schlüssel wie Cloud-Erkennung und Stimme.") {
+        val models = AiModel.entries
+        PickerRow("Modell", models.map { it.label }, models.indexOf(model), onSelect = {
+            model = models[it]
+            AiPrefs.setModel(context, model)
+        })
+    }
+
     RowSection(
         "KI-Assistent",
-        footnote = "Was HeimDash nicht selbst versteht, beantwortet Claude von Anthropic. Dabei geht nur der erkannte Text " +
-            "an Anthropic, keine Aufnahme, kein Bild und keine Gesichts- oder Stimmdaten. Abgerechnet wird über dein eigenes Konto.",
+        footnote = "Der gewählte KI-Anbieter erhält den erkannten Text und freigegebene Werkzeugdaten. Cloud-Spracherkennung und Stimme werden separat unter Sprache gewählt. Abgerechnet wird über dein eigenes API-Konto.",
     ) {
         ToggleRow("Fragen an die KI", enabled && hasKey, onChange = {
             enabled = it
@@ -83,9 +90,9 @@ internal fun AssistantSettings() {
         }, value = if (!hasKey) "Schlüssel fehlt" else null)
         RowDivider()
         if (hasKey) {
-            ValueRow("Anthropic-Schlüssel", "Gespeichert") {
+            ValueRow(if (model.isOpenAi) "OpenAI-Schlüssel" else "Anthropic-Schlüssel", "Gespeichert") {
                 PillButton(null, "Entfernen", onClick = {
-                    AiPrefs.setKey(context, null)
+                    if (model.isOpenAi) AiPrefs.setOpenAiKey(context, null) else AiPrefs.setKey(context, null)
                     hasKey = false
                     test = null
                 })
@@ -98,24 +105,21 @@ internal fun AssistantSettings() {
                 onClick = ::runTest,
             )
         } else {
-            KeyEntry(onSave = { key ->
-                AiPrefs.setKey(context, key)
+            KeyEntry(label = if (model.isOpenAi) "OpenAI-Schlüssel" else "Anthropic-Schlüssel", prefix = if (model.isOpenAi) "sk-" else "sk-ant-", onSave = { key ->
+                if (model.isOpenAi) AiPrefs.setOpenAiKey(context, key) else AiPrefs.setKey(context, key)
                 hasKey = true
                 runTest()
             })
         }
     }
 
-    RowSection("Modell", footnote = "Haiku antwortet am schnellsten und günstigsten. Die größeren Modelle verstehen mehr, kosten aber ein Vielfaches.") {
-        val models = AiModel.entries
-        PickerRow("Modell", models.map { it.label }, models.indexOf(model), onSelect = {
-            model = models[it]
-            AiPrefs.setModel(context, model)
-        })
+    var web by remember { mutableStateOf(AiPrefs.webSearch(context)) }
+    RowSection("Websuche", footnote = "Aktuelle Informationen mit Quellen. Suchanfragen gehen an den gewählten Anbieter; es können zusätzliche API-Kosten entstehen.") {
+        ToggleRow("Im Internet nachschlagen", web, { web = it; AiPrefs.setWebSearch(context, it) })
     }
 
     val month = remember(usageVersion) { AiPrefs.month(context) }
-    RowSection("Diesen Monat", footnote = "Geschätzt aus den von Anthropic gemeldeten Tokens. Maßgeblich ist die Abrechnung in deinem Anthropic-Konto.") {
+    RowSection("Diesen Monat", footnote = "Geschätzt aus den gemeldeten Text-Tokens beider Anbieter. Websuche, Cloud-Erkennung und Stimme sind nicht enthalten; maßgeblich ist die Anbieterabrechnung.") {
         ValueRow("Anfragen", month.requests.toString())
         RowDivider()
         ValueRow("Kosten", String.format(Locale.GERMANY, "ca. %.2f $", month.cost))

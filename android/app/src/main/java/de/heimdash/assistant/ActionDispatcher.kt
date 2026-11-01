@@ -9,6 +9,7 @@ import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
 import de.heimdash.data.LightColor
 import de.heimdash.data.NamedColor
+import de.heimdash.data.TimerKind
 import de.heimdash.data.TimerEntry
 import de.heimdash.data.TimerPhase
 import de.heimdash.data.clockText
@@ -113,9 +114,10 @@ class ActionDispatcher(private val home: HomeState) {
     }
 
     private val timers get() = home.timers
+    private val kitchenTimers get() = timers.entries.filter { it.kind == TimerKind.Timer }
 
     private fun startTimer(command: Command.StartTimer): Outcome {
-        val same = command.name?.let { timers.named(it) }.orEmpty()
+        val same = command.name?.let { timers.named(it).filter { e -> e.kind == TimerKind.Timer } }.orEmpty()
         if (same.isNotEmpty() && !command.replace) {
             val running = same.first()
             return Outcome.Confirm(
@@ -131,9 +133,9 @@ class ActionDispatcher(private val home: HomeState) {
     private fun queryTimer(command: Command.QueryTimer): Outcome {
         val now = Instant.now()
         val found = when {
-            command.id != null -> listOfNotNull(timers.get(command.id))
-            command.name != null -> timers.named(command.name)
-            else -> timers.entries.toList()
+            command.id != null -> listOfNotNull(timers.get(command.id)).filter { it.kind == TimerKind.Timer }
+            command.name != null -> timers.named(command.name).filter { it.kind == TimerKind.Timer }
+            else -> kitchenTimers
         }
         if (found.isEmpty()) {
             return if (command.name != null) Outcome.Failed("Kein ${command.name}-Timer")
@@ -177,8 +179,8 @@ class ActionDispatcher(private val home: HomeState) {
 
     private fun cancelTimer(command: Command.CancelTimer): Outcome {
         if (command.all) {
-            if (timers.entries.isEmpty()) return Outcome.Failed("Es läuft kein Timer")
-            timers.cancelAll()
+            if (kitchenTimers.isEmpty()) return Outcome.Failed("Es läuft kein Timer")
+            kitchenTimers.forEach { timers.cancel(it.id) }
             return Outcome.Done("Alle Timer beendet")
         }
         // „Stopp“, während es klingelt: alle klingelnden Timer verstummen.
@@ -197,9 +199,9 @@ class ActionDispatcher(private val home: HomeState) {
     }
 
     private fun candidates(name: String?, id: Long?): List<TimerEntry> = when {
-        id != null -> listOfNotNull(timers.get(id))
-        name != null -> timers.named(name)
-        else -> timers.entries.toList()
+        id != null -> listOfNotNull(timers.get(id)).filter { it.kind == TimerKind.Timer }
+        name != null -> timers.named(name).filter { it.kind == TimerKind.Timer }
+        else -> kitchenTimers
     }
 
     private fun choose(entries: List<TimerEntry>, choice: (TimerEntry) -> Command, all: Command? = null): Outcome {

@@ -6,6 +6,7 @@ import java.time.Duration
 import java.time.Instant
 
 enum class TimerPhase { Running, Paused, Ringing }
+enum class TimerKind { Timer, Alarm, Reminder }
 
 /**
  * Ein Küchentimer, unveränderlich; jede Aktion ersetzt ihn in [Timers.entries]. Gespeichert wird der Endzeitpunkt,
@@ -24,6 +25,7 @@ data class TimerEntry(
     val endsAt: Instant,
     /** Nur pausiert: Restzeit beim Anhalten. */
     val pausedRemaining: Duration = Duration.ZERO,
+    val kind: TimerKind = TimerKind.Timer,
 ) {
     /** Restzeit, nie negativ. */
     fun remaining(now: Instant): Duration = when (phase) {
@@ -37,7 +39,11 @@ data class TimerEntry(
         (remaining(now).toMillis().toFloat() / duration.toMillis().coerceAtLeast(1)).coerceIn(0f, 1f)
 
     /** „Pizza-Timer“ oder „Timer“, für Anzeige und Sprache. */
-    val title: String get() = name?.let { "$it-Timer" } ?: "Timer"
+    val title: String get() = when (kind) {
+        TimerKind.Timer -> name?.let { "$it-Timer" } ?: "Timer"
+        TimerKind.Alarm -> name?.let { "Wecker · $it" } ?: "Wecker"
+        TimerKind.Reminder -> name?.let { "Erinnerung · $it" } ?: "Erinnerung"
+    }
 }
 
 /** Ein zuletzt benutzter Timer zum erneuten Starten. */
@@ -76,7 +82,8 @@ class Timers(private val clock: () -> Instant = Instant::now) {
     val active get() = entries.filter { it.phase != TimerPhase.Ringing }
     val ringing get() = entries.filter { it.phase == TimerPhase.Ringing }
 
-    fun start(length: Duration, name: String? = null): TimerEntry {
+    fun start(length: Duration, name: String? = null, kind: TimerKind = TimerKind.Timer): TimerEntry {
+        require(!length.isNegative && !length.isZero) { "Zeitpunkt muss in der Zukunft liegen" }
         val clean = name?.trim()?.takeIf { it.isNotEmpty() }
         val entry = TimerEntry(
             id = (entries.maxOfOrNull { it.id } ?: 0) + 1,
@@ -85,9 +92,10 @@ class Timers(private val clock: () -> Instant = Instant::now) {
             duration = length,
             phase = TimerPhase.Running,
             endsAt = clock() + length,
+            kind = kind,
         )
         entries.add(entry)
-        remember(RecentTimer(clean, length))
+        if (kind == TimerKind.Timer) remember(RecentTimer(clean, length))
         persist()
         return entry
     }
@@ -190,7 +198,7 @@ object TimerCodec {
             appendLine(
                 listOf(
                     "T", e.id, e.phase.name, e.original.toMillis(), e.duration.toMillis(),
-                    e.endsAt.toEpochMilli(), e.pausedRemaining.toMillis(), clean(e.name),
+                    e.endsAt.toEpochMilli(), e.pausedRemaining.toMillis(), clean(e.name), e.kind.name,
                 ).joinToString("\t"),
             )
         }
@@ -212,6 +220,7 @@ object TimerCodec {
                         endsAt = Instant.ofEpochMilli(f[5].toLong()),
                         pausedRemaining = Duration.ofMillis(f[6].toLong()),
                         name = f.getOrNull(7)?.takeIf { it.isNotEmpty() },
+                        kind = f.getOrNull(8)?.let { runCatching { TimerKind.valueOf(it) }.getOrNull() } ?: TimerKind.Timer,
                     )
                     "R" -> recents += RecentTimer(f.getOrNull(2)?.takeIf { it.isNotEmpty() }, Duration.ofMillis(f[1].toLong()))
                 }

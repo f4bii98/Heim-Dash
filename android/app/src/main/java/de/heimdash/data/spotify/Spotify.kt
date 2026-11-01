@@ -257,6 +257,17 @@ object Spotify {
     fun seek(ms: Long) = command { c -> val target = ms.coerceIn(0, duration.coerceAtLeast(0)); c.seek(target); position = target }
     fun toggleShuffle() { val next = !shuffle; command { it.shuffle(next); shuffle = next } }
     fun toggleRepeat() { val next = !repeat; command { it.repeat(next); repeat = next } }
+    suspend fun setVolumeAndWait(percent: Int): Boolean {
+        val c = client ?: return false
+        val target = device ?: return false
+        if (!target.supportsVolume) return false
+        val expected = generation
+        c.volume(percent)
+        if (expected != generation) return false
+        device = device?.copy(volume = percent)
+        return true
+    }
+
     fun setVolume(percent: Int) = command { it.volume(percent); device = device?.copy(volume = percent) }
     fun transfer(target: SpotifyDevice) = command { c -> c.transfer(target.id, play = true); device = target.copy(active = true); playing = true }
 

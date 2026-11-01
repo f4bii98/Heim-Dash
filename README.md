@@ -128,11 +128,15 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 | ✅ Funktioniert | 🚧 In Arbeit |
 | --- | --- |
 | Faces, App-Raster, Gesten & Animationen | Kamerastreams & Türklingel |
-| Home Assistant: Live-Status, Räume, Szenen | Sprachsteuerung & KI-Assistent |
+| Home Assistant: Live-Status, Räume, Szenen | |
 | Licht, Schalter, Heizung, Rollläden, Schlösser, Lüfter, Media-Player | Kiosk-Modus mit PIN-Schutz |
 | YouTube Music & Spotify | |
-| Kalender (nur lesen) & Android-Widgets | |
+| Kalender lesen und per KI Termine erstellen & Android-Widgets | |
+| Sprachsteuerung mit Claude/OpenAI, Websuche und optionaler Cloud-Erkennung | |
+| Timer, einmalige Wecker und Erinnerungen | |
 | Wetter aus Home Assistant oder Open-Meteo | |
+
+Einrichtung, Sprachbeispiele und Grenzen der neuen Funktionen: [Sprachsteuerung und Cloud-Erkennung](docs/ASSISTANT-CONTROLS.md).
 
 > ⚠️ HeimDash schickt Befehle direkt an Home Assistant – eine zusätzliche Sicherheitsabfrage (z. B. für Türschlösser) gibt es noch nicht.
 

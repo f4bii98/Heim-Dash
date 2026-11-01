@@ -303,7 +303,7 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
                     )
                 }
             is AssistantState.Unavailable -> if (s.canDownload) assistant.downloadLanguage()
-            is AssistantState.Listening, is AssistantState.Working, is AssistantState.Choose -> Unit
+            is AssistantState.Listening, is AssistantState.Working, is AssistantState.Choose, is AssistantState.Permission -> Unit
             else -> assistant.start(micAllowed())
         }
     }
@@ -325,6 +325,7 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
             onTap = ::onTap,
             onTouch = { touched = SystemClock.uptimeMillis() },
             onChoose = assistant::choose,
+            onApprove = assistant::approveTool,
             onCancel = onClose,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -366,7 +367,7 @@ private fun AssistantState.mood(): Mood = when (this) {
     // Denken: gedämpft, langsames Kreisen und Atmen.
     is AssistantState.Working -> Mood(energy = 0.7f, breath = 1f, speed = 0.45f)
     is AssistantState.Done, is AssistantState.Answer -> Mood(energy = 0.6f, breath = 0.25f, speed = 0.6f)
-    is AssistantState.Choose -> Mood(energy = 0.6f, breath = 0.5f, speed = 0.4f)
+    is AssistantState.Choose, is AssistantState.Permission -> Mood(energy = 0.6f, breath = 0.5f, speed = 0.4f)
     is AssistantState.NotUnderstood, is AssistantState.Failed -> Mood(energy = 0.8f, breath = 0.3f, speed = 0.4f, warn = 1f)
     else -> Mood(energy = 0.35f, breath = 0.4f, speed = 0.5f)
 }
@@ -499,6 +500,7 @@ internal fun AssistantState.lines(): Pair<String, String> {
             if (partial.isEmpty()) "Ich höre zu …" to "Zum Beispiel „Licht im Wohnzimmer an“" else partial to "Ich höre zu …"
         is AssistantState.Working -> transcript to "Einen Moment …"
         is AssistantState.Done -> text to quoted(transcript)!!
+        is AssistantState.Permission -> question to quoted(transcript)!!
         is AssistantState.Choose -> question to quoted(transcript)!!
         is AssistantState.NotUnderstood -> "Das kann ich noch nicht" to quoted(transcript)!!
         is AssistantState.Answer -> text to quoted(transcript)!!
@@ -536,6 +538,7 @@ private fun VoiceCapsule(
     /** Jede Berührung der Kapsel, auch Scrollen. */
     onTouch: () -> Unit,
     onChoose: (Interpretation.Option) -> Unit,
+    onApprove: (Boolean) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier,
 ) {
@@ -611,6 +614,22 @@ private fun VoiceCapsule(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 state.actions.forEach { ActionTag(it) }
+            }
+        }
+        if (state is AssistantState.Answer && state.sources.isNotEmpty()) {
+            val context = LocalContext.current
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                state.sources.forEach { source ->
+                    Chip(source.title, primary = false) {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }
+                }
+            }
+        }
+        if (state is AssistantState.Permission) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Chip("Erlauben", primary = true) { onApprove(true) }
+                Chip("Abbrechen", primary = false) { onApprove(false) }
             }
         }
         if (state is AssistantState.Choose) {

@@ -183,6 +183,69 @@ object Calendars {
         return events.sortedWith(compareBy({ !it.allDay }, { it.start }))
     }
 
+    /** Für die KI zählen erkannte Identität und Freigaben, niemals nur das zuletzt angezeigte Profil. */
+    fun assistantSources(profileId: String?): List<CalendarSource> {
+        if (!live) return emptyList()
+        return ((if (device?.granted() == true) accounts.flatMap { it.calendars } else emptyList()) + haCalendars).filter { source ->
+            isShown(source) && owners[source.id].let { owner -> owner == null || profileId != null && owner == profileId }
+        }
+    }
+
+    /** Wartet auf Home Assistant; ein noch ladender Monatscache darf nicht „keine Termine“ ergeben. */
+    suspend fun assistantEvents(from: LocalDate, to: LocalDate, profileId: String?): List<CalEvent> {
+        val sources = assistantSources(profileId)
+        val allowed = sources.map { it.id }.toSet()
+        val events = mutableListOf<CalEvent>()
+        var day = from
+        while (day <= to) {
+            events += device?.eventsOn(day).orEmpty().filter { it.calendar.id in allowed }
+            day = day.plusDays(1)
+        }
+        val remote = sources.filter { it.id.startsWith("ha:") }
+        if (remote.isNotEmpty()) {
+            val zone = ZoneId.systemDefault()
+            val result = HomeAssistant.calendarEvents(remote.map { it.id.removePrefix("ha:") }, from.atStartOfDay(zone).toOffsetDateTime(), to.plusDays(1).atStartOfDay(zone).toOffsetDateTime())
+            for (source in remote) {
+                val rows = result[source.id.removePrefix("ha:")] ?: error("Kalender nicht geladen")
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    val startText = row.getString("start")
+                    val endText = row.getString("end")
+                    val allDay = startText.length == 10
+                    fun parse(t: String) = if (t.length == 10) LocalDate.parse(t).atStartOfDay() else
+                        runCatching { OffsetDateTime.parse(t).atZoneSameInstant(zone).toLocalDateTime() }.getOrElse { LocalDateTime.parse(t) }
+                    val begin = parse(startText)
+                    val end = parse(endText)
+                    val byDay = HashMap<LocalDate, MutableList<CalEvent>>()
+                    var month = YearMonth.from(from)
+                    while (month <= YearMonth.from(to)) {
+                        addSpanning(byDay, month, row.optString("summary", "(Ohne Titel)"), source, begin, end, allDay)
+                        month = month.plusMonths(1)
+                    }
+                    events += byDay.filterKeys { it >= from && it <= to }.values.flatten()
+                }
+            }
+        }
+        return events.sortedWith(compareBy({ it.date }, { it.start }))
+    }
+
+    suspend fun assistantCreate(context: Context, source: CalendarSource, title: String, start: LocalDateTime, end: LocalDateTime) {
+        if (source.id.startsWith("ha:")) {
+            HomeAssistant.createCalendarEvent(source.id.removePrefix("ha:"), title, start, end)
+        } else {
+            check(ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED)
+            val values = android.content.ContentValues().apply {
+                put(CalendarContract.Events.CALENDAR_ID, source.id.removePrefix("android:").toLong())
+                put(CalendarContract.Events.TITLE, title)
+                put(CalendarContract.Events.DTSTART, start.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                put(CalendarContract.Events.DTEND, end.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                put(CalendarContract.Events.EVENT_TIMEZONE, ZoneId.systemDefault().id)
+            }
+            checkNotNull(context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values))
+        }
+        refresh()
+    }
+
     /** Die nächsten Termine ab jetzt, höchstens [count], gesucht über die nächsten zwei Wochen. */
     fun upcoming(now: LocalDateTime, count: Int): List<CalEvent> {
         if (!live) {

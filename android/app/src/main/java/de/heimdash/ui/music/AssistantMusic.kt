@@ -8,6 +8,25 @@ import de.heimdash.data.MusicServices
  * zuletzt gültige ([MusicServices.active]).
  */
 object AssistantMusic : MusicControl {
+    private var appContext: android.content.Context? = null
+    fun init(context: android.content.Context) { appContext = context.applicationContext }
+
+    override val volume: Int?
+        get() = if (source?.service == de.heimdash.data.MusicService.Spotify) de.heimdash.data.spotify.Spotify.device?.volume
+        else appContext?.let { context ->
+            val audio = context.getSystemService(android.media.AudioManager::class.java)
+            audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) * 100 / audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        }
+
+    override suspend fun setVolume(percent: Int): Boolean {
+        if (source?.service == de.heimdash.data.MusicService.Spotify) return de.heimdash.data.spotify.Spotify.setVolumeAndWait(percent)
+        val audio = appContext?.getSystemService(android.media.AudioManager::class.java) ?: return false
+        if (audio.isVolumeFixed) return false
+        val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, kotlin.math.round(max * percent / 100f).toInt(), 0)
+        return true
+    }
+
     private val source get() = MusicServices.active?.let(MusicSource::of)
 
     override val available get() = source != null

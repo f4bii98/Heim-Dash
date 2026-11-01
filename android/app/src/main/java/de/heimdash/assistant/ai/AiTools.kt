@@ -5,6 +5,7 @@ import de.heimdash.assistant.Outcome
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.data.Device
+import de.heimdash.data.EntityAccess
 import de.heimdash.data.DeviceKind
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
@@ -28,6 +29,8 @@ interface MusicControl {
     fun resume()
     fun next()
     fun previous()
+    val volume: Int? get() = null
+    suspend fun setVolume(percent: Int): Boolean = false
     /** Sucht [query] und spielt den besten Treffer; liefert, was jetzt läuft, oder `null` ohne Treffer. */
     suspend fun play(query: String): String?
 }
@@ -38,11 +41,12 @@ sealed interface ToolOutcome {
     data class Result(val content: String, val isError: Boolean = false, val shown: String? = null) : ToolOutcome
     /** Erst der Mensch muss wählen (Timer ersetzen, welcher Timer); die KI-Runde endet mit Auswahl-Chips. */
     data class Ask(val question: String, val options: List<Interpretation.Option>) : ToolOutcome
+    data class Consent(val question: String, val proceed: suspend () -> Result) : ToolOutcome
 }
 
 /**
- * Werkzeuge der KI. Alle schreibenden Aufrufe werden zu denselben [Command]s wie lokale Sprachbefehle und laufen
- * über den [ActionDispatcher]: gleiche Freigaben, keine Schlösser, Erfolg erst nach Bestätigung. Ziele kommen als
+ * Werkzeuge der KI. Licht und Timer verwenden den [ActionDispatcher], zusätzliche Steuerungen die geprüften
+ * Schnittstellen von [HomeState]: gleiche Freigaben, keine Schlösser, Erfolg erst nach Bestätigung. Ziele kommen als
  * IDs aus dem [catalog] und werden gegen [HomeState] geprüft; erfundene IDs gehen als Fehler zurück.
  */
 class AiToolbox(
@@ -59,6 +63,7 @@ class AiToolbox(
      * als [openApp] auf Wunsch schließt sie sich nach einer Weile ohne Bedienung wieder.
      */
     private val showApp: (String) -> Unit = {},
+    private val extra: AssistantExtensions? = null,
 ) {
     val tools: List<AiTool> = buildList {
         add(AiTool("get_home", "Aktueller Zustand aller Geräte (an/aus, Helligkeit, Schlösser, Rollläden, Temperaturen). Vor Antworten auf Fragen zum Zustand aufrufen."))
@@ -83,6 +88,19 @@ class AiToolbox(
                 ),
             ),
         )
+        val targets = mapOf(
+            "device_ids" to mapOf<String, Any>("type" to "array", "items" to mapOf("type" to "string")),
+            "room_ids" to mapOf<String, Any>("type" to "array", "items" to mapOf("type" to "string")),
+        )
+        add(AiTool("set_climate", "Heizung: Zieltemperatur in Celsius (5–30) und/oder Modus off, heat, auto, cool. Geräte oder Räume aus dem Katalog. Ohne Ziel gilt nur der Raum des Tablets.", targets + mapOf(
+            "temperature" to mapOf("type" to "number"),
+            "mode" to mapOf("type" to "string", "enum" to listOf("off", "heat", "auto", "cool", "heat_cool", "dry", "fan_only")),
+        )))
+        add(AiTool("set_covers", "Rollläden öffnen, schließen, stoppen oder auf Öffnungsgrad setzen: 0 geschlossen, 100 offen. Geräte oder Räume aus dem Katalog.", targets + mapOf(
+            "action" to mapOf("type" to "string", "enum" to listOf("open", "close", "stop", "position")),
+            "position" to mapOf("type" to "integer", "minimum" to 0, "maximum" to 100),
+        ), listOf("action")))
+        extra?.tools?.let { addAll(it) }
         add(
             AiTool(
                 "activate_scene", "Eine Szene aus dem Katalog aktivieren.",
@@ -113,10 +131,12 @@ class AiToolbox(
         if (music != null) add(
             AiTool(
                 "music",
-                "Musik auf dem Tablet bzw. über den verbundenen Dienst: abspielen (mit query: Titel, Interpret, Album, Playlist oder Stimmung), pausieren, fortsetzen, weiter, zurück oder abfragen, was läuft.",
+                "Musik auf dem Tablet bzw. über den verbundenen Dienst: abspielen (mit query: Titel, Interpret, Album, Playlist oder Stimmung), pausieren, fortsetzen, weiter, zurück, abfragen, was läuft, oder Lautstärke (volume) setzen.",
                 properties = mapOf(
-                    "action" to mapOf("type" to "string", "enum" to listOf("play", "pause", "resume", "next", "previous", "status")),
+                    "action" to mapOf("type" to "string", "enum" to listOf("play", "pause", "resume", "next", "previous", "status", "volume")),
                     "query" to mapOf("type" to "string", "description" to "Suchbegriff, nur bei play"),
+                    "percent" to mapOf("type" to "integer", "minimum" to 0, "maximum" to 100),
+                    "change" to mapOf("type" to "integer", "description" to "Relative Lautstärkeänderung in Prozentpunkten"),
                 ),
                 required = listOf("action"),
             ),
@@ -149,6 +169,7 @@ class AiToolbox(
             appendLine("Szenen:")
             home.scenes.sortedBy { it.id }.forEach { appendLine("  - ${it.name} [${it.id}]${aliases(it.aliases)}") }
         }
+        extra?.catalog()?.let { appendLine(it) }
     }.trimEnd()
 
     private fun deviceLine(d: Device) = "${d.name} [${d.id}], ${kindLabel(d.kind)}${colorLabel(d)}${aliases(d.aliases)}"
@@ -164,6 +185,8 @@ class AiToolbox(
     /** Führt einen Aufruf aus; [run] ist der Dispatcher des laufenden Gesprächs (mit eigener Anfrage-ID). */
     suspend fun execute(call: AiEvent.ToolCall, run: suspend (Command) -> Outcome): ToolOutcome = when (call.name) {
         "get_home" -> ToolOutcome.Result(state())
+        "set_climate" -> controlHome(call.input, DeviceKind.Climate)
+        "set_covers" -> controlHome(call.input, DeviceKind.Blinds)
         "set_lights" -> lights(call.input).then(run)
         "activate_scene" -> {
             val id = call.input.optString("scene_id")
@@ -181,7 +204,7 @@ class AiToolbox(
                 ToolOutcome.Result("${apps.getValue(app)} ist geöffnet.", shown = "${apps.getValue(app)} geöffnet")
             }
         }
-        else -> error("Unbekanntes Werkzeug „${call.name}“.")
+        else -> extra?.execute(call) ?: error("Unbekanntes Werkzeug „${call.name}“.")
     }
 
     private fun error(text: String) = ToolOutcome.Result(text, isError = true)
@@ -277,6 +300,41 @@ class AiToolbox(
 
     private fun names(devices: List<Device>) = devices.joinToString(", ") { "${it.name} (${home.roomName(it.roomId)})" }
 
+    private suspend fun controlHome(input: JSONObject, kind: DeviceKind): ToolOutcome {
+        val ids = input.optJSONArray("device_ids")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        val rooms = input.optJSONArray("room_ids")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        if (ids.any { home.device(it)?.kind != kind }) return error("Unbekanntes Gerät oder falscher Gerätetyp")
+        if (rooms.any { id -> home.rooms.none { it.id == id } }) return error("Unbekannter Raum")
+        val targets = when {
+            ids.isNotEmpty() -> ids
+            rooms.isNotEmpty() -> home.devices.filter { it.kind == kind && it.roomId in rooms }.map { it.id }
+            else -> home.devices.filter { it.kind == kind && it.roomId == hereRoomId() }.map { it.id }
+        }.distinct()
+        if (targets.isEmpty()) return error("Kein passendes Gerät gefunden. Bitte Raum oder Gerät nennen.")
+        if (home.remote != null && targets.any { !EntityAccess.isAllowed(it) }) return error("Für dieses Tablet nicht freigegeben")
+        return try {
+            if (kind == DeviceKind.Climate) {
+                val temperature = if (input.has("temperature")) input.optDouble("temperature", Double.NaN).toFloat() else null
+                val mode = input.optString("mode").ifBlank { null }
+                if (temperature == null && mode == null) return error("Temperatur oder Heizmodus fehlt")
+                if (temperature != null && (!temperature.isFinite() || temperature !in 5f..30f)) return error("Temperatur muss zwischen 5 und 30 Grad liegen")
+                if (mode != null && mode !in setOf("off", "heat", "cool", "auto", "heat_cool", "dry", "fan_only")) return error("Unbekannter Heizmodus")
+                home.controlClimate(targets, temperature, mode)
+            } else {
+                val action = input.optString("action")
+                val position = if (input.has("position")) input.optInt("position", -1) else null
+                if (action !in setOf("open", "close", "stop", "position")) return error("Unbekannte Rollladenaktion")
+                if (action == "position" && (position == null || position !in 0..100)) return error("Öffnungsgrad muss zwischen 0 und 100 liegen")
+                home.controlCovers(targets, action, position)
+            }
+            val shown = targets.mapNotNull(home::device).joinToString(" · ") {
+                "${home.roomName(it.roomId)} ${it.name}: " + if (kind == DeviceKind.Blinds && input.optString("action") == "stop") "gestoppt" else it.statusText()
+            }
+            ToolOutcome.Result("Ausgeführt: $shown", shown = shown)
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { error("Home Assistant hat die Aktion abgelehnt oder nicht bestätigt. Möglicherweise wurde ein Teil bereits ausgeführt; Zustand erneut abfragen.") }
+    }
+
     private fun timer(input: JSONObject): Parsed {
         val name = input.optString("name").trim().ifEmpty { null }
         return when (input.optString("action")) {
@@ -312,6 +370,25 @@ class AiToolbox(
             "resume" -> if (status == null) error("Es ist nichts geladen; mit play und query starten.") else { music.resume(); ToolOutcome.Result("Wiedergabe läuft.", shown = "Musik läuft") }
             "next" -> if (status == null) error("Es läuft keine Musik.") else { music.next(); ToolOutcome.Result("Nächster Titel.", shown = "Nächster Titel") }
             "previous" -> if (status == null) error("Es läuft keine Musik.") else { music.previous(); ToolOutcome.Result("Vorheriger Titel.", shown = "Vorheriger Titel") }
+            "volume" -> {
+                if (input.has("percent") && input.has("change")) return error("Nur percent oder change angeben")
+                val percent = when {
+                    input.has("percent") -> input.optInt("percent", -1)
+                    input.has("change") -> {
+                        val current = music.volume ?: return error("Aktuelle Lautstärke nicht verfügbar. Absoluten Prozentwert nennen.")
+                        val delta = input.optInt("change", 0)
+                        if (delta !in -100..100) return error("Änderung muss zwischen -100 und 100 liegen")
+                        (current + delta).coerceIn(0, 100)
+                    }
+                    else -> return ToolOutcome.Result(music.volume?.let { "Lautstärke: $it Prozent" } ?: "Lautstärke nicht verfügbar")
+                }
+                if (percent !in 0..100) return error("Lautstärke muss zwischen 0 und 100 liegen")
+                try {
+                    if (music.setVolume(percent)) ToolOutcome.Result("Lautstärke auf $percent Prozent gesetzt.", shown = "Lautstärke · $percent %")
+                    else error("Das aktive Ausgabegerät unterstützt keine Lautstärkesteuerung")
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { error("Lautstärke konnte nicht gesetzt werden") }
+            }
             "status" -> ToolOutcome.Result(status ?: "Es läuft keine Musik.")
             else -> error("action muss play, pause, resume, next, previous oder status sein.")
         }

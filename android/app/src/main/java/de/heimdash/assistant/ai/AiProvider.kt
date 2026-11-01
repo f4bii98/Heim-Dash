@@ -22,6 +22,7 @@ data class AiRequest(
     val tools: List<AiTool> = emptyList(),
     /** Räume, Geräte und Szenen mit IDs; ändert sich selten. */
     val catalog: String? = null,
+    val webSearch: Boolean = false,
 )
 
 /** Ein Schritt des Gesprächs. Der Verlauf wird nur angehängt, nie nachträglich verändert. */
@@ -43,7 +44,9 @@ data class AiTool(
 data class AiToolResult(val id: String, val content: String, val isError: Boolean = false)
 
 sealed interface AiEvent {
+    data object Progress : AiEvent
     data class Text(val delta: String) : AiEvent
+    data class Source(val source: AiSource) : AiEvent
     data class ToolCall(val id: String, val name: String, val input: JSONObject) : AiEvent
     /** [reply]: die vollständige Antwort für den Verlauf ([AiTurn.Reply]). */
     data class Finished(val stop: AiStop, val usage: AiUsage, val reply: Any? = null) : AiEvent
@@ -53,6 +56,7 @@ enum class AiStop {
     Done,
     /** Die KI will Werkzeuge benutzen; ihre Aufrufe kamen als [AiEvent.ToolCall]. */
     ToolUse,
+    Continue,
     /** Antwort am Längenlimit abgeschnitten. */
     Truncated,
     /** Die KI lehnt die Anfrage ab. */
@@ -75,3 +79,10 @@ class AiException(val kind: Kind, cause: Throwable? = null) : Exception(kind.nam
         Other("Die KI hat nicht geantwortet"),
     }
 }
+
+data class AiSource(val title: String, val url: String)
+internal fun aiSource(title: String, url: String): AiSource? = runCatching {
+    val uri = java.net.URI(url)
+    if (uri.scheme !in setOf("http", "https") || uri.host.isNullOrBlank()) null
+    else AiSource(title.ifBlank { uri.host }, url)
+}.getOrNull()

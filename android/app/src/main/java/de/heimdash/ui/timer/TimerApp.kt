@@ -185,7 +185,7 @@ private fun ActiveRow(entry: TimerEntry, timers: Timers, clock: State<Long>, mod
                 TextStyle(fontFamily = InterDisplay, fontSize = 40.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum", color = Color.White),
             )
             Text(
-                entry.name ?: "Timer",
+                if (entry.kind == de.heimdash.data.TimerKind.Timer) entry.name ?: "Timer" else entry.title,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TimerOrange,

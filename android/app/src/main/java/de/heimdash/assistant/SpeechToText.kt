@@ -28,6 +28,8 @@ import kotlin.coroutines.resume
 /** Was die Spracherkennung während einer Aufnahme meldet. */
 sealed interface Hearing {
     /** Mikrofon offen, es darf gesprochen werden. */
+    data object SpeechStarted : Hearing
+    data object Recognizing : Hearing
     data object Ready : Hearing
     /** Lautstärke 0..1, für die pulsierende Kugel. */
     data class Level(val value: Float) : Hearing
@@ -45,10 +47,13 @@ enum class HearingError {
     NoPermission,
     Busy,
     Other,
+    CloudKeyMissing,
+    CloudFailed,
 }
 
 /** Ob die Erkennung auf diesem Gerät offline Deutsch kann. */
 sealed interface SpeechAvailability {
+    data object MissingCloudKey : SpeechAvailability
     data object Ready : SpeechAvailability
     /** Unterstützt, aber das Sprachpaket fehlt; [SpeechToText.download] lädt es. */
     data object NeedsDownload : SpeechAvailability

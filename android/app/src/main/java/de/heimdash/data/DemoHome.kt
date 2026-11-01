@@ -84,6 +84,13 @@ interface HomeRemote {
      * zu warten. [level] 0 schaltet aus. Gedrosselt wird vorher (siehe [CommandThrottle]).
      */
     fun sendLights(ids: List<String>, level: Int? = null, color: LightColor? = null) = Unit
+
+    suspend fun controlClimate(ids: List<String>, temperature: Float?, mode: String?) {
+        throw UnsupportedOperationException("Heizungssteuerung nicht verfügbar")
+    }
+    suspend fun controlCovers(ids: List<String>, action: String, position: Int?) {
+        throw UnsupportedOperationException("Rollladensteuerung nicht verfügbar")
+    }
 }
 
 /** Geräte, deren An/Aus nach einem Befehl gehalten wird, bis Home Assistant es bestätigt. */
@@ -262,6 +269,22 @@ class HomeState {
             pending.clear(lights)
             throw e
         }
+    }
+
+    suspend fun controlClimate(ids: List<String>, temperature: Float?, mode: String?) {
+        require(ids.isNotEmpty() && ids.all { device(it)?.kind == DeviceKind.Climate })
+        require(temperature == null || temperature.isFinite() && temperature in 5f..30f)
+        remote?.controlClimate(ids, temperature, mode)
+        ids.forEach { id -> update(id) { it.copy(target = temperature ?: it.target, isOn = mode?.let { m -> m != "off" } ?: it.isOn) } }
+    }
+
+    suspend fun controlCovers(ids: List<String>, action: String, position: Int?) {
+        require(ids.isNotEmpty() && ids.all { device(it)?.kind == DeviceKind.Blinds })
+        require(action in setOf("open", "close", "stop", "position"))
+        require(action != "position" || position != null && position in 0..100)
+        remote?.controlCovers(ids, action, position)
+        val level = when (action) { "open" -> 100; "close" -> 0; "position" -> position; else -> null }
+        if (level != null) ids.forEach { id -> update(id) { it.copy(level = level, isOn = level > 0) } }
     }
 
     /** Wie [activate], wartet bei Home Assistant aber auf die Bestätigung. */

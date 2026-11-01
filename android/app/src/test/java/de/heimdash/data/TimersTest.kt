@@ -125,6 +125,32 @@ class TimersTest {
         assertEquals(1, t.recents.count { it == RecentTimer(null, Duration.ofMinutes(8)) })
     }
 
+    @Test fun scheduledAlertsSurviveRestartAndOldTimerStorageStillLoads() {
+        val storage = MemoryStorage()
+        val t = timers().apply { attach(storage) }
+        t.start(Duration.ofHours(19), "Frühdienst", TimerKind.Alarm)
+        t.start(Duration.ofHours(2), "Wäsche", TimerKind.Reminder)
+        later(3600)
+        val restored = timers().apply { attach(storage) }
+        assertEquals(listOf(TimerKind.Alarm, TimerKind.Reminder), restored.entries.map { it.kind })
+        assertEquals(Duration.ofHours(18), restored.entries.first().remaining(now))
+        assertTrue(restored.recents.isEmpty())
+        val legacy = "T\t1\tRunning\t60000\t60000\t${now.plusSeconds(60).toEpochMilli()}\t0\tTee"
+        assertEquals(TimerKind.Timer, TimerCodec.decode(legacy).first.single().kind)
+    }
+
+    @Test fun rebootRestoresNextAlarmWithoutRevivingOldOrPausedOnes() {
+        val t = timers()
+        val future = t.start(Duration.ofHours(2), "Wecker", TimerKind.Alarm)
+        val paused = t.start(Duration.ofMinutes(5))
+        t.pause(paused.id)
+        assertEquals(future.endsAt, nextRestoredAlarm(t.entries, now))
+        later(2 * 3600 + 60)
+        assertEquals(now.plusSeconds(1), nextRestoredAlarm(t.entries, now))
+        later(20 * 60)
+        assertNull(nextRestoredAlarm(t.entries, now))
+    }
+
     @Test fun codecIgnoresBrokenLines() {
         val (entries, recents) = TimerCodec.decode("T\tkaputt\nR\t60000\tTee\nX\n")
         assertTrue(entries.isEmpty())

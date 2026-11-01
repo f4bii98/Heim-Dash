@@ -13,11 +13,13 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Ab Android 17 nötig, um Geräte im Heimnetz zu erreichen und Home Assistant per mDNS zu finden -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
 
     <!-- Termine aus den Kalendern, die Android synchronisiert (siehe data/DeviceCalendar.kt) -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
 
     <!-- Ungefährer Standort für das Wetter von Open-Meteo (siehe data/WeatherService.kt) -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -91,6 +93,12 @@
         </service>
 
         <receiver android:name=".data.InstallResultReceiver" android:exported="false" />
+        <receiver android:name=".data.TimerRestoreReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <!-- Kiosk-Modus, sobald HeimDash per ADB Device Owner ist (siehe data/Kiosk.kt, docs/KIOSK.md) -->
         <receiver

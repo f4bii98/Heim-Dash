@@ -287,9 +287,10 @@ private fun HeimDashContent(homePresses: Int) {
         app?.let { appFromAssistant = AssistantAppRequest(it, behindAnswer = true) }
     }
     val assistant = remember {
+        AssistantMusic.init(appContext)
         AssistantCoordinator(
             home,
-            SelectedSpeechToText(AndroidSpeechToText(appContext), SherpaSpeechToText.of(appContext), engine = { VoicePrefs.speech(appContext).engine }),
+            SelectedSpeechToText(AndroidSpeechToText(appContext), SherpaSpeechToText.of(appContext), engine = { VoicePrefs.speech(appContext).engine }, cloud = de.heimdash.assistant.stt.OpenAiSpeechToText { AiPrefs.openAiKey(appContext) }),
             scope,
             hereRoomId = { VoicePrefs.hereRoom(appContext) },
             output = AndroidVoiceOutput(
@@ -310,12 +311,15 @@ private fun HeimDashContent(homePresses: Int) {
                             hereRoomId = { VoicePrefs.hereRoom(appContext) },
                             weather = { place -> if (place == null) WeatherService.current(LocalDateTime.now()).also { WeatherService.endVisit() } else WeatherService.lookup(place) },
                             music = AssistantMusic,
+                            extra = de.heimdash.assistant.ai.AssistantExtensions(home,
+                                calendar = de.heimdash.assistant.ai.DeviceAssistantCalendar(appContext, (who as? ConversationIdentity.Identified)?.profileId)),
                             apps = AssistantApps.associate { it.name.lowercase() to it.label },
                             openApp = { key -> appFromAssistant = AssistantApps.firstOrNull { it.name.lowercase() == key }?.let { AssistantAppRequest(it) } },
                             showApp = { key -> showBehindVoice(AssistantApps.firstOrNull { it.name.lowercase() == key }) },
                         ),
                         speaker = { (who as? ConversationIdentity.Identified)?.let { ProfileStore.of(appContext).byId(it.profileId)?.displayName } },
                         onUsage = { AiPrefs.record(appContext, model, it) },
+                        webSearch = AiPrefs.webSearch(appContext),
                     )
                 }
             },

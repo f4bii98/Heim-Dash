@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import de.heimdash.assistant.ai.AiPrefs
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.AssistantState
 import de.heimdash.assistant.FeedbackMode
@@ -78,7 +79,11 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
 
     RowSection(
         "Sprachsteuerung",
-        footnote = if (speech.engine == SpeechEngine.HeimDash) "${speech.model.description} Modell: ${speech.model.license}. Audio bleibt auf dem Gerät." else null,
+        footnote = when (speech.engine) {
+            SpeechEngine.HeimDash -> "${speech.model.description} Modell: ${speech.model.license}. Audio bleibt auf dem Gerät."
+            SpeechEngine.OpenAi -> "Nach dem Aktivieren wird deine Sprachaufnahme an OpenAI übertragen. Benötigt Internet und API-Guthaben. Das Wakeword bleibt lokal."
+            SpeechEngine.Android -> null
+        },
     ) {
         val mic = remember(checks) { micAllowed() }
         ValueRow("Mikrofon", if (mic) null else "Nicht erlaubt", error = !mic) {
@@ -104,6 +109,8 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
         RowDivider()
         if (speech.engine == SpeechEngine.HeimDash) {
             SherpaModelRows(sherpa, speech.model, onModel = { updateSpeech(speech.copy(model = it)) })
+        } else if (speech.engine == SpeechEngine.OpenAi) {
+            OpenAiSpeechRows()
         } else {
             AndroidSpeechRow(availability, onDownload = assistant::downloadLanguage)
         }
@@ -156,6 +163,7 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
 private fun AndroidSpeechRow(availability: SpeechAvailability?, onDownload: () -> Unit) {
     val (text, ok) = when (availability) {
         null -> "Wird geprüft …" to null
+        SpeechAvailability.MissingCloudKey -> "OpenAI-Schlüssel fehlt" to false
         SpeechAvailability.Ready -> "Deutsch, offline" to true
         SpeechAvailability.NeedsDownload -> "Sprachpaket fehlt" to false
         SpeechAvailability.Unsupported -> "Nicht verfügbar" to false
@@ -219,6 +227,22 @@ internal fun StatusRow(title: String, value: String, ok: Boolean?, action: @Comp
             true -> CheckBadge(size = 26.dp)
             false -> action()
             null -> Unit
+        }
+    }
+}
+
+@Composable
+private fun OpenAiSpeechRows() {
+    val context = LocalContext.current
+    var hasKey by remember { mutableStateOf(!AiPrefs.openAiKey(context).isNullOrBlank()) }
+    if (!hasKey) {
+        KeyEntry(label = "OpenAI-Schlüssel", prefix = "sk-", onSave = {
+            AiPrefs.setOpenAiKey(context, it)
+            hasKey = true
+        })
+    } else {
+        ValueRow("OpenAI-Schlüssel", "Gespeichert · auch für Stimme und KI") {
+            PillButton(null, "Entfernen", onClick = { AiPrefs.setOpenAiKey(context, null); hasKey = false })
         }
     }
 }

@@ -58,6 +58,7 @@ class AnthropicProvider(apiKey: String, private val model: String) : AiProvider 
                     val accumulator = MessageAccumulator.create()
                     stream.stream().forEach { event ->
                         accumulator.accumulate(event)
+                        trySendBlocking(AiEvent.Progress)
                         event.messageStart().ifPresent { start ->
                             val u = start.message().usage()
                             usage = usage.copy(
@@ -81,6 +82,8 @@ class AnthropicProvider(apiKey: String, private val model: String) : AiProvider 
                             trySendBlocking(AiEvent.ToolCall(call.id(), call.name(), input))
                         }
                     }
+                    val raw = JSONObject(jsonMapper().writeValueAsString(message))
+                    anthropicSources(raw).forEach { trySendBlocking(AiEvent.Source(it)) }
                     trySendBlocking(AiEvent.Finished(stop, usage, message))
                 }
                 close()
@@ -105,6 +108,7 @@ class AnthropicProvider(apiKey: String, private val model: String) : AiProvider 
             // Explizit gesetzt: Haiku 5.5 hätte sonst „medium“; ein wechselnder Wert würde den Cache verwerfen.
             .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
         request.tools.forEach { builder.addTool(it.toSdk()) }
+        if (request.webSearch) builder.addTool(com.anthropic.models.messages.WebSearchTool20250305.builder().maxUses(3).build())
         // Automatische Cache-Grenze am Ende des Verlaufs: Folgerunden im Tool-Loop lesen das Bisherige aus dem Cache.
         builder.cacheControl(CacheControlEphemeral.builder().build())
         val system = listOfNotNull(request.system, request.catalog)
@@ -152,6 +156,7 @@ class AnthropicProvider(apiKey: String, private val model: String) : AiProvider 
         .build()
 
     private fun StopReason.toStop() = when (this) {
+        StopReason.PAUSE_TURN -> AiStop.Continue
         StopReason.END_TURN, StopReason.STOP_SEQUENCE -> AiStop.Done
         StopReason.TOOL_USE -> AiStop.ToolUse
         StopReason.MAX_TOKENS -> AiStop.Truncated
@@ -180,3 +185,15 @@ class AnthropicProvider(apiKey: String, private val model: String) : AiProvider 
         private const val MaxTokens = 1024L
     }
 }
+
+internal fun anthropicSources(message: JSONObject): List<AiSource> = buildList {
+    val blocks = message.optJSONArray("content") ?: return@buildList
+    for (i in 0 until blocks.length()) {
+        val citations = blocks.optJSONObject(i)?.optJSONArray("citations") ?: continue
+        for (j in 0 until citations.length()) {
+            val citation = citations.getJSONObject(j)
+            if (citation.optString("type") == "web_search_result_location")
+                aiSource(citation.optString("title"), citation.optString("url"))?.let { add(it) }
+        }
+    }
+}.distinctBy { it.url }

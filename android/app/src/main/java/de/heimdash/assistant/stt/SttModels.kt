@@ -65,12 +65,13 @@ private fun kroko(name: String, sha256: String, bytes: Long) =
 private fun nemo(name: String, sha256: String, bytes: Long) =
     hf("csukuangfj/sherpa-onnx-nemo-transducer-stt_de_fastconformer_hybrid_large_pc-int8", "df32693bc4328136c455af24035a5ee1ec708df0", name, sha256, bytes)
 
-/** Welche lokale Erkennung zuhört. Beide bleiben auf dem Gerät; eine Cloud-Erkennung gibt es nicht. */
+/** Welche Erkennung zuhört; Cloud nur nach ausdrücklicher Auswahl. */
 enum class SpeechEngine(val label: String) {
     /** Androids eingebaute Erkennung, ausdrücklich offline. */
     Android("Android"),
     /** sherpa-onnx mit einem geladenen Modell. */
     HeimDash("HeimDash (offline)"),
+    OpenAi("OpenAI (Cloud)"),
 }
 
 /** Wahl der Spracherkennung. Android, bis jemand umstellt. */

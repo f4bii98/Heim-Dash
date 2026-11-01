@@ -3,6 +3,7 @@ package de.heimdash.assistant
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import de.heimdash.assistant.ai.AiSource
 import de.heimdash.assistant.ai.AiAssistant
 import de.heimdash.assistant.ai.AiEvent
 import de.heimdash.assistant.ai.AiException
@@ -49,6 +50,7 @@ sealed interface AssistantState {
     /** [answer]: eine Auskunft („Noch 3 Minuten“) statt einer ausgeführten Aktion. */
     data class Done(val transcript: String, val text: String, val answer: Boolean = false) : AssistantState
     data class Choose(val transcript: String, val question: String, val options: List<Interpretation.Option>) : AssistantState
+    data class Permission(val transcript: String, val question: String) : AssistantState
     data class NotUnderstood(val transcript: String) : AssistantState
     /**
      * Antwort der KI auf etwas, das HeimDash nicht selbst versteht. [text] wächst mit dem Strom, gesprochen wird
@@ -60,6 +62,7 @@ sealed interface AssistantState {
         val finished: Boolean = false,
         /** Was die KI dabei ausgeführt hat, z. B. „Küche · 40 %“. */
         val actions: List<String> = emptyList(),
+        val sources: List<AiSource> = emptyList(),
     ) : AssistantState
     data class Failed(val transcript: String?, val text: String) : AssistantState
 }
@@ -107,6 +110,7 @@ class AssistantCoordinator(
 
     /** Vom Wakeword gestartet und noch nicht beendet; ein [start] vom sich öffnenden Overlay ändert dann nichts. */
     private var fromWake = false
+    private var permission: CompletableDeferred<Boolean>? = null
 
     /**
      * Start durch das Wakeword: sofort zuhören, mit dem lückenlos weitergereichten Audio ab dem Treffer, ohne Startton
@@ -135,6 +139,12 @@ class AssistantCoordinator(
             // Startton sofort beim Herunterziehen, nicht erst nach der Prüfung der Spracherkennung (die dauert spürbar).
             val tone = if (feed == null) async { output.beginListening() } else null
             val availability = speech.availability()
+            if (availability == SpeechAvailability.MissingCloudKey) {
+                tone?.await()
+                output.end()
+                state = AssistantState.Failed(null, "Für Cloud-Erkennung fehlt der OpenAI-Schlüssel in den Spracheinstellungen")
+                return@launch
+            }
             if (availability == SpeechAvailability.Unsupported || availability == SpeechAvailability.NeedsDownload) {
                 // Der Ton läuft schon und hat die Musik abgesenkt: ausklingen lassen, dann wieder laut.
                 tone?.await()
@@ -160,6 +170,8 @@ class AssistantCoordinator(
                         HearingError.LanguageMissing -> AssistantState.Unavailable(canDownload = false)
                         HearingError.NoPermission -> AssistantState.NeedsPermission
                         HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
+                        HearingError.CloudKeyMissing -> AssistantState.Failed(null, "Der OpenAI-Schlüssel fehlt")
+                        HearingError.CloudFailed -> AssistantState.Failed(null, "Cloud-Erkennung nicht verfügbar. Internet und OpenAI-Schlüssel prüfen")
                         HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
                     }
                     else -> Unit
@@ -228,9 +240,13 @@ class AssistantCoordinator(
         track(scope.launch { withFeedback { execute(transcript, option.command) } })
     }
 
+    fun approveTool(approved: Boolean) { permission?.complete(approved) }
+
     fun cancel() {
         val running = job ?: return run { state = AssistantState.Idle }
         running.cancel()
+        permission?.cancel()
+        permission = null
         job = null
         active = false
         fromWake = false
@@ -256,6 +272,8 @@ class AssistantCoordinator(
     private suspend fun listen(feed: WakeAudioFeed? = null, word: WakeWord? = null): Hearing = coroutineScope {
         var partial = ""
         var silent = false
+        var recognizing = false
+        var speechStarted = false
         val ready = CompletableDeferred<Unit>()
         val heard = async {
             speech.listen(feed)
@@ -268,7 +286,9 @@ class AssistantCoordinator(
                             partial = liveTranscript(word?.let { stripWakeWord(h.text, it) } ?: h.text)
                             state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f)
                         }
-                        is Hearing.Level -> state = AssistantState.Listening(partial, h.value)
+                        is Hearing.Level -> if (!recognizing) { state = AssistantState.Listening(partial, h.value) }
+                        Hearing.SpeechStarted -> speechStarted = true
+                        Hearing.Recognizing -> { recognizing = true; state = AssistantState.Working(partial.ifBlank { "Sprache wird erkannt …" }) }
                         else -> Unit
                     }
                 }
@@ -278,12 +298,13 @@ class AssistantCoordinator(
         val watchdog = launch {
             withTimeoutOrNull(ReadyLimit) { ready.await() }
             delay(silenceLimit)
-            if (partial.isEmpty()) {
+            if (partial.isEmpty() && !recognizing && !speechStarted) {
                 silent = true
                 heard.cancel()
                 return@launch
             }
             delay((listenLimit - silenceLimit).coerceAtLeast(0))
+            if (recognizing) delay(16_000)
             heard.cancel()
         }
         val result = try {
@@ -313,6 +334,12 @@ class AssistantCoordinator(
     private suspend fun understand(transcript: String) {
         state = AssistantState.Working(transcript)
         if (identity == null) identity = identify()
+        if (requiresExtendedTools(transcript)) {
+            val assistant = ai(identity)
+            if (assistant != null) ask(transcript, assistant)
+            else state = AssistantState.Failed(transcript, "Dafür muss der KI-Assistent mit einem API-Schlüssel eingerichtet sein")
+            return
+        }
         val catalog = home.voiceCatalog(hereRoomId())
         val meaning = VoiceCommands.interpret(transcript, catalog)
         val homeCommand = when (meaning) {
@@ -325,7 +352,7 @@ class AssistantCoordinator(
             is Interpretation.Run -> return execute(transcript, meaning.command)
             is Interpretation.Clarify -> AssistantState.Choose(transcript, meaning.question, meaning.options)
             is Interpretation.Refused -> {
-                // Eine bewusste Absage („Haustür kann ich nicht steuern“) bleibt lokal; nur „nichts gefunden“ geht weiter.
+                // Bewusste Absagen wie Türschlösser bleiben lokal; unbekannte Ziele kann die KI auflösen.
                 if (meaning.unmatched || VoiceCommands.needsAi(transcript, catalog)) ai(identity)?.let { return ask(transcript, it) }
                 AssistantState.Failed(transcript, meaning.message)
             }
@@ -356,17 +383,22 @@ class AssistantCoordinator(
         val chunker = SentenceChunker()
         val history = mutableListOf<AiTurn>(assistant.question(transcript))
         val actions = mutableListOf<String>()
+        val sources = mutableListOf<AiSource>()
         var text = ""
         var stop: AiStop? = null
         var failure: String? = null
         var question: ToolOutcome.Ask? = null
         var rounds = 0
-        fun show() { state = AssistantState.Answer(transcript, text.trim(), actions = actions.toList()) }
+        val completedTools = mutableMapOf<String, AiToolResult>()
+        fun show() { state = AssistantState.Answer(transcript, text.trim(), actions = actions.toList(), sources = sources.toList()) }
 
         while (true) {
             // Zwischen den Runden ein Leerzeichen, sonst kleben „Moment.“ und die Antwort aneinander.
             if (text.isNotEmpty() && !text.last().isWhitespace()) text += " "
-            val round = round(assistant, history) { delta ->
+            val round = round(assistant, history, onSource = { source ->
+                if (sources.none { it.url == source.url }) sources += source
+                show()
+            }) { delta ->
                 text += delta
                 show()
                 chunker.add(delta).forEach { sentences.send(it) }
@@ -379,23 +411,43 @@ class AssistantCoordinator(
             }
             round.reply?.let { history += AiTurn.Reply(it) }
             stop = round.stop
+            if (round.stop == AiStop.Continue) {
+                if (++rounds > MaxToolRounds) { failure = "Die Suche dauert zu lange"; break }
+                continue
+            }
             if (round.stop != AiStop.ToolUse || round.calls.isEmpty()) break
             if (++rounds > MaxToolRounds) {
                 failure = "Das war mir zu verschachtelt"
                 break
             }
             val results = mutableListOf<AiToolResult>()
-            for (call in round.calls) {
-                val outcome = assistant.toolbox?.execute(call) { command -> dispatcher.run(command, nextRequest++) }
+            for (call in round.calls.distinctBy { it.id }) {
+                val completed = completedTools[call.id]
+                if (completed != null) { results += completed; continue }
+                var outcome = assistant.toolbox?.execute(call) { command -> dispatcher.run(command, nextRequest++) }
                     ?: ToolOutcome.Result("Keine Werkzeuge verfügbar.", isError = true)
+                if (outcome is ToolOutcome.Consent) {
+                    val consent = outcome
+                    // Bereits gesprochene Antwort beenden, bevor die Freigabe angezeigt wird.
+                    val decision = CompletableDeferred<Boolean>()
+                    permission = decision
+                    state = AssistantState.Permission(transcript, consent.question)
+                    val approved = try { withTimeoutOrNull(120_000) { decision.await() } == true }
+                        finally { if (permission === decision) permission = null }
+                    outcome = if (approved) consent.proceed() else ToolOutcome.Result("Nicht freigegeben. Keine Kalenderdaten gelesen oder geändert.", isError = true)
+                    state = AssistantState.Working(transcript)
+                }
                 when (outcome) {
                     is ToolOutcome.Result -> {
-                        results += AiToolResult(call.id, outcome.content, outcome.isError)
+                        val result = AiToolResult(call.id, outcome.content, outcome.isError)
+                        completedTools[call.id] = result
+                        results += result
                         outcome.shown?.let {
                             actions += it
                             show()
                         }
                     }
+                    is ToolOutcome.Consent -> error("Freigabe wurde nicht verarbeitet")
                     is ToolOutcome.Ask -> {
                         question = outcome
                         break
@@ -425,7 +477,7 @@ class AssistantCoordinator(
             }
             else -> {
                 val cut = failure != null || stop == AiStop.Truncated
-                state = AssistantState.Answer(transcript, text.trim() + if (cut) " …" else "", finished = true, actions = actions.toList())
+                state = AssistantState.Answer(transcript, text.trim() + if (cut) " …" else "", finished = true, actions = actions.toList(), sources = sources.toList())
                 speaker.join()
             }
         }
@@ -441,7 +493,7 @@ class AssistantCoordinator(
     )
 
     /** Ein Zug der KI. Kommt nach [firstAnswerLimit] gar nichts, gilt er als zu langsam. */
-    private suspend fun round(assistant: AiAssistant, history: List<AiTurn>, onText: suspend (String) -> Unit): Round = coroutineScope {
+    private suspend fun round(assistant: AiAssistant, history: List<AiTurn>, onSource: (AiSource) -> Unit, onText: suspend (String) -> Unit): Round = coroutineScope {
         var heard = false
         var slow = false
         val calls = mutableListOf<AiEvent.ToolCall>()
@@ -452,6 +504,8 @@ class AssistantCoordinator(
                 assistant.provider.turn(assistant.request(history.toList())).collect { event ->
                     heard = true
                     when (event) {
+                        AiEvent.Progress -> Unit
+                        is AiEvent.Source -> onSource(event.source)
                         is AiEvent.Text -> onText(event.delta)
                         is AiEvent.ToolCall -> calls += event
                         is AiEvent.Finished -> finished = event
@@ -508,3 +562,10 @@ class AssistantCoordinator(
 
 /** Automatische Satzzeichen des Erkenners erst im fertigen Transkript zeigen. */
 internal fun liveTranscript(text: String): String = text.trimEnd().trimEnd('.', ',', '!', '?', '…').trimEnd()
+
+/** Neue Domänen dürfen nicht vom lokalen Licht-/Timerparser als ähnlicher Befehl ausgeführt werden. */
+internal fun requiresExtendedTools(text: String): Boolean =
+    de.heimdash.assistant.intent.Normalizer.name(text).any { word ->
+        word in setOf("wecker", "weck", "wecke", "wecken", "musik", "lautstaerke", "lauter", "leiser", "kalender", "termin", "termine", "heizung", "heizen", "thermostat") ||
+            word.startsWith("erinner") || word.startsWith("rolllad") || word.startsWith("rolla") || word.startsWith("jalous")
+    }

@@ -205,7 +205,15 @@ object HomeAssistant : HomeRemote {
         return result.optJSONObject("result")?.optJSONObject("response")?.optJSONObject(entityId)?.optJSONArray("forecast") ?: JSONArray()
     }
 
-    /** Termine der Kalender [entityIds] zwischen [from] und [to] über `calendar.get_events`, je Entität. */
+    /** Neuen Termin anlegen; erst nach Bestätigung durch Home Assistant erfolgreich. */
+    suspend fun createCalendarEvent(entityId: String, title: String, start: java.time.LocalDateTime, end: java.time.LocalDateTime) {
+        require(calendarEntities.any { it.first == entityId } && EntityAccess.isAllowed(entityId))
+        callAndWait("calendar", "create_event", listOf(entityId), JSONObject()
+            .put("summary", title).put("start_date_time", start.atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString())
+            .put("end_date_time", end.atZone(java.time.ZoneId.systemDefault()).toOffsetDateTime().toString()))
+    }
+
+    /** Termine über calendar.get_events; Fehler dürfen keinen leeren Kalender vortäuschen. */
     suspend fun calendarEvents(entityIds: List<String>, from: OffsetDateTime, to: OffsetDateTime): Map<String, JSONArray> {
         if (entityIds.isEmpty()) return emptyMap()
         val result = musicRequest(
@@ -217,8 +225,8 @@ object HomeAssistant : HomeRemote {
                 .put("service_data", JSONObject().put("start_date_time", from.toString()).put("end_date_time", to.toString()))
                 .put("return_response", true),
         )
-        val response = result.optJSONObject("result")?.optJSONObject("response") ?: return emptyMap()
-        return entityIds.associateWith { response.optJSONObject(it)?.optJSONArray("events") ?: JSONArray() }
+        val response = result.optJSONObject("result")?.optJSONObject("response") ?: error("Kalenderantwort fehlt")
+        return entityIds.associateWith { response.optJSONObject(it)?.optJSONArray("events") ?: error("Kalender nicht geladen") }
     }
 
     suspend fun musicArtwork(path: String): ImageBitmap? = image(path, maxSize = 512, maxBytes = 4 * 1024 * 1024)
@@ -387,6 +395,33 @@ object HomeAssistant : HomeRemote {
             is LightColor.White -> data.put("color_temp_kelvin", color.kelvin)
         }
         callAndWait("light", "turn_on", ids, data)
+    }
+
+    override suspend fun controlClimate(ids: List<String>, temperature: Float?, mode: String?) {
+        val s = session ?: throw HaClosedException()
+        // Vor dem ersten Schreiben sämtliche Ziele prüfen, damit ungültige Werte keine Teiländerung erzeugen.
+        ids.forEach { id ->
+            require(EntityAccess.isAllowed(id))
+            val attrs = s.state(id)?.optJSONObject("attributes") ?: error("Heizung nicht erreichbar")
+            if (mode != null) require(mode in attrs.optJSONArray("hvac_modes").strings()) { "Heizmodus nicht unterstützt" }
+            if (temperature != null) require(temperature >= attrs.optDouble("min_temp", 5.0) && temperature <= attrs.optDouble("max_temp", 30.0)) { "Temperatur außerhalb des Gerätebereichs" }
+        }
+        if (mode != null) callAndWait("climate", "set_hvac_mode", ids, JSONObject().put("hvac_mode", mode))
+        if (temperature != null) callAndWait("climate", "set_temperature", ids, JSONObject().put("temperature", temperature.toDouble()))
+    }
+
+    override suspend fun controlCovers(ids: List<String>, action: String, position: Int?) {
+        val s = session ?: throw HaClosedException()
+        ids.forEach { id ->
+            require(EntityAccess.isAllowed(id))
+            val attrs = s.state(id)?.optJSONObject("attributes") ?: error("Rollladen nicht erreichbar")
+            require(attrs.optString("device_class") !in setOf("garage", "gate", "door")) { "Türen und Tore sind per KI nicht freigegeben" }
+            val features = attrs.optInt("supported_features")
+            val feature = when (action) { "open" -> 1; "close" -> 2; "position" -> 4; "stop" -> 8; else -> error("Unbekannte Aktion") }
+            require(features and feature != 0) { "Rollladen unterstützt diese Aktion nicht" }
+        }
+        val service = when (action) { "open" -> "open_cover"; "close" -> "close_cover"; "stop" -> "stop_cover"; else -> "set_cover_position" }
+        callAndWait("cover", service, ids, JSONObject().apply { if (action == "position") put("position", position) })
     }
 
     override suspend fun activateAndWait(scene: Scene) = callAndWait(scene.id.substringBefore('.'), "turn_on", listOf(scene.id))

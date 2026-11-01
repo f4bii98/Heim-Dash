@@ -44,6 +44,15 @@ class ActionDispatcherTest {
         ActionDispatcher(this@say).run(i.command, requestId = 1)
     }
 
+    @Test fun cancellingKitchenTimersKeepsScheduledAlerts() = runBlocking {
+        val home = HomeState()
+        home.timers.start(Duration.ofMinutes(5))
+        val alarm = home.timers.start(Duration.ofHours(10), "Morgen", de.heimdash.data.TimerKind.Alarm)
+        val dispatcher = ActionDispatcher(home)
+        dispatcher.run(Command.CancelTimer(all = true), 1)
+        assertEquals(listOf(alarm), home.timers.entries.toList())
+    }
+
     @Test fun demoHomeIsUnderstood() {
         val home = demo()
         assertEquals(Outcome.Done("Arbeitsplatte an"), home.say("Arbeitsplatte an"))

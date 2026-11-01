@@ -53,6 +53,15 @@ class AssistantCoordinatorTest {
         while (c.state is AssistantState.Listening || c.state is AssistantState.Working || c.state == AssistantState.Idle) delay(10)
     }
 
+    @Test fun newDomainsBypassTheLocalLightAndTimerParser() {
+        assertTrue(requiresExtendedTools("Stelle einen Wecker morgen um sieben Uhr"))
+        assertTrue(requiresExtendedTools("Mach die Musik auf 30 Prozent"))
+        assertTrue(requiresExtendedTools("Erinnere mich in fünf Minuten an die Wäsche"))
+        assertTrue(requiresExtendedTools("Heizung auf 22 Grad"))
+        assertFalse(requiresExtendedTools("Timer fünf Minuten"))
+        assertFalse(requiresExtendedTools("Licht in der Küche an"))
+    }
+
     @Test fun liveTextHidesPrematureSentenceEndings() {
         assertEquals("wie ist das Wetter", liveTranscript("wie ist das Wetter."))
         assertEquals("Timer für 1.5 Minuten", liveTranscript("Timer für 1.5 Minuten… "))

@@ -20,6 +20,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import android.content.pm.PackageManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,6 +55,13 @@ internal fun CalendarSettings() {
 private fun AccountsSection() {
     val context = LocalContext.current
     val requestCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { Calendars.refresh() }
+    var writable by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED) }
+    val requestWrite = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { writable = it }
+    RowSection("Termine erstellen", footnote = "Vor dem Speichern zeigt der Assistent den Termin zur Bestätigung. Android-Kalender benötigen zusätzlich Schreibzugriff; Home Assistant muss calendar.create_event unterstützen.") {
+        ValueRow("Android-Schreibzugriff", if (writable) "Erlaubt" else "Nicht erlaubt") {
+            if (!writable) PillButton(null, "Erlauben", onClick = { requestWrite.launch(Manifest.permission.WRITE_CALENDAR) })
+        }
+    }
     Section("Google und andere Konten") {
         if (!Calendars.granted) {
             Text(
