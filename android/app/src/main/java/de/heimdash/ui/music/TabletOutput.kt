@@ -15,6 +15,8 @@ import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import de.heimdash.R
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +39,13 @@ internal class TabletOutput(private val context: Context) {
     var external by mutableStateOf<String?>(null)
         private set
 
+    var externalType by mutableIntStateOf(AudioDeviceInfo.TYPE_UNKNOWN)
+        private set
+    val onBluetooth get() = externalType in BluetoothTypes
+    val deviceIcon get() = if (externalType in setOf(AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET) ||
+        external.orEmpty().lowercase().let { name -> listOf("headphone", "headset", "airpod", "earbud", "kopfhörer").any(name::contains) }) R.drawable.ic_headphones else R.drawable.ic_speaker
+
     private fun read() = audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()
 
     fun set(value: Float) {
@@ -46,10 +55,16 @@ internal class TabletOutput(private val context: Context) {
     }
 
     private fun refreshDevice() {
-        val wanted = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_HEADSET,
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET)
-        external = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in wanted }
-            ?.let { it.productName?.toString()?.takeIf(String::isNotBlank) ?: if (it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) "Bluetooth" else "Kopfhörer" }
+        val wanted = BluetoothTypes + setOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET)
+        val device = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in wanted }
+        externalType = device?.type ?: AudioDeviceInfo.TYPE_UNKNOWN
+        external = device?.let { it.productName?.toString()?.takeIf(String::isNotBlank) ?: if (onBluetooth) "Bluetooth" else "Kopfhörer" }
+
+    }
+
+    private companion object {
+        val BluetoothTypes = setOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_BLE_HEADSET)
     }
 
     /** Hört auf Lautstärketasten und neue Geräte, solange die Musik-App sichtbar ist. */

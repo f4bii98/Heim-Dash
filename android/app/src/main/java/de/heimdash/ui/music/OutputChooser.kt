@@ -36,10 +36,23 @@ import de.heimdash.ui.components.pressable
 /** Runder Ausgabe-Knopf wie AirPlay für die Musikkacheln; gläsern, auf Fotos und Covern gut lesbar. */
 @Composable
 internal fun OutputButton(size: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier.size(size).clip(CircleShape).background(Color.Black.copy(alpha = 0.32f)).pressable(pressedScale = 0.85f, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { AudioOutputGlyph(Color.White, Modifier.size(size * 0.52f)) }
+    val output = rememberTabletOutput()
+    Row(
+        modifier.height(size).widthIn(min = size).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+            .pressable(pressedScale = 0.85f, onClick = onClick).padding(horizontal = size * 0.2f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(size * 0.12f),
+    ) {
+        if (output.onBluetooth) BluetoothConnectionIcons(output, Color.White, size * 0.48f)
+        AudioOutputGlyph(Color.White, Modifier.size(size * 0.52f))
+    }
+}
+
+/** Bluetooth-Verbindung und Gerätetyp direkt neben der Ausgabeauswahl. */
+@Composable
+internal fun BluetoothConnectionIcons(output: TabletOutput, color: Color, size: Dp) {
+    Icon(painterResource(R.drawable.ic_bluetooth), "Bluetooth verbunden", tint = Color(0xFF64B5FF), modifier = Modifier.size(size))
+    Icon(painterResource(output.deviceIcon), output.external ?: "Bluetooth-Gerät", tint = color, modifier = Modifier.size(size))
 }
 
 /**

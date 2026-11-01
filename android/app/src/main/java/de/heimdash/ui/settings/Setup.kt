@@ -590,7 +590,7 @@ internal fun SetupPageLayout(
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // Querformat-Tablet: Seiten mit Inhalt zweispaltig, damit Formulare ganz sichtbar bleiben.
-        if (content != null && maxWidth >= 900.dp) {
+        if (content != null && (maxWidth >= 900.dp || (maxWidth >= 600.dp && maxHeight < 420.dp))) {
             Row(Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp, bottom = 28.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(0.42f), horizontalAlignment = Alignment.CenterHorizontally) {
                     icon()
@@ -629,7 +629,7 @@ internal fun SetupPageLayout(
                 }
                 Spacer(Modifier.height(24.dp))
             }
-            Box(Modifier.padding(bottom = 28.dp).heightIn(min = 122.dp), contentAlignment = Alignment.TopCenter) { Buttons() }
+            if (primary != null) Box(Modifier.padding(bottom = 28.dp).heightIn(min = 72.dp), contentAlignment = Alignment.TopCenter) { Buttons() }
         }
     }
 }

@@ -513,7 +513,7 @@ internal fun EnrollmentCard(identity: FaceIdentity, state: EnrollmentState, name
                         Box(Modifier.fillMaxHeight().fillMaxWidth(shown).clip(CircleShape).background(HdColors.TileOn))
                     }
                     Text(
-                        "Etwa eine Armlänge Abstand und gutes Licht von vorn. Wer meist eine Brille trägt, lernt mit Brille ein.",
+                        "Die Kamera nimmt automatisch auf. Kopf langsam leicht bewegen. Etwa eine Armlänge Abstand und Licht von vorn.",
                         fontSize = 13.sp, color = HdColors.TextSecondary,
                     )
                 }
@@ -523,7 +523,7 @@ internal fun EnrollmentCard(identity: FaceIdentity, state: EnrollmentState, name
             if (!state.done) {
                 // Von Hand auslösen, falls die Automatik keine passende Kopfhaltung findet.
                 if (identity.problem != null) PillButton(null, "Erneut versuchen", highlighted = true, onClick = { identity.startEnrollment(state.profileId) })
-                else PillButton(R.drawable.ic_videocam, "Aufnehmen", highlighted = true, onClick = identity::captureNow)
+                else PillButton(R.drawable.ic_videocam, "Zusätzliche Aufnahme", highlighted = true, onClick = identity::captureNow)
             }
             PillButton(null, if (state.done) "Fertig" else "Abbrechen", highlighted = state.done, onClick = identity::cancelEnrollment)
         }

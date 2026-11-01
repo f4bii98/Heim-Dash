@@ -151,7 +151,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Schritte von „Lerne dich kennen“. Jeder lässt sich später einzeln aus den Einstellungen der Person aufrufen. */
-internal enum class OnboardingStep { Name, Photo, Face, Voice, Calendars, Music, Welcome }
+internal enum class OnboardingStep { Name, Photo, Face, Voice, Music, Calendars, Welcome }
 
 /** Was das Onboarding zeigen soll: für eine neue Person ([profileId] `null`) alle Schritte, sonst einzelne. */
 internal data class OnboardingRequest(val profileId: String?, val steps: List<OnboardingStep> = OnboardingStep.entries)
@@ -184,6 +184,7 @@ private fun PersonOnboarding(request: OnboardingRequest, wake: WakeWordEngine?, 
     var id by rememberSaveable { mutableStateOf(request.profileId) }
     var index by rememberSaveable { mutableIntStateOf(0) }
     var forward by remember { mutableStateOf(true) }
+    var musicConnecting by remember { mutableStateOf<MusicService?>(null) }
     val profile = id?.let(store::byId)
     var name by rememberSaveable { mutableStateOf(profile?.name.orEmpty()) }
     var nickname by rememberSaveable { mutableStateOf(profile?.nickname.orEmpty()) }
@@ -191,10 +192,12 @@ private fun PersonOnboarding(request: OnboardingRequest, wake: WakeWordEngine?, 
     LaunchedEffect(profile) { if (id != null && profile == null) onClose() }
     fun goTo(next: Int) {
         if (next > steps.lastIndex) return onClose()
+        musicConnecting = null
         forward = next > index
         index = next.coerceAtLeast(0)
     }
     val step = steps[index]
+    val accountLogin = step == OnboardingStep.Music && musicConnecting != null
     val single = steps.size == 1
     fun saveName() {
         val current = id?.let(store::byId)
@@ -209,7 +212,7 @@ private fun PersonOnboarding(request: OnboardingRequest, wake: WakeWordEngine?, 
         OnboardingStep.Face -> profile != null && profile.id in faces.enrolled
         OnboardingStep.Voice -> profile != null && profile.id in speaker.enrolled
         OnboardingStep.Calendars -> profile?.calendars?.isNotEmpty() == true
-        OnboardingStep.Music -> MusicService.entries.any { it.connected }
+        OnboardingStep.Music -> profile != null && (DirectMusic.accountNameFor(profile.id) != null || Spotify.accountNameFor(profile.id) != null)
     }
     val next: (() -> Unit)? = when {
         step == OnboardingStep.Welcome -> onClose
@@ -229,20 +232,9 @@ private fun PersonOnboarding(request: OnboardingRequest, wake: WakeWordEngine?, 
             .background(Brush.verticalGradient(listOf(Color(0xFF14284A), Color(0xFF0B0E14))))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding()
-            // Wischen wie in der Einrichtung: nach links weiter, nach rechts zurück.
-            .pointerInput(index, next) {
-                var dx = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { dx = 0f },
-                    onDragEnd = {
-                        val threshold = 96.dp.toPx()
-                        if (dx < -threshold && step != OnboardingStep.Welcome) next?.invoke()
-                        else if (dx > threshold && index > 0 && step != OnboardingStep.Welcome) goTo(index - 1)
-                    },
-                ) { change, amount -> change.consume(); dx += amount }
-            },
+
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!accountLogin) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(300.dp)) {
                 if (step != OnboardingStep.Welcome) {
                     TextButton(if (index == 0 || single) "Abbrechen" else "Zurück", back = index > 0 && !single) {
@@ -263,7 +255,7 @@ private fun PersonOnboarding(request: OnboardingRequest, wake: WakeWordEngine?, 
                     (slideOutHorizontally(tween(220)) { -it / 3 * dir } + fadeOut(tween(160)))
             },
             label = "onboarding",
-            modifier = Modifier.fillMaxSize().padding(top = 72.dp, bottom = 84.dp),
+            modifier = Modifier.fillMaxSize().padding(top = if (accountLogin) 0.dp else 72.dp, bottom = if (accountLogin) 0.dp else 84.dp),
         ) { shown ->
             val current = id?.let(store::byId)
             when (steps[shown]) {
@@ -272,11 +264,11 @@ private fun PersonOnboarding(request: OnboardingRequest, wake: WakeWordEngine?, 
                 OnboardingStep.Face -> current?.let { FaceStep(it) }
                 OnboardingStep.Voice -> if (current != null && wake != null) VoiceStep(current, wake)
                 OnboardingStep.Calendars -> current?.let { CalendarStep(it, store) }
-                OnboardingStep.Music -> current?.let { MusicStep(it) }
+                OnboardingStep.Music -> current?.let { MusicStep(it, musicConnecting) { musicConnecting = it } }
                 OnboardingStep.Welcome -> current?.let { WelcomeStep(it) }
             }
         }
-        if (next != null) {
+        if (next != null && !accountLogin) {
             Box(Modifier.align(Alignment.BottomEnd).padding(end = 40.dp, bottom = 16.dp)) {
                 PrimaryButton(nextLabel, next)
             }
@@ -441,6 +433,7 @@ private fun PhotoCamera(onTaken: (Bitmap) -> Unit, onCancel: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) {
         identity.holdCamera(true)
+        de.heimdash.data.PrivacyState.report("photo", de.heimdash.data.PrivacySensor.Camera, "Profilfoto", true)
         var disposed = false
         var provider: ProcessCameraProvider? = null
         val future = ProcessCameraProvider.getInstance(context)
@@ -455,6 +448,7 @@ private fun PhotoCamera(onTaken: (Bitmap) -> Unit, onCancel: () -> Unit) {
             disposed = true
             provider?.unbind(preview, capture)
             identity.holdCamera(false)
+            de.heimdash.data.PrivacyState.report("photo", de.heimdash.data.PrivacySensor.Camera, "Profilfoto", false)
         }
     }
     fun shoot() {
@@ -490,7 +484,7 @@ private fun PhotoCamera(onTaken: (Bitmap) -> Unit, onCancel: () -> Unit) {
                     preview.surfaceProvider = surfaceProvider
                 }
             },
-            modifier = Modifier.size(box).clip(CircleShape).border(3.dp, Color.White.copy(alpha = 0.8f), CircleShape),
+            modifier = Modifier.size(box).clip(CircleShape).pressable(onClick = ::shoot).border(3.dp, Color.White.copy(alpha = 0.8f), CircleShape),
         )
         problem?.let {
             Spacer(Modifier.height(14.dp))
@@ -744,14 +738,31 @@ private fun VoiceWaves(level: () -> Float, active: Boolean, modifier: Modifier) 
 /** Welche Kalender nur dieser Person gehören; sie erscheinen nur, wenn sie angemeldet ist. */
 @Composable
 private fun CalendarStep(profile: Profile, store: ProfileStore) {
+    val context = LocalContext.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { Calendars.refresh() }
+    LifecycleResumeEffect(Unit) {
+        Calendars.refresh()
+        onPauseOrDispose { }
+    }
     val calendars = remember(Calendars.accounts, Calendars.haCalendars) { Calendars.accounts.flatMap { it.calendars } + Calendars.haCalendars }
     SetupPageLayout(
         icon = { IconTile(R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B)), 104.dp, done = profile.calendars.isNotEmpty()) },
         title = "Deine Kalender",
-        description = "Nur sichtbar, wenn du angemeldet bist.",
+        description = "Google-Konto für Kalender freigeben, danach deine Kalender auswählen.",
         primary = null,
         onPrimary = {},
     ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Die YouTube-Anmeldung gilt für Musik. Kalender werden über dein Android-Konto synchronisiert.", fontSize = 15.sp, color = HdColors.TextSecondary)
+            PillButton(R.drawable.ic_add, "Google-/Kalenderkonto hinzufügen", onClick = {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_ADD_ACCOUNT).putExtra(Settings.EXTRA_AUTHORITIES, arrayOf(android.provider.CalendarContract.AUTHORITY)))
+                }
+            }, highlighted = true)
+            if (!Calendars.granted) PillButton(null, "Kalenderzugriff erlauben", onClick = { permission.launch(Manifest.permission.READ_CALENDAR) })
+            else PillButton(null, "Kalender synchronisieren", onClick = Calendars::syncNow)
+        }
+        Spacer(Modifier.height(16.dp))
         if (calendars.isEmpty()) {
             Text("Noch keine Kalender verbunden.", fontSize = 17.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
             return@SetupPageLayout
@@ -786,15 +797,14 @@ private fun CalendarStep(profile: Profile, store: ProfileStore) {
  * danach gilt wieder das Konto der angemeldeten.
  */
 @Composable
-private fun MusicStep(profile: Profile) {
+private fun MusicStep(profile: Profile, connecting: MusicService?, onConnecting: (MusicService?) -> Unit) {
     DisposableEffect(profile.id) {
         MusicServices.switchTo(profile.id)
         onDispose { MusicServices.followActive() }
     }
-    var connecting by remember { mutableStateOf<MusicService?>(null) }
     when (connecting) {
-        MusicService.YouTubeMusic -> return YouTubeLogin(onDone = { connecting = null }, Modifier.fillMaxSize().padding(horizontal = 24.dp))
-        MusicService.Spotify -> return SpotifyConnect(onDone = { connecting = null }, Modifier.fillMaxSize().padding(horizontal = 32.dp))
+        MusicService.YouTubeMusic -> return YouTubeLogin(onDone = { onConnecting(null) }, Modifier.fillMaxSize().padding(horizontal = 24.dp))
+        MusicService.Spotify -> return SpotifyConnect(onDone = { onConnecting(null) }, Modifier.fillMaxSize().padding(horizontal = 32.dp))
         null -> Unit
     }
     SetupPageLayout(
@@ -807,7 +817,7 @@ private fun MusicStep(profile: Profile) {
         InsetGroup {
             MusicService.entries.forEachIndexed { i, service ->
                 if (i > 0) GroupDivider(inset = 84.dp)
-                MusicServiceRow(service, onConnect = { connecting = service })
+                MusicServiceRow(service, onConnect = { onConnecting(service) })
             }
         }
     }

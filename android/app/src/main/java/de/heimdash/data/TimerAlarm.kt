@@ -8,6 +8,9 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.AudioDeviceInfo
+import android.media.RingtoneManager
 import android.media.AudioTrack
 import android.os.PowerManager
 import android.os.VibrationEffect
@@ -15,12 +18,12 @@ import android.os.VibratorManager
 import android.util.Log
 import androidx.compose.runtime.snapshotFlow
 import de.heimdash.MainActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -58,15 +61,11 @@ object TimerAlarm {
         attached = timers
         val r = TimerRinger(app).also { ringer = it }
         scope = MainScope().apply {
-            // Pünktlich ablaufen: bis zum nächsten Ende schlafen, höchstens eine Sekunde am Stück.
+            // Ablauf unabhängig von Snapshot-Emissionen prüfen, auch bei mehreren gleichen Endzeiten.
             launch {
-                snapshotFlow { timers.nextEnd() }.collectLatest { next ->
-                    if (next == null) return@collectLatest
-                    while (isActive) {
-                        val wait = Duration.between(Instant.now(), next).toMillis()
-                        if (wait <= 0) { timers.tick(); break }
-                        delay(wait.coerceAtMost(1000))
-                    }
+                while (isActive) {
+                    timers.tick()
+                    delay(250)
                 }
             }
             launch { snapshotFlow { timers.nextEnd() }.distinctUntilChanged().collect { schedule(app, it) } }
@@ -158,43 +157,66 @@ class TimerRinger(private val context: Context) {
     private val scope = MainScope()
     private var job: Job? = null
     private var track: AudioTrack? = null
+    private var fallback: MediaPlayer? = null
 
     fun start() {
         if (job?.isActive == true) return
         job = scope.launch {
-            // Steht der Wecker ganz leise, hört man den Timer nie: dann auf eine mittlere Stufe.
-            val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-            if (audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0) {
-                audio.setStreamVolume(AudioManager.STREAM_ALARM, (max * 0.6f).toInt().coerceAtLeast(1), 0)
+            try {
+                // Steht der Wecker ganz leise, hört man den Timer nie: dann auf eine mittlere Stufe.
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+                if (audio.getStreamVolume(AudioManager.STREAM_ALARM) == 0) {
+                    audio.setStreamVolume(AudioManager.STREAM_ALARM, (max * 0.6f).toInt().coerceAtLeast(1), 0)
+                }
+                audio.requestAudioFocus(focus)
+                val samples = AlarmSynth.render()
+                val t = AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(AlarmSynth.SampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build(),
+                    )
+                    .setBufferSizeInBytes(samples.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                track = t
+                val speaker = tabletSpeaker()
+                check(t.setPreferredDevice(speaker)) { "Tablet speaker could not be selected" }
+                t.write(samples, 0, samples.size)
+                t.setLoopPoints(0, samples.size, -1)
+                t.setVolume(AlarmSynth.volumeAt(0))
+                t.play()
+                runCatching { vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400, 1000), 0), attributes) }
+                    .onFailure { Log.w("TimerAlarm", "Timer vibration unavailable", it) }
+                val started = System.currentTimeMillis()
+                while (isActive) {
+                    val elapsed = System.currentTimeMillis() - started
+                    if (elapsed >= MaxRingMs) break
+                    t.setVolume(AlarmSynth.volumeAt(elapsed))
+                    delay(250)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("TimerAlarm", "Generated timer sound failed; using system alarm", error)
+                release()
+                runCatching {
+                    audio.requestAudioFocus(focus)
+                    val player = MediaPlayer().also { fallback = it }
+                    player.setAudioAttributes(attributes)
+                    player.setDataSource(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+                    check(player.setPreferredDevice(tabletSpeaker())) { "Tablet speaker could not be selected" }
+                    player.isLooping = true
+                    player.prepare()
+                    player.start()
+                }.onFailure { Log.w("TimerAlarm", "Local fallback alarm unavailable", it) }
+                delay(MaxRingMs)
+            } finally {
+                release()
             }
-            audio.requestAudioFocus(focus)
-            val samples = AlarmSynth.render()
-            val t = AudioTrack.Builder()
-                .setAudioAttributes(attributes)
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(AlarmSynth.SampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build(),
-                )
-                .setBufferSizeInBytes(samples.size * 2)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .build()
-            track = t
-            t.write(samples, 0, samples.size)
-            t.setLoopPoints(0, samples.size, -1)
-            t.setVolume(AlarmSynth.volumeAt(0))
-            t.play()
-            vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400, 1000), 0), attributes)
-            val started = System.currentTimeMillis()
-            while (isActive) {
-                val elapsed = System.currentTimeMillis() - started
-                if (elapsed >= MaxRingMs) break
-                t.setVolume(AlarmSynth.volumeAt(elapsed))
-                delay(250)
-            }
-            release()
         }
     }
 
@@ -204,13 +226,19 @@ class TimerRinger(private val context: Context) {
         release()
     }
 
+    private fun tabletSpeaker(): AudioDeviceInfo = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        ?: error("No built-in tablet speaker available")
+
     private fun release() {
         track?.let {
             runCatching { it.stop() }
             it.release()
         }
         track = null
-        vibrator.cancel()
+        fallback?.let { runCatching { it.stop() }; it.release() }
+        fallback = null
+        runCatching { vibrator.cancel() }
         audio.abandonAudioFocusRequest(focus)
     }
 

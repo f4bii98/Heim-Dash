@@ -45,7 +45,8 @@ object MusicServices {
         MainScope().launch {
             snapshotFlow { ProfileAccounts.ownerFor(people.active, people.profiles, owner) }.collect {
                 owner = it
-                switchTo(it)
+                if (!DirectMusic.playing && !DirectMusic.loading && DirectMusic.current == null) DirectMusic.switchTo(it)
+                Spotify.switchTo(it)
             }
         }
     }

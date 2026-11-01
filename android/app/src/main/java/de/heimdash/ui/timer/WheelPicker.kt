@@ -1,5 +1,6 @@
 package de.heimdash.ui.timer
 
+import android.view.SoundEffectConstants
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -31,6 +32,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -40,6 +43,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.ui.theme.InterDisplay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import de.heimdash.ui.components.pressable
 import kotlin.math.abs
 
 /** So oft wiederholt sich die Skala; genug, dass niemand ans Ende dreht. */
@@ -64,14 +72,19 @@ fun WheelPicker(
     val state = rememberLazyListState(initialFirstVisibleItemIndex = middle + value - visibleRows / 2)
     val rowPx = with(LocalDensity.current) { rowHeight.toPx() }
     val centered by remember(state) { derivedStateOf { state.centeredIndex() } }
+    val scope = rememberCoroutineScope()
     val view = LocalView.current
     val report by rememberUpdatedState(onValue)
 
-    // Jede neue Raste in der Mitte: Wert melden und ticken.
+    // Rückmeldung bei jeder überquerten Raste; den ausgewählten Wert erst nach dem Einrasten übernehmen.
     LaunchedEffect(state, count) {
-        snapshotFlow { centered }.drop(1).collect { index ->
-            if (index == null) return@collect
+        snapshotFlow { centered }.filterNotNull().distinctUntilChanged().drop(1).collect {
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            view.playSoundEffect(SoundEffectConstants.CLICK)
+        }
+    }
+    LaunchedEffect(state, count) {
+        snapshotFlow { centered.takeUnless { state.isScrollInProgress } }.filterNotNull().distinctUntilChanged().collect { index ->
             report(index.mod(count))
         }
     }
@@ -85,7 +98,7 @@ fun WheelPicker(
         state.animateScrollBy(steps * rowPx + state.centerError())
     }
 
-    Box(modifier.width(132.dp).height(rowHeight * visibleRows), contentAlignment = Alignment.Center) {
+    Box(modifier.width(132.dp).height(rowHeight * visibleRows).semantics { contentDescription = "$value $label" }, contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -106,6 +119,9 @@ fun WheelPicker(
                     Modifier
                         .fillMaxWidth()
                         .height(rowHeight)
+                        .pressable(pressedScale = 1f) {
+                            scope.launch { state.animateScrollBy(state.distanceFromCenter(index)) }
+                        }
                         .graphicsLayer {
                             // Abstand zur Mitte in Zeilen, erst beim Zeichnen gelesen: kein Neukomponieren beim Drehen.
                             val distance = state.distanceFromCenter(index) / rowPx
@@ -122,7 +138,7 @@ fun WheelPicker(
                         "${index.mod(count)}",
                         style = TextStyle(fontFeatureSettings = "tnum"),
                         fontFamily = InterDisplay,
-                        fontSize = 38.sp,
+                        fontSize = (rowHeight.value * 0.72f).sp,
                         fontWeight = FontWeight.Medium,
                     )
                 }

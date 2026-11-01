@@ -1,7 +1,6 @@
 package de.heimdash.ui.timer
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -12,13 +11,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,7 +36,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,86 +44,53 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp
 import de.heimdash.R
 import de.heimdash.data.TimerEntry
 import de.heimdash.data.TimerPhase
 import de.heimdash.data.Timers
-import de.heimdash.data.clockText
 import de.heimdash.ui.components.LocalReducedMotion
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.TimerOrange
-import de.heimdash.ui.theme.InterDisplay
-import java.time.Instant
 
 private val BubbleSize = 76.dp
-private val BubbleFill = Color(0xF01C1C1E)
+private val BubbleFill = Color.Black
 private const val MaxBubbles = 3
 
-/**
- * Timer über allem, solange die Timer-App zu ist: oben links kleine runde Bubbles mit Ring und Restzeit,
- * beim Ablauf eine große Bubble mit Stopp, +1 Min und Wiederholen. Oben mittig bleibt frei für die
- * Sprach-Bubble. [chrome]: eine App ist offen, die Bubbles rücken unter ihren Schließen-Knopf.
- * Tippen auf eine kleine Bubble öffnet die Timer-App ([onOpen]).
- */
+/** Laufende Timer wachsen aus der linken oberen Ecke; abgelaufene Timer erscheinen zentral über jeder App. */
 @Composable
 fun TimerOverlay(timers: Timers, appOpen: Boolean, chrome: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val clock = rememberTimerClock()
     val reduced = LocalReducedMotion.current
     val ringing = timers.entries.firstOrNull { it.phase == TimerPhase.Ringing }
     val active = timers.entries.filter { it.phase != TimerPhase.Ringing }
-    val top = if (chrome) 84.dp else 20.dp
+    val top = if (chrome) 84.dp else 0.dp
 
-    // Beim Verlassen der Timer-App zieht sie sich in die Ecke zusammen: die Bubbles kommen groß aus der Mitte.
-    val collapse = remember { Animatable(1f) }
-    var wasOpen by remember { mutableStateOf(appOpen) }
-    LaunchedEffect(appOpen) {
-        if (wasOpen && !appOpen && !reduced) {
-            collapse.snapTo(0f)
-            collapse.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessLow))
-        }
-        wasOpen = appOpen
-    }
-
-    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        val width = constraints.maxWidth.toFloat()
-        val height = constraints.maxHeight.toFloat()
+    Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         AnimatedVisibility(
             visible = !appOpen && active.isNotEmpty() && ringing == null,
-            modifier = Modifier.padding(start = 20.dp, top = top),
-            enter = fadeIn(tween(200)) + scaleIn(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.6f),
-            exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.8f),
+            modifier = Modifier.align(Alignment.TopStart).padding(top = top),
+            enter = if (reduced) fadeIn(tween(100)) else fadeIn(tween(180)) +
+                slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { -it } +
+                slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { -it } +
+                scaleIn(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.6f, transformOrigin = TransformOrigin(0f, 0f)),
+            exit = if (reduced) fadeOut(tween(100)) else fadeOut(tween(180)) +
+                slideOutHorizontally(tween(220)) { -it } + slideOutVertically(tween(220)) { -it },
         ) {
             // Beim Ausblenden bleibt die letzte Liste stehen.
             var shown by remember { mutableStateOf(active) }
             if (active.isNotEmpty()) shown = active
             Column(
-                Modifier.graphicsLayer {
-                    val p = collapse.value
-                    val bubble = BubbleSize.toPx()
-                    translationX = (width / 2f - (20.dp.toPx() + bubble / 2f)) * (1f - p)
-                    translationY = (height / 2f - (top.toPx() + bubble / 2f)) * (1f - p)
-                    scaleX = lerp(5f, 1f, p)
-                    scaleY = lerp(5f, 1f, p)
-                    alpha = (0.3f + p).coerceAtMost(1f)
-                    transformOrigin = TransformOrigin(0.5f, 0.12f)
-                },
+                Modifier.clip(RoundedCornerShape(bottomEnd = 28.dp)).background(Color.Black)
+                    .padding(start = 4.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 shown.take(MaxBubbles).forEach { entry ->
@@ -147,7 +114,7 @@ fun TimerOverlay(timers: Timers, appOpen: Boolean, chrome: Boolean, onOpen: () -
         // Abgelaufen: die Bubble wächst aus der Ecke zur großen Meldung.
         AnimatedVisibility(
             visible = !appOpen && ringing != null,
-            modifier = Modifier.padding(start = 20.dp, top = top),
+            modifier = Modifier.align(Alignment.Center),
             enter = fadeIn(tween(150)) + scaleIn(
                 spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
                 initialScale = 0.2f,
@@ -162,46 +129,10 @@ fun TimerOverlay(timers: Timers, appOpen: Boolean, chrome: Boolean, onOpen: () -
     }
 }
 
-/** Kleine runde Bubble: Ring für die Restzeit, darin Zeit und Name, alles erst beim Zeichnen berechnet. */
+/** Dieselbe Strichskala wie im Vollbild, in der Ecke ohne zusätzliche kleine Beschriftung. */
 @Composable
 private fun TimerBubble(entry: TimerEntry, clock: State<Long>, modifier: Modifier = Modifier, size: Dp = BubbleSize) {
-    val measurer = rememberTextMeasurer()
-    val paused = entry.phase == TimerPhase.Paused
-    Canvas(modifier.size(size)) {
-        val now = Instant.ofEpochMilli(clock.value)
-        drawCircle(BubbleFill)
-        val stroke = 4.dp.toPx()
-        val inset = stroke / 2f + 3.dp.toPx()
-        val arcSize = Size(this.size.width - 2 * inset, this.size.height - 2 * inset)
-        drawArc(Color.White.copy(alpha = 0.14f), 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-        drawArc(
-            if (paused) TimerOrange.copy(alpha = 0.45f) else TimerOrange,
-            -90f, -360f * entry.fraction(now), false, Offset(inset, inset), arcSize,
-            style = Stroke(stroke, cap = StrokeCap.Round),
-        )
-        val remaining = entry.remaining(now)
-        val time = measurer.measure(
-            remaining.clockText(),
-            TextStyle(
-                fontFamily = InterDisplay,
-                fontSize = if (remaining.toHours() > 0) 13.sp else 17.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum",
-                color = if (paused) Color.White.copy(alpha = 0.6f) else Color.White,
-            ),
-        )
-        val label = entry.name?.let {
-            measurer.measure(
-                it, TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = TimerOrange),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                constraints = androidx.compose.ui.unit.Constraints(maxWidth = (this.size.width * 0.62f).toInt()),
-            )
-        }
-        val total = time.size.height + (label?.size?.height ?: 0)
-        val y = (this.size.height - total) / 2f
-        drawText(time, topLeft = Offset((this.size.width - time.size.width) / 2f, y))
-        label?.let { drawText(it, topLeft = Offset((this.size.width - it.size.width) / 2f, y + time.size.height)) }
-    }
+    de.heimdash.ui.faces.TimerDial(entry, clock, modifier.size(size), compact = true)
 }
 
 /** Große Ablauf-Bubble: Name, „Timer abgelaufen“, Stopp, +1 Min, Wiederholen. */

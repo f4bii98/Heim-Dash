@@ -10,7 +10,7 @@ class EnrollmentSession(
     val profileId: String,
     val target: Int = DefaultTarget,
     private val minSpacingMs: Long = 450,
-    private val maxSimilarity: Float = 0.97f,
+    private val maxSimilarity: Float = 0.995f,
 ) {
     private val samples = ArrayList<FloatArray>(target)
     private var lastAt = Long.MIN_VALUE

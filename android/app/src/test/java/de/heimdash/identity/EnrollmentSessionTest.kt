@@ -43,6 +43,15 @@ class EnrollmentSessionTest {
     }
 
     @Test
+    fun automaticCaptureAcceptsSmallNaturalMovement() {
+        val session = EnrollmentSession("anna")
+        assertTrue(session.offer(distinct(0), 0f, 1_000))
+        // Same person, small pose/expression change: cosine about 0.98.
+        val moved = distinct(0).also { it[1] = 0.2f }
+        assertTrue(session.offer(moved, 3f, 1_500))
+    }
+
+    @Test
     fun rejectsTooStrongTurn() {
         val s = EnrollmentSession("anna")
         var now = 0L

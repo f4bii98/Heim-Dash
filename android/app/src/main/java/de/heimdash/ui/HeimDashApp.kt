@@ -94,6 +94,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
@@ -127,7 +128,6 @@ import de.heimdash.ui.home.HomeScreen
 import de.heimdash.ui.launcher.AppGrid
 import de.heimdash.ui.launcher.AppId
 import de.heimdash.ui.launcher.ComingSoon
-import de.heimdash.ui.launcher.appBoundsTransform
 import de.heimdash.ui.weather.WeatherApp
 import de.heimdash.ui.panels.ControlCenter
 import de.heimdash.ui.panels.VoiceOverlay
@@ -157,6 +157,7 @@ import de.heimdash.data.DisplayRest
 import de.heimdash.data.ProfileStore
 import de.heimdash.data.SignInSource
 import de.heimdash.identity.voice.SpeakerIdentity
+import de.heimdash.ui.components.appPullDown
 import de.heimdash.ui.components.PrivacyIndicator
 import de.heimdash.data.PrivacySensor
 import de.heimdash.data.PrivacyState
@@ -390,6 +391,7 @@ private fun HeimDashContent(homePresses: Int) {
 
     // Die offene App kam als Hintergrund einer Sprachantwort; dann schließt sie sich ohne Bedienung wieder.
     var appBehindVoice by remember { mutableStateOf(false) }
+    var appFromFace by remember { mutableStateOf(false) }
     fun open(app: AppId) {
         appDismiss.snapNow(scope, 0f)
         flyAway = false
@@ -397,8 +399,16 @@ private fun HeimDashContent(homePresses: Int) {
         appBehindVoice = false
     }
 
-    // Aus einem Face geöffnete Apps kommen mit dem Startbildschirm-Übergang und schließen zurück zum Face.
-    var appFromFace by remember { mutableStateOf(false) }
+    // Aus einem Face geöffnete Apps schließen direkt zurück zu genau diesem Face.
+    fun closeApp() {
+        if (appFromFace) {
+            // Die App ist beim Herunterziehen bereits aus dem Bild: kein Raster und keine zweite Launcher-Animation.
+            launcher.snapNow(scope, 0f)
+            appFromFace = false
+        }
+        openApp = null
+        appBehindVoice = false
+    }
     fun openFromFace(app: AppId) {
         open(app)
         appFromFace = true
@@ -425,16 +435,12 @@ private fun HeimDashContent(homePresses: Int) {
     LaunchedEffect(appBehindVoice, openApp, lastTouch, assistant.active, panelVisible) {
         if (appBehindVoice && openApp != null && !assistant.active && !panelVisible) {
             delay(VoiceAppCloseMs)
-            openApp = null
+            closeApp()
         }
     }
     LaunchedEffect(openApp) {
         if (openApp != AppId.Weather) WeatherService.endVisit()
         if (openApp == null) appBehindVoice = false
-        if (openApp == null && appFromFace) {
-            appFromFace = false
-            launcher.settle(0f)
-        }
     }
 
     // Auf der ersten Seite des Startbildschirms nach unten ziehen schließt ihn, dem Finger folgend.
@@ -534,7 +540,7 @@ private fun HeimDashContent(homePresses: Int) {
             levelId = null
             // Eine selbst geöffnete App bleibt offen; nur Apps zu einer Sprachantwort und der Startbildschirm gehen zu.
             if (openApp == null || appBehindVoice) {
-                openApp = null
+                closeApp()
                 launcher.settle(0f)
             }
         }
@@ -586,7 +592,7 @@ private fun HeimDashContent(homePresses: Int) {
         panel.settle(0f)
         editingFaces = false
         levelId = null
-        openApp = null
+        closeApp()
         if (!inApp) launcher.settle(0f)
     }
 
@@ -602,7 +608,7 @@ private fun HeimDashContent(homePresses: Int) {
             levelId != null -> levelId = null
             panelVisible -> panel.settle(0f)
             editingFaces -> editingFaces = false
-            openApp != null -> openApp = null
+            openApp != null -> closeApp()
             else -> launcher.settle(0f)
         }
     }
@@ -648,6 +654,8 @@ private fun HeimDashContent(homePresses: Int) {
                 accept = { edge, start ->
                     when {
                         editingFaces || panelVisible || levelId != null || ringing || overlayOpen -> false
+                        // Bei geöffneter App gehört der obere Rand der Fenster-Schließgeste.
+                        edge == Edge.Top && openApp != null -> false
                         edge == Edge.Top -> {
                             panelKind = topPanelAt(start)
                             activeEdge = Edge.Top
@@ -689,7 +697,7 @@ private fun HeimDashContent(homePresses: Int) {
                     } else if (vy < -600f || (vy < 600f && appDismiss.value > 0.3f)) {
                         // Wie bei iOS: Mit dem Schwung des Fingers weiter nach oben und hinten, dabei blendet sie aus.
                         flyAway = true
-                        openApp = null
+                        closeApp()
                         scope.launch {
                             appDismiss.animateTo(
                                 appDismiss.value + 1.6f,
@@ -808,13 +816,13 @@ private fun HeimDashContent(homePresses: Int) {
                     .graphicsLayer {
                         renderEffect = if (dim > 0.01f && launcher.value < 0.001f) nightFilter(dim) else null
                     }
-                    .drawBehind { backdrop.sharp?.let { drawImage(it) } }
+                    .drawBehind { backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } }
                     .drawWithContent {
-                        val p = launcher.value
+                        val p = if (appFromFace && openApp != null) 0f else launcher.value
                         // Ganz geöffnet verdeckt der Startbildschirm die Faces: dann gar nicht erst zeichnen.
                         if (p < 0.999f) drawContent()
                         if (p > 0f) {
-                            backdrop.blurred?.let { drawImage(it, alpha = p.coerceAtMost(1f)) }
+                            backdrop.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = p.coerceAtMost(1f)) }
                             drawRect(Color.Black.copy(alpha = 0.22f * p))
                         }
                     }
@@ -950,75 +958,70 @@ private fun HeimDashContent(homePresses: Int) {
                             // Als zwischengespeicherte Textur verschieben und überblenden statt jedes Frame neu zu zeichnen.
                             compositingStrategy = if (p < 0.999f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                         }
-                        .background(Color.Black.copy(alpha = 0.12f))
+                        .background(if (appFromFace) Color.Transparent else Color.Black.copy(alpha = 0.12f))
                         // Tippen auf leere Flächen nicht an die Faces darunter durchreichen.
                         .pointerInput(Unit) { detectTapGestures { } },
                 ) {
                     SharedTransitionLayout {
-                        AnimatedContent(
-                            targetState = openApp,
-                            transitionSpec = {
-                                // Weggewischte Apps blenden langsamer aus, damit man sie noch davonfliegen sieht.
-                                fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(if (flyAway) 320 else 160))
-                            },
-                            label = "app",
-                        ) { app ->
-                            if (app == null) {
+                        Box(Modifier.fillMaxSize()) {
+                            // Die tatsächliche Herkunft bleibt unter dem Fenster sichtbar, statt erst beim Schließen einzublenden.
+                            AnimatedVisibility(
+                                visible = !appFromFace,
+                                enter = androidx.compose.animation.EnterTransition.None,
+                                exit = androidx.compose.animation.ExitTransition.None,
+                            ) {
                                 AppGrid(
-                                    home = home,
-                                    onOpen = ::open,
-                                    pull = launcherPull,
-                                    nativeApps = nativeApps,
-                                    widgets = widgets,
-                                    onAddApps = { pickingApps = true },
-                                    sharedScope = this@SharedTransitionLayout,
-                                    animatedScope = this@AnimatedContent,
+                                    home = home, onOpen = ::open, pull = launcherPull,
+                                    nativeApps = nativeApps, widgets = widgets, onAddApps = { pickingApps = true },
+                                    sharedScope = this@SharedTransitionLayout, animatedScope = this@AnimatedVisibility,
                                     modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
                                 )
-                            } else {
-                                Box(
-                                    Modifier
-                                        .fillMaxSize()
-                                        .sharedBounds(
-                                            // Weggewischt gibt es kein Gegenstück: Die App fliegt frei weg statt ins Icon.
-                                            rememberSharedContentState(key = if (flyAway) "app-${app.name}-weg" else "app-${app.name}"),
-                                            animatedVisibilityScope = this@AnimatedContent,
-                                            boundsTransform = appBoundsTransform,
-                                        )
-                                        .graphicsLayer {
-                                            val d = appDismiss.value
-                                            // Die Unterkante bleibt unter dem Finger, das Fenster schrumpft weich gegen 40 %.
-                                            val s = 1f - 0.6f * d / (d + 0.6f)
-                                            scaleX = s
-                                            scaleY = s
-                                            transformOrigin = TransformOrigin(0.5f, 1f)
-                                            translationY = -d * size.height * DismissTravel
-                                            clip = d > 0f
-                                            shape = RoundedCornerShape(48.dp * d.coerceAtMost(1f))
+                            }
+                            AnimatedContent(
+                                targetState = openApp,
+                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                                label = "app",
+                            ) { app ->
+                                if (app != null) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer {
+                                                val d = appDismiss.value
+                                                // Die Unterkante bleibt unter dem Finger, das Fenster schrumpft weich gegen 40 %.
+                                                val s = 1f - 0.6f * d / (d + 0.6f)
+                                                scaleX = s
+                                                scaleY = s
+                                                transformOrigin = TransformOrigin(0.5f, 1f)
+                                                translationY = -d * size.height * DismissTravel
+                                                clip = d > 0f
+                                                shape = RoundedCornerShape(48.dp * d.coerceAtMost(1f))
+                                            }
+                                            .appPullDown { closeApp() }
+                                            .frostedBackground()
+                                            // Unten reichen die Apps bis an den Rand; AppScaffold rechnet die Leiste selbst ein.
+                                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
+                                    ) {
+                                        val bottomInset = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                                        // Apps mit eigenem Hintergrund werden mitgeschnitten, damit das Schließen-Glas ihren Inhalt bricht.
+                                        val ownBackground = app in OwnBackgroundApps
+                                        val lens = rememberLiveLens()
+                                        Box(Modifier.fillMaxSize().then(if (ownBackground) Modifier.liveLensSource(lens) else Modifier)) {
+                                            when (app) {
+                                                AppId.Home -> HomeScreen(home, bottomInset, onOpenLevel = { levelId = it })
+                                                AppId.Weather -> WeatherApp()
+                                                AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
+                                                AppId.Timer -> TimerApp(timers)
+                                                AppId.Music -> MusicApp()
+                                                AppId.Calendar -> CalendarApp()
+                                                AppId.WorldClock -> WorldClockApp()
+                                                AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { closeApp() }, bottomInset)
+                                                else -> ComingSoon(app, bottomInset)
+                                            }
                                         }
-                                        .frostedBackground()
-                                        // Unten reichen die Apps bis an den Rand; AppScaffold rechnet die Leiste selbst ein.
-                                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
-                                ) {
-                                    val bottomInset = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                                    // Apps mit eigenem Hintergrund werden mitgeschnitten, damit das Schließen-Glas ihren Inhalt bricht.
-                                    val ownBackground = app in OwnBackgroundApps
-                                    val lens = rememberLiveLens()
-                                    Box(Modifier.fillMaxSize().then(if (ownBackground) Modifier.liveLensSource(lens) else Modifier)) {
-                                        when (app) {
-                                            AppId.Home -> HomeScreen(home, bottomInset, onOpenLevel = { levelId = it })
-                                            AppId.Weather -> WeatherApp()
-                                            AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
-                                            AppId.Timer -> TimerApp(timers)
-                                            AppId.Music -> MusicApp()
-                                            AppId.Calendar -> CalendarApp()
-                                            AppId.WorldClock -> WorldClockApp()
-                                            AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { openApp = null }, bottomInset)
-                                            else -> ComingSoon(app, bottomInset)
-                                        }
+                                        // Die Kamera-App hat oben eigene Knöpfe.
+                                        if (app != AppId.Cameras) AppChrome(onClose = { closeApp() }, light = app == AppId.Calendar, lens = lens.takeIf { ownBackground })
                                     }
-                                    // Die Kamera-App hat oben eigene Knöpfe.
-                                    if (app != AppId.Cameras) AppChrome(onClose = { openApp = null }, light = app == AppId.Calendar, lens = lens.takeIf { ownBackground })
                                 }
                             }
                         }
@@ -1093,7 +1096,7 @@ private fun HeimDashContent(homePresses: Int) {
                     home = home,
                     // Nach der Einrichtung startet HeimDash im App-Raster; es liegt beim Aufdecken schon darunter.
                     onReveal = {
-                        openApp = null
+                        closeApp()
                         launcher.settle(1f)
                     },
                 )
@@ -1155,7 +1158,7 @@ private fun HeimDashContent(homePresses: Int) {
                         },
                         onEditFaces = {
                             panel.settle(0f)
-                            openApp = null
+                            closeApp()
                             launcher.settle(0f)
                             editingFaces = true
                         },
@@ -1207,7 +1210,10 @@ private fun HeimDashContent(homePresses: Int) {
             PrivacyState.standby("wake", (wake.listening || wake.preparing) && !wake.capturing)
             PrivacyState.report("wake", PrivacySensor.Microphone, "Stimme wird eingelernt", wake.listening && wake.capturing)
         }
-        LaunchedEffect(identity.cameraActive, identity.cameraLabel) { PrivacyState.report("face", PrivacySensor.Camera, identity.cameraLabel, identity.cameraActive) }
+        LaunchedEffect(identity.cameraActive, identity.cameraLabel, identity.enrollment) {
+            PrivacyState.report("face", PrivacySensor.Camera, identity.cameraLabel, identity.cameraActive)
+            PrivacyState.report("enrollment", PrivacySensor.Camera, "Gesicht wird eingelernt", identity.cameraActive && identity.enrollment?.done == false)
+        }
         BlackoutLayer(black)
         ScreenBrightness(black)
         PrivacyIndicator(PrivacyState.cameraActive, PrivacyState.micActive, labels = { PrivacyState.labels })

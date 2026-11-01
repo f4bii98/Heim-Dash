@@ -1,18 +1,13 @@
 package de.heimdash.ui.timer
 
 import de.heimdash.ui.components.AppScaffold
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,8 +42,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -58,7 +51,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.data.RecentTimer
@@ -73,101 +65,76 @@ import de.heimdash.ui.theme.HeimDashTheme
 import de.heimdash.ui.theme.InterDisplay
 import java.time.Duration
 
-private val quickMinutes = listOf(1L, 3L, 5L, 10L, 15L, 30L)
 private val StopGray = Color(0xFF3A3A3C)
 
 /**
- * Timer-App: links Drehräder für Stunden, Minuten und Sekunden, ein optionaler Name, Schnellwahl und Start;
- * rechts die laufenden Timer und die zuletzt benutzten. Klingelt ein Timer, zeigt die App das selbst groß.
+ * Ein Startknopf für die gewählte Dauer. Gestartete Timer öffnen das große Zifferblatt;
+ * die Übersicht bietet laufende Timer und frühere Zeiten zum erneuten Auswählen.
  */
 @Composable
 fun TimerApp(timers: Timers, modifier: Modifier = Modifier) {
     val clock = rememberTimerClock()
+    var expandedId by rememberSaveable { mutableStateOf(timers.entries.firstOrNull()?.id) }
     val ringing = timers.entries.firstOrNull { it.phase == TimerPhase.Ringing }
-    Box(modifier.fillMaxSize()) {
-        AppScaffold("Timer") { padding ->
+    val expanded = ringing ?: expandedId?.let(timers::get)
+    if (expanded != null) {
+        BackHandler { expandedId = null }
+        TimerFullScreen(expanded, timers, clock, onOverview = { expandedId = null }, modifier)
+    } else {
+        AppScaffold("Timer", modifier) { padding ->
             Row(Modifier.fillMaxSize().padding(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-                TimerSetup(timers, Modifier.weight(1f).fillMaxHeight().padding(padding))
-                TimerList(timers, clock, padding, Modifier.weight(1f).fillMaxHeight())
+                TimerSetup(timers, { expandedId = it.id }, Modifier.weight(1.2f).fillMaxHeight().padding(padding))
+                TimerList(timers, clock, padding, { expandedId = it.id }, Modifier.weight(0.8f).fillMaxHeight())
             }
-        }
-        AnimatedVisibility(
-            visible = ringing != null,
-            enter = fadeIn(tween(250)) + scaleIn(tween(350), initialScale = 0.92f),
-            exit = fadeOut(tween(250)),
-        ) {
-            var shown by remember { mutableStateOf<TimerEntry?>(null) }
-            if (ringing != null) shown = ringing
-            shown?.let { RingingView(it, timers, clock, extra = timers.ringing.size - 1) }
         }
     }
 }
 
 @Composable
-private fun TimerSetup(timers: Timers, modifier: Modifier) {
+private fun TimerSetup(timers: Timers, onStarted: (TimerEntry) -> Unit, modifier: Modifier) {
     var hours by rememberSaveable { mutableIntStateOf(0) }
-    var minutes by rememberSaveable { mutableIntStateOf(5) }
+    var minutes by rememberSaveable { mutableIntStateOf(1) }
     var seconds by rememberSaveable { mutableIntStateOf(0) }
     var name by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
     val length = Duration.ofSeconds(hours * 3600L + minutes * 60L + seconds)
 
     fun start() {
-        if (length.isZero) return
+        // Beim Antippen die Zustände lesen: ein gemerkter Funktionsverweis darf keine alte Dauer starten.
+        val selected = Duration.ofSeconds(hours * 3600L + minutes * 60L + seconds)
+        if (selected.isZero) return
         focus.clearFocus()
-        timers.start(length, name)
+        onStarted(timers.start(selected, name))
         name = ""
     }
 
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            WheelPicker(24, hours, { hours = it }, "Std")
-            WheelPicker(60, minutes, { minutes = it }, "Min")
-            WheelPicker(60, seconds, { seconds = it }, "Sek")
-        }
-        Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            quickMinutes.forEach { m ->
-                val selected = hours == 0 && seconds == 0 && minutes.toLong() == m
-                Box(
-                    Modifier
-                        .pressable(pressedScale = 0.9f) {
-                            hours = 0; minutes = m.toInt(); seconds = 0
-                        }
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(if (selected) TimerOrange.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.1f))
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                ) {
-                    Text("$m Min", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                }
+    BoxWithConstraints(modifier) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("Dauer", fontSize = 18.sp, color = Color.White.copy(alpha = 0.55f))
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                WheelPicker(24, hours, { hours = it }, "Std", Modifier.weight(1f), rowHeight = 68.dp, visibleRows = 3)
+                WheelPicker(60, minutes, { minutes = it }, "Min", Modifier.weight(1f), rowHeight = 68.dp, visibleRows = 3)
+                WheelPicker(60, seconds, { seconds = it }, "Sek", Modifier.weight(1f), rowHeight = 68.dp, visibleRows = 3)
             }
-        }
-        Spacer(Modifier.height(20.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Box(
-                Modifier
-                    .width(300.dp)
-                    .glass(RoundedCornerShape(26.dp))
-                    .padding(horizontal = 22.dp, vertical = 16.dp),
-            ) {
-                if (name.isEmpty()) Text("Name (optional)", fontSize = 20.sp, color = Color.White.copy(alpha = 0.45f))
+            Spacer(Modifier.height(28.dp))
+            Box(Modifier.width(300.dp).glass(RoundedCornerShape(22.dp)).padding(horizontal = 20.dp, vertical = 14.dp)) {
+                if (name.isEmpty()) Text("Name (optional)", fontSize = 18.sp, color = Color.White.copy(alpha = 0.45f))
                 BasicTextField(
-                    name,
-                    { name = it.take(24) },
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = 20.sp, color = Color.White),
-                    cursorBrush = SolidColor(TimerOrange),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { start() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    name, { name = it.take(24) }, singleLine = true,
+                    textStyle = TextStyle(fontSize = 18.sp, color = Color.White), cursorBrush = SolidColor(TimerOrange),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }), modifier = Modifier.fillMaxWidth(),
                 )
             }
+            Spacer(Modifier.height(24.dp))
             Box(
-                Modifier
-                    .size(96.dp)
-                    .pressable(pressedScale = 0.9f, onClick = ::start)
-                    .clip(CircleShape)
-                    .background(if (length.isZero) StopGray else Color(0xFF30D158).copy(alpha = 0.35f)),
+                Modifier.size(100.dp).pressable(pressedScale = 0.9f) { start() }.clip(CircleShape)
+                    .background(if (length.isZero) StopGray else Color(0xFF30D158).copy(alpha = 0.25f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("Start", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (length.isZero) Color.White.copy(alpha = 0.4f) else Color(0xFF30D158))
@@ -177,17 +144,17 @@ private fun TimerSetup(timers: Timers, modifier: Modifier) {
 }
 
 @Composable
-private fun TimerList(timers: Timers, clock: State<Long>, padding: PaddingValues, modifier: Modifier) {
+private fun TimerList(timers: Timers, clock: State<Long>, padding: PaddingValues, onOpen: (TimerEntry) -> Unit, modifier: Modifier) {
     LazyColumn(modifier, contentPadding = padding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         val active = timers.entries.filter { it.phase != TimerPhase.Ringing }
         if (active.isNotEmpty()) {
             item(key = "aktiv") { SectionTitle("Aktiv") }
-            items(active, key = { it.id }) { entry -> ActiveRow(entry, timers, clock, Modifier.animateItem()) }
+            items(active, key = { it.id }) { entry -> ActiveRow(entry, timers, clock, Modifier.animateItem()) { onOpen(entry) } }
         }
         if (timers.recents.isNotEmpty()) {
             item(key = "zuletzt") { SectionTitle("Zuletzt") }
             items(timers.recents, key = { "r-${it.name}-${it.duration.seconds}" }) { recent ->
-                RecentRow(recent, Modifier.animateItem()) { timers.start(recent.duration, recent.name) }
+                RecentRow(recent, Modifier.animateItem()) { onOpen(timers.start(recent.duration, recent.name)) }
             }
         }
         if (active.isEmpty() && timers.recents.isEmpty()) {
@@ -202,17 +169,17 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun ActiveRow(entry: TimerEntry, timers: Timers, clock: State<Long>, modifier: Modifier) {
+private fun ActiveRow(entry: TimerEntry, timers: Timers, clock: State<Long>, modifier: Modifier, onOpen: () -> Unit) {
     Row(
         modifier
             .fillMaxWidth()
             .glass(RoundedCornerShape(28.dp))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TimerDial(entry, clock, Modifier.size(96.dp))
-        Column(Modifier.weight(1f)) {
+        TimerDial(entry, clock, Modifier.size(72.dp).pressable(onClick = onOpen), compact = true)
+        Column(Modifier.weight(1f).pressable(onClick = onOpen)) {
             LiveTime(
                 entry, clock,
                 TextStyle(fontFamily = InterDisplay, fontSize = 40.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum", color = Color.White),
@@ -226,13 +193,13 @@ private fun ActiveRow(entry: TimerEntry, timers: Timers, clock: State<Long>, mod
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        RoundButton("+1", StopGray, onClick = { timers.addMinute(entry.id) })
+        RoundButton("+1", StopGray, size = 44.dp, onClick = { timers.addMinute(entry.id) })
         if (entry.phase == TimerPhase.Running) {
-            RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_pause) { timers.pause(entry.id) }
+            RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_pause, size = 44.dp) { timers.pause(entry.id) }
         } else {
-            RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_play_arrow) { timers.resume(entry.id) }
+            RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_play_arrow, size = 44.dp) { timers.resume(entry.id) }
         }
-        RoundButton(null, StopGray, R.drawable.ic_close) { timers.cancel(entry.id) }
+        RoundButton(null, StopGray, R.drawable.ic_close, size = 44.dp) { timers.cancel(entry.id) }
     }
 }
 
@@ -250,40 +217,32 @@ private fun RecentRow(recent: RecentTimer, modifier: Modifier, onStart: () -> Un
             Text(recent.duration.spokenShort(), fontFamily = InterDisplay, fontSize = 26.sp, fontWeight = FontWeight.Medium)
             recent.name?.let { Text(it, fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f)) }
         }
-        Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF30D158).copy(alpha = 0.3f)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_play_arrow), "Starten", tint = Color(0xFF30D158), modifier = Modifier.size(28.dp))
+        Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF30D158).copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_play_arrow), "Timer starten", tint = Color(0xFF30D158), modifier = Modifier.size(28.dp))
         }
     }
 }
 
-/** Der Ablauf, groß in der App: Zifferblatt pulsiert, darunter Stopp, +1 Min und Wiederholen. */
+/** Ein gestarteter Timer füllt die Ansicht; der Strichring bleibt auch vor dem Ablauf sichtbar. */
 @Composable
-private fun RingingView(entry: TimerEntry, timers: Timers, clock: State<Long>, extra: Int) {
-    val pulse by rememberInfiniteTransition(label = "ring").animateFloat(
-        1f, 1.04f, infiniteRepeatable(tween(600), RepeatMode.Reverse), label = "pulse",
-    )
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.85f))
-            // Tippen daneben nicht an die Liste darunter durchreichen.
-            .pointerInput(Unit) { detectTapGestures { } },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            TimerDial(entry, clock, Modifier.size(360.dp).graphicsLayer { scaleX = pulse; scaleY = pulse })
-            Text(entry.name ?: "Timer", fontSize = 40.sp, fontWeight = FontWeight.Bold)
-            Text(
-                if (extra > 0) "Timer abgelaufen · $extra weitere" else "Timer abgelaufen",
-                fontSize = 22.sp,
-                color = TimerOrange,
-                letterSpacing = 0.02.em,
-            )
-            Spacer(Modifier.height(28.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                PillButton("Wiederholen", StopGray) { timers.repeat(entry.id) }
-                PillButton("+1 Min", StopGray) { timers.addMinute(entry.id) }
-                PillButton("Stopp", TimerOrange) { timers.cancel(entry.id) }
+private fun TimerFullScreen(entry: TimerEntry, timers: Timers, clock: State<Long>, onOverview: () -> Unit, modifier: Modifier) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black)) {
+        val dialSize = minOf(maxWidth - 48.dp, maxHeight - 190.dp).coerceAtLeast(160.dp)
+        Column(Modifier.fillMaxSize().padding(top = 76.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            TimerDial(entry, clock, Modifier.size(dialSize))
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (entry.phase == TimerPhase.Ringing) {
+                    PillButton("Stopp", TimerOrange) { timers.cancel(entry.id) }
+                    PillButton("+1 Min", StopGray) { timers.addMinute(entry.id) }
+                    PillButton("Wiederholen", StopGray) { timers.repeat(entry.id) }
+                } else {
+                    PillButton("Abbrechen", StopGray) { timers.cancel(entry.id) }
+                    PillButton(if (entry.phase == TimerPhase.Running) "Pause" else "Weiter", TimerOrange) {
+                        if (entry.phase == TimerPhase.Running) timers.pause(entry.id) else timers.resume(entry.id)
+                    }
+                }
+                PillButton("Übersicht", StopGray, onOverview)
             }
         }
     }

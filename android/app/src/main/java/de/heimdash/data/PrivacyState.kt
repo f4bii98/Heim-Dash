@@ -37,7 +37,8 @@ object PrivacyState {
      */
     private val systemMicCounts get() = systemMic && standby.isEmpty()
 
-    val cameraActive get() = busyCameras.isNotEmpty() || uses.values.any { it.sensor == PrivacySensor.Camera }
+    val cameraActive get() = uses.any { (key, use) -> key != "face" && use.sensor == PrivacySensor.Camera } ||
+        (busyCameras.isNotEmpty() && !uses.containsKey("face"))
     val micActive get() = systemMicCounts || uses.values.any { it.sensor == PrivacySensor.Microphone }
 
     /** Lesbare Gründe; ohne eigene Meldung nur „Kamera“ bzw. „Mikrofon“. */

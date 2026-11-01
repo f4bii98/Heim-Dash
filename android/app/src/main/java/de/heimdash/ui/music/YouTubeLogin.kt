@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -25,6 +26,7 @@ import kotlin.coroutines.resume
 internal fun YouTubeLogin(onDone: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val keyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
@@ -82,7 +84,7 @@ internal fun YouTubeLogin(onDone: () -> Unit, modifier: Modifier = Modifier) {
             TextButton(onClick = onDone, enabled = !busy) { Text("Anmeldung schließen") }
             TextButton(onClick = { web?.let(::verify) }, enabled = !busy) { Text(if (busy) "Konto wird geprüft …" else "Konto übernehmen") }
         }
-        Text("Melde dich direkt bei Google an. HeimDash speichert die Sitzung verschlüsselt auf diesem Tablet.", Modifier.padding(horizontal = 12.dp))
+        if (!keyboardOpen) Text("Melde dich direkt bei Google an. HeimDash speichert die Sitzung verschlüsselt auf diesem Tablet.", Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         error?.let { Text(it, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) }
         if (progress < 100 || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (ready) AndroidView(factory = {
@@ -90,6 +92,8 @@ internal fun YouTubeLogin(onDone: () -> Unit, modifier: Modifier = Modifier) {
                 web = this
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.useWideViewPort = true
+                settings.loadWithOverviewMode = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW

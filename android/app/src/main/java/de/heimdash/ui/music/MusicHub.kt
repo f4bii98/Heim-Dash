@@ -140,6 +140,17 @@ private fun AccountButton(service: MusicService, onRelogin: () -> Unit) {
         DropdownMenu(menu, { menu = false }) {
             Text(account, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 260.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             HorizontalDivider()
+            if (service == MusicService.YouTubeMusic) {
+                val people = de.heimdash.data.ProfileStore.of(androidx.compose.ui.platform.LocalContext.current)
+                people.profiles.forEach { person ->
+                    val name = DirectMusic.accountNameFor(person.id)
+                    if (name != null) DropdownMenuItem(
+                        text = { Text("${if (DirectMusic.owner == person.id) "✓ " else ""}${person.displayName} · $name") },
+                        onClick = { menu = false; DirectMusic.switchTo(person.id) },
+                    )
+                }
+                HorizontalDivider()
+            }
             DropdownMenuItem({ Text("Neu anmelden") }, { menu = false; onRelogin() })
             DropdownMenuItem({ Text("Abmelden") }, { menu = false; signOut = true })
         }

@@ -406,6 +406,10 @@ private fun OutputButton(source: MusicSource, output: TabletOutput?, active: Boo
         modifier.height(60.dp).clip(CircleShape).background(fill).pressable(pressedScale = 0.95f, onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (output?.onBluetooth == true) {
+            BluetoothConnectionIcons(output, ink, 22.dp)
+            Spacer(Modifier.width(8.dp))
+        }
         AudioOutputGlyph(ink, Modifier.size(26.dp))
         Spacer(Modifier.width(12.dp))
         Text(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

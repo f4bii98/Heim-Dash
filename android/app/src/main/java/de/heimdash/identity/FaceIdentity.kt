@@ -136,6 +136,7 @@ class FaceIdentity private constructor(private val context: Context) {
 
     private val main = Handler(Looper.getMainLooper())
     private val tracker = IdentityTracker()
+    private var householdReset: Runnable? = null
     private var lastSighting: Sighting = Sighting.Nobody
     private var lastSightingAt = Long.MIN_VALUE / 2
     private var visible = false
@@ -393,10 +394,15 @@ class FaceIdentity private constructor(private val context: Context) {
         lastSighting = sighting
         lastSightingAt = now
         if (sighting != Sighting.Nobody) lastFaceAt = now
+        if (sighting is Sighting.Known && sighting.profileId == profiles.active.id) {
+            householdReset?.let(main::removeCallbacks)
+            householdReset = null
+        }
         tracker.offer(sighting, now)?.let(::apply)
         // Länger niemand zu sehen: zurück in den Bewegungsmodus. Die Frist liegt über der Abwesenheit des Trackers,
-        // damit vorher noch die Haushaltsansicht kommt.
+        // die Profilanzeige erhält unabhängig davon ihre längere Nachlaufzeit.
         if (now - maxOf(lastFaceAt, searchSince) > SearchIdleMs) {
+            apply(IdentityDecision.Household)
             searching = false
             refresh()
         }
@@ -423,14 +429,22 @@ class FaceIdentity private constructor(private val context: Context) {
     }
 
     private fun apply(decision: IdentityDecision) {
+        householdReset?.let(main::removeCallbacks)
+        householdReset = null
         when (decision) {
             is IdentityDecision.SignIn -> profiles.profiles.firstOrNull { it.id == decision.profileId }?.let {
                 profiles.signIn(it, SignInSource.Face)
                 present = it.id
             }
             IdentityDecision.Household -> {
-                profiles.showHousehold()
-                present = null
+                val expected = profiles.active.id
+                householdReset = Runnable {
+                    if (profiles.active.id == expected && profiles.source == SignInSource.Face) {
+                        profiles.showHousehold()
+                        present = null
+                    }
+                    householdReset = null
+                }.also { main.postDelayed(it, 5 * 60_000L) }
             }
         }
     }
@@ -613,8 +627,10 @@ class FaceIdentity private constructor(private val context: Context) {
                     val model = embedderOrNull() ?: return
                     model.embed(aligner.tensor, embedding)
                     val force = forceNext
-                    if (active.offer(embedding, faces[0].headEulerAngleY, now, force) && force) forceNext = false
-                    active.step.hint
+                    val accepted = active.offer(embedding, faces[0].headEulerAngleY, now, force)
+                    if (force) forceNext = false
+                    if (force && !accepted) "Bild zu ähnlich – bewege den Kopf etwas und versuche es erneut."
+                    else active.step.hint
                 }
             }
             // Jede neue Sitzung meldet sich mit dem ersten Bild, damit der Watchdog sieht, dass Bilder ankommen.

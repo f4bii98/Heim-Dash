@@ -12,11 +12,12 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -87,8 +88,8 @@ private val ring: List<Tick> = run {
 }
 
 /**
- * Tick-Ring: [lit] Striche (auch gebrochen) leuchten, gezählt von oben im Uhrzeigersinn. Die Zeit
- * verbraucht sich damit gegen den Uhrzeigersinn. Der angebrochene Strich blendet weich aus.
+ * Tick-Ring: Striche schalten einzeln vollständig an oder aus, ohne weiche Zwischenfarben.
+ * Die Zeit verbraucht sich gegen den Uhrzeigersinn.
  * [reveal] (0..1) lässt den Ring beim Erscheinen einmal herumlaufen. Beide werden erst beim Zeichnen gelesen.
  */
 internal fun DrawScope.drawTickRing(lit: Float, reveal: Float = 1f, color: Color = TimerOrange) {
@@ -97,10 +98,9 @@ internal fun DrawScope.drawTickRing(lit: Float, reveal: Float = 1f, color: Color
     val shown = reveal * TICKS
     val origin = Offset((size.width - size.minDimension) / 2f, (size.height - size.minDimension) / 2f)
     ring.forEachIndexed { i, tick ->
-        val on = (lit - i).coerceIn(0f, 1f)
-        val appear = (shown - i).coerceIn(0f, 1f)
+        if (shown < i + 1) return@forEachIndexed
         drawLine(
-            lerp(TickDim, color, on).copy(alpha = appear),
+            if (lit > i) color else TickDim,
             origin + tick.outer * unit,
             origin + tick.inner * unit,
             strokeWidth = width,
@@ -115,7 +115,7 @@ internal fun DrawScope.drawTickRing(lit: Float, reveal: Float = 1f, color: Color
  * werden aus [clock] erst beim Zeichnen gelesen; pro Sekunde wird nur neu gezeichnet, nicht neu komponiert.
  */
 @Composable
-fun TimerDial(entry: TimerEntry, clock: State<Long>, modifier: Modifier = Modifier) {
+fun TimerDial(entry: TimerEntry, clock: State<Long>, modifier: Modifier = Modifier, compact: Boolean = false) {
     val reduced = LocalReducedMotion.current
     val measurer = rememberTextMeasurer()
     val reveal = remember(entry.id) { Animatable(if (reduced) 1f else 0f) }
@@ -127,9 +127,11 @@ fun TimerDial(entry: TimerEntry, clock: State<Long>, modifier: Modifier = Modifi
         TimerPhase.Ringing -> "ABGELAUFEN"
         TimerPhase.Running -> entry.name?.uppercase() ?: entry.duration.caption()
     }
-    Canvas(modifier.aspectRatio(1f)) {
+    Canvas(modifier.aspectRatio(1f).semantics {
+        contentDescription = "${entry.name ?: "Timer"}: ${entry.remaining(Instant.ofEpochMilli(clock.value)).clockText()}"
+    }) {
         val now = Instant.ofEpochMilli(clock.value)
-        drawTickRing(TICKS * entry.fraction(now), reveal.value, if (entry.phase == TimerPhase.Paused) TimerOrange.copy(alpha = 0.55f) else TimerOrange)
+        drawTickRing(if (entry.phase == TimerPhase.Ringing) TICKS.toFloat() else TICKS * entry.fraction(now), reveal.value, if (entry.phase == TimerPhase.Paused) TimerOrange.copy(alpha = 0.55f) else TimerOrange)
         val side = size.minDimension
         val time = measurer.measure(
             entry.remaining(now).clockText(),
@@ -142,14 +144,14 @@ fun TimerDial(entry: TimerEntry, clock: State<Long>, modifier: Modifier = Modifi
                 color = Color.White,
             ),
         )
-        val label = measurer.measure(
+        val label = if (compact) null else measurer.measure(
             caption,
             TextStyle(fontSize = (side * 0.042f).toSp(), fontWeight = FontWeight.SemiBold, letterSpacing = 0.12.em, color = TimerOrange),
             maxLines = 1,
         )
-        val top = (size.height - time.size.height - label.size.height) / 2f
+        val top = (size.height - time.size.height - (label?.size?.height ?: 0)) / 2f
         drawText(time, topLeft = Offset((size.width - time.size.width) / 2f, top))
-        drawText(label, topLeft = Offset((size.width - label.size.width) / 2f, top + time.size.height))
+        label?.let { drawText(it, topLeft = Offset((size.width - it.size.width) / 2f, top + time.size.height)) }
     }
 }
 

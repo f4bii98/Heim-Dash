@@ -23,7 +23,8 @@ object DirectMusic {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var generation = 0
     /** Profil-ID, deren Konto gerade gilt; siehe [ProfileAccounts]. */
-    private var owner: String? = null
+    var owner: String? by mutableStateOf(null)
+        private set
     var accountName by mutableStateOf<String?>(null)
         private set
     var queue by mutableStateOf<List<MusicEntry>>(emptyList())
