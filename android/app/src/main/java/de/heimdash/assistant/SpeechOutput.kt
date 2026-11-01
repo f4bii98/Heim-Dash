@@ -97,6 +97,8 @@ class AndroidVoiceOutput(
     private val startTone: () -> Boolean = { true },
     /** Natürliche Stimme vor Android; `null` oder ohne geladene Stimme spricht Android. */
     natural: ((AudioAttributes) -> NaturalVoice)? = null,
+    /** Sobald Androids Sprachausgabe hörbar beginnt; die natürliche Stimme meldet das selbst. */
+    private val onAudioStart: () -> Unit = {},
 ) : VoiceOutput {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder()
@@ -183,6 +185,12 @@ class AndroidVoiceOutput(
         focused = false
     }
 
+    /** Gibt die Sprachausgabe frei; danach nicht mehr verwenden. */
+    fun shutdown() {
+        end()
+        tts.shutdown()
+    }
+
     private suspend fun play(earcon: Earcon) {
         val samples = sounds.getValue(earcon)
         val track = AudioTrack.Builder()
@@ -209,7 +217,7 @@ class AndroidVoiceOutput(
     private suspend fun speak(text: String) = suspendCancellableCoroutine { cont ->
         val id = "heimdash-${System.nanoTime()}"
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) = Unit
+            override fun onStart(utteranceId: String?) { if (utteranceId == id) onAudioStart() }
             override fun onDone(utteranceId: String?) { if (utteranceId == id && cont.isActive) cont.resume(Unit) }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) { if (utteranceId == id && cont.isActive) cont.resume(Unit) }

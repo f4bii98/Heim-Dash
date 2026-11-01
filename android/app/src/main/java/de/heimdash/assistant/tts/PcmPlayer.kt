@@ -13,7 +13,11 @@ import kotlin.coroutines.coroutineContext
  * Spielt erzeugte Sprache als Strom ab: Stücke kommen, sobald sie fertig sind, und laufen ohne Lücke weiter.
  * [play] kehrt zurück, wenn alles verklungen ist; Abbrechen der Coroutine oder [stop] beendet sofort.
  */
-internal class PcmPlayer(private val attributes: AudioAttributes) {
+internal class PcmPlayer(
+    private val attributes: AudioAttributes,
+    /** Bei jedem Strom, sobald das erste Stück an den Lautsprecher geht; für Messungen im Testlabor. */
+    private val onStart: () -> Unit = {},
+) {
     @Volatile private var current: AudioTrack? = null
 
     /** Ein Strom mit Abtastrate [rate]; [produce] reicht die Stücke an `write` weiter (Float −1..1 oder 16 Bit). */
@@ -37,6 +41,7 @@ internal class PcmPlayer(private val attributes: AudioAttributes) {
                     is FloatArray -> track.write(chunk, 0, count, AudioTrack.WRITE_BLOCKING)
                     is ShortArray -> track.write(chunk, 0, count, AudioTrack.WRITE_BLOCKING)
                 }
+                if (frames == 0L && count > 0) onStart()
                 frames += count
             }
             // Warten, bis das letzte Stück aus dem Lautsprecher ist.

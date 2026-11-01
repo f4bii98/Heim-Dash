@@ -32,7 +32,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.heimdash.assistant.ai.AiPrefs
 import de.heimdash.assistant.AssistantCoordinator
-import de.heimdash.assistant.AssistantState
 import de.heimdash.assistant.FeedbackMode
 import de.heimdash.assistant.SpeechAvailability
 import de.heimdash.assistant.VoicePrefs
@@ -43,13 +42,12 @@ import de.heimdash.assistant.stt.SpeechSettings
 import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
-import de.heimdash.ui.panels.lines
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.launch
 
 /** Sprache: Mikrofon und Erkennung, Wakeword, dann Raum und Rückmeldung, zuletzt die Stimme. */
 @Composable
-internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wake: WakeWordEngine) {
+internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wake: WakeWordEngine, onOpenBench: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // Nach Rückkehr aus den Android-Einstellungen (Sprachpaket, Stimme, Mikrofon) neu prüfen.
@@ -115,15 +113,9 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
             AndroidSpeechRow(availability, onDownload = assistant::downloadLanguage)
         }
         RowDivider()
-        val state = assistant.state
-        ActionRow(
-            "Assistent ausprobieren",
-            value = if (state != AssistantState.Idle) state.lines().first else null,
-            onClick = { assistant.start(micAllowed()) },
-        )
+        // Testlabor: Erkennung, KI und Stimme vergleichen, mit Zeiten und Log.
+        ActionRow("Assistent ausprobieren", value = "Testlabor", onClick = onOpenBench)
     }
-
-    SpeechBenchSection(assistant, wake, micAllowed = remember(checks) { micAllowed() })
 
     WakeWordSettings(wake, micAllowed = remember(checks) { micAllowed() }, checks = checks)
 
