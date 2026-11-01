@@ -619,7 +619,9 @@ private fun HeimDashContent(homePresses: Int) {
 
     BackdropHost(
         backdrop,
-        Modifier
+        // Die Faces-Ebene zeichnet den Hintergrund selbst (mit Nachtfilter); ein zweites Mal darunter kostete nur Füllrate.
+        drawSharp = false,
+        modifier = Modifier
             .fillMaxSize()
             // Jede Berührung zählt als Aktivität. Im abgedunkelten Zustand weckt die erste Berührung nur auf,
             // damit kein Licht aus Versehen schaltet.
@@ -820,11 +822,13 @@ private fun HeimDashContent(homePresses: Int) {
                     .graphicsLayer {
                         renderEffect = if (dim > 0.01f && launcher.value < 0.001f) nightFilter(dim) else null
                     }
-                    .drawBehind { backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } }
                     .drawWithContent {
                         val p = if (appFromFace && openApp != null) 0f else launcher.value
-                        // Ganz geöffnet verdeckt der Startbildschirm die Faces: dann gar nicht erst zeichnen.
-                        if (p < 0.999f) drawContent()
+                        // Ganz geöffnet verdeckt der Startbildschirm die Faces samt scharfem Hintergrund: dann gar nicht erst zeichnen.
+                        if (p < 0.999f) {
+                            backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) }
+                            drawContent()
+                        }
                         if (p > 0f) {
                             backdrop.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = p.coerceAtMost(1f)) }
                             drawRect(Color.Black.copy(alpha = 0.22f * p))
@@ -898,7 +902,10 @@ private fun HeimDashContent(homePresses: Int) {
                             faces.getOrNull(page)?.let { config ->
                                 // Kamerabilder laden nur nach, solange dieses Face zu sehen und der Bildschirm nicht abgedunkelt ist.
                                 val camerasLive = page == pager.settledPage && !dimmed && !launcherVisible && !overlayOpen && openApp == null
-                                CompositionLocalProvider(LocalCamerasLive provides camerasLive) {
+                                // Dauerhafte Animationen (Wetterhimmel, Lüfter, Leuchten) laufen nur im sichtbaren Face. Sonst zeichnet
+                                // jedes verdeckte oder benachbarte Face weiter und hält den ganzen Bildschirm im 60-Hz-Takt.
+                                val still = reducedMotion || page != pager.settledPage || dimmed || launcherVisible || overlayOpen
+                                CompositionLocalProvider(LocalCamerasLive provides camerasLive, LocalReducedMotion provides still) {
                                     FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it }, onOpenApp = ::openFromFace)
                                 }
                             }

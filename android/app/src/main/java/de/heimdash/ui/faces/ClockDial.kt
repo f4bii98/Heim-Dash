@@ -46,7 +46,8 @@ enum class DialStyle { Ticks, Minutes }
 
 /**
  * Analoge Uhr. Die Zeiger werden nur im Draw-Schritt gelesen, daher keine Recomposition pro Sekunde.
- * Mit [smooth] gleitet der Sekundenzeiger gleichmäßig wie bei einer Bahnhofsuhr, sonst springt er.
+ * Mit [smooth] gleitet der Sekundenzeiger gleichmäßig wie bei einer Bahnhofsuhr, sonst springt er. Gleiten zeichnet
+ * jedes Frame den ganzen Bildschirm neu; auf schwachen Tablets bremst das alles andere aus, daher springt er standardmäßig.
  * [shaded] gibt den Zeigern Verlauf und Schlagschatten (Face „Relief“).
  */
 @Composable
@@ -58,7 +59,7 @@ fun ClockDial(
     secondColor: Color = Color(0xFFFF9F2E),
     showTicks: Boolean = true,
     showSeconds: Boolean = true,
-    smooth: Boolean = true,
+    smooth: Boolean = false,
     shaded: Boolean = false,
 ) {
     val gliding = showSeconds && smooth && !LocalReducedMotion.current

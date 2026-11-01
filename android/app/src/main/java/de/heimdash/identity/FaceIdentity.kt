@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.hardware.camera2.TotalCaptureResult
@@ -13,8 +14,10 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import android.util.Range
 import android.util.Size
 import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
@@ -302,6 +305,7 @@ class FaceIdentity private constructor(private val context: Context) {
         refresh()
     }
 
+    @OptIn(ExperimentalCamera2Interop::class)
     private fun bind(wanted: Mode, force: Boolean = false) {
         if (wanted == mode && !force) return
         val camera = provider
@@ -340,6 +344,13 @@ class FaceIdentity private constructor(private val context: Context) {
             )
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .also(::watchExposure)
+            .also { builder ->
+                // Die Analyse nimmt höchstens alle 200 ms ein Bild; mehr kostet den Kameradienst nur Rechenzeit.
+                // Beim Einlernen bleibt die Vorschau flüssig.
+                if (wanted != Mode.Enroll) slowestFpsRange(camera)?.let {
+                    Camera2Interop.Extender(builder).setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it)
+                }
+            }
             .build()
             .also { it.setAnalyzer(executor, analyzer) }
         val preview = previewSurface?.takeIf { wanted == Mode.Enroll }?.let { surface ->
@@ -374,6 +385,15 @@ class FaceIdentity private constructor(private val context: Context) {
             problem = "Kamera lässt sich nicht starten"
         }
     }
+
+    /** Langsamster Bildratenbereich der Frontkamera, der noch mindestens fünf Bilder pro Sekunde liefert. */
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun slowestFpsRange(camera: ProcessCameraProvider): Range<Int>? = runCatching {
+        val info = CameraSelector.DEFAULT_FRONT_CAMERA.filter(camera.availableCameraInfos).firstOrNull() ?: return null
+        Camera2CameraInfo.from(info).getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+            ?.filter { it.upper >= 5 }
+            ?.minWithOrNull(compareBy<Range<Int>>({ it.upper }, { it.lower }))
+    }.getOrNull()
 
     /** Belichtungszeit und ISO jedes Bildes mitlesen; daraus schätzt [AmbientLight] ohne Lichtsensor die Raumhelligkeit. */
     @OptIn(ExperimentalCamera2Interop::class)

@@ -267,9 +267,12 @@ class Backdrop(kind: WallpaperKind) {
 
 val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
 
-/** Bildschirmfüllender Hintergrund; stellt [LocalBackdrop] für Glasflächen bereit. */
+/**
+ * Bildschirmfüllender Hintergrund; stellt [LocalBackdrop] für Glasflächen bereit. Ohne [drawSharp] zeichnet der Inhalt
+ * den Hintergrund selbst, sodass er nicht doppelt gefüllt wird.
+ */
 @Composable
-fun BackdropHost(backdrop: Backdrop, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun BackdropHost(backdrop: Backdrop, modifier: Modifier = Modifier, drawSharp: Boolean = true, content: @Composable () -> Unit) {
     val inspection = LocalInspectionMode.current
     LaunchedEffect(backdrop.size, backdrop.kind) { if (!inspection) backdrop.render() }
     Box(
@@ -278,10 +281,16 @@ fun BackdropHost(backdrop: Backdrop, modifier: Modifier = Modifier, content: @Co
                 backdrop.size = it
                 if (inspection) backdrop.renderNow()
             }
-            .drawBehind {
-                val img = backdrop.sharp
-                if (img != null) drawImage(img) else drawRect(Color(0xFF0E3A3C))
-            },
+            .then(
+                if (drawSharp) {
+                    Modifier.drawBehind {
+                        val img = backdrop.sharp
+                        if (img != null) drawImage(img) else drawRect(Color(0xFF0E3A3C))
+                    }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         CompositionLocalProvider(LocalBackdrop provides backdrop) { content() }
     }
