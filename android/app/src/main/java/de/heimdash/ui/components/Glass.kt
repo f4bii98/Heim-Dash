@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -47,13 +46,15 @@ import kotlin.math.roundToInt
 
 /**
  * Milchglas: zeigt den vorberechneten, unscharfen Hintergrund an der eigenen Position,
- * darüber eine helle Tönung und eine feine Kante. Kostet pro Frame keinen Blur.
+ * darüber eine helle Tönung und eine feine Kante. Kostet pro Frame keinen Blur. Ohne [edge] bleibt die Kante weg,
+ * etwa wenn [liquidRim] eine eigene, ungleichmäßig beleuchtete zeichnet.
  */
 @Composable
 fun Modifier.glass(
     shape: Shape,
     fill: Color = HdColors.GlassFill,
     useBackdrop: Boolean = true,
+    edge: Boolean = true,
 ): Modifier {
     val backdrop = if (useBackdrop) LocalBackdrop.current else null
     val frame = LocalGlassFrame.current
@@ -66,10 +67,16 @@ fun Modifier.glass(
             drawRect(fill)
             drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f), Color.Transparent)))
         }
-        .border(
-            width = 1.dp,
-            brush = Brush.verticalGradient(listOf(HdColors.GlassEdgeTop, HdColors.GlassEdgeBottom)),
-            shape = shape,
+        .then(
+            if (edge) {
+                Modifier.border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(listOf(HdColors.GlassEdgeTop, HdColors.GlassEdgeBottom)),
+                    shape = shape,
+                )
+            } else {
+                Modifier
+            },
         )
 }
 
@@ -128,12 +135,12 @@ fun Modifier.pressable(
 /**
  * Rand einer großen Glasscheibe im Liquid-Glass-Stil, über den Inhalt gezeichnet: Im Randstreifen [width]
  * erscheint der unscharfe Hintergrund leicht vergrößert, als bräche ihn die dickere Kante, dazu ein weicher
- * heller Saum innen, eine dunklere Fuge zur Fläche hin und eine Lichtkante, die oben links und unten rechts
+ * heller Saum innen und eine Lichtkante, die oben links und unten rechts
  * aufglänzt. Gedacht für abgerundete Rechtecke mit [corner]. Die weichen Säume brauchen Blur-Masken; der Rand
  * wird deshalb einmal als Bild gerendert und danach nur noch gezeichnet, bis sich Größe, Lage oder Hintergrund ändern.
  */
 @Composable
-fun Modifier.liquidRim(corner: Dp, width: Dp = 18.dp): Modifier {
+fun Modifier.liquidRim(corner: Dp, width: Dp = 8.dp): Modifier {
     val backdrop = LocalBackdrop.current
     val frame = LocalGlassFrame.current
     val origin = remember { mutableStateOf(Offset.Zero) }
@@ -162,44 +169,58 @@ private fun CacheDrawScope.renderRim(key: RimKey, backdrop: Backdrop?): ImageBit
 }
 
 private fun DrawScope.drawRim(key: RimKey, backdrop: Backdrop?) {
-    val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
-    fun glow(stroke: Float, blur: Float, alpha: Int, dark: Boolean = false) = glowPaint.apply {
-        strokeWidth = stroke
-        color = if (dark) android.graphics.Color.argb(alpha, 0, 0, 0) else android.graphics.Color.argb(alpha, 255, 255, 255)
-        maskFilter = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
-    }
+    val canvas = drawContext.canvas.nativeCanvas
     val w = key.width
     val r = key.corner
     val outer = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r))) }
-    val inner = Path().apply { addRoundRect(RoundRect(w, w, size.width - w, size.height - w, CornerRadius((r - w).coerceAtLeast(0f)))) }
-    val ring = Path.combine(PathOperation.Difference, outer, inner)
-    clipPath(ring) {
-        if (backdrop != null) {
-            // Brechung: Der Hintergrund im Rand ist um die Mitte etwas vergrößert und verschiebt sich nach außen.
-            scale(1.035f, center) { with(backdrop) { drawBlurredAt(key.origin.x, key.origin.y) } }
-        }
-        drawRect(Color.White.copy(alpha = 0.05f))
-        // Kein harter Streifen: Licht sammelt sich weich zur Außenkante hin, wie in einer gewölbten Kante,
-        // und ein schmaler Saum glänzt innen, wo die Kante in die Fläche übergeht.
-        val canvas = drawContext.canvas.nativeCanvas
-        glow(w * 0.7f, w * 0.45f, 64)
-        canvas.drawPath(outer.asAndroidPath(), glowPaint)
-        glow(2.dp.toPx(), 3.dp.toPx(), 80)
-        canvas.drawPath(inner.asAndroidPath(), glowPaint)
+    fun inset(by: Float) = android.graphics.Path().apply {
+        addRoundRect(by, by, size.width - by, size.height - by, (r - by).coerceAtLeast(0f), (r - by).coerceAtLeast(0f), android.graphics.Path.Direction.CW)
     }
-    // Weiche dunkle Fuge innen, damit die Kante von der Fläche absetzt.
-    glow(2.dp.toPx(), 2.5.dp.toPx(), 28, dark = true)
-    drawContext.canvas.nativeCanvas.drawPath(inner.asAndroidPath(), glowPaint)
+    // Licht fällt von oben links: Dort und gegenüber unten rechts glänzt das Glas, an den Seiten kaum.
+    fun light(vararg alphas: Float) = android.graphics.LinearGradient(
+        0f, 0f, size.width, size.height,
+        alphas.map { android.graphics.Color.argb((it * 255).toInt(), 255, 255, 255) }.toIntArray(),
+        floatArrayOf(0f, 0.22f, 0.5f, 0.8f, 1f).take(alphas.size).toFloatArray(),
+        android.graphics.Shader.TileMode.CLAMP,
+    )
+    fun soft(blur: Float) = android.graphics.BlurMaskFilter(blur, android.graphics.BlurMaskFilter.Blur.NORMAL)
+
+    // Brechung im Rand: der Hintergrund leicht vergrößert, nach innen weich in die Scheibe auslaufend statt an einer
+    // harten Kante zu enden.
+    canvas.saveLayer(null, null)
+    clipPath(outer) {
+        if (backdrop != null) scale(1.035f, center) { with(backdrop) { drawBlurredAt(key.origin.x, key.origin.y) } }
+        drawRect(Color.White.copy(alpha = 0.07f))
+    }
+    val erase = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+        maskFilter = soft(w * 0.9f)
+    }
+    canvas.drawPath(inset(w * 1.6f), erase)
+    canvas.restore()
+
+    // Gewölbte Kante: Licht sammelt sich weich zur Außenkante hin, ungleich verteilt wie echte Reflexe.
+    val glow = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE }
+    canvas.save()
+    canvas.clipPath(outer.asAndroidPath())
+    glow.apply { strokeWidth = w * 1.2f; maskFilter = soft(w * 0.8f); shader = light(0.55f, 0.18f, 0.06f, 0.12f, 0.35f) }
+    canvas.drawPath(outer.asAndroidPath(), glow)
+    // Innen ein Hauch von Gegenlicht, kräftiger unten rechts, ohne harte Linie.
+    glow.apply { strokeWidth = 2.dp.toPx(); maskFilter = soft(2.5.dp.toPx()); shader = light(0.08f, 0.04f, 0.04f, 0.12f, 0.3f) }
+    canvas.drawPath(inset(w * 1.1f), glow)
+    canvas.restore()
+
     // Lichtkante außen: hell oben links, kaum sichtbar an den Seiten, schwächer unten rechts.
-    val edge = 1.5.dp.toPx()
+    val edge = 1.2.dp.toPx()
     val lit = Path().apply { addRoundRect(RoundRect(edge / 2, edge / 2, size.width - edge / 2, size.height - edge / 2, CornerRadius(r - edge / 2))) }
     drawPath(
         lit,
         Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.85f),
-            0.28f to Color.White.copy(alpha = 0.18f),
-            0.72f to Color.White.copy(alpha = 0.12f),
-            1f to Color.White.copy(alpha = 0.55f),
+            0f to Color.White.copy(alpha = 0.9f),
+            0.22f to Color.White.copy(alpha = 0.25f),
+            0.5f to Color.White.copy(alpha = 0.08f),
+            0.8f to Color.White.copy(alpha = 0.2f),
+            1f to Color.White.copy(alpha = 0.6f),
             start = Offset.Zero, end = Offset(size.width, size.height),
         ),
         style = Stroke(edge),

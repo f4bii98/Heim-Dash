@@ -93,6 +93,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -227,6 +228,9 @@ private enum class TopPanel { Voice, Controls }
 /** So lange nach dem Loslassen bekommen Gesten Zeit, ihr Ziel selbst anzusteuern, bevor das Sicherheitsnetz nachhilft. */
 private const val SettleCheckMs = 80L
 
+/** Ab diesem Tempo (px/s) zählt ein Wisch als Flick in seine Richtung, egal wie kurz er war. */
+private const val FlingVelocity = 300f
+
 /** Bis dahin ist die Öffnen-Animation einer App sicher vorbei; danach verdeckt sie alles darunter. */
 private const val AppSettleMs = 700L
 
@@ -336,7 +340,8 @@ private fun HeimDashContent(homePresses: Int) {
     var editingFaces by remember { mutableStateOf(false) }
     // Beim Bearbeiten steht am Ende eine Karte „Neu“ zum Hinzufügen, wie bei der Apple Watch.
     val pager = rememberPagerState { faces.size + if (editingFaces) 1 else 0 }
-    val settleSpec = spring<Float>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+    // Etwas straffer als StiffnessMediumLow: Startbildschirm und Panels rasten zügig ein, ohne nachzuschwingen.
+    val settleSpec = spring<Float>(dampingRatio = 0.86f, stiffness = 600f)
 
     val launcher = remember { Animatable(0f) }
     var launcherAxis by remember { mutableStateOf(Axis.Vertical) }
@@ -486,8 +491,8 @@ private fun HeimDashContent(homePresses: Int) {
                 if (launcher.value >= 1f) return Velocity.Zero
                 val vy = available.y
                 val target = when {
-                    vy > 600f -> 0f
-                    vy < -600f -> 1f
+                    vy > FlingVelocity -> 0f
+                    vy < -FlingVelocity -> 1f
                     else -> if (launcher.value > 0.5f) 1f else 0f
                 }
                 // Im eigenen Scope, nicht im Fling des Rasters: Den bricht schon die nächste Berührung ab, und der
@@ -753,7 +758,10 @@ private fun HeimDashContent(homePresses: Int) {
                     },
                     onVerticalDrag = { change, dy ->
                         if (!tracking) return@detectVerticalDragGestures
-                        tracker.addPosition(change.uptimeMillis, change.position)
+                        // Ein kurzer Flick liefert nach der Touch-Schwelle nur wenige Punkte; ohne den Punkt davor
+                        // und die Zwischenpunkte unterschätzt der Tracker das Tempo, und die Geste verpufft.
+                        if (voice == null) tracker.addPosition(change.previousUptimeMillis, change.previousPosition)
+                        tracker.addPointerInputChange(change)
                         change.consume()
                         val toVoice = voice ?: (dy > 0f && !launcherVisible).also {
                             voice = it
@@ -778,8 +786,8 @@ private fun HeimDashContent(homePresses: Int) {
                             return@detectVerticalDragGestures
                         }
                         val target = when {
-                            vy < -600f -> 1f
-                            vy > 600f -> 0f
+                            vy < -FlingVelocity -> 1f
+                            vy > FlingVelocity -> 0f
                             else -> if (launcher.value > 0.5f) 1f else 0f
                         }
                         launcher.settle(target, -vy / (size.height * 0.6f))
@@ -805,7 +813,7 @@ private fun HeimDashContent(homePresses: Int) {
                     },
                     onHorizontalDrag = { change, dx ->
                         if (!tracking) return@detectHorizontalDragGestures
-                        tracker.addPosition(change.uptimeMillis, change.position)
+                        tracker.addPointerInputChange(change)
                         change.consume()
                         launcher.snapNow(scope, (launcher.value - dx / (size.width * 0.6f)).coerceIn(0f, 1f))
                     },
@@ -850,7 +858,7 @@ private fun HeimDashContent(homePresses: Int) {
                         }
                         if (p > 0f) {
                             backdrop.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = p.coerceAtMost(1f)) }
-                            drawRect(Color.Black.copy(alpha = 0.22f * p))
+                            // Nicht abgedunkelt: Um die Glasscheibe des Startbildschirms bleibt der Hintergrund hell wie bei Apple.
                         }
                     }
                     // Über das letzte Face hinaus gewischt: der Finger zieht den Startbildschirm von rechts herein.
@@ -986,11 +994,13 @@ private fun HeimDashContent(homePresses: Int) {
                                 translationY = (1f - p) * size.height * 0.6f
                             }
                             // Als zwischengespeicherte Textur verschieben und überblenden statt jedes Frame neu zu zeichnen.
-                            compositingStrategy = if (p < 0.999f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                            // Die Ebene bleibt auch in Ruhe bestehen: Sie bei jedem Anhalten ab- und beim nächsten Ziehen
+                            // wieder aufzubauen, kostete jeweils einen schweren Frame, der als Nachruckeln auffiel.
+                            // Nur unter offenen Apps zeichnet der Startbildschirm direkt.
+                            compositingStrategy = if (openApp == null) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                         }
                         // Glas misst hier statt am Bildschirm: Das Einfahren verschiebt nur die fertige Ebene.
                         .glassFrame(launcherFrame)
-                        .background(if (appFromFace) Color.Transparent else Color.Black.copy(alpha = 0.12f))
                         // Tippen auf leere Flächen nicht an die Faces darunter durchreichen.
                         .pointerInput(Unit) { detectTapGestures { } },
                 ) {
@@ -1154,7 +1164,7 @@ private fun HeimDashContent(homePresses: Int) {
                         detectVerticalDragGestures(
                             onDragStart = { tracker.resetTracking() },
                             onVerticalDrag = { change, dy ->
-                                tracker.addPosition(change.uptimeMillis, change.position)
+                                tracker.addPointerInputChange(change)
                                 change.consume()
                                 panel.snapNow(scope, (panel.value + dy / (size.height * 0.45f)).coerceIn(0f, 1f))
                             },

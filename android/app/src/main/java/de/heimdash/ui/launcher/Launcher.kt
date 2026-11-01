@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -189,7 +190,10 @@ fun AppGrid(
     val context = LocalContext.current
     val profiles = remember { ProfileStore.of(context) }
     var choosingProfile by remember { mutableStateOf(false) }
-    val panel = RoundedCornerShape(44.dp)
+    // Die Scheibe sitzt knapp im Display und folgt dessen Rundung, etwas weicher als streng konzentrisch.
+    val inset = 6.dp
+    val corner = screenCornerRadius() + 4.dp
+    val panel = RoundedCornerShape(corner)
     val padX = 48.dp
     val padTop = 40.dp
     val padBottom = 28.dp
@@ -197,13 +201,13 @@ fun AppGrid(
     // Begrüßung und Avatar teilen sich eine Zeile.
     val headerH = padTop + avatarSize + 26.dp
     val panelFill = Color.White.copy(alpha = 0.07f)
-    Box(modifier.fillMaxSize().padding(12.dp)) {
+    Box(modifier.fillMaxSize().padding(inset)) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .glass(panel, panelFill)
-                // Dicke Glaskante wie beim Home-Bildschirm von Apple statt eines flachen Farbrands.
-                .liquidRim(44.dp)
+                .glass(panel, panelFill, edge = false)
+                // Schmale, helle Glaskante wie beim Home-Bildschirm von Apple statt eines flachen Farbrands.
+                .liquidRim(corner)
                 .nestedScroll(pull),
         ) {
             val gapX = 24.dp
@@ -743,3 +747,17 @@ fun ComingSoon(app: AppId, modifier: Modifier = Modifier) {
         Text("Kommt in einem der nächsten Schritte.", fontSize = 17.sp, color = Color.White.copy(alpha = 0.6f))
     }
 }
+
+/**
+ * Eckenradius des Displays. Android meldet ihn über die Insets; manche Tablets (Honor) melden 0, obwohl das Glas
+ * gerundet ist. Dann gilt der dort gemessene Wert.
+ */
+@Composable
+private fun screenCornerRadius(): Dp {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val reported = view.rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+    return if (reported > 0) with(density) { reported.toDp() } else ScreenCornerFallback
+}
+
+private val ScreenCornerFallback = 18.dp

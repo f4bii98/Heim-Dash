@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -36,7 +37,7 @@ fun Modifier.appPullDown(onClose: () -> Unit): Modifier = composed {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                velocity.addPosition(change.uptimeMillis, change.position)
+                velocity.addPointerInputChange(change)
                 if (!dragging) {
                     if (!change.pressed || change.isConsumed) break
                     val delta = change.position - down.position

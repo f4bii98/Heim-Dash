@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +51,7 @@ fun Modifier.edgeSwipe(
             val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
                 ?: return@awaitEachGesture
             if (!change.pressed) return@awaitEachGesture
-            tracker.addPosition(change.uptimeMillis, change.position)
+            tracker.addPointerInputChange(change)
             val d = change.position - down.position
             val inward = if (edge == Edge.Top) d.y else -d.y
             // Unten greift auch ein schräger Wisch aus der Ecke, wie man ihn am Wandtablet mit dem Daumen macht.
@@ -67,7 +68,7 @@ fun Modifier.edgeSwipe(
 
         while (true) {
             val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-            tracker.addPosition(change.uptimeMillis, change.position)
+            tracker.addPointerInputChange(change)
             change.consume()
             if (!change.pressed) break
             onDrag(change.position.y - change.previousPosition.y)
@@ -93,7 +94,7 @@ fun Modifier.swipePastEnd(
             val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
                 ?: return@awaitEachGesture
             if (!change.pressed || change.isConsumed) return@awaitEachGesture
-            tracker.addPosition(change.uptimeMillis, change.position)
+            tracker.addPointerInputChange(change)
             val d = change.position - down.position
             if (abs(d.y) > slop && abs(d.y) > abs(d.x)) return@awaitEachGesture
             if (d.x > slop) return@awaitEachGesture
@@ -105,7 +106,7 @@ fun Modifier.swipePastEnd(
         }
         while (true) {
             val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-            tracker.addPosition(change.uptimeMillis, change.position)
+            tracker.addPointerInputChange(change)
             change.consume()
             if (!change.pressed) break
             onDrag(change.position.x - change.previousPosition.x)
