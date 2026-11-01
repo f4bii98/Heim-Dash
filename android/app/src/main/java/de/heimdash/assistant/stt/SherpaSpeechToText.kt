@@ -8,11 +8,6 @@ import android.media.MediaRecorder
 import android.os.SystemClock
 import android.util.Log
 import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.OfflineModelConfig
-import com.k2fsa.sherpa.onnx.OfflineRecognizer
-import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OfflineStream
-import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineRecognizer
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
@@ -147,7 +142,7 @@ class SherpaSpeechToText(
             timing("Erkenner bereit")
             emit(Hearing.Ready)
             val endpointer = if (feed != null) Endpointer.afterWake(feed.preRollMs) else Endpointer()
-            val loop = RecognitionLoop(engine.decoder(), engine.vad(), endpointer)
+            val loop = RecognitionLoop(engine.decoder(feed?.preRollMs), engine.vad(), endpointer)
             var partials = 0
             while (!loop.finished) {
                 currentCoroutineContext().ensureActive()
@@ -173,25 +168,15 @@ class SherpaSpeechToText(
         private fun path(file: SttFile) = store.file(model, file).absolutePath
         private val feature = FeatureConfig(sampleRate = RecognitionLoop.SampleRate, featureDim = 80, dither = 0f)
 
-        private val online: OnlineRecognizer? = if (!model.streaming) null else OnlineRecognizer(
+        private val online = OnlineRecognizer(
             config = OnlineRecognizerConfig(
                 featConfig = feature,
                 modelConfig = OnlineModelConfig(
                     transducer = OnlineTransducerModelConfig(path(model.encoder), path(model.decoder), path(model.joiner)),
-                    tokens = path(model.tokens), numThreads = Threads, modelType = model.modelType,
+                    tokens = path(model.tokens), numThreads = Threads,
                 ),
-                // Das Satzende kommt vom VAD, für beide Modelle gleich.
+                // Das Satzende kommt vom VAD.
                 enableEndpoint = false,
-            ),
-        )
-
-        private val offline: OfflineRecognizer? = if (model.streaming) null else OfflineRecognizer(
-            config = OfflineRecognizerConfig(
-                featConfig = feature,
-                modelConfig = OfflineModelConfig(
-                    transducer = OfflineTransducerModelConfig(path(model.encoder), path(model.decoder), path(model.joiner)),
-                    tokens = path(model.tokens), numThreads = Threads, modelType = model.modelType,
-                ),
             ),
         )
 
@@ -215,17 +200,20 @@ class SherpaSpeechToText(
             }
         }
 
-        fun decoder(): SttDecoder = online?.let { StreamingDecoder(it) } ?: BatchDecoder(offline!!)
+        /** [preRollMs]: Vorlauf vor dem Wakeword-Treffer; was darin als Rest des Wakewords erkannt wird, fällt weg. */
+        fun decoder(preRollMs: Int?): SttDecoder = StreamingDecoder(online, preRollMs?.let { (it + WakeMarginMs) / 1_000f })
 
         fun close() {
-            online?.release()
-            offline?.release()
+            online.release()
             vad.release()
         }
     }
 
-    /** Kroko: dekodiert mit, Zwischenstände kosten fast nichts. */
-    private class StreamingDecoder(private val recognizer: OnlineRecognizer) : SttDecoder {
+    /**
+     * Kroko: dekodiert mit, Zwischenstände kosten fast nichts. Nach dem Wakeword hört Kroko im Vorlauf oft das Ende von
+     * „Jarvis“ als eigenes Wort („Das macht …“, „Aber ich schalte …“); solche Wörter vor [wakeUntilSec] fallen weg.
+     */
+    private class StreamingDecoder(private val recognizer: OnlineRecognizer, private val wakeUntilSec: Float?) : SttDecoder {
         private val stream: OnlineStream = recognizer.createStream()
         private var changed = false
 
@@ -240,7 +228,7 @@ class SherpaSpeechToText(
         override fun partial(): String? {
             if (!changed) return null
             changed = false
-            return recognizer.getResult(stream).text
+            return text()
         }
 
         override fun finish(): String {
@@ -248,40 +236,13 @@ class SherpaSpeechToText(
             stream.acceptWaveform(FloatArray(TailPaddingSamples), RecognitionLoop.SampleRate)
             stream.inputFinished()
             while (recognizer.isReady(stream)) recognizer.decode(stream)
-            return recognizer.getResult(stream).text.also { stream.release() }
-        }
-    }
-
-    /** FastConformer: sammelt den Satz und rechnet ihn in Abständen ([PartialSchedule]) und am Ende ganz. */
-    private class BatchDecoder(private val recognizer: OfflineRecognizer) : SttDecoder {
-        private var audio = FloatArray(RecognitionLoop.SampleRate * 4)
-        private var size = 0
-        private val schedule = PartialSchedule()
-
-        override fun accept(samples: FloatArray) {
-            if (size + samples.size > audio.size) audio = audio.copyOf(maxOf(audio.size * 2, size + samples.size))
-            samples.copyInto(audio, size)
-            size += samples.size
-            schedule.add(samples.size)
+            return text().also { stream.release() }
         }
 
-        override fun partial(): String? {
-            if (!schedule.due) return null
-            val start = SystemClock.uptimeMillis()
-            return decode().also { schedule.decoded(SystemClock.uptimeMillis() - start) }
-        }
-
-        override fun finish() = decode()
-
-        private fun decode(): String {
-            val stream: OfflineStream = recognizer.createStream()
-            return try {
-                stream.acceptWaveform(audio.copyOf(size), RecognitionLoop.SampleRate)
-                recognizer.decode(stream)
-                recognizer.getResult(stream).text
-            } finally {
-                stream.release()
-            }
+        private fun text(): String {
+            val result = recognizer.getResult(stream)
+            val until = wakeUntilSec ?: return result.text
+            return dropWakeRemnant(result.tokens, result.timestamps, until) ?: result.text
         }
     }
 
@@ -346,13 +307,19 @@ class SherpaSpeechToText(
         private const val Threads = 2
         private const val ReadSamples = 1_600
         private const val TailPaddingSamples = RecognitionLoop.SampleRate * 3 / 2
+        /** Bis so lange nach dem Treffer zählt ein Füllwort noch als Rest des Wakewords. */
+        private const val WakeMarginMs = 200
 
         private var instance: SherpaSpeechToText? = null
 
         /** Eine für die App: Das geladene Modell belegt einige hundert MB und soll nur einmal im Speicher liegen. */
         fun of(context: Context): SherpaSpeechToText {
             val app = context.applicationContext
-            return instance ?: SherpaSpeechToText(SttModelStore(app), model = { VoicePrefs.speech(app).model }).also { instance = it }
+            return instance ?: SherpaSpeechToText(SttModelStore(app), model = { VoicePrefs.speech(app).model }).also {
+                instance = it
+                // FastConformer ist entfallen; seine 137 MB nicht liegen lassen.
+                Thread { java.io.File(it.store.root, "fastconformer").deleteRecursively() }.start()
+            }
         }
 
         /** Die native Bibliothek fehlt auf 32-Bit-x86 (siehe build.gradle.kts). */

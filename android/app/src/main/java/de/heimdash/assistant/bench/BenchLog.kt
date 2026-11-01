@@ -53,6 +53,8 @@ class BenchLog(val file: File) {
                 put("word_errors", it.errors)
                 put("reference_words", it.referenceWords)
             }
+            if (run.corrected != run.heard) put("corrected", run.corrected)
+            run.correctedScore?.let { put("word_errors_corrected", it.errors) }
             put("route", run.route.name)
             put("tools", JSONArray(run.tools.map { t ->
                 JSONObject().put("name", t.name).put("input", t.input).put("result", t.result).put("simulated", t.simulated).put("error", t.error)

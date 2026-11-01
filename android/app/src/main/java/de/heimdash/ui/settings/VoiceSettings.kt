@@ -33,7 +33,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.heimdash.assistant.ai.AiPrefs
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.FeedbackMode
-import de.heimdash.assistant.SpeechAvailability
 import de.heimdash.assistant.VoicePrefs
 import de.heimdash.assistant.stt.SherpaModel
 import de.heimdash.assistant.stt.SherpaSpeechToText
@@ -62,7 +61,6 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
     fun micAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     var askedForMic by remember { mutableStateOf(false) }
     val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { checks++ }
-    val availability by produceState<SpeechAvailability?>(null, checks) { value = assistant.speechAvailability() }
     val voices by produceState<List<String>?>(null, checks) { value = assistant.germanVoices() }
 
     val sherpa = remember { SherpaSpeechToText.of(context) }
@@ -100,18 +98,12 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
             })
         }
         RowDivider()
-        val engines = SpeechEngine.entries
+        val engines = listOf(SpeechEngine.HeimDash, SpeechEngine.OpenAi)
         SegmentedRow("Spracherkennung", engines.map { it.label }, engines.indexOf(speech.engine), onSelect = {
             if (engines[it] != speech.engine) updateSpeech(speech.copy(engine = engines[it]))
         })
         RowDivider()
-        if (speech.engine == SpeechEngine.HeimDash) {
-            SherpaModelRows(sherpa, speech.model, onModel = { updateSpeech(speech.copy(model = it)) })
-        } else if (speech.engine == SpeechEngine.OpenAi) {
-            OpenAiSpeechRows()
-        } else {
-            AndroidSpeechRow(availability, onDownload = assistant::downloadLanguage)
-        }
+        if (speech.engine == SpeechEngine.OpenAi) OpenAiSpeechRows() else SherpaModelRows(sherpa, speech.model)
         RowDivider()
         // Testlabor: Erkennung, KI und Stimme vergleichen, mit Zeiten und Log.
         ActionRow("Assistent ausprobieren", value = "Testlabor", onClick = onOpenBench)
@@ -152,33 +144,10 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
     VoiceOutputSettings(assistant, voices)
 }
 
-/** Status von Androids eingebauter Erkennung; fehlt das Sprachpaket, lässt es sich hier laden. */
+/** HeimDash-Erkennung (Kroko): Status mit Download; geladen wird nur auf Tippen, das Modell ist gut 70 MB groß. */
 @Composable
-private fun AndroidSpeechRow(availability: SpeechAvailability?, onDownload: () -> Unit) {
-    val (text, ok) = when (availability) {
-        null -> "Wird geprüft …" to null
-        SpeechAvailability.MissingCloudKey -> "OpenAI-Schlüssel fehlt" to false
-        SpeechAvailability.Ready -> "Deutsch, offline" to true
-        SpeechAvailability.NeedsDownload -> "Sprachpaket fehlt" to false
-        SpeechAvailability.Unsupported -> "Nicht verfügbar" to false
-        SpeechAvailability.Unknown -> "Nicht geprüft" to null
-    }
-    ValueRow("Status", text, error = ok == false) {
-        if (ok == true) CheckBadge(size = 24.dp)
-        if (availability == SpeechAvailability.NeedsDownload) PillButton(null, "Laden", highlighted = true, onClick = onDownload)
-    }
-}
-
-/**
- * HeimDash-Erkennung: Modellwahl, Status mit Download und, falls noch das andere Modell Platz belegt, dessen Entfernen.
- * Geladen wird nur auf Tippen, die Modelle sind 70–140 MB groß.
- */
-@Composable
-private fun SherpaModelRows(sherpa: SherpaSpeechToText, model: SherpaModel, onModel: (SherpaModel) -> Unit) {
+private fun SherpaModelRows(sherpa: SherpaSpeechToText, model: SherpaModel) {
     val store = sherpa.store
-    val models = SherpaModel.entries
-    SegmentedRow("Modell", models.map { it.label }, models.indexOf(model), onSelect = { if (models[it] != model) onModel(models[it]) })
-    RowDivider()
     val progress = store.progress[model]
     val ready = store.isReady(model)
     val failed = model in store.failed
@@ -195,15 +164,6 @@ private fun SherpaModelRows(sherpa: SherpaSpeechToText, model: SherpaModel, onMo
             !supported || progress != null -> Unit
             ready -> CheckBadge(size = 24.dp)
             else -> PillButton(null, if (failed) "Erneut laden" else "Laden", highlighted = true, onClick = { store.download(model) { sherpa.prepare() } })
-        }
-    }
-    for (other in models) {
-        if (other == model || other in store.progress) continue
-        val bytes = store.storedBytes(other)
-        if (bytes == 0L) continue
-        RowDivider()
-        ValueRow(other.label, "Gespeichert · ${megabytes(bytes)}") {
-            PillButton(null, "Entfernen", onClick = { store.delete(other) })
         }
     }
 }

@@ -15,6 +15,7 @@ import de.heimdash.assistant.ai.ToolOutcome
 import de.heimdash.assistant.ai.SentenceChunker
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
+import de.heimdash.assistant.intent.NameCorrector
 import de.heimdash.assistant.intent.VoiceCommands
 import de.heimdash.data.HomeState
 import android.util.Log
@@ -334,7 +335,9 @@ class AssistantCoordinator(
      * Szenenbefehlen mit mehreren Zielen, Farben oder Schritten ([VoiceCommands.needsAi]), wenn er kein passendes Ziel
      * findet, und bei allem, was er gar nicht versteht. Timer bleiben lokal, auch mit „und“ („eine Stunde und zehn Minuten“).
      */
-    private suspend fun understand(transcript: String) {
+    private suspend fun understand(heard: String) {
+        // Verhörte Namen aus dem Haus-Katalog ausbessern („Wiki Schreibtischlampe“ → „Vickys Schreibtischlampe“).
+        val transcript = NameCorrector.correct(heard, home.voiceCatalog(hereRoomId()))
         state = AssistantState.Working(transcript)
         if (identity == null) identity = identify()
         if (requiresExtendedTools(transcript)) {

@@ -14,15 +14,21 @@ import org.junit.Test
 class SttModelsTest {
     @Test fun settingsSurviveSaveAndLoad() {
         val stored = mutableMapOf<String, String>()
-        val settings = SpeechSettings(SpeechEngine.HeimDash, SherpaModel.FastConformer)
+        val settings = SpeechSettings(SpeechEngine.OpenAi, SherpaModel.Kroko)
         settings.save { k, v -> stored[k] = v }
         assertEquals(settings, SpeechSettings.load { stored[it] })
     }
 
-    @Test fun unknownValuesFallBackToAndroid() {
+    @Test fun unknownValuesFallBackToKroko() {
         val loaded = SpeechSettings.load { "Gibtsnicht" }
         assertEquals(SpeechSettings(), loaded)
-        assertEquals(SpeechEngine.Android, loaded.engine)
+        assertEquals(SpeechEngine.HeimDash, loaded.engine)
+        assertEquals(SherpaModel.Kroko, loaded.model)
+    }
+
+    @Test fun removedChoicesBecomeKroko() {
+        val stored = mapOf("stt_engine" to "Android", "stt_model" to "FastConformer")
+        assertEquals(SpeechSettings(SpeechEngine.HeimDash, SherpaModel.Kroko), SpeechSettings.load { stored[it] })
     }
 
     @Test fun everyFileIsPinnedAndChecked() {
@@ -37,7 +43,7 @@ class SttModelsTest {
                 assertTrue(file.bytes > 0)
             }
         }
-        assertEquals(setOf("kroko", "fastconformer"), SherpaModel.entries.map { it.dirName }.toSet())
+        assertEquals(setOf("kroko"), SherpaModel.entries.map { it.dirName }.toSet())
     }
 
     @Test fun selectedEngineIsReadOnEveryCall() = runBlocking {

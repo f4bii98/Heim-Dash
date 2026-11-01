@@ -150,7 +150,6 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
     fun Options() {
         val missing = mutableListOf<String>()
         BenchGroup("Spracherkennung", buildList {
-            add(SpeechEngine.Android to SherpaModel.Kroko)
             SherpaModel.entries.forEach { if (sherpa.store.isReady(it)) add(SpeechEngine.HeimDash to it) else missing += "${it.label} (nicht geladen)" }
             if (openAiKey) add(SpeechEngine.OpenAi to speech.model) else missing += "OpenAI-Erkennung (Schlüssel fehlt)"
         }.map { (engine, model) ->

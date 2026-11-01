@@ -25,6 +25,7 @@ import de.heimdash.assistant.ai.SentenceChunker
 import de.heimdash.assistant.ai.ToolOutcome
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
+import de.heimdash.assistant.intent.NameCorrector
 import de.heimdash.assistant.intent.VoiceCommands
 import de.heimdash.assistant.requiresExtendedTools
 import de.heimdash.assistant.stt.WordScore
@@ -84,6 +85,9 @@ data class BenchResult(
     val viaWake: Boolean,
     val heard: String = "",
     val score: WordScore? = null,
+    /** [heard] mit ausgebesserten Namen aus dem Haus-Katalog ([NameCorrector]), so wie der Assistent ihn versteht. */
+    val corrected: String = "",
+    val correctedScore: WordScore? = null,
     val route: BenchRoute = BenchRoute.None,
     val tools: List<BenchTool> = emptyList(),
     val answer: String = "",
@@ -307,12 +311,15 @@ class AssistantBench(
             val reason = (result as? Hearing.Error)?.reason ?: HearingError.NothingHeard
             return run.copy(error = hearingText(reason))
         }
+        val corrected = NameCorrector.correct(heard, home.voiceCatalog(hereRoomId()))
+        run = run.copy(corrected = corrected, correctedScore = run.sentence?.let { scoreWords(it.text, corrected) })
+        live = run
         if (run.config.mode == BenchMode.SpeechOnly) return run
 
         phase = BenchPhase.Thinking
         output.beginQuietly()
         val identity = identify()
-        return understand(run, heard, identity, textAt)
+        return understand(run, corrected, identity, textAt)
     }
 
     /** Wie [de.heimdash.assistant.AssistantCoordinator]: lokal zuerst, die KI bei allem, was der Parser nicht sicher kann. */

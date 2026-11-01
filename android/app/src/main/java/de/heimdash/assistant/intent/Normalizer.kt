@@ -87,7 +87,7 @@ object Normalizer {
         for (w in listOf("ausschalten", "ausmachen", "ausknipsen", "abschalten", "abdrehen")) put(w, "aus")
         put("stop", "stopp")
         put("pausiere", "pausieren"); put("pause", "pausieren")
-        put("dimm", "dimmen"); put("dimme", "dimmen")
+        put("dimm", "dimmen"); put("dimme", "dimmen"); put("dimmt", "dimmen")
         put("aktiviere", "aktivieren"); put("starte", "starten"); put("start", "starten")
     }
 
@@ -96,8 +96,9 @@ object Normalizer {
     private val Fillers = setOf(
         "bitte", "mal", "doch", "kannst", "koenntest", "wuerdest", "du", "hey", "hallo", "ok", "okay", "jetzt",
         "gerne", "gern", "schon", "einfach", "eben", "mir", "uns", "danke", "und",
-        "mach", "mache", "machen", "macht", "schalte", "schalt", "schalten", "stell", "stelle", "stellen",
-        "setz", "setze", "setzen", "dreh", "drehe", "drehen",
+        // Auch die 3. Person: Die Erkennung hört „Macht das Licht an“ und „Schaltet die Lampe aus“.
+        "mach", "mache", "machen", "macht", "machst", "schalte", "schalt", "schalten", "schaltet", "schaltest",
+        "stell", "stelle", "stellen", "stellt", "stellst", "setz", "setze", "setzen", "setzt", "dreh", "drehe", "drehen", "dreht",
         "der", "die", "das", "den", "dem", "des",
     )
 }
