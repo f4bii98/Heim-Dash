@@ -25,6 +25,6 @@ class AssistantBenchTest {
 
     @Test fun sentenceIdsAreUnique() {
         assertEquals(BenchSentences.All.size, BenchSentences.All.map { it.id }.toSet().size)
-        assertTrue(BenchSentences.All.size in 15..20)
+        assertTrue(BenchSentences.All.size == 10)
     }
 }

@@ -33,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,12 +54,7 @@ import de.heimdash.assistant.AndroidVoiceOutput
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.FeedbackMode
 import de.heimdash.assistant.VoicePrefs
-import de.heimdash.assistant.ai.AiAssistant
-import de.heimdash.assistant.ai.AiModel
 import de.heimdash.assistant.ai.AiPrefs
-import de.heimdash.assistant.ai.AiToolbox
-import de.heimdash.assistant.ai.AssistantExtensions
-import de.heimdash.assistant.ai.DeviceAssistantCalendar
 import de.heimdash.assistant.bench.AssistantBench
 import de.heimdash.assistant.bench.BenchConfig
 import de.heimdash.assistant.bench.BenchLog
@@ -76,20 +70,12 @@ import de.heimdash.assistant.stt.WordScore
 import de.heimdash.assistant.tts.NaturalVoice
 import de.heimdash.assistant.tts.OpenAiTts
 import de.heimdash.assistant.tts.PiperTts
-import de.heimdash.assistant.tts.PiperVoice
-import de.heimdash.assistant.tts.VoiceEngine
 import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.data.HomeState
-import de.heimdash.data.ProfileStore
-import de.heimdash.data.WeatherService
-import de.heimdash.identity.ConversationIdentity
 import de.heimdash.identity.PersonIdentity
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
-import de.heimdash.ui.launcher.AppId
-import de.heimdash.ui.music.AssistantMusic
 import de.heimdash.ui.theme.HdColors
-import java.time.LocalDateTime
 
 private val Good = Color(0xFF4CD486)
 
@@ -97,9 +83,9 @@ private val Good = Color(0xFF4CD486)
 private class Choice(val label: String, val selected: Boolean, val onClick: () -> Unit)
 
 /**
- * Testlabor für den Sprachassistenten, zum Selbermachen: links die Kombination aus Erkennung, KI und Stimme, rechts
- * Satz für Satz zum Vorlesen. Pro Kombination eine Runde durch alle [BenchSentences]; Aktionen laufen immer als
- * Trockenlauf. Ausgewertet wird nicht hier, sondern später am Mac aus dem Log ([BenchLog], scripts/assistant-bench.py).
+ * Erkennungstest zum Selbermachen: links die Spracherkennung, rechts Text für Text zum Vorlesen. Pro Erkennung eine
+ * Runde durch alle [BenchSentences]; es wird nur erkannt, nichts verstanden, beantwortet oder ausgeführt.
+ * Ausgewertet wird nicht hier, sondern später am Mac aus dem Log ([BenchLog], scripts/assistant-bench.py).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -111,22 +97,14 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
     val piper = remember { PiperTts.of(context) }
 
     var speech by remember { mutableStateOf(VoicePrefs.speech(context)) }
-    var tts by remember { mutableStateOf(VoicePrefs.tts(context)) }
-    var aiModel by rememberSaveable { mutableStateOf(if (AiPrefs.hasKey(context)) AiPrefs.model(context) else null) }
 
     val openAiKey = !AiPrefs.openAiKey(context).isNullOrBlank()
-    val anthropicKey = !AiPrefs.key(context).isNullOrBlank()
 
     // Erkennung und Stimme sind Einzelstücke mit großem Modell; sie folgen den Einstellungen, die hier umgestellt werden.
     fun sttLabel(engine: SpeechEngine, model: SherpaModel) = when (engine) {
         SpeechEngine.Android -> "Android"
         SpeechEngine.HeimDash -> model.label
         SpeechEngine.OpenAi -> "OpenAI"
-    }
-    fun ttsLabel(engine: VoiceEngine, voice: PiperVoice) = when (engine) {
-        VoiceEngine.Android -> "Android"
-        VoiceEngine.HeimDash -> if (piper.store.isReady(voice)) voice.label else "Android"
-        VoiceEngine.OpenAi -> if (openAiKey) "OpenAI ${tts.openAi.label.substringBefore(" ·")}" else "Android"
     }
 
     val bench = remember {
@@ -137,12 +115,10 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
             scope = scope,
             config = {
                 val s = VoicePrefs.speech(context)
-                val t = VoicePrefs.tts(context)
-                // Fehlt die gewählte Stimme, spricht Android; so steht es dann auch im Log.
-                BenchConfig(sttLabel(s.engine, s.model), aiModel, ttsLabel(t.engine, t.piper), BenchMode.LocalFirst, live = false, speak = true)
+                BenchConfig(stt = sttLabel(s.engine, s.model), ai = null, tts = "stumm", mode = BenchMode.SpeechOnly, live = false, speak = false)
             },
             identify = { PersonIdentity.resolve(context) },
-            ai = { who -> benchAssistant(context, home, aiModel, who) },
+            ai = { null },
             hereRoomId = { VoicePrefs.hereRoom(context) },
             log = BenchLog.of(context),
             makeOutput = { onAudio ->
@@ -164,8 +140,8 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
     val total = BenchSentences.All.size
 
     // Welche Sätze mit der gewählten Kombination schon gesprochen wurden (in dieser Sitzung).
-    val combo = Triple(sttLabel(speech.engine, speech.model), aiModel, ttsLabel(tts.engine, tts.piper))
-    val done = bench.results.filter { Triple(it.config.stt, it.config.ai, it.config.tts) == combo && it.heard.isNotBlank() }
+    val combo = sttLabel(speech.engine, speech.model)
+    val done = bench.results.filter { it.config.stt == combo && it.heard.isNotBlank() }
         .mapNotNull { it.sentence?.id }.toSet()
     // Neue Kombination: Runde beginnt wieder beim ersten Satz.
     fun switched() { bench.sentence = 1 }
@@ -179,7 +155,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
             if (openAiKey) add(SpeechEngine.OpenAi to speech.model) else missing += "OpenAI-Erkennung (Schlüssel fehlt)"
         }.map { (engine, model) ->
             val label = sttLabel(engine, model)
-            Choice(label, label == combo.first) {
+            Choice(label, label == combo) {
                 val next = speech.copy(engine = engine, model = if (engine == SpeechEngine.HeimDash) model else speech.model)
                 speech = next
                 VoicePrefs.setSpeech(context, next)
@@ -187,30 +163,9 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
                 switched()
             }
         }, enabled = !busy)
-        BenchGroup("KI", buildList {
-            add(Choice("Keine KI", aiModel == null) { aiModel = null; switched() })
-            AiModel.entries.forEach { m ->
-                if (if (m.isOpenAi) openAiKey else anthropicKey) add(Choice(m.label.substringBefore(" ·"), aiModel == m) { aiModel = m; switched() })
-                else missing += "${m.label.substringBefore(" ·")} (Schlüssel fehlt)"
-            }
-        }, enabled = !busy)
-        BenchGroup("Stimme", buildList {
-            add(VoiceEngine.Android to tts.piper)
-            PiperVoice.entries.forEach { if (piper.store.isReady(it)) add(VoiceEngine.HeimDash to it) else missing += "${it.label} (nicht geladen)" }
-            if (openAiKey) add(VoiceEngine.OpenAi to tts.piper) else missing += "OpenAI-Stimme (Schlüssel fehlt)"
-        }.map { (engine, voice) ->
-            val label = ttsLabel(engine, voice)
-            Choice(label, label == combo.third) {
-                val next = tts.copy(engine = engine, piper = voice)
-                tts = next
-                VoicePrefs.setTts(context, next)
-                if (engine == VoiceEngine.Android) piper.release() else piper.prepare()
-                switched()
-            }
-        }, enabled = !busy)
         Text(
             buildString {
-                append("Erkennung und Stimme gelten danach auch im Alltag. Es wird nichts geschaltet: Licht, Timer und Musik melden nur Erfolg.")
+                append("Die gewählte Erkennung gilt danach auch im Alltag. Es wird nur zugehört, nichts ausgeführt oder beantwortet.")
                 if (missing.isNotEmpty()) append(" Nicht verfügbar: ${missing.joinToString(", ")}.")
             },
             fontSize = 13.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(horizontal = 6.dp),
@@ -219,7 +174,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
 
     @Composable
     fun SentenceList() {
-        RowSection("Testsätze") {
+        RowSection("Testtexte") {
             BenchSentences.All.forEachIndexed { i, s ->
                 if (i > 0) RowDivider()
                 Row(
@@ -246,11 +201,11 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                "Satz ${bench.sentence} von $total · ${done.size} von $total mit dieser Kombination gesprochen",
+                "Text ${bench.sentence} von $total · ${done.size} von $total mit ${combo} gelesen",
                 fontSize = 15.sp, color = HdColors.TextSecondary,
             )
             if (roundDone && !busy) {
-                Text("Runde fertig. Wähle links eine andere Kombination und lies die Sätze noch einmal.", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Good)
+                Text("Runde fertig. Wähle links eine andere Erkennung und lies die Texte noch einmal.", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Good)
             }
             Text(sentence?.text ?: "", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, lineHeight = 42.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -264,8 +219,8 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
                     when {
                         !micAllowed -> "Mikrofon nicht erlaubt"
                         busy -> bench.phase.label
-                        wakeOn -> "oder „${wake.settings.word.label}“ und dann den Satz"
-                        else -> "Tippen, dann den Satz normal vorlesen"
+                        wakeOn -> "oder „${wake.settings.word.label}“ und dann den Text"
+                        else -> "Tippen, dann den Text flüssig am Stück vorlesen"
                     },
                     fontSize = 15.sp, color = HdColors.TextSecondary,
                 )
@@ -327,29 +282,6 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
     }
 }
 
-/** KI wie im Alltag, aber ohne Apps zu öffnen oder hinter der Antwort einzublenden: Die Testseite bleibt stehen. */
-private fun benchAssistant(context: Context, home: HomeState, model: AiModel?, who: ConversationIdentity?): AiAssistant? {
-    val m = model ?: return null
-    val provider = AiPrefs.providerFor(context, m) ?: return null
-    val profileId = (who as? ConversationIdentity.Identified)?.profileId
-    return AiAssistant(
-        provider,
-        toolbox = AiToolbox(
-            home,
-            hereRoomId = { VoicePrefs.hereRoom(context) },
-            weather = { place -> if (place == null) WeatherService.current(LocalDateTime.now()).also { WeatherService.endVisit() } else WeatherService.lookup(place) },
-            music = AssistantMusic,
-            extra = AssistantExtensions(home, calendar = DeviceAssistantCalendar(context, profileId)),
-            apps = BenchApps.associate { it.name.lowercase() to it.label },
-        ),
-        speaker = { profileId?.let { ProfileStore.of(context).byId(it)?.displayName } },
-        onUsage = { AiPrefs.record(context, m, it) },
-        webSearch = AiPrefs.webSearch(context),
-    )
-}
-
-private val BenchApps = listOf(AppId.Home, AppId.Weather, AppId.Timer, AppId.Music, AppId.Calendar, AppId.WorldClock, AppId.Cameras)
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BenchGroup(title: String, choices: List<Choice>, enabled: Boolean) {
@@ -385,9 +317,14 @@ private fun LastRun(run: BenchResult) {
             score != null -> ScoredText(score, 22)
             run.heard.isNotBlank() -> Text(run.heard, fontSize = 22.sp)
         }
-        if (run.answer.isNotBlank()) Text("→ ${run.answer}", fontSize = 18.sp)
         if (run.error != null) Text(run.error, fontSize = 16.sp, color = HdColors.Accent)
-        run.totalMs?.let { Text("Antwort hörbar nach ${seconds(it)}", fontSize = 14.sp, color = HdColors.TextSecondary) }
+        Text(
+            listOfNotNull(
+                score?.let { "${(it.accuracy * 100).toInt()} % der Wörter richtig" },
+                run.sttMs?.let { "Text ${seconds(it)} nach Sprechende" },
+            ).joinToString(" · "),
+            fontSize = 14.sp, color = HdColors.TextSecondary,
+        )
     }
 }
 
