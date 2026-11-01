@@ -11,6 +11,7 @@ import android.database.ContentObserver
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.CalendarContract
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -18,12 +19,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -32,6 +40,8 @@ import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /** Wie der Sprachassistent mit Terminen umgeht, bevor er sie an den KI-Anbieter schickt. */
 enum class AiCalendarAccess(val label: String, val description: String) {
@@ -49,17 +59,22 @@ data class CalendarAccount(val name: String, val type: String, val calendars: Li
     val isGoogle get() = type == "com.google"
 }
 
+/** Ein per Link abonnierter Kalender, z. B. ein öffentlich freigegebener iCloud-Kalender; nur lesbar. */
+data class CalendarSubscription(val id: String, val url: String, val name: String, val color: Int)
+
 /**
  * Termine für Kalender-App, Kalender-Face und Termine-Widget.
  * Sie kommen aus den Kalendern, die Android synchronisiert (z. B. ein oder mehrere Google-Konten
  * aus den Android-Einstellungen – HeimDash braucht dafür keine eigene Anmeldung), und aus den
- * `calendar.*`-Entitäten von Home Assistant. Jeder Kalender lässt sich einzeln ausblenden.
+ * `calendar.*`-Entitäten von Home Assistant, dazu abonnierte Kalender-Links wie freigegebene
+ * iCloud-Kalender. Jeder Kalender lässt sich einzeln ausblenden.
  * Ohne Freigabe und ohne Home Assistant bleibt es beim Demo-Kalender.
  */
 object Calendars {
     private const val TAG = "Calendars"
     private var device: DeviceCalendar? = null
     private val ha = HaCalendar { version++ }
+    private var ics: IcsCalendars? = null
     private lateinit var prefs: SharedPreferences
 
     /** Ändert sich bei jeder Kalender-Änderung, damit Anzeigen neu lesen. */
@@ -84,11 +99,17 @@ object Calendars {
     var aiAccess by mutableStateOf(AiCalendarAccess.Off)
         private set
 
+    /** Abonnierte Kalender-Links in der Reihenfolge, in der sie hinzugefügt wurden. */
+    var subscriptions by mutableStateOf<List<CalendarSubscription>>(emptyList())
+        private set
+
     fun init(context: Context) {
         if (device == null) {
             prefs = context.applicationContext.getSharedPreferences("calendars", Context.MODE_PRIVATE)
             hidden = prefs.getStringSet("hidden", null).orEmpty()
             aiAccess = runCatching { AiCalendarAccess.valueOf(prefs.getString("ai_access", null) ?: "") }.getOrDefault(AiCalendarAccess.Off)
+            subscriptions = loadSubscriptions()
+            ics = IcsCalendars(File(context.applicationContext.filesDir, "ics")) { version++ }
             device = DeviceCalendar(context.applicationContext) {
                 accounts = device?.accounts().orEmpty()
                 updateLive()
@@ -105,6 +126,7 @@ object Calendars {
         granted = d.granted()
         accounts = d.accounts()
         ha.clear()
+        ics?.refresh(subscriptions)
         updateLive()
         version++
     }
@@ -114,6 +136,59 @@ object Calendars {
         get() = HomeAssistant.calendarEntities.mapIndexed { i, (id, name) ->
             CalendarSource(name, HaPalette[i % HaPalette.size], id = "ha:$id", account = "Home Assistant")
         }
+
+    /** Abonnierte Kalender als Quellen; ihre IDs beginnen mit „ics:“. */
+    val subscribedCalendars: List<CalendarSource>
+        get() = subscriptions.map { CalendarSource(it.name, Color(it.color), id = it.id, account = "Abonniert") }
+
+    /** Alle Kalender, auch ausgeblendete, z. B. zum Zuordnen an Personen. */
+    val allCalendars: List<CalendarSource>
+        get() = accounts.flatMap { it.calendars } + haCalendars + subscribedCalendars
+
+    /**
+     * Lädt den Kalender hinter [link] (auch `webcal://`) und abonniert ihn.
+     * Wirft mit einer lesbaren Meldung, wenn der Link keinen Kalender liefert.
+     */
+    suspend fun subscribe(link: String): CalendarSubscription {
+        val url = Ics.httpUrl(link)
+        check(subscriptions.none { it.url == url }) { "Dieser Kalender ist schon abonniert." }
+        val store = checkNotNull(ics)
+        val (text, feed) = store.download(url)
+        val subscription = CalendarSubscription(
+            id = "ics:" + UUID.randomUUID().toString().take(8),
+            url = url,
+            name = feed.name ?: "iCloud-Kalender",
+            color = feed.colorArgb ?: HaPalette[subscriptions.size % HaPalette.size].toArgb(),
+        )
+        store.put(subscription.id, text, feed)
+        subscriptions = subscriptions + subscription
+        saveSubscriptions()
+        updateLive()
+        version++
+        return subscription
+    }
+
+    fun unsubscribe(subscription: CalendarSubscription) {
+        subscriptions = subscriptions - subscription
+        saveSubscriptions()
+        ics?.remove(subscription.id)
+        hidden = hidden - subscription.id
+        prefs.edit().putStringSet("hidden", hidden).apply()
+        updateLive()
+        version++
+    }
+
+    private fun loadSubscriptions(): List<CalendarSubscription> = runCatching {
+        val array = JSONArray(prefs.getString("subscriptions", null) ?: return emptyList())
+        (0 until array.length()).map { i ->
+            array.getJSONObject(i).run { CalendarSubscription(getString("id"), getString("url"), getString("name"), getInt("color")) }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveSubscriptions() {
+        val array = JSONArray(subscriptions.map { JSONObject().put("id", it.id).put("url", it.url).put("name", it.name).put("color", it.color) })
+        prefs.edit().putString("subscriptions", array.toString()).apply()
+    }
 
     /** Von Home Assistant aufgerufen, wenn sich Kalender-Entitäten oder ihr Zustand ändern. */
     internal fun onHomeAssistantChanged() {
@@ -165,28 +240,29 @@ object Calendars {
     }
 
     private fun updateLive() {
-        live = accounts.isNotEmpty() || HomeAssistant.calendarEntities.isNotEmpty()
+        live = accounts.isNotEmpty() || HomeAssistant.calendarEntities.isNotEmpty() || subscriptions.isNotEmpty()
     }
 
     val sources: List<CalendarSource>
         get() {
             version
             if (!live) return DemoCalendar.sources
-            return (accounts.flatMap { it.calendars } + haCalendars).filter(::isVisible)
+            return allCalendars.filter(::isVisible)
         }
 
     fun eventsOn(date: LocalDate): List<CalEvent> {
         version
         if (!live) return DemoCalendar.eventsOn(date)
         val shownHa = haCalendars.filter(::isVisible)
-        val events = device!!.eventsOn(date).filter { isVisible(it.calendar) } + ha.eventsOn(date, shownHa)
+        val events = device!!.eventsOn(date).filter { isVisible(it.calendar) } + ha.eventsOn(date, shownHa) +
+            ics?.eventsOn(date, subscribedCalendars.filter(::isVisible)).orEmpty()
         return events.sortedWith(compareBy({ !it.allDay }, { it.start }))
     }
 
     /** Für die KI zählen erkannte Identität und Freigaben, niemals nur das zuletzt angezeigte Profil. */
     fun assistantSources(profileId: String?): List<CalendarSource> {
         if (!live) return emptyList()
-        return ((if (device?.granted() == true) accounts.flatMap { it.calendars } else emptyList()) + haCalendars).filter { source ->
+        return ((if (device?.granted() == true) accounts.flatMap { it.calendars } else emptyList()) + haCalendars + subscribedCalendars).filter { source ->
             isShown(source) && owners[source.id].let { owner -> owner == null || profileId != null && owner == profileId }
         }
     }
@@ -196,9 +272,12 @@ object Calendars {
         val sources = assistantSources(profileId)
         val allowed = sources.map { it.id }.toSet()
         val events = mutableListOf<CalEvent>()
+        val subscribed = sources.filter { it.id.startsWith("ics:") }
+        if (subscribed.isNotEmpty()) checkNotNull(ics).ensureLoaded(subscriptions.filter { it.id in allowed })
         var day = from
         while (day <= to) {
             events += device?.eventsOn(day).orEmpty().filter { it.calendar.id in allowed }
+            events += ics?.eventsOn(day, subscribed).orEmpty()
             day = day.plusDays(1)
         }
         val remote = sources.filter { it.id.startsWith("ha:") }
@@ -230,7 +309,9 @@ object Calendars {
     }
 
     suspend fun assistantCreate(context: Context, source: CalendarSource, title: String, start: LocalDateTime, end: LocalDateTime) {
-        if (source.id.startsWith("ha:")) {
+        if (source.id.startsWith("ics:")) {
+            error("Abonnierte Kalender sind nur lesbar. Bitte einen anderen Kalender wählen.")
+        } else if (source.id.startsWith("ha:")) {
             HomeAssistant.createCalendarEvent(source.id.removePrefix("ha:"), title, start, end)
         } else {
             check(ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED)
@@ -293,6 +374,87 @@ object Calendars {
         Color(0xFF34C759), Color(0xFF0A84FF), Color(0xFFFF9F0A), Color(0xFFBF5AF2),
         Color(0xFF5AC8C8), Color(0xFFFF375F), Color(0xFFFFCC00), Color(0xFF8E8E93),
     )
+
+    /**
+     * Abonnierte Kalender-Links. Die zuletzt geladene Fassung liegt als Datei bereit, damit Termine
+     * auch ohne Netz sofort erscheinen; beim Zurückkehren zu HeimDash wird nach 15 Minuten neu geladen.
+     */
+    private class IcsCalendars(private val dir: File, private val notifyChange: () -> Unit) {
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        private val client = OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build()
+        private val feeds = HashMap<String, IcsFeed>()
+        private val fetchedAt = HashMap<String, Long>()
+        private val loading = HashSet<String>()
+        private val months = HashMap<Pair<String, YearMonth>, Map<LocalDate, List<CalEvent>>>()
+
+        suspend fun download(url: String): Pair<String, IcsFeed> = withContext(Dispatchers.IO) {
+            val request = Request.Builder().url(url).header("Accept", "text/calendar, */*").build()
+            val text = runCatching {
+                client.newCall(request).execute().use { response ->
+                    check(response.isSuccessful) { "Der Link antwortet mit Fehler ${response.code}." }
+                    response.body.string()
+                }
+            }.getOrElse { throw IllegalStateException(it.message?.takeIf { m -> m.startsWith("Der Link") } ?: "Kalender nicht erreichbar.", it) }
+            val feed = runCatching { Ics.parse(text) }.getOrElse { throw IllegalStateException("Unter diesem Link liegt kein Kalender.", it) }
+            text to feed
+        }
+
+        fun put(id: String, text: String, feed: IcsFeed) {
+            feeds[id] = feed
+            fetchedAt[id] = SystemClock.elapsedRealtime()
+            months.keys.removeAll { it.first == id }
+            scope.launch(Dispatchers.IO) { runCatching { dir.mkdirs(); File(dir, "$id.ics").writeText(text) } }
+        }
+
+        fun remove(id: String) {
+            feeds.remove(id)
+            fetchedAt.remove(id)
+            months.keys.removeAll { it.first == id }
+            File(dir, "$id.ics").delete()
+        }
+
+        /** Liest gespeicherte Fassungen und lädt veraltete Abos im Hintergrund neu. */
+        fun refresh(subscriptions: List<CalendarSubscription>) {
+            for (sub in subscriptions) {
+                val age = fetchedAt[sub.id]?.let { SystemClock.elapsedRealtime() - it }
+                if (age != null && age < 15 * 60_000L || !loading.add(sub.id)) continue
+                scope.launch {
+                    if (sub.id !in feeds) {
+                        withContext(Dispatchers.IO) { runCatching { Ics.parse(File(dir, "${sub.id}.ics").readText()) }.getOrNull() }
+                            ?.let { feeds[sub.id] = it; months.keys.removeAll { k -> k.first == sub.id }; notifyChange() }
+                    }
+                    runCatching { download(sub.url) }
+                        .onSuccess { (text, feed) -> put(sub.id, text, feed); notifyChange() }
+                        .onFailure { Log.w(TAG, "Abo ${sub.name} nicht geladen", it) }
+                    loading.remove(sub.id)
+                }
+            }
+        }
+
+        /** Für den Assistenten: fehlende Abos jetzt laden, statt „keine Termine“ zu melden. */
+        suspend fun ensureLoaded(subscriptions: List<CalendarSubscription>) {
+            for (sub in subscriptions) {
+                if (sub.id in feeds) continue
+                val (text, feed) = runCatching { download(sub.url) }.getOrElse { error("Kalender nicht geladen") }
+                withContext(Dispatchers.Main) { put(sub.id, text, feed) }
+            }
+        }
+
+        fun eventsOn(date: LocalDate, sources: List<CalendarSource>): List<CalEvent> {
+            val month = YearMonth.from(date)
+            return sources.flatMap { source ->
+                val feed = feeds[source.id] ?: return@flatMap emptyList()
+                val byDay = months.getOrPut(source.id to month) {
+                    val days = HashMap<LocalDate, MutableList<CalEvent>>()
+                    feed.occurrences(month.atDay(1), month.atEndOfMonth(), ZoneId.systemDefault()).forEach {
+                        addSpanning(days, month, it.title, source, it.begin, it.end, it.allDay)
+                    }
+                    days
+                }
+                byDay[date].orEmpty()
+            }
+        }
+    }
 
     /** Termine aus Home Assistant über `calendar.get_events`, monatsweise im Hintergrund geladen. */
     private class HaCalendar(private val notifyChange: () -> Unit) {

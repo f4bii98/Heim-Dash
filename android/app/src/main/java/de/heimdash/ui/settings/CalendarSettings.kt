@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
@@ -31,7 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
@@ -42,11 +46,13 @@ import de.heimdash.data.HaStatus
 import de.heimdash.data.HomeAssistant
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.theme.HdColors
+import kotlinx.coroutines.launch
 
-/** Kalender aus Android-Konten und Home Assistant ein- und ausblenden, dazu die Freigabe für den Sprachassistenten. */
+/** Kalender aus Android-Konten, Home Assistant und abonnierten Links ein- und ausblenden, dazu die Freigabe für den Sprachassistenten. */
 @Composable
 internal fun CalendarSettings() {
     AccountsSection()
+    AppleSection()
     HomeAssistantSection()
     AiSection()
 }
@@ -89,6 +95,41 @@ private fun AccountsSection() {
             }, highlighted = true)
             if (Calendars.accounts.isNotEmpty()) PillButton(null, "Jetzt synchronisieren", onClick = Calendars::syncNow)
         }
+    }
+}
+
+/** Öffentlich freigegebene iCloud-Kalender, abonniert über ihren webcal-Link. */
+@Composable
+private fun AppleSection() {
+    val scope = rememberCoroutineScope()
+    var link by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    fun add() {
+        if (busy || link.isBlank()) return
+        busy = true
+        message = null
+        scope.launch {
+            runCatching { Calendars.subscribe(link) }
+                .onSuccess { link = ""; message = "„${it.name}“ hinzugefügt." }
+                .onFailure { message = it.message ?: "Kalender nicht erreichbar." }
+            busy = false
+        }
+    }
+    Section("Apple-Kalender") {
+        Text(
+            "In der Kalender-App auf iPhone oder Mac beim Kalender auf ⓘ tippen, „Öffentlicher Kalender“ einschalten " +
+                "und den Link hier einfügen. HeimDash liest die Termine, ändert sie aber nicht.",
+            fontSize = 15.sp, color = HdColors.TextSecondary,
+        )
+        if (Calendars.subscriptions.isNotEmpty()) {
+            CalendarGroup(Calendars.subscribedCalendars) { source ->
+                Calendars.subscriptions.firstOrNull { it.id == source.id }?.let(Calendars::unsubscribe)
+            }
+        }
+        Field(link, { link = it }, "webcal://p…-caldav.icloud.com/published/…", KeyboardType.Uri, onDone = ::add)
+        message?.let { Text(it, fontSize = 15.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(start = 6.dp)) }
+        PillButton(R.drawable.ic_add, if (busy) "Lädt …" else "Kalender hinzufügen", onClick = ::add, highlighted = link.isNotBlank())
     }
 }
 
@@ -139,7 +180,7 @@ private fun AiSection() {
 }
 
 @Composable
-private fun CalendarGroup(calendars: List<CalendarSource>) {
+private fun CalendarGroup(calendars: List<CalendarSource>, onRemove: ((CalendarSource) -> Unit)? = null) {
     InsetGroup {
         calendars.forEachIndexed { i, source ->
             if (i > 0) GroupDivider(inset = 50.dp)
@@ -152,6 +193,13 @@ private fun CalendarGroup(calendars: List<CalendarSource>) {
                 Spacer(Modifier.width(18.dp))
                 Text(source.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(12.dp))
+                if (onRemove != null) {
+                    Box(
+                        Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)).pressable(onClick = { onRemove(source) }),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(painterResource(R.drawable.ic_close), "Entfernen", Modifier.size(16.dp), tint = Color.White) }
+                    Spacer(Modifier.width(12.dp))
+                }
                 if (shown) CheckBadge(size = 26.dp) else Box(Modifier.size(26.dp).border(2.dp, Color.White.copy(alpha = 0.3f), CircleShape))
             }
         }
