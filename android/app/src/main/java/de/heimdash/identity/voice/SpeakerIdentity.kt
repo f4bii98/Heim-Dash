@@ -148,6 +148,7 @@ class SpeakerIdentity private constructor(context: Context) {
     fun startEnrollment(profileId: String, wake: WakeWordEngine) {
         cancelEnrollment()
         this.wake = wake
+        wake.pause(true)
         val s = VoiceEnrollmentSession(profileId)
         session = s
         enrollment = VoiceEnrollmentState(profileId, 0, s.sentences.size, s.current)
@@ -198,6 +199,7 @@ class SpeakerIdentity private constructor(context: Context) {
     fun cancelEnrollment() {
         main.removeCallbacks(stopRecording)
         if (enrollment?.recording == true) wake?.capture(null)
+        wake?.pause(false)
         session = null
         enrollment = null
         level = 0f
@@ -210,6 +212,7 @@ class SpeakerIdentity private constructor(context: Context) {
         if (s.done) {
             store.put(s.profileId, s.embeddings())
             session = null
+            wake?.pause(false)
             templatesChanged()
             enrollment = state.copy(sentence = s.sentence, text = null, working = false, done = true, message = null)
         } else {

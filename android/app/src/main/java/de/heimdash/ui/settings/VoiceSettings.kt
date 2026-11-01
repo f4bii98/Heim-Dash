@@ -117,11 +117,13 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
         RowDivider()
         val state = assistant.state
         ActionRow(
-            "Ausprobieren",
+            "Assistent ausprobieren",
             value = if (state != AssistantState.Idle) state.lines().first else null,
             onClick = { assistant.start(micAllowed()) },
         )
     }
+
+    SpeechBenchSection(assistant, wake, micAllowed = remember(checks) { micAllowed() })
 
     WakeWordSettings(wake, micAllowed = remember(checks) { micAllowed() }, checks = checks)
 

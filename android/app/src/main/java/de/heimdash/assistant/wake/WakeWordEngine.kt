@@ -79,8 +79,15 @@ class WakeWordEngine(private val context: Context) {
     var capturing by mutableStateOf(false)
         private set
 
+    /**
+     * Statt [onWake]: Der Erkennungstest in den Einstellungen bekommt den Treffer, der Assistent startet dann nicht.
+     */
+    var intercept: ((feed: WakeAudioFeed?) -> Unit)? = null
+
     private var visible = false
     private var assistantBusy = false
+    /** Beim Einlernen der Stimme liest man „Hey Jarvis“ vor; das darf den Assistenten nicht starten. */
+    private var paused = false
     private var holdUntil = 0L
     private val main = Handler(Looper.getMainLooper())
     private val recheck = Runnable { refresh() }
@@ -133,6 +140,14 @@ class WakeWordEngine(private val context: Context) {
         refresh()
     }
 
+    /** Hält das Wakeword an, solange [on]; eine Aufnahme über [capture] läuft trotzdem. */
+    fun pause(on: Boolean) {
+        if (paused == on) return
+        paused = on
+        stopListener()
+        refresh()
+    }
+
     fun micAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /** Prüft alle Bedingungen und startet oder stoppt den Zuhörer. Auch nach geänderter Mikrofonfreigabe aufrufen. */
@@ -141,7 +156,7 @@ class WakeWordEngine(private val context: Context) {
         val now = SystemClock.uptimeMillis()
         val s = settings
         val capture = captureSink
-        val should = WakeGate.shouldListen(
+        val should = !paused && WakeGate.shouldListen(
             enabled = s.enabled, testing = testing, micAllowed = micAllowed(), modelsReady = store.isReady(s.word),
             visible = visible, assistantBusy = assistantBusy, nowMs = now, holdUntilMs = holdUntil,
         ) || (capture != null && micAllowed() && visible && !assistantBusy)
@@ -205,7 +220,7 @@ class WakeWordEngine(private val context: Context) {
         } else {
             // Bis der Assistent übernimmt, nicht wieder zuhören; sonst gäbe es zwei Recorder.
             hold(HandOverMs)
-            onWake(feed)
+            (intercept ?: onWake)(feed)
         }
         refresh()
     }

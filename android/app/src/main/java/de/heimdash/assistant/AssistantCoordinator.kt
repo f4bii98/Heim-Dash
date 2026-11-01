@@ -31,6 +31,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.flow.onEach
@@ -261,6 +262,8 @@ class AssistantCoordinator(
     suspend fun speechAvailability() = speech.availability()
     suspend fun germanVoices() = output.germanVoices()
     suspend fun previewVoice() = output.preview()
+    /** Nur die Erkennung, ohne Verstehen und Ausführen; für den Erkennungstest. */
+    fun listenOnly(feed: WakeAudioFeed?): Flow<Hearing> = speech.listen(feed)
 
     /**
      * Sammelt bis zum Endergebnis. Nach [silenceLimit] ohne Sprache Abbruch, nach [listenLimit] gilt das bisher
