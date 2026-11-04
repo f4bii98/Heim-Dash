@@ -59,22 +59,28 @@ enum class SpeechEngine(val label: String) {
     /** sherpa-onnx mit einem geladenen Modell. */
     HeimDash("HeimDash (offline)"),
     OpenAi("OpenAI (Cloud)"),
+    /** Assist-Pipeline von Home Assistant, etwa Whisper auf dem Rechner im Heimnetz. */
+    HomeAssistant("Home Assistant"),
 }
 
 /** Wahl der Spracherkennung. HeimDash mit Kroko, bis jemand auf Cloud umstellt. */
 data class SpeechSettings(
     val engine: SpeechEngine = SpeechEngine.HeimDash,
     val model: SherpaModel = SherpaModel.Kroko,
+    /** Pipeline für [SpeechEngine.HomeAssistant]; `null` = die bevorzugte in Home Assistant. */
+    val haPipeline: String? = null,
 ) {
     /** Schreibt als Text-Paare; so bleibt das unabhängig von SharedPreferences testbar. */
     fun save(put: (key: String, value: String) -> Unit) {
         put(KeyEngine, engine.name)
         put(KeyModel, model.name)
+        put(KeyPipeline, haPipeline.orEmpty())
     }
 
     companion object {
         private const val KeyEngine = "stt_engine"
         private const val KeyModel = "stt_model"
+        private const val KeyPipeline = "stt_ha_pipeline"
 
         /** Unbekannte oder nicht mehr wählbare Werte (FastConformer, Android) fallen auf den Standard zurück. */
         fun load(get: (key: String) -> String?): SpeechSettings {
@@ -82,6 +88,7 @@ data class SpeechSettings(
             return SpeechSettings(
                 engine = get(KeyEngine)?.let { name -> SpeechEngine.entries.firstOrNull { it.name == name && it != SpeechEngine.Android } } ?: default.engine,
                 model = get(KeyModel)?.let { name -> SherpaModel.entries.firstOrNull { it.name == name } } ?: default.model,
+                haPipeline = get(KeyPipeline)?.takeIf { it.isNotEmpty() },
             )
         }
     }

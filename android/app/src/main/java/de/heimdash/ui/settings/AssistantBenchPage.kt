@@ -105,6 +105,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
         SpeechEngine.Android -> "Android"
         SpeechEngine.HeimDash -> model.label
         SpeechEngine.OpenAi -> "OpenAI"
+        SpeechEngine.HomeAssistant -> "Home Assistant"
     }
 
     val bench = remember {

@@ -147,6 +147,12 @@ class AssistantCoordinator(
                 state = AssistantState.Failed(null, "Für Cloud-Erkennung fehlt der OpenAI-Schlüssel in den Spracheinstellungen")
                 return@launch
             }
+            if (availability == SpeechAvailability.HomeAssistantOffline) {
+                tone?.await()
+                output.end()
+                state = AssistantState.Failed(null, "Home Assistant ist nicht verbunden. Die Spracherkennung läuft dort")
+                return@launch
+            }
             if (availability == SpeechAvailability.Unsupported || availability == SpeechAvailability.NeedsDownload) {
                 // Der Ton läuft schon und hat die Musik abgesenkt: ausklingen lassen, dann wieder laut.
                 tone?.await()
@@ -174,6 +180,7 @@ class AssistantCoordinator(
                         HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
                         HearingError.CloudKeyMissing -> AssistantState.Failed(null, "Der OpenAI-Schlüssel fehlt")
                         HearingError.CloudFailed -> AssistantState.Failed(null, "Cloud-Erkennung nicht verfügbar. Internet und OpenAI-Schlüssel prüfen")
+                        HearingError.HomeAssistantFailed -> AssistantState.Failed(null, "Die Spracherkennung in Home Assistant hat nicht geantwortet")
                         HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
                     }
                     else -> Unit

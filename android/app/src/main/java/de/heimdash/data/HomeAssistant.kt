@@ -28,6 +28,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString.Companion.toByteString
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.OffsetDateTime
@@ -180,6 +181,33 @@ object HomeAssistant : HomeRemote {
     internal fun reloadSavedCredentials() {
         credentials = store.load()
         connect()
+    }
+
+    /**
+     * Startet einen Lauf der Assist-Pipeline (`assist_pipeline/run`), etwa nur Spracherkennung mit Whisper auf dem
+     * Rechner von Home Assistant. Ereignisse kommen auf dem Hauptthread an [onEvent], Audio geht über [AssistRun].
+     * Null ohne Verbindung.
+     */
+    fun assistRun(message: JSONObject, onEvent: (JSONObject) -> Unit): AssistRun? {
+        if (status != HaStatus.Connected) return null
+        return session?.startRun(message, onEvent)
+    }
+
+    /** Assist-Pipelines aus Home Assistant mit der bevorzugten zuerst. */
+    suspend fun assistPipelines(): List<AssistPipeline> {
+        val result = musicRequest(JSONObject().put("type", "assist_pipeline/pipeline/list")).optJSONObject("result") ?: return emptyList()
+        val preferred = result.optStringOrNull("preferred_pipeline")
+        return buildList {
+            result.optJSONArray("pipelines")?.forEachObject { p ->
+                add(
+                    AssistPipeline(
+                        id = p.getString("id"), name = p.optString("name"),
+                        stt = p.optStringOrNull("stt_engine"), wakeWord = p.optStringOrNull("wake_word_entity"),
+                        preferred = p.getString("id") == preferred,
+                    ),
+                )
+            }
+        }.sortedByDescending { it.preferred }
     }
 
     suspend fun musicRequest(message: JSONObject): JSONObject {
@@ -493,6 +521,22 @@ object HomeAssistant : HomeRemote {
         private var socket: WebSocket? = null
         private var connected = false
         private var stateChangedSub = -1
+        /** Laufende Assist-Pipelines nach Nachrichten-ID. */
+        private val runs = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
+
+        fun startRun(message: JSONObject, onEvent: (JSONObject) -> Unit): AssistRun? {
+            val id = nextId.getAndIncrement()
+            runs[id] = onEvent
+            if (socket?.send(message.put("id", id).toString()) != true) {
+                runs.remove(id)
+                return null
+            }
+            return AssistRun(
+                id,
+                send = { bytes -> socket?.send(bytes.toByteString()) == true },
+                onClose = { runs.remove(id) },
+            )
+        }
         private var receiverSub = -1
         private val receiverLock = Mutex()
 
@@ -577,6 +621,9 @@ object HomeAssistant : HomeRemote {
             authResult.completeExceptionally(HaClosedException())
             pending.values.forEach { it.completeExceptionally(HaClosedException()) }
             pending.clear()
+            val ended = runs.values.toList()
+            runs.clear()
+            ended.forEach { it(JSONObject().put("type", "error").put("data", JSONObject().put("code", "disconnected").put("message", "Verbindung beendet"))) }
             closed.complete(Unit)
         }
 
@@ -616,6 +663,15 @@ object HomeAssistant : HomeRemote {
                 "auth_invalid" -> authResult.complete(false)
                 "result" -> {
                     val success = message.optBoolean("success")
+                    // Abgelehnter Lauf der Assist-Pipeline (etwa unbekannte Pipeline): als Fehler-Ereignis melden.
+                    runs[message.optInt("id")]?.let { onRunEvent ->
+                        if (!success) {
+                            runs.remove(message.optInt("id"))
+                            val error = message.optJSONObject("error")
+                            onRunEvent(JSONObject().put("type", "error").put("data", JSONObject().put("code", error?.optString("code") ?: "failed").put("message", error?.optString("message") ?: "")))
+                        }
+                        return
+                    }
                     val waiting = pending.remove(message.optInt("id"))
                     when {
                         waiting == null && !success -> {
@@ -633,6 +689,11 @@ object HomeAssistant : HomeRemote {
                 "event" -> {
                     val event = message.optJSONObject("event") ?: return
                     val id = message.optInt("id")
+                    runs[id]?.let { onRunEvent ->
+                        onRunEvent(event)
+                        if (event.optString("type") == "run-end") runs.remove(id)
+                        return
+                    }
                     if (id == receiverSub) TabletAudio.handle(event)
                     if (id == stateChangedSub) onStateChanged(event.optJSONObject("data") ?: return)
                     if (id in registrySubs) scheduleReload()
@@ -771,7 +832,7 @@ object HomeAssistant : HomeRemote {
         labels: JSONArray = JSONArray(),
         private val details: JSONObject = JSONObject(),
     ) {
-        val rooms = buildList { areas.forEachObject { add(Room(it.getString("area_id"), it.getString("name"), it.optJSONArray("aliases").strings())) } }
+        val rooms = buildList { areas.forEachObject { add(Room(it.getString("area_id"), it.getString("name"), it.optJSONArray("aliases").strings(), it.optStringOrNull("icon"))) } }
         private val areaNames = rooms.associate { it.id to it.name }
         private val deviceInfo = buildMap { devices.forEachObject { put(it.getString("id"), it) } }
         private val deviceAreas = buildMap { devices.forEachObject { d -> d.optStringOrNull("area_id")?.let { put(d.getString("id"), it) } } }
@@ -966,3 +1027,46 @@ private fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key)) 
 
 /** Kamera aus Home Assistant; [available] ist falsch, solange sie als „unavailable“ gemeldet wird. */
 data class HaCamera(val id: String, val name: String, val available: Boolean)
+
+/** Eine Assist-Pipeline aus Home Assistant; [stt]: Spracherkennung (etwa `stt.faster_whisper`), [wakeWord]: Wakeword-Erkennung. */
+data class AssistPipeline(val id: String, val name: String, val stt: String?, val wakeWord: String?, val preferred: Boolean)
+
+/**
+ * Ein laufender `assist_pipeline/run`. Audio geht als Binärnachricht mit vorangestellter Handler-ID an Home Assistant
+ * (16 kHz, Mono, PCM 16 Bit); eine leere Nachricht beendet den Audiostrom. Darf von jedem Thread benutzt werden.
+ */
+class AssistRun internal constructor(
+    val id: Int,
+    private val send: (ByteArray) -> Boolean,
+    private val onClose: () -> Unit,
+) {
+    /** Kommt mit dem Ereignis `run-start` (`runner_data.stt_binary_handler_id`); vorher geht kein Audio raus. */
+    @Volatile var handler: Int = -1
+
+    val ready get() = handler >= 0
+
+    fun audio(pcm: ByteArray, count: Int = pcm.size): Boolean {
+        val h = handler
+        if (h < 0) return false
+        val message = ByteArray(count + 1)
+        message[0] = h.toByte()
+        System.arraycopy(pcm, 0, message, 1, count)
+        return send(message)
+    }
+
+    /** Audio zu Ende; Home Assistant wertet dann aus. */
+    fun end() {
+        val h = handler
+        if (h >= 0) send(byteArrayOf(h.toByte()))
+    }
+
+    /** Keine Ereignisse mehr annehmen. */
+    fun close() = onClose()
+
+    companion object {
+        /** Handler-ID aus dem Ereignis `run-start`, sonst null. */
+        fun handlerOf(event: JSONObject): Int? =
+            event.optJSONObject("data")?.optJSONObject("runner_data")?.takeIf { it.has("stt_binary_handler_id") && !it.isNull("stt_binary_handler_id") }
+                ?.optInt("stt_binary_handler_id")
+    }
+}

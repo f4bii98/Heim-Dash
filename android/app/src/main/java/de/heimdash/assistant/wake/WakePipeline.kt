@@ -105,19 +105,31 @@ class WakeFeatures(private val models: WakeModels) {
 }
 
 /**
- * Schwelle und Sperrzeit: Ein Wert ab [threshold] löst aus, danach zählt [cooldownMs] lang nichts, damit ein
- * gedehntes „Hey Jaaarvis“ nicht zweimal startet.
+ * Schwelle, Folge und Sperrzeit: Erst [patience] Werte in Folge ab [threshold] lösen aus, danach zählt [cooldownMs]
+ * lang nichts, damit ein gedehntes „Hey Jaaarvis“ nicht zweimal startet.
  */
-class WakeTrigger(var threshold: Float, private val cooldownMs: Long = CooldownMs) {
+class WakeTrigger(var threshold: Float, var patience: Int = 1, private val cooldownMs: Long = CooldownMs) {
     private var blockedUntil = Long.MIN_VALUE
+    private var above = 0
+
+    /** Wie viele Werte in Folge zuletzt über der Schwelle lagen; für das Log. */
+    val streak get() = above
 
     fun offer(score: Float, nowMs: Long): Boolean {
-        if (nowMs < blockedUntil || score < threshold) return false
+        if (nowMs < blockedUntil || score < threshold) {
+            above = 0
+            return false
+        }
+        if (++above < patience) return false
+        above = 0
         blockedUntil = nowMs + cooldownMs
         return true
     }
 
-    fun reset() { blockedUntil = Long.MIN_VALUE }
+    fun reset() {
+        blockedUntil = Long.MIN_VALUE
+        above = 0
+    }
 
     companion object {
         const val CooldownMs = 2_000L

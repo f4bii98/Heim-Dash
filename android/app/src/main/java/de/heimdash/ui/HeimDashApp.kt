@@ -300,7 +300,7 @@ private fun HeimDashContent(homePresses: Int) {
         AssistantMusic.init(appContext)
         AssistantCoordinator(
             home,
-            SelectedSpeechToText(AndroidSpeechToText(appContext), SherpaSpeechToText.of(appContext), engine = { VoicePrefs.speech(appContext).engine }, cloud = de.heimdash.assistant.stt.OpenAiSpeechToText { AiPrefs.openAiKey(appContext) }),
+            SelectedSpeechToText(AndroidSpeechToText(appContext), SherpaSpeechToText.of(appContext), engine = { VoicePrefs.speech(appContext).engine }, cloud = de.heimdash.assistant.stt.OpenAiSpeechToText { AiPrefs.openAiKey(appContext) }, homeAssistant = de.heimdash.assistant.stt.HaSpeechToText { VoicePrefs.speech(appContext).haPipeline }),
             scope,
             hereRoomId = { VoicePrefs.hereRoom(appContext) },
             output = AndroidVoiceOutput(
@@ -520,6 +520,22 @@ private fun HeimDashContent(homePresses: Int) {
         }
     }
     LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active }.collect(wake::setAssistantBusy) }
+    // Wakeword in Home Assistant: hört erst, sobald die Verbindung steht.
+    LaunchedEffect(wake) { snapshotFlow { de.heimdash.data.HomeAssistant.status }.collect { wake.refresh() } }
+    // Für /info im Entwickler-Log: die Einstellungen, nach denen man bei Fehlern als Erstes fragt.
+    LaunchedEffect(wake) {
+        de.heimdash.data.DevLog.extraInfo = {
+            val w = wake.settings
+            val speech = VoicePrefs.speech(appContext)
+            mapOf(
+                "wakeword" to if (w.enabled) "${w.word.label} · ${w.sensitivity.label} · ${w.engine.label}" else "aus",
+                "wakeListening" to wake.listening.toString(),
+                "speech" to speech.engine.label,
+                "tts" to VoicePrefs.tts(appContext).engine.name,
+                "homeAssistant" to de.heimdash.data.HomeAssistant.status.name,
+            )
+        }
+    }
     // HeimDash-Erkennung: Modell schon beim Start laden, damit das erste Wakeword nicht darauf wartet.
     LaunchedEffect(Unit) { if (VoicePrefs.speech(appContext).engine == SpeechEngine.HeimDash) SherpaSpeechToText.of(appContext).prepare() }
     LaunchedEffect(Unit) { if (VoicePrefs.tts(appContext).engine != VoiceEngine.Android) PiperTts.of(appContext).prepare() }

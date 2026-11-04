@@ -4,7 +4,15 @@ Stand 28.10.2026. Umsetzung von Schritt 3 aus dem [KI- und Sprachplan](AI-VOICE-
 
 ## Verhalten
 
-- Einstellungen → Sprache → **Wakeword**: an/aus (Standard aus), Wort, Empfindlichkeit „Zurückhaltend / Normal / Empfindlich“ (Schwelle 0,7 / 0,5 / 0,3) und ein Test mit Pegel- und Erkennungsbalken („Sag jetzt …“). Im Test öffnet ein Treffer nichts, er wird nur gezählt.
+- Einstellungen → Sprache → **Wakeword**: an/aus (Standard aus), Erkennung „Tablet / Home Assistant“, Wort, Empfindlichkeit und ein Test mit Pegel- und Erkennungsbalken („Sag jetzt …“). Im Test öffnet ein Treffer nichts, er wird nur gezählt.
+- Empfindlichkeit: „Streng / Zurückhaltend / Normal / Empfindlich“ mit Schwelle 0,85 / 0,7 / 0,5 / 0,3, die in 4 / 3 / 2 / 1 Frames (je 80 ms) **in Folge** erreicht werden muss. Ein echtes „Hey Jarvis“ liegt mehrere Frames über der Schwelle, Fernsehton meist nur kurz. „Streng“ ist für Räume mit laufendem Fernseher gedacht.
+- Jeder Treffer und jeder Beinahe-Treffer (ab 60 % der Schwelle, höchstens einmal pro Sekunde) steht im Log (`WakeWord`), siehe [DEVELOPMENT.md](DEVELOPMENT.md#logs-vom-tablet-lesen). So lässt sich vor dem Fernseher ablesen, wie nah Fehlauslösungen an die Schwelle kommen.
+
+## Wakeword und Spracherkennung in Home Assistant
+
+- **Spracherkennung:** Einstellungen → Sprache → Spracherkennung „Home Assistant“. Nach dem Aktivieren geht das Audio über die bestehende WebSocket-Verbindung an `assist_pipeline/run` (nur Stufe `stt`), etwa an Whisper auf dem Rechner. Home Assistant liefert nur den Text, verstanden und ausgeführt wird wie gewohnt in HeimDash. Das Satzende erkennt das Tablet selbst; meldet Home Assistant es früher (`stt-vad-end`), endet die Aufnahme dann. Die Pipeline ist wählbar, Standard ist die bevorzugte.
+- **Wakeword:** Erkennung „Home Assistant“ streamt in Bereitschaft jeden Frame an einen Lauf mit der Stufe `wake_word` (etwa openWakeWord oder microWakeWord in Home Assistant). Meldet die Pipeline das Wort (`wake_word-end`), geht es weiter wie bei einem eigenen Treffer: Ringpuffer mit Vorlauf an die gewählte Spracherkennung. Danach startet sofort ein neuer Lauf. Fehlt der Pipeline die Wakeword-Erkennung, steht das in den Einstellungen.
+- Beides braucht eine verbundene Home-Assistant-Instanz. Ohne Verbindung meldet der Assistent das, statt still auf eine andere Erkennung zu wechseln.
 - Ein erkanntes Wort öffnet das Sprach-Overlay wie die Geste. Das Overlay startet dann wie gewohnt Startton und Zuhören. Ist das Overlay schon offen, beginnt direkt eine neue Anfrage.
 - Nach einem Treffer gilt eine Sperrzeit von 2 s im Erkenner. Danach ruht das Wakeword bis zu 4 s, bis der Assistent das Mikrofon übernommen hat.
 - Es gibt genau einen Recorder: Solange der Assistent zuhört, verarbeitet oder spricht (`AssistantCoordinator.active`), ist der Wakeword-Recorder freigegeben. Danach geht es erst 1 s später weiter, damit der Nachklang der Antwort nicht auslöst.
