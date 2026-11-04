@@ -1,5 +1,8 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.data.RoomIcon
+import de.heimdash.data.RoomIcons
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -124,7 +127,7 @@ internal fun pickerGroups(
         val entries = buildList {
             if (room.id in lit && filter in setOf(PickFilter.All, PickFilter.Rooms, PickFilter.Lights) && matches(room.name, "Lichter", "Raum")) {
                 val count = roomLights(devices, room.id, allowed).size
-                add(roomPick(room.id, room.name, count))
+                add(roomPick(room.id, room.name, count, RoomIcons.of(room).icon))
             }
             if (filter != PickFilter.Rooms && filter != PickFilter.Scenes) inRoom
                 .filter { filter == PickFilter.All || it.kind in filter.kinds }
@@ -154,18 +157,18 @@ internal fun toggleAllVisible(selection: List<String>, visible: List<String>): L
     return if (visible.all { it in chosen }) selection - visible.toSet() else selection + visible.filter { it !in chosen }
 }
 
-/** Raum-Hauptschalter wie auf der Face-Kachel: Haus-Symbol, „Raum: Küche“ und „Alle 5 Lichter“. */
-internal fun roomPick(roomId: String, name: String, lights: Int) = PickEntry(
-    roomEntry(roomId), "Raum: $name", if (lights == 1) "1 Licht" else "Alle $lights Lichter", DeviceKind.Light, R.drawable.ic_home,
+/** Raum-Hauptschalter wie auf der Face-Kachel: Raumsymbol, „Raum: Küche“ und „Alle 5 Lichter“. */
+internal fun roomPick(roomId: String, name: String, lights: Int, icon: Int = R.drawable.ic_home) = PickEntry(
+    roomEntry(roomId), "Raum: $name", if (lights == 1) "1 Licht" else "Alle $lights Lichter", DeviceKind.Light, icon,
 )
 
 /** Name und Untertitel eines gewählten Eintrags für die Liste „Auf dem Face“. */
 private fun HomeState.describe(entry: String): PickEntry {
     if (entry.startsWith(RoomEntryPrefix)) {
         val roomId = entry.removePrefix(RoomEntryPrefix)
-        val name = rooms.firstOrNull { it.id == roomId }?.name
+        val room = rooms.firstOrNull { it.id == roomId }
             ?: return PickEntry(entry, "Raum", "Gerade nicht verfügbar", DeviceKind.Light, R.drawable.ic_home)
-        return roomPick(roomId, name, roomLights(devices, roomId).size)
+        return roomPick(roomId, room.name, roomLights(devices, roomId).size, RoomIcons.of(room).icon)
     }
     device(entry)?.let { return PickEntry(entry, it.name, "${roomName(it.roomId)} · ${it.kind.label}", it.kind) }
     scenes.firstOrNull { it.id == entry }?.let { return PickEntry(entry, it.name, "Szene", null, it.icon) }
@@ -219,6 +222,7 @@ fun FaceDevicePicker(
                 )
             }
         }
+        item(key = "room-icons", contentType = "room-icons") { RoomIconChooser(home, allowed) }
         if (!custom) return@LazyColumn
 
         item(key = "chosen-title", contentType = "title") { GroupTitle("Auf dem Face · ${selection.size}") }
@@ -269,6 +273,55 @@ fun FaceDevicePicker(
                 }
             }
         }
+    }
+}
+
+/**
+ * Raumsymbole: Jeder Raum mit Lichtern zeigt sein Symbol (Bad, Küche, Flur …). Antippen klappt die Auswahl auf;
+ * „Automatisch“ nimmt wieder das Symbol aus Home Assistant oder rät es aus dem Namen. Gilt auf allen Faces.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoomIconChooser(home: HomeState, allowed: (String) -> Boolean) {
+    val rooms by remember(home, allowed) { derivedStateOf { lightRooms(home.rooms, home.devices, allowed) } }
+    if (rooms.isEmpty()) return
+    var open by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GroupTitle("Raumsymbole")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            rooms.forEach { room ->
+                val icon = RoomIcons.of(room)
+                IconChip(icon.icon, room.name, active = open == room.id) { open = if (open == room.id) null else room.id }
+            }
+        }
+        val room = rooms.firstOrNull { it.id == open }
+        if (room != null) {
+            val chosen = RoomIcons.chosen[room.id]
+            val automatic = RoomIcon.resolve(room.name, room.icon, null)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "auto") { IconChip(automatic.icon, "Automatisch", active = chosen == null) { RoomIcons.choose(room.id, null) } }
+                items(RoomIcon.entries, key = { it.name }) { option ->
+                    IconChip(option.icon, option.label, active = chosen == option) { RoomIcons.choose(room.id, option) }
+                }
+            }
+            Hint("Symbol für „${room.name}“. Automatisch nimmt das Symbol des Bereichs aus Home Assistant oder rät es aus dem Namen.")
+        }
+    }
+}
+
+@Composable
+private fun IconChip(@DrawableRes icon: Int, label: String, active: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (active) HdColors.TileOn else Color.White.copy(alpha = 0.12f))
+            .pressable(onClick = onClick)
+            .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = if (active) HdColors.TextOnLight else Color.White, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (active) HdColors.TextOnLight else Color.White, maxLines = 1)
     }
 }
 

@@ -1,5 +1,6 @@
 package de.heimdash.ui.home
 
+import de.heimdash.data.RoomIcons
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -140,7 +141,7 @@ private fun roomTarget(home: HomeState, roomId: String, allowed: (String) -> Boo
     val lights = roomLights(home.devices, roomId, allowed).takeIf { it.isNotEmpty() } ?: return null
     val on = lights.filter { it.isOn }
     return LevelTarget(
-        ids = lights.map { it.id }, title = home.roomName(roomId), icon = R.drawable.ic_home, tint = DeviceKind.Light.color,
+        ids = lights.map { it.id }, title = home.roomName(roomId), icon = RoomIcons.of(home.rooms.firstOrNull { it.id == roomId }).icon, tint = DeviceKind.Light.color,
         isOn = on.isNotEmpty(), level = if (on.isEmpty()) 0 else on.sumOf { it.level } / on.size,
         colorSupport = commonColorSupport(lights), color = on.firstOrNull()?.color,
         // Gemeinsamer Bereich aller Lichter, damit kein Licht einen Wert außerhalb seines Bereichs bekommt.
