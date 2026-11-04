@@ -528,7 +528,7 @@ private fun HeimDashContent(homePresses: Int) {
             val w = wake.settings
             val speech = VoicePrefs.speech(appContext)
             mapOf(
-                "wakeword" to if (w.enabled) "${w.word.label} · ${w.sensitivity.label} · ${w.engine.label}" else "aus",
+                "wakeword" to if (w.enabled) "${w.label} · ${w.sensitivity.label} · ${w.engine.label}" else "aus",
                 "wakeListening" to wake.listening.toString(),
                 "speech" to speech.engine.label,
                 "tts" to VoicePrefs.tts(appContext).engine.name,
@@ -545,7 +545,7 @@ private fun HeimDashContent(homePresses: Int) {
     // Start ändert am laufenden Zuhören nichts.
     wake.onWake = { feed ->
         lastTouch = SystemClock.uptimeMillis()
-        assistant.startFromWake(feed, wake.settings.word)
+        assistant.startFromWake(feed, wake.lastPhrase)
         if (panelKind != TopPanel.Voice || panel.value < 0.999f) {
             panelKind = TopPanel.Voice
             panel.settle(1f)

@@ -48,10 +48,36 @@ enum class WakeSensitivity(val label: String, val threshold: Float, val patience
     Sensitive("Empfindlich", 0.3f, 1),
 }
 
+/**
+ * Die Wörter von microWakeWord (ESPHome, Apache 2.0). Die Modelle liegen in der APK unter `assets/microwakeword/`;
+ * [cutoff] und [window] stammen aus dem Manifest des jeweiligen Modells (Commit 40ff33f der Modellsammlung).
+ */
+enum class MicroWakeWord(val label: String, val asset: String, val cutoff: Float, val window: Int = 5) {
+    /** Das am gründlichsten trainierte Wort, auch für die Sprachsatelliten von Home Assistant. */
+    OkayNabu("Okay Nabu", "okay_nabu.tflite", 0.97f),
+    HeyJarvis("Hey Jarvis", "hey_jarvis.tflite", 0.97f),
+    Alexa("Alexa", "alexa.tflite", 0.9f),
+    HeyMycroft("Hey Mycroft", "hey_mycroft.tflite", 0.95f),
+    ;
+
+    /**
+     * Schwelle und Fenster nach Empfindlichkeit: „Normal“ ist der Wert aus dem Manifest, strenger verlangt eine höhere
+     * Sicherheit über ein längeres Fenster.
+     */
+    fun tuning(sensitivity: WakeSensitivity): Pair<Float, Int> = when (sensitivity) {
+        WakeSensitivity.Strict -> maxOf(cutoff, 0.99f) to window + 3
+        WakeSensitivity.Reserved -> maxOf(cutoff, 0.98f) to window + 1
+        WakeSensitivity.Normal -> cutoff to window
+        WakeSensitivity.Sensitive -> (cutoff - 0.1f) to maxOf(3, window - 1)
+    }
+}
+
 /** Wo das Wakeword erkannt wird. */
 enum class WakeEngine(val label: String) {
+    /** microWakeWord auf dem Tablet: weniger Fehlauslösungen, Modelle in der APK. */
+    Micro("microWakeWord"),
     /** openWakeWord auf dem Tablet. */
-    Tablet("Tablet"),
+    Tablet("openWakeWord"),
     /** Assist-Pipeline von Home Assistant (etwa openWakeWord oder microWakeWord auf dem Rechner); streamt in Bereitschaft. */
     HomeAssistant("Home Assistant"),
 }
@@ -61,16 +87,24 @@ data class WakeSettings(
     val enabled: Boolean = false,
     val word: WakeWord = WakeWord.HeyJarvis,
     val sensitivity: WakeSensitivity = WakeSensitivity.Normal,
-    val engine: WakeEngine = WakeEngine.Tablet,
+    val engine: WakeEngine = WakeEngine.Micro,
+    val microWord: MicroWakeWord = MicroWakeWord.HeyJarvis,
     /** Pipeline für [WakeEngine.HomeAssistant]; `null` = die bevorzugte. Sie braucht eine Wakeword-Erkennung. */
     val haPipeline: String? = null,
 ) {
+    /** So heißt das Wort, auf das gerade gehört wird; zum Entfernen aus dem Transkript. */
+    val label get() = when (engine) {
+        WakeEngine.Micro -> microWord.label
+        else -> word.label
+    }
+
     /** Schreibt als Text-Paare; so bleibt das unabhängig von SharedPreferences testbar. */
     fun save(put: (key: String, value: String) -> Unit) {
         put(KeyEnabled, enabled.toString())
         put(KeyWord, word.name)
         put(KeySensitivity, sensitivity.name)
         put(KeyEngine, engine.name)
+        put(KeyMicroWord, microWord.name)
         put(KeyPipeline, haPipeline.orEmpty())
     }
 
@@ -79,6 +113,7 @@ data class WakeSettings(
         private const val KeyWord = "wake_word"
         private const val KeySensitivity = "wake_sensitivity"
         private const val KeyEngine = "wake_engine"
+        private const val KeyMicroWord = "wake_micro_word"
         private const val KeyPipeline = "wake_ha_pipeline"
 
         /** Unbekannte Werte, etwa ein entferntes Wort, fallen auf den Standard zurück. */
@@ -89,6 +124,7 @@ data class WakeSettings(
                 word = get(KeyWord)?.let { name -> WakeWord.entries.firstOrNull { it.name == name } } ?: default.word,
                 sensitivity = get(KeySensitivity)?.let { name -> WakeSensitivity.entries.firstOrNull { it.name == name } } ?: default.sensitivity,
                 engine = get(KeyEngine)?.let { name -> WakeEngine.entries.firstOrNull { it.name == name } } ?: default.engine,
+                microWord = get(KeyMicroWord)?.let { name -> MicroWakeWord.entries.firstOrNull { it.name == name } } ?: default.microWord,
                 haPipeline = get(KeyPipeline)?.takeIf { it.isNotEmpty() },
             )
         }

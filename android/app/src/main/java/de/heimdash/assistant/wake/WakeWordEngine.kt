@@ -156,12 +156,17 @@ class WakeWordEngine(private val context: Context) {
 
     fun micAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    /** Das zuletzt erkannte Wort, etwa „Okay Nabu“; zum Entfernen aus dem Transkript. */
+    var lastPhrase = settings.label
+        private set
+
     /** Letzter Fehler der Erkennung in Home Assistant (etwa „Pipeline ohne Wakeword“), sonst null. */
     var haProblem by mutableStateOf<String?>(null)
         private set
 
     /** Bereit zum Zuhören: auf dem Tablet die Modelle, in Home Assistant die Verbindung. */
     fun ready(s: WakeSettings = settings) = when (s.engine) {
+        WakeEngine.Micro -> true
         WakeEngine.Tablet -> store.isReady(s.word)
         WakeEngine.HomeAssistant -> HomeAssistant.status == HaStatus.Connected
     }
@@ -236,6 +241,7 @@ class WakeWordEngine(private val context: Context) {
         } else {
             // Bis der Assistent übernimmt, nicht wieder zuhören; sonst gäbe es zwei Recorder.
             hold(HandOverMs)
+            lastPhrase = from.phrase
             (intercept ?: onWake)(feed)
         }
         refresh()
@@ -262,6 +268,9 @@ class WakeWordEngine(private val context: Context) {
         private val word = settings.word
         private val threshold = settings.sensitivity.threshold
         private val remote = capture == null && settings.engine == WakeEngine.HomeAssistant
+        private val useMicro = capture == null && settings.engine == WakeEngine.Micro
+        /** Erkanntes Wort; Home Assistant meldet es mit. */
+        @Volatile var phrase: String = settings.label
         @Volatile var active = true
         private val trigger = WakeTrigger(threshold, settings.sensitivity.patience)
         /** Höchster Wert seit der letzten Log-Zeile, für die Abstimmung vor dem Fernseher. */
@@ -286,8 +295,18 @@ class WakeWordEngine(private val context: Context) {
             // Nicht die ganze Kette alter Threads festhalten.
             previous = null
             if (!active) return
-            // Beim Einlernen der Stimme und mit Home Assistant braucht es kein Wortmodell.
-            val features = if (capture != null || remote) null else try {
+            // microWakeWord: kleines Modell aus der APK, ein eigener Interpreter je Zuhörer (Zustand im Modell).
+            val micro = if (!useMicro) null else try {
+                MicroWakeModel(context, settings.microWord, settings.sensitivity).also {
+                    Log.d(Tag, "microWakeWord bereit nach ${SystemClock.uptimeMillis() - loadStart} ms · ${it.word.label}, Schwelle ${it.cutoff}")
+                }
+            } catch (e: Throwable) {
+                Log.w(Tag, "microWakeWord lässt sich nicht laden", e)
+                main.post { onFailed(this) }
+                return
+            }
+            // Beim Einlernen der Stimme, mit microWakeWord und mit Home Assistant braucht es kein openWakeWord-Modell.
+            val features = if (capture != null || remote || useMicro) null else try {
                 WakeFeatures(loadModels())
             } catch (e: Exception) {
                 Log.w(Tag, "Wakeword-Modell lässt sich nicht laden", e)
@@ -355,13 +374,30 @@ class WakeWordEngine(private val context: Context) {
                         }
                         break
                     }
+                    if (micro != null) {
+                        val hit = micro.accept(buffer, n)
+                        if (testing) {
+                            lastLevel = audioLevel(buffer, n)
+                            lastScore = micro.score
+                            main.post(publish)
+                        }
+                        logScore(micro.score, micro.cutoff)
+                        if (!hit) continue
+                        Log.i(Tag, "Wakeword erkannt (microWakeWord): ${"%.3f".format(micro.score)} (Schwelle ${micro.cutoff})" + if (testing) " (Test)" else "")
+                        detected = true
+                        if (!testing) {
+                            sink?.invoke(ring, head)
+                            feed = handOver(ring, head)
+                        }
+                        break
+                    }
                     val s = features!!.accept(buffer, n)
                     if (testing) {
                         lastLevel = audioLevel(buffer, n)
                         if (s != WakeFeatures.NoScore) lastScore = s
                         main.post(publish)
                     }
-                    if (s != WakeFeatures.NoScore) logScore(s)
+                    if (s != WakeFeatures.NoScore) logScore(s, threshold)
                     if (s != WakeFeatures.NoScore && trigger.offer(s, SystemClock.uptimeMillis())) {
                         Log.i(Tag, "Wakeword erkannt: ${"%.2f".format(s)} (Schwelle $threshold, ${settings.sensitivity.patience} Frames)" + if (testing) " (Test)" else "")
                         detected = true
@@ -387,6 +423,7 @@ class WakeWordEngine(private val context: Context) {
                 failed = true
             } finally {
                 ha?.stop()
+                micro?.close()
                 // Recorder freigeben, bevor ein anderer startet: kein zweiter Recorder.
                 runCatching { recorder.stop() }
                 recorder.release()
@@ -403,11 +440,11 @@ class WakeWordEngine(private val context: Context) {
          * Schreibt Beinahe-Treffer ins Log: höchstens einmal pro Sekunde den höchsten Wert, sobald er über 60 % der
          * Schwelle lag. So zeigt das Log, wie nah Fernsehton an eine Auslösung kommt.
          */
-        private fun logScore(s: Float) {
+        private fun logScore(s: Float, threshold: Float) {
             val now = SystemClock.uptimeMillis()
             if (s > peak) peak = s
             if (now - peakSince < 1_000) return
-            if (peak >= threshold * 0.6f) Log.d(Tag, "Kandidat ${"%.2f".format(peak)} (Schwelle $threshold, in Folge ${trigger.streak}/${settings.sensitivity.patience})")
+            if (peak >= threshold * 0.6f) Log.d(Tag, "Kandidat ${"%.3f".format(peak)} (Schwelle $threshold" + if (useMicro) ")" else ", in Folge ${trigger.streak}/${settings.sensitivity.patience})")
             peak = 0f
             peakSince = now
         }
@@ -496,7 +533,9 @@ class WakeWordEngine(private val context: Context) {
                 "wake_word-end" -> {
                     val output = data.optJSONObject("wake_word_output")
                     if (output != null && output.length() > 0) {
-                        Log.d(Tag, "Home Assistant: ${output.optString("wake_word_phrase", output.optString("wake_word_id"))}")
+                        val said = output.optString("wake_word_phrase").ifBlank { output.optString("wake_word_id").replace('_', ' ') }
+                        Log.d(Tag, "Home Assistant: $said")
+                        if (said.isNotBlank()) owner.phrase = said
                         detected.set(true)
                     }
                     ended(retryMs = 0)

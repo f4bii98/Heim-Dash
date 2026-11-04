@@ -136,7 +136,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
         onDispose { bench.detach() }
     }
     val micAllowed = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    val wakeOn = wake.settings.enabled && micAllowed && wake.store.isReady(wake.settings.word)
+    val wakeOn = wake.settings.enabled && micAllowed && wake.ready()
     val busy = bench.phase != BenchPhase.Idle
     val total = BenchSentences.All.size
 
@@ -219,7 +219,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
                     when {
                         !micAllowed -> "Mikrofon nicht erlaubt"
                         busy -> bench.phase.label
-                        wakeOn -> "oder „${wake.settings.word.label}“ und dann den Text"
+                        wakeOn -> "oder „${wake.settings.label}“ und dann den Text"
                         else -> "Tippen, dann den Text flüssig am Stück vorlesen"
                     },
                     fontSize = 15.sp, color = HdColors.TextSecondary,

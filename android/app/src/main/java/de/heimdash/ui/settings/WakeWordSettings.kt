@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.produceState
+import de.heimdash.assistant.wake.MicroWakeWord
 import de.heimdash.assistant.wake.WakeEngine
 import de.heimdash.assistant.wake.WakeSensitivity
 import de.heimdash.data.AssistPipeline
@@ -52,8 +53,10 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
     var failed by remember { mutableStateOf(false) }
     // Nach einem Download oder einer Rückkehr neu prüfen, ob die Dateien da sind.
     var stored by remember { mutableStateOf(0) }
+    // „local“: openWakeWord mit Download; microWakeWord bringt seine Modelle in der APK mit.
     val local = settings.engine == WakeEngine.Tablet
-    val ready = remember(settings.word, stored, checks) { wake.store.isReady(settings.word) } || !local
+    val micro = settings.engine == WakeEngine.Micro
+    val ready = !local || remember(settings.word, stored, checks) { wake.store.isReady(settings.word) }
     // Der Test endet, wenn man die Seite verlässt; die Pegelanzeige gibt es nur hier.
     DisposableEffect(wake) { onDispose { wake.test(false) } }
     LaunchedEffect(checks) { wake.refresh() }
@@ -83,6 +86,8 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
         "Wakeword",
         footnote = when {
             !on -> null
+            micro -> "microWakeWord (ESPHome, Apache 2.0), englisch trainiert, läuft ganz auf dem Tablet. Gezielt auf wenige " +
+                "Fehlauslösungen trainiert; am gründlichsten „Okay Nabu“. Läuft ein Fernseher, hilft zusätzlich „Streng“."
             local -> "Modelle: openWakeWord, CC BY-NC-SA 4.0, englisch trainiert. Läuft ein Fernseher, hilft „Streng“: " +
                 "Das Wort muss dann deutlich und mehrere Augenblicke lang erkannt werden."
             else -> "In Bereitschaft geht das Mikrofon-Audio laufend an Home Assistant im Heimnetz, das dort auf das Wort hört " +
@@ -126,9 +131,16 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
                 }
             })
         }
-        if (on && !local) {
+        if (on && settings.engine == WakeEngine.HomeAssistant) {
             RowDivider()
             HaWakeRows(wake)
+        }
+        if (on && micro) {
+            RowDivider()
+            val words = MicroWakeWord.entries
+            SegmentedRow("Wort", words.map { it.label }, words.indexOf(settings.microWord), onSelect = { i ->
+                if (words[i] != settings.microWord) wake.update(settings.copy(microWord = words[i]))
+            })
         }
         if (on && local) {
             RowDivider()
@@ -141,6 +153,8 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
                     if (settings.enabled && !wake.store.isReady(word)) download { wake.refresh() }
                 }
             })
+        }
+        if (on && (local || micro)) {
             RowDivider()
             val levels = WakeSensitivity.entries
             SegmentedRow("Empfindlichkeit", levels.map { it.label }, levels.indexOf(settings.sensitivity), onSelect = {
@@ -217,7 +231,7 @@ private fun WakeTest(wake: WakeWordEngine, micAllowed: Boolean, onStart: () -> U
         flash -> "Erkannt!"
         wake.testHits > 0 -> "${wake.testHits}× erkannt"
         !wake.listening -> "Kurze Pause …"
-        else -> "Sag „${wake.settings.word.label}“"
+        else -> "Sag „${wake.settings.label}“"
     }
     ActionRow(
         if (testing) "Test beenden" else "Testen", value,
@@ -228,7 +242,11 @@ private fun WakeTest(wake: WakeWordEngine, micAllowed: Boolean, onStart: () -> U
         Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Meter("Pegel", wake.level, marker = null)
             // Die Linie ist die Schwelle der gewählten Empfindlichkeit; Home Assistant meldet keinen Wert, nur Treffer.
-            if (wake.settings.engine == WakeEngine.Tablet) Meter("Erkennung", wake.score, marker = wake.settings.sensitivity.threshold)
+            when (wake.settings.engine) {
+                WakeEngine.Tablet -> Meter("Erkennung", wake.score, marker = wake.settings.sensitivity.threshold)
+                WakeEngine.Micro -> Meter("Erkennung", wake.score, marker = wake.settings.microWord.tuning(wake.settings.sensitivity).first)
+                WakeEngine.HomeAssistant -> Unit
+            }
         }
     }
 }
