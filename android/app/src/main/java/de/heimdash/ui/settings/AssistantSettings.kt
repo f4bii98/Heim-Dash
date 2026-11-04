@@ -72,7 +72,7 @@ internal fun AssistantSettings() {
         }
     }
 
-    RowSection("Modell", footnote = "Claude und OpenAI nutzen dieselben HeimDash-Aktionen. OpenAI verwendet denselben Schlüssel wie Cloud-Erkennung und Stimme.") {
+    RowSection("Modell", footnote = "Claude, OpenAI und Ollama nutzen dieselben HeimDash-Aktionen. OpenAI verwendet denselben Schlüssel wie Cloud-Erkennung und Stimme. Ollama läuft auf deinem eigenen Rechner im Heimnetz.") {
         val models = AiModel.entries
         PickerRow("Modell", models.map { it.label }, models.indexOf(model), onSelect = {
             model = models[it]
@@ -82,14 +82,31 @@ internal fun AssistantSettings() {
 
     RowSection(
         "KI-Assistent",
-        footnote = "Der gewählte KI-Anbieter erhält den erkannten Text und freigegebene Werkzeugdaten. Cloud-Spracherkennung und Stimme werden separat unter Sprache gewählt. Abgerechnet wird über dein eigenes API-Konto.",
+        footnote = if (model.isLocal) "Ollama erhält den erkannten Text und freigegebene Werkzeugdaten; nichts verlässt das Heimnetz. " +
+            "Das Modell muss Werkzeuge aufrufen können, etwa Qwen 3 oder Llama 3.1. Websuche gibt es dabei nicht."
+        else "Der gewählte KI-Anbieter erhält den erkannten Text und freigegebene Werkzeugdaten. Cloud-Spracherkennung und Stimme werden separat unter Sprache gewählt. Abgerechnet wird über dein eigenes API-Konto.",
     ) {
         ToggleRow("Fragen an die KI", enabled && hasKey, onChange = {
             enabled = it
             AiPrefs.setEnabled(context, it)
-        }, value = if (!hasKey) "Schlüssel fehlt" else null)
+        }, value = if (!hasKey) (if (model.isLocal) "Nicht eingerichtet" else "Schlüssel fehlt") else null)
         RowDivider()
-        if (hasKey) {
+        if (model.isLocal) {
+            OllamaRows(onSaved = {
+                hasKey = AiPrefs.hasKey(context)
+                test = null
+                if (hasKey) runTest()
+            })
+            if (hasKey) {
+                RowDivider()
+                ActionRow(
+                    "Verbindung testen",
+                    value = test?.label,
+                    valueColor = if (test is TestResult.Problem) HdColors.Accent else HdColors.TextSecondary,
+                    onClick = ::runTest,
+                )
+            }
+        } else if (hasKey) {
             ValueRow(if (model.isOpenAi) "OpenAI-Schlüssel" else "Anthropic-Schlüssel", "Gespeichert") {
                 PillButton(null, "Entfernen", onClick = {
                     if (model.isOpenAi) AiPrefs.setOpenAiKey(context, null) else AiPrefs.setKey(context, null)
@@ -123,6 +140,71 @@ internal fun AssistantSettings() {
         ValueRow("Anfragen", month.requests.toString())
         RowDivider()
         ValueRow("Kosten", String.format(Locale.GERMANY, "ca. %.2f $", month.cost))
+    }
+}
+
+/**
+ * Ollama im Heimnetz: Adresse eingeben, „Suchen“ fragt die installierten Modelle ab, eins auswählen. Ohne Schema
+ * und Port wird `http://…:11434` ergänzt.
+ */
+@Composable
+private fun OllamaRows(onSaved: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var url by remember { mutableStateOf(AiPrefs.ollamaUrl(context).orEmpty()) }
+    var models by remember { mutableStateOf<List<String>?>(null) }
+    var selected by remember { mutableStateOf(AiPrefs.ollamaModel(context)) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    fun normalized(): String {
+        var u = url.trim().trimEnd('/')
+        if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://$u"
+        if (Regex(":\\d+$").find(u.substringAfter("://")) == null) u += ":11434"
+        return u
+    }
+    fun search() {
+        if (url.isBlank()) return
+        val address = normalized()
+        url = address
+        loading = true
+        problem = null
+        scope.launch {
+            try {
+                val found = de.heimdash.assistant.ai.OllamaProvider.models(address)
+                models = found
+                if (found.isEmpty()) problem = "Keine Modelle installiert (ollama pull …)"
+                // Bisher gewähltes Modell behalten, wenn es noch da ist, sonst das erste nehmen.
+                val keep = selected?.takeIf { it in found } ?: found.firstOrNull()
+                selected = keep
+                AiPrefs.setOllama(context, address, keep)
+                onSaved()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                problem = "Unter dieser Adresse antwortet kein Ollama"
+            } finally {
+                loading = false
+            }
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Field(url, { url = it.trim() }, "Adresse, z. B. 192.168.1.20 oder mini-pc:11434", KeyboardType.Uri, onDone = ::search)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            PillButton(null, if (loading) "Sucht …" else "Modelle suchen", highlighted = url.isNotBlank() && !loading, onClick = ::search)
+        }
+    }
+    problem?.let {
+        RowDivider()
+        ValueRow("Ollama", it, error = true)
+    }
+    val list = models ?: selected?.let { listOf(it) }
+    if (!list.isNullOrEmpty()) {
+        RowDivider()
+        PickerRow("Sprachmodell", list, list.indexOf(selected).coerceAtLeast(0), onSelect = { i ->
+            selected = list[i]
+            AiPrefs.setOllama(context, AiPrefs.ollamaUrl(context) ?: normalized(), list[i])
+            onSaved()
+        })
     }
 }
 

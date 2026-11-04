@@ -312,6 +312,7 @@ private fun sidebarStatus(page: SettingsPage, context: Context): String? = when 
     SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { "Nicht verbunden" }
     SettingsPage.Assistant -> when {
         !AiPrefs.hasKey(context) -> "Nicht verbunden"
+        AiPrefs.model(context).isLocal -> "Ollama · " + if (AiPrefs.enabled(context)) AiPrefs.ollamaModel(context).orEmpty() else "Aus"
         !AiPrefs.enabled(context) -> "Claude · Aus"
         else -> "Claude · ${AiPrefs.model(context).label}"
     }

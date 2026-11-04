@@ -172,3 +172,12 @@ Tests unter `app/src/test`: `AiConversation` mit Fake-Provider (Tool-Loop, Runde
 - Standardmodell Haiku 5.5 oder gleich Sonnet 5.5 (besseres Verständnis, ~20× teurer pro Token)?
 - Soll die KI für Gäste standardmäßig an sein?
 - Reicht für 2a die Android-On-Device-STT für freie Sätze, oder braucht es früher eine bessere lokale STT (sherpa-onnx)? Am Gerät mit freien Fragen messen.
+
+## Ollama im Heimnetz
+
+Einstellungen → Assistent → Modell „Ollama · im Heimnetz“. Adresse eingeben (etwa `192.168.1.20`; ohne Port wird `:11434` ergänzt), „Modelle suchen“ fragt `/api/tags` ab, dann das Sprachmodell wählen. Gesprochen wird über `/api/chat` mit Streaming und denselben Werkzeugen wie bei Claude und OpenAI (`assistant/ai/OllamaProvider.kt`).
+
+- Das Modell muss Werkzeuge aufrufen können, etwa Qwen 3, Llama 3.1 oder Mistral. Denkblöcke (`<think>…</think>`) werden ausgeblendet.
+- Ollama vergibt keine IDs für Werkzeugaufrufe; HeimDash nummeriert sie selbst (`0:set_lights`) und gibt das Ergebnis mit `tool_name` zurück.
+- `keep_alive` 30 Minuten, damit das Modell zwischen Fragen geladen bleibt; Kontext 8192 Tokens.
+- Keine Websuche, keine Kosten. Ollama muss im Netz erreichbar sein, auf dem Rechner also mit `OLLAMA_HOST=0.0.0.0` starten. Das Ollama-Add-on in Home Assistant gibt den Port im Netz frei, wenn er in den Add-on-Einstellungen eingetragen ist.
