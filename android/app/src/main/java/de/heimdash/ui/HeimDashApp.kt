@@ -296,6 +296,18 @@ private fun HeimDashContent(homePresses: Int) {
     fun showBehindVoice(app: AppId?) {
         app?.let { appFromAssistant = AssistantAppRequest(it, behindAnswer = true) }
     }
+    remember {
+        de.heimdash.data.recipes.RecipeImages.init(appContext) { AiPrefs.openAiKey(appContext) }
+        de.heimdash.data.recipes.RecipeHub.init(
+            appContext, home.timers,
+            de.heimdash.data.recipes.VisionReader(
+                openAiKey = { AiPrefs.openAiKey(appContext) },
+                anthropicKey = { AiPrefs.key(appContext) },
+                anthropicModel = { AiPrefs.model(appContext).takeIf { !it.isOpenAi && !it.isLocal }?.id ?: de.heimdash.assistant.ai.AiModel.Haiku.id },
+                openAiModel = de.heimdash.assistant.ai.AiModel.OpenAi.id,
+            ),
+        )
+    }
     val assistant = remember {
         AssistantMusic.init(appContext)
         AssistantCoordinator(
@@ -312,6 +324,7 @@ private fun HeimDashContent(homePresses: Int) {
             ),
             identify = { PersonIdentity.resolve(appContext) },
             onExecuted = { command -> showBehindVoice(command.shownApp()) },
+            local = { text -> de.heimdash.data.recipes.CookingReplies.handle(text) },
             ai = { who ->
                 AiPrefs.provider(appContext)?.let { provider ->
                     val model = AiPrefs.model(appContext)
@@ -327,10 +340,12 @@ private fun HeimDashContent(homePresses: Int) {
                             apps = AssistantApps.associate { it.name.lowercase() to it.label },
                             openApp = { key -> appFromAssistant = AssistantApps.firstOrNull { it.name.lowercase() == key }?.let { AssistantAppRequest(it) } },
                             showApp = { key -> showBehindVoice(AssistantApps.firstOrNull { it.name.lowercase() == key }) },
+                            recipes = de.heimdash.assistant.ai.RecipeTools(),
                         ),
                         speaker = { (who as? ConversationIdentity.Identified)?.let { ProfileStore.of(appContext).byId(it.profileId)?.displayName } },
                         onUsage = { AiPrefs.record(appContext, model, it) },
                         webSearch = AiPrefs.webSearch(appContext),
+                        extraContext = { de.heimdash.data.recipes.RecipeHub.contextLine() },
                     )
                 }
             },
@@ -553,6 +568,24 @@ private fun HeimDashContent(homePresses: Int) {
         }
     }
 
+    // Rezepte-App: Knöpfe fragen die KI wie per Sprache, und die KI öffnet die App, wenn sie etwas zeigt.
+    de.heimdash.data.recipes.RecipeHub.open = { appFromAssistant = AssistantAppRequest(AppId.Recipes) }
+    de.heimdash.data.recipes.RecipeHub.ask = { text ->
+        lastTouch = SystemClock.uptimeMillis()
+        assistant.askText(text)
+        if (panelKind != TopPanel.Voice || panel.value < 0.999f) {
+            panelKind = TopPanel.Voice
+            panel.settle(1f)
+        }
+    }
+    // Laufende Kochschritte gelten auch bei geschlossener App als fertig, sobald ihr Timer gestoppt ist.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(5_000)
+            de.heimdash.data.recipes.RecipeHub.tick()
+        }
+    }
+
     // Gesichtserkennung: Kamera nur, solange HeimDash sichtbar ist; abgedunkelt pausiert sie nach einer Weile.
     val identity = remember { FaceIdentity.of(appContext) }
     LaunchedEffect(Unit) { PrivacyState.watch(appContext) }
@@ -592,6 +625,8 @@ private fun HeimDashContent(homePresses: Int) {
         val rest = DisplayRest.settings
         delay(rest.dimAfterMin.coerceAtLeast(1) * 60_000L)
         while (rest.dimAfterMin == 0 && !rest.isNight(LocalTime.now())) delay(30_000)
+        // Beim Kochen bleibt die Anzeige hell, auch wenn niemand mit nassen Händen tippt.
+        while (openApp == AppId.Recipes && de.heimdash.data.recipes.RecipeHub.session != null) delay(15_000)
         if (!ringing) dimmed = true
     }
 
@@ -1078,6 +1113,7 @@ private fun HeimDashContent(homePresses: Int) {
                                                 AppId.Timer -> TimerApp(timers)
                                                 AppId.Music -> MusicApp()
                                                 AppId.Calendar -> CalendarApp()
+                                                AppId.Recipes -> de.heimdash.ui.recipes.RecipesApp()
                                                 AppId.WorldClock -> WorldClockApp()
                                                 AppId.Cameras -> CameraBrowser(home, initial = null, onClose = { closeApp() }, bottomInset)
                                                 else -> ComingSoon(app, bottomInset)
@@ -1248,11 +1284,13 @@ private fun HeimDashContent(homePresses: Int) {
             DoorbellView(home, onClose = { ringing = false })
         }
 
-        // Laufende Timer als Bubble oben links über allem, außer in der Timer-App selbst.
+        // Laufende Timer als Bubble oben links über allem, außer in der Timer-App selbst und im Kochmodus, der sie
+        // selbst groß zeigt.
         val inApp = launcherVisible && openApp != null
         TimerOverlay(
             timers,
-            appOpen = inApp && openApp == AppId.Timer,
+            appOpen = inApp && (openApp == AppId.Timer ||
+                openApp == AppId.Recipes && de.heimdash.data.recipes.RecipeHub.screen == de.heimdash.data.recipes.RecipeScreen.Cooking),
             chrome = inApp,
             onOpen = {
                 panel.settle(0f)
@@ -1380,4 +1418,4 @@ private fun Command.shownApp(): AppId? = when (this) {
 }
 
 /** Apps, die die KI öffnen darf: nur fertige, keine Platzhalter. */
-private val AssistantApps = listOf(AppId.Home, AppId.Weather, AppId.Timer, AppId.Music, AppId.Calendar, AppId.WorldClock, AppId.Cameras)
+private val AssistantApps = listOf(AppId.Home, AppId.Weather, AppId.Timer, AppId.Music, AppId.Calendar, AppId.WorldClock, AppId.Cameras, AppId.Recipes)

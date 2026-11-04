@@ -1,0 +1,194 @@
+package de.heimdash.ui.recipes
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.heimdash.R
+import de.heimdash.data.recipes.FoodImage
+import de.heimdash.data.recipes.ImageRequest
+import de.heimdash.data.recipes.RecipeImages
+import de.heimdash.ui.components.pressable
+
+/** Akzentfarbe der Rezepte-App, wie ihr Symbol im Launcher. */
+val RecipeAccent = Color(0xFFFF7A6B)
+val RecipeAccentDark = Color(0xFFE0434F)
+val CookGreen = Color(0xFF30D158)
+val OvenOrange = Color(0xFFFF9F0A)
+val StoveBlue = Color(0xFF64D2FF)
+val SoftWhite = Color.White.copy(alpha = 0.62f)
+
+/**
+ * Bild eines Gerichts mit weichem Einblenden. Ohne Bild ein warmer Verlauf mit Besteck; erzeugte Bilder tragen
+ * unten links „Symbolbild“. [onLoaded] meldet den Dateinamen, damit Karte und Rezept das Bild behalten.
+ */
+@Composable
+fun FoodPicture(request: ImageRequest, modifier: Modifier = Modifier, badge: Boolean = true, onLoaded: (FoodImage) -> Unit = {}) {
+    var image by remember(request.title, request.file) { mutableStateOf<FoodImage?>(null) }
+    val cached = remember(request.title, request.file) { RecipeImages.cached(request) }
+    LaunchedEffect(request) {
+        RecipeImages.load(request)?.let {
+            image = it
+            onLoaded(it)
+        }
+    }
+    Box(modifier) {
+        val bitmap = image?.bitmap ?: cached
+        Crossfade(bitmap, animationSpec = tween(260), label = "food") { b ->
+            if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else FoodPlaceholder(request.title, Modifier.fillMaxSize())
+        }
+        if (badge && image?.generated == true) {
+            Text(
+                "Symbolbild", Modifier.align(Alignment.BottomStart).padding(10.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f),
+            )
+        }
+    }
+}
+
+@Composable
+fun FoodPlaceholder(seed: String, modifier: Modifier = Modifier) {
+    val (light, dark) = Warm[Math.floorMod(seed.hashCode(), Warm.size)]
+    Box(
+        modifier.drawWithCache {
+            val base = Brush.linearGradient(listOf(light, dark), Offset.Zero, Offset(size.width, size.height))
+            val glow = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent), Offset(size.width * 0.25f, size.height * 0.2f), size.maxDimension * 0.8f)
+            onDrawBehind {
+                drawRect(base)
+                drawRect(glow)
+            }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_restaurant), null, tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.layout { m, c ->
+                val side = (minOf(c.maxWidth, c.maxHeight) * 0.3f).toInt().coerceAtLeast(1)
+                val p = m.measure(c.copy(minWidth = side, maxWidth = side, minHeight = side, maxHeight = side))
+                layout(p.width, p.height) { p.place(0, 0) }
+            },
+        )
+    }
+}
+
+private val Warm = listOf(
+    Color(0xFFFF9A62) to Color(0xFFC2410C),
+    Color(0xFFFF7A6B) to Color(0xFFB3263A),
+    Color(0xFFF5C35B) to Color(0xFFB7791F),
+    Color(0xFF8BD17C) to Color(0xFF2F7A3A),
+    Color(0xFFE39BFF) to Color(0xFF7A2E9E),
+    Color(0xFF6CC6C0) to Color(0xFF1D6E70),
+)
+
+/** Kleine Kennzahl: Symbol und Text, z. B. Uhr + „35 min“. */
+@Composable
+fun Fact(@DrawableRes icon: Int, text: String, color: Color = SoftWhite, size: Int = 15) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), null, tint = color, modifier = Modifier.size((size + 3).dp))
+        Spacer(Modifier.width(5.dp))
+        Text(text, fontSize = size.sp, color = color, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Aufwand als 1–3 Punkte. */
+@Composable
+fun Difficulty(level: Int, color: Color = SoftWhite, dot: Dp = 8.dp) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(3) { i ->
+            Box(Modifier.size(dot).clip(CircleShape).background(if (i < level) color else color.copy(alpha = 0.22f)))
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(when (level) { 1 -> "einfach"; 2 -> "mittel"; else -> "aufwendig" }, fontSize = 15.sp, color = color, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Großer Knopf in Kapselform. */
+@Composable
+fun PillButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    color: Color = RecipeAccent,
+    filled: Boolean = true,
+    big: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    val content = if (filled) Color.White else color
+    Row(
+        modifier
+            .clip(CircleShape)
+            .background(if (filled) color.copy(alpha = if (enabled) 1f else 0.35f) else color.copy(alpha = 0.16f))
+            .pressable(pressedScale = 0.95f) { if (enabled) onClick() }
+            .padding(horizontal = if (big) 30.dp else 20.dp, vertical = if (big) 18.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Icon(painterResource(icon), null, tint = content, modifier = Modifier.size(if (big) 26.dp else 20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(label, fontSize = if (big) 21.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = content)
+    }
+}
+
+/** Runder Knopf mit Symbol oder Text. */
+@Composable
+fun RoundIcon(@DrawableRes icon: Int?, modifier: Modifier = Modifier, text: String? = null, size: Dp = 44.dp, color: Color = Color.White.copy(alpha = 0.14f), tint: Color = Color.White, onClick: () -> Unit) {
+    Box(modifier.size(size).clip(CircleShape).background(color).pressable(pressedScale = 0.88f, onClick = onClick), contentAlignment = Alignment.Center) {
+        if (icon != null) Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(size * 0.5f))
+        else if (text != null) Text(text, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = tint)
+    }
+}
+
+/** − Zahl + für Portionen. */
+@Composable
+fun ServingsStepper(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        RoundIcon(null, text = "−", size = 40.dp) { onChange((value - 1).coerceAtLeast(1)) }
+        Text("$value ${if (value == 1) "Portion" else "Portionen"}", Modifier.padding(horizontal = 14.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        RoundIcon(null, text = "+", size = 40.dp) { onChange((value + 1).coerceAtMost(20)) }
+    }
+}
+
+@Composable
+fun SectionHeading(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier.padding(bottom = 10.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+}
+
+val CardShape = RoundedCornerShape(28.dp)

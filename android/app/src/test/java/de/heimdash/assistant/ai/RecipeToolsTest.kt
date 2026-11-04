@@ -1,0 +1,56 @@
+package de.heimdash.assistant.ai
+
+import de.heimdash.data.recipes.CookingReplies
+import de.heimdash.data.recipes.RecipeHub
+import de.heimdash.data.recipes.RecipeScreen
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RecipeToolsTest {
+    private val tools = RecipeTools()
+    private fun call(name: String, json: String) = runBlocking { tools.execute(AiEvent.ToolCall("c1", name, JSONObject(json))) } as ToolOutcome.Result
+
+    @Test fun ideasThenRecipeThenCooking() {
+        RecipeHub.saved.clear()
+        val ideas = call("recipe_ideas", """{"cards": [
+            {"title": "Shakshuka", "minutes": 30, "difficulty": 1, "origin": "new", "main_ingredients": ["Eier", "Tomaten"]},
+            {"title": "Ofengemüse", "minutes": 45, "origin": "web", "source_url": "https://example.org/r"},
+            {"title": ""}], "question": "Eher mit Ei oder ohne?"}""")
+        assertFalse(ideas.isError)
+        assertEquals(2, RecipeHub.ideas.size)
+        assertEquals(RecipeScreen.Ideas, RecipeHub.screen)
+        assertEquals("Eher mit Ei oder ohne?", RecipeHub.ideaQuestion)
+        assertTrue(RecipeHub.contextLine()!!.contains("1. Shakshuka"))
+
+        assertTrue(call("recipe_compare", """{"numbers": [1]}""").isError)
+        assertFalse(call("recipe_compare", """{"numbers": [1, 2]}""").isError)
+
+        val shown = call("recipe_show", """{"title": "Shakshuka", "servings": 2,
+            "ingredients": [{"name": "Eier", "amount": 4, "unit": "Stück"}, {"name": "Tomaten, gehackt", "amount": 400, "unit": "g"}],
+            "steps": [{"text": "Tomaten köcheln", "minutes": 10, "active": false, "resource": "stove", "after": [], "ingredients": [2]},
+                      {"text": "Eier hineinschlagen und stocken lassen", "minutes": 6, "active": false, "resource": "stove", "ingredients": [1]}]}""")
+        assertFalse(shown.content, shown.isError)
+        assertEquals(RecipeScreen.Detail, RecipeHub.screen)
+        assertEquals("Shakshuka", RecipeHub.shown!!.title)
+
+        assertFalse(call("recipe_save", "{}").isError)
+        assertEquals(1, RecipeHub.saved.size)
+
+        assertFalse(call("cooking", """{"action": "start", "servings": 4}""").isError)
+        assertNotNull(RecipeHub.session)
+        assertEquals(2.0, RecipeHub.session!!.factor, 0.0)
+        assertEquals("8 Stück Eier", CookingReplies.handle("Wie viel Eier?"))
+        assertTrue(CookingReplies.handle("weiter")!!.startsWith("Timer"))
+        RecipeHub.cancelCooking()
+    }
+
+    @Test fun rejectsBrokenRecipe() {
+        val r = call("recipe_show", """{"title": "Leer", "ingredients": [], "steps": []}""")
+        assertTrue(r.isError)
+    }
+}

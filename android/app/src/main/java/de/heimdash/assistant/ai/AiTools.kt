@@ -64,6 +64,8 @@ class AiToolbox(
      */
     private val showApp: (String) -> Unit = {},
     private val extra: AssistantExtensions? = null,
+    /** Rezepte-App: Ideen, Rezepte, Kochmodus, Vorrat, Einkaufsliste. */
+    private val recipes: RecipeTools? = null,
 ) {
     val tools: List<AiTool> = buildList {
         add(AiTool("get_home", "Aktueller Zustand aller Geräte (an/aus, Helligkeit, Schlösser, Rollläden, Temperaturen). Vor Antworten auf Fragen zum Zustand aufrufen."))
@@ -101,6 +103,7 @@ class AiToolbox(
             "position" to mapOf("type" to "integer", "minimum" to 0, "maximum" to 100),
         ), listOf("action")))
         extra?.tools?.let { addAll(it) }
+        recipes?.tools?.let { addAll(it) }
         add(
             AiTool(
                 "activate_scene", "Eine Szene aus dem Katalog aktivieren.",
@@ -204,6 +207,7 @@ class AiToolbox(
                 ToolOutcome.Result("${apps.getValue(app)} ist geöffnet.", shown = "${apps.getValue(app)} geöffnet")
             }
         }
+        in recipes?.names.orEmpty() -> recipes!!.execute(call)
         else -> extra?.execute(call) ?: error("Unbekanntes Werkzeug „${call.name}“.")
     }
 

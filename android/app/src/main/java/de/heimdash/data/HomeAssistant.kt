@@ -233,6 +233,23 @@ object HomeAssistant : HomeRemote {
         return result.optJSONObject("result")?.optJSONObject("response")?.optJSONObject(entityId)?.optJSONArray("forecast") ?: JSONArray()
     }
 
+    /**
+     * Freigegebene To-do-Listen als (Entity-ID, Name), die Einkaufsliste zuerst: Name oder ID mit „einkauf“ bzw.
+     * „shopping“ gewinnt.
+     */
+    fun todoLists(): List<Pair<String, String>> = session?.entities("todo").orEmpty()
+        .map { it.getString("entity_id") to (it.optJSONObject("attributes")?.optString("friendly_name")?.takeIf { n -> n.isNotBlank() } ?: it.getString("entity_id")) }
+        .filter { EntityAccess.isAllowed(it.first) }
+        .sortedByDescending { (id, name) -> listOf(id, name).any { s -> s.lowercase().let { "einkauf" in it || "shopping" in it } } }
+
+    /** Einträge auf eine To-do-Liste setzen, einzeln über `todo.add_item`; erst nach Bestätigung erfolgreich. */
+    suspend fun addTodoItems(entityId: String, items: List<String>) {
+        require(todoLists().any { it.first == entityId })
+        items.map { it.trim() }.filter { it.isNotEmpty() }.forEach { item ->
+            callAndWait("todo", "add_item", listOf(entityId), JSONObject().put("item", item))
+        }
+    }
+
     /** Neuen Termin anlegen; erst nach Bestätigung durch Home Assistant erfolgreich. */
     suspend fun createCalendarEvent(entityId: String, title: String, start: java.time.LocalDateTime, end: java.time.LocalDateTime) {
         require(calendarEntities.any { it.first == entityId } && EntityAccess.isAllowed(entityId))
@@ -566,6 +583,9 @@ object HomeAssistant : HomeRemote {
         private var registry = Registry()
 
         fun state(entityId: String) = states[entityId]
+
+        /** Alle bekannten Entitäten einer Domäne, z. B. „todo“. */
+        fun entities(domain: String): List<JSONObject> = states.values.filter { it.optString("entity_id").startsWith("$domain.") }
 
         /** Nur prüfen, ob Adresse und Zugang stimmen; die Verbindung wird danach geschlossen. */
         suspend fun check(): String? = try {

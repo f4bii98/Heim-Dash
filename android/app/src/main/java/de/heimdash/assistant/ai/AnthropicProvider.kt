@@ -181,8 +181,11 @@ class AnthropicProvider(apiKey: String, private val model: String) : AiProvider 
     }
 
     companion object {
-        /** Gesprochene Antworten sind kurz; das Limit fängt nur Ausreißer ab. */
-        private const val MaxTokens = 1024L
+        /**
+         * Gesprochene Antworten sind kurz; ein vollständiges Rezept als Werkzeug-Eingabe braucht aber gut 2000 Tokens.
+         * Abgerechnet wird nur, was tatsächlich erzeugt wird.
+         */
+        private const val MaxTokens = 4096L
     }
 }
 

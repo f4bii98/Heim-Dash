@@ -90,6 +90,11 @@ class AssistantCoordinator(
     private val speechOutputLimit: Long = 60_000L,
     /** Ein lokal verstandener Befehl wurde ausgeführt; die Oberfläche zeigt dazu die passende App. */
     private val onExecuted: (Command) -> Unit = {},
+    /**
+     * Lokale Fachbefehle vor allem anderen, etwa „weiter“ im Kochmodus. Liefert die gesprochene Antwort oder `null`,
+     * wenn der Satz nicht dazugehört.
+     */
+    private val local: (String) -> String? = { null },
 ) {
     var state by mutableStateOf<AssistantState>(AssistantState.Idle)
         private set
@@ -256,6 +261,18 @@ class AssistantCoordinator(
 
     fun approveTool(approved: Boolean) { permission?.complete(approved) }
 
+    /**
+     * Eine Anfrage ohne Zuhören, etwa aus einem Knopf der Rezepte-App („Was koche ich heute?“). Läuft wie eine
+     * gesprochene Frage, mit Antwort in der Sprachblase.
+     */
+    fun askText(text: String) {
+        cancel()
+        identity = null
+        track(scope.launch { withFeedback { understand(text) } })
+        // Wie beim Wakeword: Das sich öffnende Overlay startet dann keine neue Aufnahme.
+        fromWake = true
+    }
+
     fun cancel() {
         val running = job ?: return run { state = AssistantState.Idle }
         running.cancel()
@@ -352,6 +369,10 @@ class AssistantCoordinator(
         val transcript = NameCorrector.correct(heard, home.voiceCatalog(hereRoomId()))
         state = AssistantState.Working(transcript)
         if (identity == null) identity = identify()
+        local(transcript)?.let { reply ->
+            state = AssistantState.Done(transcript, reply, answer = true)
+            return
+        }
         if (requiresExtendedTools(transcript)) {
             val assistant = ai(identity)
             if (assistant != null) ask(transcript, assistant)
@@ -595,7 +616,7 @@ class AssistantCoordinator(
         /** Bis hierhin muss das erste Wort der KI da sein. */
         const val FirstAnswerLimit = 15_000L
         /** So viele Werkzeug-Runden darf eine Anfrage brauchen; mehr deutet auf eine Schleife. */
-        const val MaxToolRounds = 3
+        const val MaxToolRounds = 4
     }
 }
 
@@ -606,7 +627,9 @@ internal fun liveTranscript(text: String): String = text.trimEnd().trimEnd('.', 
 internal fun requiresExtendedTools(text: String): Boolean =
     de.heimdash.assistant.intent.Normalizer.name(text).any { word ->
         word in setOf("wecker", "weck", "wecke", "wecken", "musik", "lautstaerke", "lauter", "leiser", "kalender", "termin", "termine", "heizung", "heizen", "thermostat") ||
-            word.startsWith("erinner") || word.startsWith("rolllad") || word.startsWith("rolla") || word.startsWith("jalous")
+            word.startsWith("erinner") || word.startsWith("rolllad") || word.startsWith("rolla") || word.startsWith("jalous") ||
+            // Rezepte: „Koch was in 20 Minuten“ ist kein Timer.
+            word.startsWith("rezept") || word.startsWith("koch") || word in setOf("essen", "gericht", "gerichte", "abendessen", "mittagessen", "vorrat", "einkaufsliste", "zutaten", "moodboard")
     }
 
 private fun joinSentences(before: String, next: String) = if (before.isEmpty()) next else "$before $next"
