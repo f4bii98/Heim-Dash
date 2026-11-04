@@ -20,8 +20,11 @@ enum class DeviceKind(@DrawableRes val icon: Int, val color: Color, val hasLevel
     Speaker(R.drawable.ic_speaker, HdColors.Media, hasLevel = false),
 }
 
-/** [aliases]: weitere Namen aus Home Assistant, unter denen die Sprachsteuerung Raum, Gerät oder Szene findet. */
-data class Room(val id: String, val name: String, val aliases: List<String> = emptyList())
+/**
+ * [aliases]: weitere Namen aus Home Assistant, unter denen die Sprachsteuerung Raum, Gerät oder Szene findet.
+ * [icon]: Symbol des Bereichs in Home Assistant (`mdi:sofa`), Grundlage für das Raumsymbol ([RoomIcons]).
+ */
+data class Room(val id: String, val name: String, val aliases: List<String> = emptyList(), val icon: String? = null)
 
 data class Device(
     val id: String,

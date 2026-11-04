@@ -124,6 +124,35 @@ class WakeWordTest {
         assertTrue(trigger.offer(0.99f, 3_080))
     }
 
+    @Test fun triggerNeedsSeveralFramesInARow() {
+        val trigger = WakeTrigger(threshold = 0.7f, patience = 3)
+        assertFalse(trigger.offer(0.9f, 0))
+        assertFalse(trigger.offer(0.9f, 80))
+        // Ein Ausreißer nach unten setzt die Folge zurück, wie kurzer Fernsehton.
+        assertFalse(trigger.offer(0.4f, 160))
+        assertFalse(trigger.offer(0.9f, 240))
+        assertFalse(trigger.offer(0.9f, 320))
+        assertTrue(trigger.offer(0.9f, 400))
+    }
+
+    @Test fun stricterLevelsNeedLongerRuns() {
+        val levels = WakeSensitivity.entries
+        levels.zipWithNext().forEach { (a, b) ->
+            assertTrue(a.threshold > b.threshold)
+            assertTrue(a.patience >= b.patience)
+        }
+    }
+
+    @Test fun settingsKeepEngineAndPipeline() {
+        val s = WakeSettings(enabled = true, engine = WakeEngine.HomeAssistant, haPipeline = "abc")
+        val stored = HashMap<String, String>()
+        s.save { k, v -> stored[k] = v }
+        assertEquals(s, WakeSettings.load { stored[it] })
+        val local = WakeSettings()
+        local.save { k, v -> stored[k] = v }
+        assertEquals(null, WakeSettings.load { stored[it] }.haPipeline)
+    }
+
     @Test fun sensitivityLevelsAreOrdered() {
         assertTrue(WakeSensitivity.Reserved.threshold > WakeSensitivity.Normal.threshold)
         assertTrue(WakeSensitivity.Normal.threshold > WakeSensitivity.Sensitive.threshold)

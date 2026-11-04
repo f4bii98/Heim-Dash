@@ -71,6 +71,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation("com.anthropic:anthropic-java:3.3.0")
     implementation(libs.onnxruntime.android)
+    // microWakeWord (Wakeword auf dem Tablet): LiteRT, früher TensorFlow Lite
+    implementation("com.google.ai.edge.litert:litert:1.4.0")
     implementation(variantOf(libs.sherpa.onnx) { artifactType("aar") })
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)

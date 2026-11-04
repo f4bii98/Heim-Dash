@@ -65,6 +65,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import de.heimdash.data.AppUpdate
+import de.heimdash.data.DevLog
 import de.heimdash.data.Calendars
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
@@ -311,6 +312,7 @@ private fun sidebarStatus(page: SettingsPage, context: Context): String? = when 
     SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { "Nicht verbunden" }
     SettingsPage.Assistant -> when {
         !AiPrefs.hasKey(context) -> "Nicht verbunden"
+        AiPrefs.model(context).isLocal -> "Ollama · " + if (AiPrefs.enabled(context)) AiPrefs.ollamaModel(context).orEmpty() else "Aus"
         !AiPrefs.enabled(context) -> "Claude · Aus"
         else -> "Claude · ${AiPrefs.model(context).label}"
     }
@@ -488,6 +490,37 @@ private fun SystemSettings(nativeApps: NativeApps) {
         SettingsRow(R.drawable.ic_settings, "Android-Einstellungen", "WLAN, Bluetooth, Apps und mehr", nativeApps::openAndroidSettings)
         GroupDivider(inset = 78.dp)
         SettingsRow(R.drawable.ic_home, "Standard-Startbildschirm", "Festlegen, ob HeimDash beim Home-Knopf startet", nativeApps::openHomeSettings)
+    }
+    DevLogSettings()
+}
+
+/** Entwicklung: Logs im Heimnetz abrufbar machen, etwa mit scripts/tablet-logs.sh vom Mac aus. */
+@Composable
+private fun DevLogSettings() {
+    var cleared by remember { mutableStateOf(0) }
+    val stored = remember(cleared, DevLog.serving) { DevLog.storedBytes() }
+    val crashes = remember(cleared, DevLog.serving) { DevLog.crashCount() }
+    RowSection(
+        "Entwicklung",
+        footnote = "Logs werden immer auf dem Tablet mitgeschrieben (höchstens etwa 12 MB). Freigegeben kann sie jedes Gerät " +
+            "im selben WLAN unter der Adresse lesen, etwa mit scripts/tablet-logs.sh.",
+    ) {
+        ToggleRow(
+            "Logs im WLAN freigeben", DevLog.shareEnabled, onChange = DevLog::setShare,
+            value = when {
+                !DevLog.shareEnabled -> null
+                DevLog.address != null -> "http://${DevLog.address}"
+                DevLog.serving -> "Port ${DevLog.Port}"
+                else -> "Startet …"
+            },
+        )
+        RowDivider()
+        ValueRow("Gespeichert", megabytes(stored) + if (crashes > 0) " · $crashes Absturz" + (if (crashes > 1) "e" else "") else "") {
+            PillButton(null, "Löschen", onClick = {
+                DevLog.clear()
+                cleared++
+            })
+        }
     }
 }
 

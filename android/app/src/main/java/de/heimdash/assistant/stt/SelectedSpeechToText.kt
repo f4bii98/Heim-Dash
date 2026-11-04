@@ -17,12 +17,17 @@ class SelectedSpeechToText(
         override suspend fun availability() = de.heimdash.assistant.SpeechAvailability.MissingCloudKey
         override fun listen(): Flow<Hearing> = kotlinx.coroutines.flow.flowOf(Hearing.Error(de.heimdash.assistant.HearingError.CloudKeyMissing))
     },
+    private val homeAssistant: SpeechToText = object : SpeechToText {
+        override suspend fun availability() = de.heimdash.assistant.SpeechAvailability.HomeAssistantOffline
+        override fun listen(): Flow<Hearing> = kotlinx.coroutines.flow.flowOf(Hearing.Error(de.heimdash.assistant.HearingError.HomeAssistantFailed))
+    },
     private val engine: () -> SpeechEngine,
 ) : SpeechToText {
     private fun current() = when (engine()) {
         SpeechEngine.Android -> android
         SpeechEngine.HeimDash -> sherpa
         SpeechEngine.OpenAi -> cloud
+        SpeechEngine.HomeAssistant -> homeAssistant
     }
 
     override suspend fun availability(): SpeechAvailability = current().availability()

@@ -27,6 +27,7 @@ import de.heimdash.data.GridPlacement
 import de.heimdash.data.GridSlot
 import de.heimdash.data.LightColor
 import de.heimdash.data.RoomEntryPrefix
+import de.heimdash.data.RoomIcons
 import de.heimdash.data.SlotKeys
 import de.heimdash.data.SlotType
 import de.heimdash.data.automaticSlots
@@ -496,13 +497,15 @@ private fun FaceItemTile(
                     }
             }
             val open = { onOpenLevel(roomEntry(item.roomId)) }
+            // Bad, Küche, Flur …: eigenes Symbol je Raum, gewählt im Face-Editor, sonst aus Home Assistant oder dem Namen.
+            val roomIcon by remember(home, item.roomId) { derivedStateOf { RoomIcons.of(home.rooms.firstOrNull { it.id == item.roomId }).icon } }
             val lights by remember(home, item.roomId) { derivedStateOf { roomLights(home.devices, item.roomId, allowed).filter { it.isOn } } }
             if (wide) WideTile(
                 title = home.roomName(item.roomId), subtitle = summary.label, on = summary.anyOn,
                 level = lights.takeIf { it.isNotEmpty() }?.let { l -> l.sumOf { it.level } / l.size }, accent = DeviceKind.Light.color,
                 onClick = toggle, onLongClick = open, modifier = modifier,
-            ) { tint, size -> RoomGlyph(tint, size, if (summary.anyOn) HdColors.TileOn else HdColors.GlassFill) }
-            else RoomLightsTile(home.roomName(item.roomId), summary, toggle, open, modifier)
+            ) { tint, size -> RoomGlyph(roomIcon, tint, size, if (summary.anyOn) HdColors.TileOn else HdColors.GlassFill) }
+            else RoomLightsTile(home.roomName(item.roomId), roomIcon, summary, toggle, open, modifier)
         }
         is FaceItem.SceneItem -> {
             val scene by remember(home, item.id) { derivedStateOf { home.scenes.firstOrNull { it.id == item.id } } }
@@ -516,12 +519,12 @@ private fun FaceItemTile(
 }
 
 /**
- * Licht-Hauptschalter eines Raums: Haus-Symbol mit Lichterzahl statt Glühbirne, damit er nicht wie ein einzelnes
+ * Licht-Hauptschalter eines Raums: Raumsymbol mit Lichterzahl statt Glühbirne, damit er nicht wie ein einzelnes
  * Licht aussieht, darunter Raumname und „2 von 5 Lichtern an“. Antippen schaltet alle Lichter aus, sobald eines an ist,
  * sonst alle an; langes Drücken öffnet den Regler für den ganzen Raum mit Helligkeit, Farbe und den einzelnen Lichtern.
  */
 @Composable
-private fun RoomLightsTile(name: String, summary: RoomLightSummary, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier) {
+private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier) {
     val on = summary.anyOn
     val fill by animateColorAsState(if (on) HdColors.TileOn else HdColors.GlassFill, tween(220), label = "fill")
     val title by animateColorAsState(if (on) HdColors.TextOnLight else HdColors.TextPrimary, tween(220), label = "title")
@@ -536,7 +539,7 @@ private fun RoomLightsTile(name: String, summary: RoomLightSummary, onToggle: ()
     ) {
         val unit = maxWidth.value / 160f
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 10.dp)) {
-            RoomGlyph(iconTint, (48 * unit).dp, fill)
+            RoomGlyph(icon, iconTint, (48 * unit).dp, fill)
             Spacer(Modifier.height((10 * unit).dp))
             Text(name, color = title, fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Text(summary.label, color = sub, fontSize = (15 * unit).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
@@ -544,11 +547,11 @@ private fun RoomLightsTile(name: String, summary: RoomLightSummary, onToggle: ()
     }
 }
 
-/** Haus mit kleiner Glühbirne unten rechts: der Schalter gilt den Lichtern dieses Raums. */
+/** Raumsymbol (Bad, Küche, Flur …) mit kleiner Glühbirne unten rechts: der Schalter gilt den Lichtern dieses Raums. */
 @Composable
-private fun RoomGlyph(tint: Color, size: Dp, behind: Color) {
+private fun RoomGlyph(icon: Int, tint: Color, size: Dp, behind: Color) {
     Box(Modifier.size(size)) {
-        Icon(painterResource(R.drawable.ic_home), contentDescription = "Raum", tint = tint, modifier = Modifier.fillMaxSize())
+        Icon(painterResource(icon), contentDescription = "Raum", tint = tint, modifier = Modifier.fillMaxSize())
         Icon(
             painterResource(R.drawable.ic_lightbulb), contentDescription = null, tint = tint,
             modifier = Modifier.align(Alignment.BottomEnd).offset(x = size / 6, y = size / 12).size(size * 0.46f)

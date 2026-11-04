@@ -118,7 +118,10 @@ class AssistantCoordinator(
      * Start durch das Wakeword: sofort zuhören, mit dem lückenlos weitergereichten Audio ab dem Treffer, ohne Startton
      * (er würde mit aufgenommen). Das Wakeword wird aus dem Transkript entfernt.
      */
-    fun startFromWake(feed: WakeAudioFeed?, word: WakeWord) {
+    fun startFromWake(feed: WakeAudioFeed?, word: WakeWord) = startFromWake(feed, word.label)
+
+    /** Wie oben mit dem Namen des Worts, etwa „Okay Nabu“ aus microWakeWord oder Home Assistant. */
+    fun startFromWake(feed: WakeAudioFeed?, word: String) {
         begin(feed, word)
         fromWake = true
     }
@@ -134,7 +137,7 @@ class AssistantCoordinator(
         begin(null, null)
     }
 
-    private fun begin(feed: WakeAudioFeed?, word: WakeWord?) {
+    private fun begin(feed: WakeAudioFeed?, word: String?) {
         cancel()
         identity = null
         track(scope.launch {
@@ -145,6 +148,12 @@ class AssistantCoordinator(
                 tone?.await()
                 output.end()
                 state = AssistantState.Failed(null, "Für Cloud-Erkennung fehlt der OpenAI-Schlüssel in den Spracheinstellungen")
+                return@launch
+            }
+            if (availability == SpeechAvailability.HomeAssistantOffline) {
+                tone?.await()
+                output.end()
+                state = AssistantState.Failed(null, "Home Assistant ist nicht verbunden. Die Spracherkennung läuft dort")
                 return@launch
             }
             if (availability == SpeechAvailability.Unsupported || availability == SpeechAvailability.NeedsDownload) {
@@ -174,6 +183,7 @@ class AssistantCoordinator(
                         HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
                         HearingError.CloudKeyMissing -> AssistantState.Failed(null, "Der OpenAI-Schlüssel fehlt")
                         HearingError.CloudFailed -> AssistantState.Failed(null, "Cloud-Erkennung nicht verfügbar. Internet und OpenAI-Schlüssel prüfen")
+                        HearingError.HomeAssistantFailed -> AssistantState.Failed(null, "Die Spracherkennung in Home Assistant hat nicht geantwortet")
                         HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
                     }
                     else -> Unit
@@ -187,7 +197,7 @@ class AssistantCoordinator(
      * oder blieb nach dem Entfernen des Wakewords nichts übrig („Hey Jarvis“ … Pause), wird normal mit eigenem
      * Mikrofon weiter zugehört; vorher gibt der Wakeword-Recorder das Mikrofon frei.
      */
-    private suspend fun listenAfterWake(feed: WakeAudioFeed, word: WakeWord): Hearing {
+    private suspend fun listenAfterWake(feed: WakeAudioFeed, word: String): Hearing {
         val first = listen(feed, word)
         val text = (first as? Hearing.Final)?.text
         if (text != null && text.isNotBlank()) return Hearing.Final(text)
@@ -273,7 +283,7 @@ class AssistantCoordinator(
      * Höchstens [ReadyLimit] wird darauf gewartet; jede andere Meldung zählt ebenfalls als bereit. Mit [word] zählt nur, was nach dem Wakeword kam, auch in der Anzeige.
      * Startwerte aus dem Plan: [SilenceLimit], [ListenLimit].
      */
-    private suspend fun listen(feed: WakeAudioFeed? = null, word: WakeWord? = null): Hearing = coroutineScope {
+    private suspend fun listen(feed: WakeAudioFeed? = null, word: String? = null): Hearing = coroutineScope {
         var partial = ""
         var silent = false
         var recognizing = false

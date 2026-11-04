@@ -93,8 +93,11 @@ fun ringTail(ring: ShortArray, head: Int, count: Int, out: ShortArray) {
  * „he Jarvis mach …“, „Jervis mach …“ → „mach das Licht an“. Gesucht wird das letzte Wort des Wakewords unter den
  * ersten Wörtern; davor darf höchstens so viel stehen, wie das Wakeword Wörter hat.
  */
-fun stripWakeWord(text: String, word: WakeWord): String {
-    val wakeTokens = word.label.lowercase().split(' ')
+fun stripWakeWord(text: String, word: WakeWord): String = stripWakeWord(text, word.label)
+
+/** Wie oben, für ein Wort aus beliebiger Erkennung („Okay Nabu“ aus microWakeWord oder Home Assistant). */
+fun stripWakeWord(text: String, label: String): String {
+    val wakeTokens = label.lowercase().split(' ')
     val key = wakeTokens.last()
     val tokens = Regex("\\S+").findAll(text).toList()
     // Manche Erkenner trennen den Namen („Hey Jar Vis“, „Dsch arvis“).

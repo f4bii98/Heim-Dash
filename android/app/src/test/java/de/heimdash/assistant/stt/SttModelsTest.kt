@@ -21,7 +21,8 @@ class SttModelsTest {
 
     @Test fun unknownValuesFallBackToKroko() {
         val loaded = SpeechSettings.load { "Gibtsnicht" }
-        assertEquals(SpeechSettings(), loaded)
+        // Die Pipeline ist eine freie ID aus Home Assistant und wird so übernommen, wie sie gespeichert ist.
+        assertEquals(SpeechSettings(haPipeline = "Gibtsnicht"), loaded)
         assertEquals(SpeechEngine.HeimDash, loaded.engine)
         assertEquals(SherpaModel.Kroko, loaded.model)
     }

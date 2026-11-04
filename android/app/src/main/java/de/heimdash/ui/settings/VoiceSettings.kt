@@ -39,6 +39,8 @@ import de.heimdash.assistant.stt.SherpaSpeechToText
 import de.heimdash.assistant.stt.SpeechEngine
 import de.heimdash.assistant.stt.SpeechSettings
 import de.heimdash.assistant.wake.WakeWordEngine
+import de.heimdash.data.AssistPipeline
+import de.heimdash.data.HaStatus
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
 import de.heimdash.ui.theme.HdColors
@@ -78,6 +80,8 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
         footnote = when (speech.engine) {
             SpeechEngine.HeimDash -> "${speech.model.description} Modell: ${speech.model.license}. Audio bleibt auf dem Gerät."
             SpeechEngine.OpenAi -> "Nach dem Aktivieren wird deine Sprachaufnahme an OpenAI übertragen. Benötigt Internet und API-Guthaben. Das Wakeword bleibt lokal."
+            SpeechEngine.HomeAssistant -> "Nach dem Aktivieren geht deine Sprachaufnahme an Home Assistant im Heimnetz, etwa an Whisper auf dem Rechner. " +
+                "Dort wird nur der Text erkannt; ausgeführt wird wie gewohnt hier. Das Wakeword bleibt lokal."
             SpeechEngine.Android -> null
         },
     ) {
@@ -98,12 +102,16 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
             })
         }
         RowDivider()
-        val engines = listOf(SpeechEngine.HeimDash, SpeechEngine.OpenAi)
+        val engines = listOf(SpeechEngine.HeimDash, SpeechEngine.HomeAssistant, SpeechEngine.OpenAi)
         SegmentedRow("Spracherkennung", engines.map { it.label }, engines.indexOf(speech.engine), onSelect = {
             if (engines[it] != speech.engine) updateSpeech(speech.copy(engine = engines[it]))
         })
         RowDivider()
-        if (speech.engine == SpeechEngine.OpenAi) OpenAiSpeechRows() else SherpaModelRows(sherpa, speech.model)
+        when (speech.engine) {
+            SpeechEngine.OpenAi -> OpenAiSpeechRows()
+            SpeechEngine.HomeAssistant -> HaSpeechRows(speech, ::updateSpeech)
+            else -> SherpaModelRows(sherpa, speech.model)
+        }
         RowDivider()
         // Testlabor: Erkennung, KI und Stimme vergleichen, mit Zeiten und Log.
         ActionRow("Assistent ausprobieren", value = "Testlabor", onClick = onOpenBench)
@@ -181,6 +189,37 @@ internal fun StatusRow(title: String, value: String, ok: Boolean?, action: @Comp
             true -> CheckBadge(size = 26.dp)
             false -> action()
             null -> Unit
+        }
+    }
+}
+
+/** Erkennung in Home Assistant: Verbindung und Pipeline, deren Spracherkennung (Whisper o. Ä.) zuhört. */
+@Composable
+private fun HaSpeechRows(speech: SpeechSettings, onChange: (SpeechSettings) -> Unit) {
+    val connected = HomeAssistant.status == HaStatus.Connected
+    val pipelines by produceState<List<AssistPipeline>?>(null, connected) {
+        value = if (connected) runCatching { HomeAssistant.assistPipelines() }.getOrElse { emptyList() } else null
+    }
+    if (!connected) {
+        ValueRow("Home Assistant", if (HomeAssistant.configured) HomeAssistant.status.label else "Nicht eingerichtet", error = true)
+        return
+    }
+    val list = pipelines
+    when {
+        list == null -> ValueRow("Pipeline", "Wird geladen …")
+        list.isEmpty() -> ValueRow("Pipeline", "Keine Assist-Pipeline gefunden", error = true)
+        else -> {
+            val selected = list.indexOfFirst { it.id == speech.haPipeline }.takeIf { it >= 0 }
+                ?: list.indexOfFirst { it.preferred }.coerceAtLeast(0)
+            PickerRow(
+                "Pipeline",
+                list.map { it.name + if (it.preferred) " (bevorzugt)" else "" },
+                selected = selected,
+                onSelect = { i -> onChange(speech.copy(haPipeline = list[i].id.takeUnless { list[i].preferred })) },
+            )
+            val stt = list[selected].stt
+            RowDivider()
+            ValueRow("Spracherkennung", stt ?: "In der Pipeline fehlt eine Spracherkennung", error = stt == null)
         }
     }
 }

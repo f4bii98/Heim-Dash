@@ -35,10 +35,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Zuerst: So landen auch Fehler beim Start im Log (WLAN-Zugriff siehe data/DevLog.kt).
+        de.heimdash.data.DevLog.init(this)
         de.heimdash.data.MusicServices.init(this)
         de.heimdash.ui.components.WallpaperRenderer.glass = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.wallpaper_glass)
         Calendars.init(this)
         HomeAssistant.init(this)
+        de.heimdash.data.RoomIcons.init(this)
         de.heimdash.data.WeatherService.init(this)
         AppUpdate.init(this)
         Kiosk.init(this)

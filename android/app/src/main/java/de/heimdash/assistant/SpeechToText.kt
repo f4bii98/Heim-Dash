@@ -49,11 +49,15 @@ enum class HearingError {
     Other,
     CloudKeyMissing,
     CloudFailed,
+    /** Home Assistant nicht verbunden oder die Pipeline lieferte einen Fehler. */
+    HomeAssistantFailed,
 }
 
 /** Ob die Erkennung auf diesem Gerät offline Deutsch kann. */
 sealed interface SpeechAvailability {
     data object MissingCloudKey : SpeechAvailability
+    /** Erkennung in Home Assistant gewählt, aber gerade keine Verbindung. */
+    data object HomeAssistantOffline : SpeechAvailability
     data object Ready : SpeechAvailability
     /** Unterstützt, aber das Sprachpaket fehlt; [SpeechToText.download] lädt es. */
     data object NeedsDownload : SpeechAvailability

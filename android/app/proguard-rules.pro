@@ -10,3 +10,7 @@
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_** { *; }
 -keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }
+
+# LiteRT (microWakeWord) ruft aus nativem Code Java-Klassen per Name auf.
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**

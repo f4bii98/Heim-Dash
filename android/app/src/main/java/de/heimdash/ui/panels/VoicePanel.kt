@@ -80,7 +80,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -128,6 +130,12 @@ import kotlin.math.sin
 /** Ab diesem Zug ist die Blase ganz da und das Mikrofon geht an. */
 private const val DetachAt = 0.85f
 
+/**
+ * Erst unter diesem Zug gilt die Blase wieder als gelöst. Ohne den Abstand zu [DetachAt] ließ ein leichtes Zittern
+ * des Fingers um die Schwelle die Blase verschwinden und neu erscheinen, und jedes Mal startete das Zuhören neu.
+ */
+private const val ReleaseAt = 0.6f
+
 /** So lange bleibt ein ausgeführter Befehl stehen, bevor sich das Overlay von selbst schließt. */
 private const val CloseAfterDone = 2_000L
 /** Eine kurze Auskunft („Noch 3 Minuten“) bleibt etwas länger. */
@@ -142,13 +150,13 @@ private const val AnswerPerWord = 300L
 private const val AnswerMax = 45_000L
 
 private val CapsuleGap = 20.dp
+private val CapsuleRadius = 36.dp
 private val SymbolSize = 52.dp
 
 /** Dunkles Glas der Kapsel wie bei „Search or Ask“ auf dem Mac. */
 private val CapsuleFill = Color(0xFF0C0C12).copy(alpha = 0.78f)
-private val CapsuleShape = RoundedCornerShape(36.dp)
+private val CapsuleShape = RoundedCornerShape(CapsuleRadius)
 private val Placeholder = Color.White.copy(alpha = 0.42f)
-private val OrbBase = Color(0xFF14141C)
 
 /** Grad pro Sekunde, mit denen das Farbspiel bei Tempo 1 kreist. */
 private const val TurnSpeed = 70f
@@ -160,48 +168,20 @@ private const val TalkRate = 2.7f
 /** Versatz, mit dem die Wörter einer Antwort nacheinander erscheinen. */
 private const val WordStagger = 55L
 
-/**
- * Weiche radiale Flecke mit Radius 1 um den Ursprung; beim Zeichnen werden sie verschoben und skaliert. So
- * entstehen pro Frame keine neuen Verläufe.
- */
-private fun blobs(vararg colors: Long) = colors.map {
-    val c = Color(it)
-    Brush.radialGradient(0f to c, 0.45f to c.copy(alpha = 0.55f), 1f to c.copy(alpha = 0f), center = Offset.Zero, radius = 1f)
-}
-
-/** Siri-Farben: Blau, Violett, Pink, Orange, Cyan. */
-private val SiriColors = longArrayOf(0xFF2F8BFF, 0xFFA35CFF, 0xFFFF4FA3, 0xFFFF9A4F, 0xFF34D8D0)
+/** Farben von Wellenform und Leuchtrand: Blau, Violett, Pink, Orange, Cyan. */
+private val VoiceColors = longArrayOf(0xFF2F8BFF, 0xFFA35CFF, 0xFFFF4FA3, 0xFFFF9A4F, 0xFF34D8D0)
 
 /** Warme Töne für „nicht verstanden“ und Fehler. */
 private val WarnColors = longArrayOf(0xFFFF5A4F, 0xFFFF9A4F, 0xFFFF3D7F, 0xFFFFB347, 0xFFFF6B5A)
 
-private val SiriBlobs = blobs(*SiriColors)
-private val WarnBlobs = blobs(*WarnColors)
-
-/** Ringe für das irisierende Farbspiel am Rand des Symbols, Mittelpunkt im Ursprung. */
-private fun ring(colors: LongArray) = Brush.sweepGradient((colors + colors.first()).map { Color(it) }, center = Offset.Zero)
-private val SiriRing = ring(SiriColors)
-private val WarnRing = ring(WarnColors)
-
 /** Kurzes grünliches Aufleuchten bei einer Bestätigung. */
-private val OkBlob = blobs(0xFF5BE3A0).single()
-private val Shine = Brush.radialGradient(
-    listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0f)),
-    center = Offset.Zero,
-    radius = 1f,
-)
-
-/** Dunkler Saum innen am Rand des Symbols, wie bei einer Glaskugel. */
-private val Rim = Brush.radialGradient(
-    0f to Color.Transparent, 0.62f to Color.Transparent, 0.88f to Color.Black.copy(alpha = 0.22f), 1f to Color.Black.copy(alpha = 0.5f),
-    center = Offset.Zero,
-    radius = 1f,
-)
+private val OkColor = Color(0xFF5BE3A0)
 
 /**
  * Sprach-Overlay nach dem Vorbild von Siri auf dem Mac: Beim Herunterziehen gleitet eine dunkle Glaskapsel vom oberen
  * Rand herein, die dem Finger folgt. Ab [DetachAt] rastet sie ein und das Mikrofon geht an. Links in der Kapsel sitzt
- * das Siri-Symbol, das mit der Stimme lebt; sobald klar ist, wer spricht, steht dort dessen Profilbild. Daneben
+ * eine bunte Wellenform, die mit der Stimme lebt, um die Kapsel ein leuchtender Rand; sobald klar ist, wer spricht, steht
+ * links dessen Profilbild. Daneben
  * erst das Gehörte, dann die Antwort. [progress] folgt dem Finger (0 = zu, 1 = offen). Was angezeigt wird, kommt aus
  * [assistant].
  */
@@ -211,10 +191,21 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val view = LocalView.current
-    val detached by remember { derivedStateOf { progress() >= DetachAt } }
-    val motion = remember { OrbMotion() }
-    // Rastet ein, wenn der Zug reicht, und verschwindet beim Zurückziehen sofort.
+    // Eingerastet ab DetachAt, gelöst erst wieder unter ReleaseAt.
+    var detached by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { progress() }.collect { p ->
+            if (!detached && p >= DetachAt) detached = true
+            else if (detached && p < ReleaseAt) detached = false
+        }
+    }
+    val motion = remember { VoiceMotion() }
+    // Größe und Lage der eingerasteten Kapsel. Beim Einrasten startet sie dort, wo der Finger sie hingezogen hat,
+    // statt bei null: Früher sprang sie an dieser Stelle einmal ganz weg und kam dann federnd wieder.
     val content = remember { Animatable(0f) }
+    // 0 = Kapsel folgt dem Finger, 1 = eingerastet. Blendet zwischen beiden, damit nichts springt.
+    val settled = remember { Animatable(0f) }
+    fun pull() = (progress().coerceIn(0f, 1f) / DetachAt).coerceIn(0f, 1f)
     fun micAllowed() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     var askedForMic by remember { mutableStateOf(false) }
     val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -236,14 +227,19 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             hideSystemBars()
             assistant.start(micAllowed())
-        } else if (wasDetached) {
-            assistant.cancel()
+            // Vom gerade sichtbaren Stand aus weiter, dann leicht überschwingend einrasten.
+            content.snapTo(lerp(pull(), content.value, settled.value))
+            coroutineScope {
+                launch { settled.animateTo(1f, if (reducedMotion) snap() else tween(180)) }
+                launch {
+                    content.animateTo(1f, if (reducedMotion) snap() else spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
+                }
+            }
+        } else {
+            if (wasDetached) assistant.cancel()
+            // Zurück an den Finger, ohne Sprung.
+            settled.animateTo(0f, if (reducedMotion) snap() else tween(160))
         }
-        // Leicht überschwingende Feder, damit die Kapsel beim Einrasten nachfedert.
-        content.animateTo(
-            if (detached) 1f else 0f,
-            if (reducedMotion) snap() else if (detached) spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow) else tween(140),
-        )
     }
     // Schließt das Overlay, endet auch die Aufnahme; nichts läuft im Hintergrund weiter.
     DisposableEffect(assistant) { onDispose { assistant.cancel() } }
@@ -334,16 +330,16 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
                 .widthIn(max = 760.dp)
                 .graphicsLayer {
                     // Gleitet beim Ziehen vom Rand herein, rastet dann federnd ein; beim Wegwischen folgt sie dem Finger.
+                    // Beide Zustände werden überblendet, damit beim Einrasten und Lösen nichts springt oder flackert.
                     val p = progress().coerceIn(0f, 1f)
-                    val pull = (p / DetachAt).coerceIn(0f, 1f)
+                    val k = settled.value
                     val lift = ((1f - p) / (1f - DetachAt)).coerceIn(0f, 1f)
-                    val v = content.value
-                    val shown = if (detached || v > 0.01f) v else pull
-                    alpha = (if (detached || v > 0.01f) v else pull * 0.6f).coerceIn(0f, 1f)
+                    val shown = lerp(pull(), content.value, k)
+                    alpha = (shown.coerceIn(0f, 1f) * (0.6f + 0.4f * k)).coerceIn(0f, 1f)
                     scaleX = 0.9f + 0.1f * shown
                     scaleY = 0.9f + 0.1f * shown
                     transformOrigin = TransformOrigin(0.5f, 0f)
-                    translationY = -(1f - shown) * (top + 48.dp).toPx() - lift * 40.dp.toPx() * v.coerceIn(0f, 1f)
+                    translationY = -(1f - shown) * (top + 48.dp).toPx() - lift * 40.dp.toPx() * k
                 },
         )
     }
@@ -356,24 +352,25 @@ private fun readingTime(text: String): Long {
 }
 
 /**
- * Wie das Symbol in einem Zustand wirkt. [energy]: Stärke des Farbspiels, [breath]: Stärke des ruhigen Atmens,
- * [speed]: Tempo, mit dem die Farben kreisen, [warn]: Anteil der warmen Töne.
+ * Wie Wellenform und Leuchtrand in einem Zustand wirken. [energy]: Stärke, [breath]: ruhiges Atmen,
+ * [speed]: Tempo, mit dem die Farben kreisen, [warn]: Anteil der warmen Töne, [think]: Wellenform als
+ * nacheinander pulsierende Punkte (Nachdenken).
  */
-private data class Mood(val energy: Float, val breath: Float, val speed: Float, val warn: Float = 0f)
+private data class Mood(val energy: Float, val breath: Float, val speed: Float, val warn: Float = 0f, val think: Float = 0f)
 
 private fun AssistantState.mood(): Mood = when (this) {
     // Zuhören: lebhaft, der Pegel kommt obendrauf.
     is AssistantState.Listening -> Mood(energy = 1f, breath = 0f, speed = 1f)
-    // Denken: gedämpft, langsames Kreisen und Atmen.
-    is AssistantState.Working -> Mood(energy = 0.7f, breath = 1f, speed = 0.45f)
+    // Denken: gedämpft, langsames Kreisen und Atmen, Punkte statt Balken.
+    is AssistantState.Working -> Mood(energy = 0.7f, breath = 1f, speed = 0.45f, think = 1f)
     is AssistantState.Done, is AssistantState.Answer -> Mood(energy = 0.6f, breath = 0.25f, speed = 0.6f)
     is AssistantState.Choose, is AssistantState.Permission -> Mood(energy = 0.6f, breath = 0.5f, speed = 0.4f)
     is AssistantState.NotUnderstood, is AssistantState.Failed -> Mood(energy = 0.8f, breath = 0.3f, speed = 0.4f, warn = 1f)
     else -> Mood(energy = 0.35f, breath = 0.4f, speed = 0.5f)
 }
 
-/** Animationswerte des Symbols. Gelesen werden sie nur beim Zeichnen, damit pro Frame nichts neu komponiert. */
-private class OrbMotion {
+/** Animationswerte von Wellenform und Rand. Gelesen werden sie nur beim Zeichnen, damit pro Frame nichts neu komponiert. */
+private class VoiceMotion {
     val level = Animatable(0f)
     val talk = Animatable(0f)
     val confirm = Animatable(0f)
@@ -381,11 +378,12 @@ private class OrbMotion {
     val breath = Animatable(0.4f)
     val speed = Animatable(0.5f)
     val warn = Animatable(0f)
+    val think = Animatable(0f)
     var spin by mutableFloatStateOf(0f)
     var clock by mutableFloatStateOf(0f)
 
     suspend fun settle(mood: Mood, spec: AnimationSpec<Float>) = coroutineScope {
-        listOf(energy to mood.energy, breath to mood.breath, speed to mood.speed, warn to mood.warn)
+        listOf(energy to mood.energy, breath to mood.breath, speed to mood.speed, warn to mood.warn, think to mood.think)
             .forEach { (value, target) -> launch { value.animateTo(target, spec) } }
     }
 
@@ -397,6 +395,11 @@ private class OrbMotion {
         val phrase = 0.55f + 0.45f * sin(clock * 2f * PI.toFloat() * 0.8f + 1f)
         return t * syllable * phrase
     }
+
+    /** Stimme oder Vorlesen, 0..1. */
+    fun voice() = maxOf(level.value, talkPulse() * 0.8f)
+
+    fun breathe() = sin(clock * 2f * PI.toFloat() / BreathPeriod) * breath.value
 
     /** Lässt die Farben kreisen; beim Sprechen schneller. */
     suspend fun run() {
@@ -410,82 +413,107 @@ private class OrbMotion {
     }
 }
 
+/** Farbe [i] der Wellenform: Grundfarbe, bei Fehlern warm, bei Bestätigung kurz grün. */
+private fun waveColor(i: Int, warn: Float, confirm: Float): Color {
+    val base = lerp(Color(VoiceColors[i % VoiceColors.size]), Color(WarnColors[i % WarnColors.size]), warn)
+    return lerp(base, OkColor, confirm * 0.8f)
+}
+
 /**
- * Siri-Symbol links in der Kapsel: eine kleine dunkle Glaskugel mit kreisendem Farbspiel im Inneren und einem
- * irisierenden Rand, die mit der Stimme leicht wächst. Sie bleibt an ihrem Platz; Pfade werden pro Frame nur
- * zurückgesetzt, nicht neu angelegt.
+ * Symbol links in der Kapsel: fünf schlanke, bunte Balken, die mit der Stimme ausschlagen – in der Mitte am
+ * stärksten. Beim Nachdenken werden sie zu Punkten, die nacheinander aufleuchten; still atmen sie leicht.
+ * Ersetzt die frühere Siri-Kugel. Pro Frame wird nur gezeichnet, nichts angelegt.
  */
 @Composable
-private fun SiriSymbol(motion: OrbMotion, modifier: Modifier = Modifier) {
+private fun VoiceWave(motion: VoiceMotion, modifier: Modifier = Modifier) {
     Spacer(
         modifier.drawWithCache {
-            val sphere = Path()
-            val hairline = 1.dp.toPx()
-            val base = size.minDimension / 2f * 0.84f
-            val cx = size.width / 2f
+            val bars = VoiceColors.size
+            val bw = size.width * 0.1f
+            val gap = size.width * 0.075f
+            val left = (size.width - (bw * bars + gap * (bars - 1))) / 2f
             val cy = size.height / 2f
+            val maxH = size.height * 0.78f
+            val radius = CornerRadius(bw / 2f)
             onDrawBehind {
-                val level = motion.level.value
-                val talk = motion.talkPulse()
+                val voice = motion.voice()
+                val t = motion.clock
                 val energy = motion.energy.value
-                val breathe = sin(motion.clock * 2f * PI.toFloat() / BreathPeriod) * motion.breath.value
-                val confirm = motion.confirm.value
-                val voice = maxOf(level, talk * 0.75f)
-                val r = base * (1f + 0.12f * voice + 0.04f * breathe + 0.06f * confirm)
-                sphere.reset()
-                sphere.addOval(Rect(Offset(cx, cy), r))
+                val think = motion.think.value
                 val warn = motion.warn.value
-                clipPath(sphere) {
-                    drawRect(OrbBase)
-                    // Farbspiel im Inneren, vor allem beim Zuhören.
-                    val spin = motion.spin * (PI.toFloat() / 180f)
-                    val t = motion.clock
-                    val inner = energy * (0.45f + 0.5f * voice)
-                    SiriBlobs.indices.forEach { i ->
-                        val dir = if (i % 2 == 0) 1f else -1f
-                        val a = spin * dir * (1f + 0.23f * i) + i * 2f * PI.toFloat() / SiriBlobs.size
-                        val orbit = r * (0.5f + 0.08f * sin(t * 0.9f + i))
-                        val br = r * (0.62f + 0.1f * voice)
-                        val bx = cx + cos(a) * orbit
-                        val by = cy + sin(a) * orbit
-                        if (warn < 1f) drawBlob(SiriBlobs[i], bx, by, br, inner * (1f - warn))
-                        if (warn > 0f) drawBlob(WarnBlobs[i], bx, by, br, inner * warn)
-                    }
-                    if (confirm > 0f) drawBlob(OkBlob, cx, cy, r * 1.1f, 0.7f * confirm)
-                    drawBlob(Rim, cx, cy, r, 1f, BlendMode.SrcOver)
-                    // Glanzlicht oben links und ein schwacher Gegenschein unten rechts.
-                    drawBlob(Shine, cx - r * 0.3f, cy - r * 0.42f, r * 0.4f, 0.7f, BlendMode.SrcOver)
-                    drawBlob(Shine, cx + r * 0.32f, cy + r * 0.5f, r * 0.32f, 0.18f)
-                }
-                // Irisierender Rand: kreisender Farbverlauf, beim Sprechen breiter und heller.
-                val ringAlpha = energy * (0.35f + 0.6f * voice + 0.12f * breathe.coerceAtLeast(0f))
-                if (ringAlpha > 0.01f) withTransform({
-                    translate(cx, cy)
-                    rotate(motion.spin, pivot = Offset.Zero)
-                }) {
-                    fun rings(brush: Brush, k: Float) {
-                        if (k <= 0.01f) return
-                        drawCircle(brush, r + hairline * (1f + 2f * voice), Offset.Zero, alpha = 0.3f * k, style = Stroke(hairline * (2.5f + 4f * voice)), blendMode = BlendMode.Plus)
-                        drawCircle(brush, r - hairline * 0.5f, Offset.Zero, alpha = 0.9f * k, style = Stroke(hairline * (1.4f + 1f * voice)), blendMode = BlendMode.Plus)
-                    }
-                    rings(SiriRing, ringAlpha * (1f - warn))
-                    rings(WarnRing, ringAlpha * warn)
+                val confirm = motion.confirm.value
+                val breathe = motion.breathe()
+                for (i in 0 until bars) {
+                    // Mitte am höchsten, außen flacher, wie bei einer Stimme.
+                    val center = 1f - kotlin.math.abs(i - (bars - 1) / 2f) / (bars / 2f)
+                    val wave = 0.5f + 0.5f * sin(t * 5.2f + i * 1.1f)
+                    val idle = 0.2f + 0.08f * wave + 0.06f * breathe
+                    val speaking = voice * (0.35f + 0.65f * center) * (0.7f + 0.3f * wave)
+                    val pulse = 0.5f + 0.5f * sin(t * 6f - i * 0.9f)
+                    val fraction = lerp((idle + speaking).coerceIn(0.14f, 1f), 0.12f + 0.1f * pulse, think)
+                    val h = maxOf(bw, fraction * maxH)
+                    val x = left + i * (bw + gap)
+                    val c = waveColor(i, warn, confirm)
+                    val a = (0.55f + 0.45f * energy) * lerp(1f, 0.55f + 0.45f * pulse, think)
+                    // Weicher Schein hinter dem Balken, dann der Balken selbst.
+                    drawRoundRect(c, Offset(x - bw * 0.35f, cy - h / 2f - bw * 0.35f), Size(bw * 1.7f, h + bw * 0.7f), CornerRadius(bw), alpha = 0.22f * a, blendMode = BlendMode.Plus)
+                    drawRoundRect(c, Offset(x, cy - h / 2f), Size(bw, h), radius, alpha = a.coerceAtMost(1f))
                 }
             }
         },
     )
 }
 
-/** Zeichnet einen der Einheitsflecke an ([x], [y]) mit Radius [r]. */
-private fun DrawScope.drawBlob(brush: Brush, x: Float, y: Float, r: Float, alpha: Float, blend: BlendMode = BlendMode.Plus) {
-    if (alpha <= 0.003f || r <= 0f) return
-    withTransform({
-        translate(x, y)
-        scale(r, r, pivot = Offset.Zero)
-    }) {
-        drawCircle(brush, radius = 1f, center = Offset.Zero, alpha = alpha.coerceAtMost(1f), blendMode = blend)
+/**
+ * Glaskante und Leuchtrand der Kapsel: Eine feine helle Kante, oben heller als unten, lässt das dunkle Glas
+ * dicker wirken. Darum ein weicher, langsam kreisender Farbverlauf, der beim Sprechen heller und breiter wird
+ * und bei Fehlern warm leuchtet. Liegt außerhalb der Kapsel, wird also nicht von deren Form abgeschnitten.
+ */
+private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier = drawWithCache {
+    val r = CapsuleRadius.toPx()
+    val hair = 1.dp.toPx()
+    val cx = size.width / 2f
+    val cy = size.height / 2f
+    fun sweep(colors: LongArray) = android.graphics.SweepGradient(cx, cy, (colors + colors.first()).map { Color(it).toArgb() }.toIntArray(), null)
+    val cool = sweep(VoiceColors)
+    val warm = sweep(WarnColors)
+    val coolBrush = ShaderBrush(cool)
+    val warmBrush = ShaderBrush(warm)
+    val matrix = android.graphics.Matrix()
+    val edge = Brush.verticalGradient(
+        0f to Color.White.copy(alpha = 0.42f), 0.45f to Color.White.copy(alpha = 0.1f), 1f to Color.White.copy(alpha = 0.2f),
+    )
+    val inner = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.1f), 0.3f to Color.Transparent)
+    onDrawWithContent {
+        drawContent()
+        // Glas: heller Schimmer innen oben und eine feine Lichtkante.
+        drawRoundRect(inner, Offset(hair * 2, hair * 2), Size(size.width - hair * 4, size.height - hair * 4), CornerRadius(r - hair * 2), style = Stroke(hair * 3))
+        drawRoundRect(edge, Offset(hair / 2, hair / 2), Size(size.width - hair, size.height - hair), CornerRadius(r - hair / 2), style = Stroke(hair))
+        val voice = motion.voice()
+        val glow = motion.energy.value * (0.28f + 0.72f * voice + 0.12f * motion.breathe().coerceAtLeast(0f))
+        if (glow <= 0.01f) return@onDrawWithContent
+        matrix.setRotate(if (animate) motion.spin else 0f, cx, cy)
+        cool.setLocalMatrix(matrix)
+        warm.setLocalMatrix(matrix)
+        val warn = motion.warn.value
+        fun ring(brush: Brush, k: Float) {
+            if (k <= 0.01f) return
+            // Von außen nach innen: breiter weicher Schein, dann eine klare Linie auf der Kante.
+            for ((spread, width, alpha) in GlowLayers) {
+                val o = hair * (spread + 3f * voice)
+                drawRoundRect(
+                    brush, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(r + o),
+                    alpha = (alpha * k).coerceAtMost(1f), style = Stroke(hair * (width + 3f * voice)), blendMode = BlendMode.Plus,
+                )
+            }
+        }
+        ring(coolBrush, glow * (1f - warn))
+        ring(warmBrush, glow * warn)
     }
 }
+
+/** Schichten des Leuchtrands: Abstand nach außen und Breite in dp, Deckkraft. */
+private val GlowLayers = listOf(Triple(5f, 8f, 0.08f), Triple(2.5f, 4f, 0.16f), Triple(0.5f, 1.5f, 0.75f))
 
 /** Überschrift und Unterzeile je nach Zustand; auch für den Test in den Einstellungen. */
 internal fun AssistantState.lines(): Pair<String, String> {
@@ -521,7 +549,7 @@ private fun AssistantState.textKey(title: String): String = when (this) {
 }
 
 /**
- * Dunkle Glaskapsel wie „Search or Ask“ auf dem Mac: links das Siri-Symbol oder das Profilbild, daneben der Text mit
+ * Dunkle Glaskapsel wie „Search or Ask“ auf dem Mac: links die Wellenform oder das Profilbild, daneben der Text mit
  * Cursor, rechts das Mikrofon. Beim Zuhören steht „Frag etwas …“ als Platzhalter, dann live das Gehörte, danach die
  * Antwort mit dem Gehörten als Unterzeile. Sie wächst und schrumpft weich mit dem Text; eine lange Antwort lässt sich
  * ab [maxTextHeight] in der Kapsel scrollen. Bei Rückfragen folgt die Auswahl.
@@ -531,7 +559,7 @@ private fun VoiceCapsule(
     state: AssistantState,
     /** Mit wem HeimDash spricht; das Haus heißt: nur allgemeine Befehle, nichts Persönliches. */
     speaker: Profile?,
-    motion: OrbMotion,
+    motion: VoiceMotion,
     animate: Boolean,
     maxTextHeight: Dp,
     onTap: () -> Unit,
@@ -558,9 +586,11 @@ private fun VoiceCapsule(
         Row(
             Modifier
                 .fillMaxWidth()
-                .shadow(24.dp, CapsuleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                // Der Leuchtrand liegt außen um alles; Schatten und Größenanimation dürfen ihn nicht abschneiden.
+                .voiceEdge(motion, animate)
+                .shadow(24.dp, CapsuleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
                 .then(if (animate) Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) else Modifier)
-                .glass(CapsuleShape, fill = CapsuleFill)
+                .glass(CapsuleShape, fill = CapsuleFill, edge = false)
                 .clickable(interactionSource = null, indication = null, onClick = onTap)
                 .padding(start = 14.dp, end = 22.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -569,7 +599,7 @@ private fun VoiceCapsule(
             // Das Symbol bleibt oben neben der ersten Zeile, wenn die Antwort lang wird.
             Box(Modifier.align(Alignment.Top).size(SymbolSize)) {
                 Crossfade(speaker, animationSpec = if (animate) tween(450) else snap(), label = "who") { who ->
-                    if (who != null) ProfileAvatar(who, SymbolSize) else SiriSymbol(motion, Modifier.fillMaxSize())
+                    if (who != null) ProfileAvatar(who, SymbolSize) else VoiceWave(motion, Modifier.fillMaxSize())
                 }
             }
             Column(

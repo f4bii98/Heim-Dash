@@ -4,7 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 
 /**
- * Eine Cloud-KI hinter gemeinsamer Schnittstelle (Anthropic, später OpenAI). Bekommt nur Text, nie Audio,
+ * Eine KI hinter gemeinsamer Schnittstelle (Anthropic, OpenAI oder Ollama im Heimnetz). Bekommt nur Text, nie Audio,
  * Gesichts- oder Stimmvorlagen. Siehe docs/AI-PHASE2.md.
  */
 interface AiProvider {
@@ -75,6 +75,8 @@ class AiException(val kind: Kind, cause: Throwable? = null) : Exception(kind.nam
         Billing("Beim KI-Konto fehlt Guthaben"),
         RateLimit("Die KI ist gerade ausgelastet"),
         Offline("Ohne Internet kann ich das nicht beantworten"),
+        LocalOffline("Ollama im Heimnetz ist gerade nicht erreichbar"),
+        LocalModel("Das gewählte Modell fehlt in Ollama"),
         Timeout("Das dauert gerade zu lange"),
         Other("Die KI hat nicht geantwortet"),
     }

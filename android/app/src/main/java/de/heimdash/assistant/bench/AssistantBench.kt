@@ -296,7 +296,7 @@ class AssistantBench(
         val textAt = SystemClock.uptimeMillis()
         level = 0f
         val lastLoudAt = speechEnd(levels) ?: partialAt
-        val word = if (run.viaWake) wake.settings.word else null
+        val word = if (run.viaWake) wake.lastPhrase else null
         // Über „Stopp“ oder das Zeitlimit beendet: Das bisher Erkannte gilt.
         val raw = (result as? Hearing.Final)?.text ?: partial.takeIf { it.isNotBlank() }
         val heard = raw?.let { text -> word?.let { stripWakeWord(text, it) } ?: text }?.trim().orEmpty()
@@ -568,5 +568,6 @@ internal fun hearingText(error: HearingError) = when (error) {
     HearingError.Busy -> "Mikrofon belegt"
     HearingError.CloudKeyMissing -> "OpenAI-Schlüssel fehlt"
     HearingError.CloudFailed -> "Cloud-Erkennung fehlgeschlagen"
+    HearingError.HomeAssistantFailed -> "Home Assistant fehlgeschlagen"
     HearingError.Other -> "Fehler bei der Erkennung"
 }

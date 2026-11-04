@@ -14,9 +14,12 @@ enum class AiModel(val id: String, val label: String, val input: Double, val out
     Sonnet("claude-sonnet-5-5", "Sonnet 5.5 · gründlicher", 2.00, 10.00, 0.20),
     Opus("claude-opus-5-5", "Opus 5.5 · am stärksten", 4.00, 20.00, 0.20),
     OpenAi("gpt-5.6-terra", "OpenAI · GPT-5.6 Terra", 2.00, 12.00, 0.20),
+    /** Eigenes Modell über Ollama im Heimnetz; welches, steht in [AiPrefs.ollamaModel]. Kostet nichts. */
+    Ollama("ollama", "Ollama · im Heimnetz", 0.0, 0.0, 0.0),
     ;
 
     val isOpenAi get() = id.startsWith("gpt-")
+    val isLocal get() = this == Ollama
 
     /** Geschätzte Kosten; neu in den Cache geschriebene Tokens kosten 1,25 × Eingabe. */
     fun cost(usage: AiUsage): Double =
@@ -31,7 +34,20 @@ object AiPrefs {
     private fun prefs(context: Context) = context.getSharedPreferences("ai", Context.MODE_PRIVATE)
     private fun secrets(context: Context) = SecretStore(context, "ai_secret", "heimdash_ai_key")
 
-    fun hasKey(context: Context) = if (model(context).isOpenAi) !openAiKey(context).isNullOrBlank() else !key(context).isNullOrBlank()
+    /** Zugang vollständig: Schlüssel für die Cloud, Adresse und Modell für Ollama. */
+    fun hasKey(context: Context) = when {
+        model(context).isLocal -> !ollamaUrl(context).isNullOrBlank() && !ollamaModel(context).isNullOrBlank()
+        model(context).isOpenAi -> !openAiKey(context).isNullOrBlank()
+        else -> !key(context).isNullOrBlank()
+    }
+
+    /** Ollama im Heimnetz, etwa `http://192.168.1.20:11434`. */
+    fun ollamaUrl(context: Context): String? = prefs(context).getString(KEY_OLLAMA_URL, null)
+    fun ollamaModel(context: Context): String? = prefs(context).getString(KEY_OLLAMA_MODEL, null)
+    fun setOllama(context: Context, url: String?, model: String?) = prefs(context).edit {
+        putString(KEY_OLLAMA_URL, url)
+        putString(KEY_OLLAMA_MODEL, model)
+    }
     fun key(context: Context): String? = secrets(context).load(KEY_ANTHROPIC)
     fun setKey(context: Context, key: String?) {
         if (key == null) secrets(context).remove(KEY_ANTHROPIC) else secrets(context).save(key, KEY_ANTHROPIC)
@@ -75,6 +91,13 @@ object AiPrefs {
 
     /** Anbieter für [model], auch wenn die KI im Alltag aus ist; `null` ohne Schlüssel. Für das Testlabor. */
     fun providerFor(context: Context, model: AiModel): AiProvider? {
+        if (model.isLocal) {
+            val url = ollamaUrl(context)?.takeIf { it.isNotBlank() } ?: return null
+            val name = ollamaModel(context)?.takeIf { it.isNotBlank() } ?: return null
+            val id = "ollama|$url|$name"
+            cached?.let { (cachedId, provider) -> if (cachedId == id) return provider }
+            return OllamaProvider(url, name).also { cached = id to it }
+        }
         val key = (if (model.isOpenAi) openAiKey(context) else key(context))?.takeIf { it.isNotBlank() } ?: return null
         val id = "${model.id}|${key.hashCode()}"
         // Ein Client pro Schlüssel und Modell, damit Verbindungen wiederverwendet werden.
@@ -85,6 +108,8 @@ object AiPrefs {
     @Volatile private var cached: Pair<String, AiProvider>? = null
 
     private const val KEY_ANTHROPIC = "anthropic"
+    private const val KEY_OLLAMA_URL = "ollama_url"
+    private const val KEY_OLLAMA_MODEL = "ollama_model"
     private const val KEY_OPENAI = "openai"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_MODEL = "model"
