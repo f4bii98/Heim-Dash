@@ -27,7 +27,8 @@ class OpenAiProvider(private val key: String, private val model: String) : AiPro
                     if (!response.isSuccessful) throw AiException(when (response.code) {
                         401, 403 -> AiException.Kind.BadKey
                         402 -> AiException.Kind.Billing
-                        429 -> AiException.Kind.RateLimit
+                        // OpenAI meldet leeres Guthaben ebenfalls als 429, nur der Fehlercode unterscheidet es.
+                        429 -> if (response.body.string().contains("insufficient_quota")) AiException.Kind.Billing else AiException.Kind.RateLimit
                         else -> AiException.Kind.Other
                     })
                     val source = response.body.source()
@@ -87,7 +88,7 @@ internal fun openAiRequest(model: String, request: AiRequest): JSONObject {
     }
     if (request.webSearch) tools.put(JSONObject().put("type", "web_search"))
     return JSONObject().put("model", model).put("instructions", listOfNotNull(request.system, request.catalog).joinToString("\n\n"))
-        .put("input", input).put("tools", tools).put("stream", true).put("store", false).put("max_output_tokens", 3000).put("reasoning", JSONObject().put("effort", "low"))
+        .put("input", input).put("tools", tools).put("stream", true).put("store", false).put("prompt_cache_key", "heimdash").put("max_output_tokens", 3000).put("reasoning", JSONObject().put("effort", "low"))
 }
 
 internal fun openAiResultEvents(response: JSONObject): List<AiEvent> = buildList {

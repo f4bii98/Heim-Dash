@@ -69,6 +69,18 @@ enum class OpenAiVoice(val id: String, val label: String) {
     Nova("nova", "Nova · hell"),
 }
 
+/** Sprechtempo für alle Stimmen; [charsPerSecond] schätzt, wie schnell der Text dabei vorankommt. */
+enum class SpeechTempo(val label: String, val factor: Float) {
+    Calm("Ruhig", 1.0f),
+    Normal("Normal", 1.15f),
+    Brisk("Flott", 1.3f),
+    Fast("Schnell", 1.5f),
+    ;
+
+    /** Gemessen: OpenAI und Piper sprechen bei 1,0 etwa 13,5 Zeichen pro Sekunde. */
+    val charsPerSecond get() = 13.5 * factor
+}
+
 /** Wer spricht. */
 enum class VoiceEngine(val label: String) {
     /** Androids Sprachausgabe mit deutscher Offline-Stimme. */
@@ -84,18 +96,21 @@ data class TtsSettings(
     val engine: VoiceEngine = VoiceEngine.HeimDash,
     val piper: PiperVoice = PiperVoice.ThorstenMedium,
     val openAi: OpenAiVoice = OpenAiVoice.Marin,
+    val tempo: SpeechTempo = SpeechTempo.Brisk,
 ) {
     /** Schreibt als Text-Paare; so bleibt das unabhängig von SharedPreferences testbar. */
     fun save(put: (key: String, value: String) -> Unit) {
         put(KeyEngine, engine.name)
         put(KeyPiper, piper.name)
         put(KeyOpenAi, openAi.name)
+        put(KeyTempo, tempo.name)
     }
 
     companion object {
         private const val KeyEngine = "tts_engine"
         private const val KeyPiper = "tts_piper"
         private const val KeyOpenAi = "tts_openai"
+        private const val KeyTempo = "tts_tempo"
 
         /** Unbekannte Werte fallen auf den Standard zurück. */
         fun load(get: (key: String) -> String?): TtsSettings {
@@ -104,6 +119,7 @@ data class TtsSettings(
                 engine = get(KeyEngine)?.let { name -> VoiceEngine.entries.firstOrNull { it.name == name } } ?: default.engine,
                 piper = get(KeyPiper)?.let { name -> PiperVoice.entries.firstOrNull { it.name == name } } ?: default.piper,
                 openAi = get(KeyOpenAi)?.let { name -> OpenAiVoice.entries.firstOrNull { it.name == name } } ?: default.openAi,
+                tempo = get(KeyTempo)?.let { name -> SpeechTempo.entries.firstOrNull { it.name == name } } ?: default.tempo,
             )
         }
     }

@@ -9,6 +9,7 @@ import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import de.heimdash.assistant.tts.NaturalVoice
+import de.heimdash.assistant.tts.SpeechTempo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -58,6 +59,23 @@ interface VoiceOutput {
     suspend fun respond(cue: Cue, text: String)
     /** Weitere Sätze einer Antwort, die mit [respond] begonnen hat: ohne Ton, nur wenn gesprochen wird. */
     suspend fun continueAnswer(text: String) = Unit
+    /** Satz einer Antwort, der bald gesprochen wird: die Stimme darf ihn schon vorbereiten. */
+    fun prepareAnswer(text: String) = Unit
+
+    /**
+     * Ein Satz einer KI-Antwort, der erste wie [respond] mit [Cue.Answer], die weiteren wie [continueAnswer].
+     * [started] kommt, sobald er hörbar beginnt; ohne Sprache gleich danach.
+     */
+    suspend fun speakAnswer(text: String, first: Boolean, started: () -> Unit) {
+        if (first) respond(Cue.Answer, text) else continueAnswer(text)
+        started()
+    }
+
+    /** Ob KI-Antworten vorgelesen werden; dann läuft der Text in der Anzeige mit der Stimme mit. */
+    fun speaksAnswers(): Boolean = false
+
+    /** Wie schnell die Stimme ungefähr vorankommt, in Zeichen pro Sekunde. */
+    val charsPerSecond: Double get() = 15.0
     /** Ausgabe sofort beenden, Musik wieder laut. */
     fun end()
 
@@ -99,6 +117,8 @@ class AndroidVoiceOutput(
     natural: ((AudioAttributes) -> NaturalVoice)? = null,
     /** Sobald Androids Sprachausgabe hörbar beginnt; die natürliche Stimme meldet das selbst. */
     private val onAudioStart: () -> Unit = {},
+    /** Sprechtempo für alle Stimmen. */
+    private val tempo: () -> SpeechTempo = { SpeechTempo.Normal },
 ) : VoiceOutput {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val attributes = AudioAttributes.Builder()
@@ -118,10 +138,11 @@ class AndroidVoiceOutput(
     private val natural = natural?.invoke(attributes)
 
     /** Spricht mit der natürlichen Stimme, sonst mit Android; `false`, wenn es keine Stimme gibt. */
-    private suspend fun say(text: String): Boolean {
-        if (natural?.speak(text) == true) return true
+    private suspend fun say(text: String, started: () -> Unit = {}): Boolean {
+        if (natural?.speak(text, started) == true) return true
         if (!useGermanVoice()) return false
-        speak(text)
+        tts.setSpeechRate(tempo().factor)
+        speak(text, started)
         return true
     }
 
@@ -165,6 +186,7 @@ class AndroidVoiceOutput(
     }
 
     override suspend fun beginQuietly() {
+        natural?.warmUp()
         if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
@@ -176,6 +198,21 @@ class AndroidVoiceOutput(
 
     override suspend fun continueAnswer(text: String) {
         if (Reaction.of(mode(), Cue.Answer).speak) say(spokenText(text))
+    }
+
+    override suspend fun speakAnswer(text: String, first: Boolean, started: () -> Unit) {
+        val reaction = Reaction.of(mode(), Cue.Answer)
+        if (first) reaction.earcon?.let { play(it) }
+        if (reaction.speak && !say(spokenText(text), started) && first) play(Earcon.Done)
+        started()
+    }
+
+    override fun speaksAnswers() = Reaction.of(mode(), Cue.Answer).speak
+
+    override val charsPerSecond get() = tempo().charsPerSecond
+
+    override fun prepareAnswer(text: String) {
+        if (Reaction.of(mode(), Cue.Answer).speak) natural?.prepare(spokenText(text))
     }
 
     override fun end() {
@@ -214,10 +251,10 @@ class AndroidVoiceOutput(
         }
     }
 
-    private suspend fun speak(text: String) = suspendCancellableCoroutine { cont ->
+    private suspend fun speak(text: String, started: () -> Unit = {}) = suspendCancellableCoroutine { cont ->
         val id = "heimdash-${System.nanoTime()}"
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) { if (utteranceId == id) onAudioStart() }
+            override fun onStart(utteranceId: String?) { if (utteranceId == id) { onAudioStart(); started() } }
             override fun onDone(utteranceId: String?) { if (utteranceId == id && cont.isActive) cont.resume(Unit) }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) { if (utteranceId == id && cont.isActive) cont.resume(Unit) }

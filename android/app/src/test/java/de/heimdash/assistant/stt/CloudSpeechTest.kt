@@ -1,6 +1,7 @@
 package de.heimdash.assistant.stt
 
 import de.heimdash.assistant.Hearing
+import de.heimdash.assistant.HearingError
 import de.heimdash.assistant.SpeechAvailability
 import de.heimdash.assistant.SpeechToText
 import kotlinx.coroutines.flow.flowOf
@@ -18,6 +19,14 @@ class CloudSpeechTest {
         assertEquals("gpt-live-transcribe", input.getJSONObject("transcription").getString("model"))
         assertEquals("de", input.getJSONObject("transcription").getJSONArray("languages").getString(0))
         assertTrue(input.isNull("turn_detection"))
+    }
+
+    @Test fun emptyCreditAndRejectedKeyGetTheirOwnError() {
+        fun error(type: String, code: String) = JSONObject().put("type", "error").put("error", JSONObject().put("type", type).put("code", code))
+        assertEquals(HearingError.CloudQuota, cloudError(error("insufficient_quota", "credit_balance_exhausted")))
+        assertEquals(HearingError.CloudKeyRejected, cloudError(error("invalid_request_error", "invalid_api_key")))
+        assertEquals(HearingError.CloudFailed, cloudError(error("server_error", "")))
+        assertEquals(HearingError.CloudFailed, cloudError(JSONObject().put("type", "conversation.item.input_audio_transcription.failed")))
     }
 
     @Test fun transcriptDeltasFromAnotherTurnAreNotMixed() {

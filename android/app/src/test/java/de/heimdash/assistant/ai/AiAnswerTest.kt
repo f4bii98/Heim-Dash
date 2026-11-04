@@ -108,6 +108,38 @@ class AiAnswerTest {
         assertTrue(question.text.contains("Flix"))
     }
 
+    @Test fun spokenAnswerTextFollowsTheVoice() = runBlocking {
+        val seen = mutableListOf<String>()
+        val output = object : VoiceOutput {
+            override suspend fun beginListening() = Unit
+            override suspend fun respond(cue: Cue, text: String) = Unit
+            override fun end() = Unit
+            override fun speaksAnswers() = true
+            override val charsPerSecond get() = 10_000.0
+            override suspend fun speakAnswer(text: String, first: Boolean, started: () -> Unit) {
+                delay(100)
+                started()
+                delay(100)
+            }
+        }
+        val c = AssistantCoordinator(
+            HomeState(), Said("wie hoch ist der everest"), this, output = output,
+            ai = { AiAssistant(FakeProvider(listOf("Er ist sehr hoch. ", "Und sehr kalt dort oben."))) },
+        )
+        c.start(true)
+        withTimeout(3_000) {
+            while (c.active) {
+                (c.state as? AssistantState.Answer)?.let { if (!it.finished) seen += it.text }
+                delay(5)
+            }
+        }
+        // Erst sichtbar, wenn hörbar; der zweite Satz nicht, bevor der erste gesprochen ist.
+        assertTrue(seen.isNotEmpty())
+        assertTrue(seen.first().startsWith("Er"))
+        assertFalse(seen.first().contains("kalt"))
+        assertEquals("Er ist sehr hoch. Und sehr kalt dort oben.", (c.state as AssistantState.Answer).text)
+    }
+
     @Test fun localCommandsNeverReachTheAi() {
         val provider = FakeProvider(listOf("Sollte nicht kommen."))
         val c = ask("Licht aus", provider)

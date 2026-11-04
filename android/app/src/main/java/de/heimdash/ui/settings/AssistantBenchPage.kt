@@ -127,6 +127,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
                     context, mode = { FeedbackMode.Speech }, voiceName = { VoicePrefs.voice(context) }, startTone = { false },
                     natural = { attributes -> NaturalVoice({ VoicePrefs.tts(context) }, piper, OpenAiTts { AiPrefs.openAiKey(context) }, attributes, onAudio) },
                     onAudioStart = onAudio,
+                    tempo = { VoicePrefs.tts(context).tempo },
                 )
             },
         )

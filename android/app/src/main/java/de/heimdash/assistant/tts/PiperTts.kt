@@ -81,7 +81,7 @@ class PiperTts(val store: ModelStore<PiperVoice>, private val voice: () -> Piper
      * Spricht [text] über [player]. `false`, wenn die Stimme fehlt oder nicht lädt; dann spricht jemand anderes.
      * Abbrechen hält auch die Erzeugung an (nach dem laufenden Satz).
      */
-    internal suspend fun speak(text: String, player: PcmPlayer): Boolean {
+    internal suspend fun speak(text: String, player: PcmPlayer, tempo: Float = 1f, started: () -> Unit = {}): Boolean {
         if (!ready()) return false
         val tts = try {
             engine(voice())
@@ -97,7 +97,7 @@ class PiperTts(val store: ModelStore<PiperVoice>, private val voice: () -> Piper
                 try {
                     generating.withLock {
                         var first = true
-                        tts.generateWithCallback(text, sid = 0, speed = Speed) { samples ->
+                        tts.generateWithCallback(text, sid = 0, speed = Speed * tempo) { samples ->
                             if (first) Log.d(Tag, "Erster Satz nach ${SystemClock.uptimeMillis() - start} ms")
                             first = false
                             chunks.trySend(samples.copyOf())
@@ -109,7 +109,7 @@ class PiperTts(val store: ModelStore<PiperVoice>, private val voice: () -> Piper
                 }
             }
             try {
-                player.play(tts.sampleRate(), float = true) { write ->
+                player.play(tts.sampleRate(), float = true, started) { write ->
                     for (chunk in chunks) write(chunk, chunk.size)
                 }
             } finally {

@@ -21,7 +21,7 @@ internal class PcmPlayer(
     @Volatile private var current: AudioTrack? = null
 
     /** Ein Strom mit Abtastrate [rate]; [produce] reicht die Stücke an `write` weiter (Float −1..1 oder 16 Bit). */
-    suspend fun play(rate: Int, float: Boolean, produce: suspend (write: suspend (Any, Int) -> Unit) -> Unit) = withContext(Dispatchers.IO) {
+    suspend fun play(rate: Int, float: Boolean, started: () -> Unit = {}, produce: suspend (write: suspend (Any, Int) -> Unit) -> Unit) = withContext(Dispatchers.IO) {
         val encoding = if (float) AudioFormat.ENCODING_PCM_FLOAT else AudioFormat.ENCODING_PCM_16BIT
         val minBuffer = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, encoding)
         val track = AudioTrack.Builder()
@@ -41,7 +41,7 @@ internal class PcmPlayer(
                     is FloatArray -> track.write(chunk, 0, count, AudioTrack.WRITE_BLOCKING)
                     is ShortArray -> track.write(chunk, 0, count, AudioTrack.WRITE_BLOCKING)
                 }
-                if (frames == 0L && count > 0) onStart()
+                if (frames == 0L && count > 0) { onStart(); started() }
                 frames += count
             }
             // Warten, bis das letzte Stück aus dem Lautsprecher ist.

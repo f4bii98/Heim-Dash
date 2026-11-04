@@ -183,6 +183,8 @@ class AssistantCoordinator(
                         HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
                         HearingError.CloudKeyMissing -> AssistantState.Failed(null, "Der OpenAI-Schlüssel fehlt")
                         HearingError.CloudFailed -> AssistantState.Failed(null, "Cloud-Erkennung nicht verfügbar. Internet und OpenAI-Schlüssel prüfen")
+                        HearingError.CloudQuota -> AssistantState.Failed(null, "Beim OpenAI-Konto ist das Guthaben aufgebraucht")
+                        HearingError.CloudKeyRejected -> AssistantState.Failed(null, "OpenAI hat den Schlüssel abgelehnt. Bitte in den Spracheinstellungen prüfen")
                         HearingError.HomeAssistantFailed -> AssistantState.Failed(null, "Die Spracherkennung in Home Assistant hat nicht geantwortet")
                         HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
                     }
@@ -387,15 +389,9 @@ class AssistantCoordinator(
     private suspend fun ask(transcript: String, assistant: AiAssistant) = coroutineScope {
         state = AssistantState.Working(transcript)
         val sentences = Channel<String>(Channel.UNLIMITED)
-        val speaker = launch {
-            var first = true
-            for (sentence in sentences) {
-                boundedSpeech {
-                    if (first) output.respond(Cue.Answer, sentence) else output.continueAnswer(sentence)
-                }
-                first = false
-            }
-        }
+        // Wird vorgelesen, erscheint der Text erst, während er gesprochen wird, statt der Stimme weit voraus.
+        val synced = output.speaksAnswers()
+        var spoken = ""
         val chunker = SentenceChunker()
         val history = mutableListOf<AiTurn>(assistant.question(transcript))
         val actions = mutableListOf<String>()
@@ -406,7 +402,33 @@ class AssistantCoordinator(
         var question: ToolOutcome.Ask? = null
         var rounds = 0
         val completedTools = mutableMapOf<String, AiToolResult>()
-        fun show() { state = AssistantState.Answer(transcript, text.trim(), actions = actions.toList(), sources = sources.toList()) }
+        fun show() {
+            val shown = (if (synced) spoken else text).trim()
+            // Bis der erste Satz hörbar ist, bleibt die Arbeitsanzeige stehen.
+            if (shown.isEmpty() && actions.isEmpty() && sources.isEmpty()) return
+            state = AssistantState.Answer(transcript, shown, actions = actions.toList(), sources = sources.toList())
+        }
+        val speaker = launch {
+            var first = true
+            for (sentence in sentences) {
+                val before = spoken
+                val audible = CompletableDeferred<Unit>()
+                val reveal = if (synced) launch {
+                    audible.await()
+                    revealWords(sentence, output.charsPerSecond) { part ->
+                        spoken = joinSentences(before, part)
+                        show()
+                    }
+                } else null
+                boundedSpeech { output.speakAnswer(sentence, first) { audible.complete(Unit) } }
+                reveal?.cancel()
+                if (synced) {
+                    spoken = joinSentences(before, sentence)
+                    show()
+                }
+                first = false
+            }
+        }
 
         while (true) {
             // Zwischen den Runden ein Leerzeichen, sonst kleben „Moment.“ und die Antwort aneinander.
@@ -417,9 +439,9 @@ class AssistantCoordinator(
             }) { delta ->
                 text += delta
                 show()
-                chunker.add(delta).forEach { sentences.send(it) }
+                chunker.add(delta).forEach { output.prepareAnswer(it); sentences.send(it) }
             }
-            chunker.rest()?.let { sentences.send(it) }
+            chunker.rest()?.let { output.prepareAnswer(it); sentences.send(it) }
             round.usage?.let(assistant.onUsage)
             if (round.failure != null) {
                 failure = round.failure
@@ -493,8 +515,9 @@ class AssistantCoordinator(
             }
             else -> {
                 val cut = failure != null || stop == AiStop.Truncated
+                if (synced) speaker.join()
                 state = AssistantState.Answer(transcript, text.trim() + if (cut) " …" else "", finished = true, actions = actions.toList(), sources = sources.toList())
-                speaker.join()
+                if (!synced) speaker.join()
             }
         }
         Unit
@@ -585,3 +608,17 @@ internal fun requiresExtendedTools(text: String): Boolean =
         word in setOf("wecker", "weck", "wecke", "wecken", "musik", "lautstaerke", "lauter", "leiser", "kalender", "termin", "termine", "heizung", "heizen", "thermostat") ||
             word.startsWith("erinner") || word.startsWith("rolllad") || word.startsWith("rolla") || word.startsWith("jalous")
     }
+
+private fun joinSentences(before: String, next: String) = if (before.isEmpty()) next else "$before $next"
+
+/** Zeigt [sentence] Wort für Wort ungefähr im Sprechtempo; ganz grob, das Satzende holt den Rest ohnehin nach. */
+internal suspend fun revealWords(sentence: String, charsPerSecond: Double, show: (String) -> Unit) {
+    val words = sentence.split(' ').filter { it.isNotEmpty() }
+    val shown = StringBuilder()
+    for (word in words) {
+        if (shown.isNotEmpty()) shown.append(' ')
+        shown.append(word)
+        show(shown.toString())
+        delay(((word.length + 1) * 1_000 / charsPerSecond).toLong())
+    }
+}

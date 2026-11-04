@@ -18,14 +18,29 @@ class NaturalVoice(
     private val player = PcmPlayer(attributes, onAudioStart)
 
     /** `true`, wenn gesprochen wurde. */
-    suspend fun speak(text: String): Boolean {
+    suspend fun speak(text: String, started: () -> Unit = {}): Boolean {
         val s = settings()
+        val tempo = s.tempo.factor
         return when (s.engine) {
             VoiceEngine.Android -> false
-            VoiceEngine.HeimDash -> piper.speak(text, player)
-            VoiceEngine.OpenAi -> openAi.speak(text, s.openAi, player) || piper.speak(text, player)
+            VoiceEngine.HeimDash -> piper.speak(text, player, tempo, started)
+            VoiceEngine.OpenAi -> openAi.speak(text, s.openAi, player, tempo, started) || piper.speak(text, player, tempo, started)
         }
     }
 
-    fun stop() = player.stop()
+    /** Beim Zuhören: die Verbindung zur Cloud-Stimme schon aufbauen. */
+    fun warmUp() {
+        if (settings().engine == VoiceEngine.OpenAi) openAi.warmUp()
+    }
+
+    /** Nächsten Satz schon erzeugen lassen, solange der vorige spricht; nur die Cloud-Stimme braucht das. */
+    fun prepare(text: String) {
+        val s = settings()
+        if (s.engine == VoiceEngine.OpenAi) openAi.prepare(text, s.openAi, s.tempo.factor)
+    }
+
+    fun stop() {
+        openAi.cancelPrepared()
+        player.stop()
+    }
 }

@@ -568,6 +568,8 @@ internal fun hearingText(error: HearingError) = when (error) {
     HearingError.Busy -> "Mikrofon belegt"
     HearingError.CloudKeyMissing -> "OpenAI-Schlüssel fehlt"
     HearingError.CloudFailed -> "Cloud-Erkennung fehlgeschlagen"
+    HearingError.CloudQuota -> "OpenAI-Guthaben aufgebraucht"
+    HearingError.CloudKeyRejected -> "OpenAI-Schlüssel abgelehnt"
     HearingError.HomeAssistantFailed -> "Home Assistant fehlgeschlagen"
     HearingError.Other -> "Fehler bei der Erkennung"
 }

@@ -308,6 +308,7 @@ private fun HeimDashContent(homePresses: Int) {
                 natural = { attributes ->
                     NaturalVoice({ VoicePrefs.tts(appContext) }, PiperTts.of(appContext), OpenAiTts { AiPrefs.openAiKey(appContext) }, attributes)
                 },
+                tempo = { VoicePrefs.tts(appContext).tempo },
             ),
             identify = { PersonIdentity.resolve(appContext) },
             onExecuted = { command -> showBehindVoice(command.shownApp()) },

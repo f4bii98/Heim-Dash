@@ -49,6 +49,10 @@ enum class HearingError {
     Other,
     CloudKeyMissing,
     CloudFailed,
+    /** OpenAI-Konto ohne Guthaben. */
+    CloudQuota,
+    /** OpenAI hat den Schlüssel abgelehnt. */
+    CloudKeyRejected,
     /** Home Assistant nicht verbunden oder die Pipeline lieferte einen Fehler. */
     HomeAssistantFailed,
 }

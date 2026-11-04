@@ -70,7 +70,7 @@ class OpenAiSpeechToText(private val key: () -> String?) : SpeechToText {
                             close()
                         }
                         "error", "conversation.item.input_audio_transcription.failed" -> {
-                            trySend(Hearing.Error(HearingError.CloudFailed))
+                            trySend(Hearing.Error(cloudError(event)))
                             close()
                         }
                     }
@@ -80,7 +80,7 @@ class OpenAiSpeechToText(private val key: () -> String?) : SpeechToText {
                 }
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                trySend(Hearing.Error(HearingError.CloudFailed))
+                trySend(Hearing.Error(when (response?.code) { 401, 403 -> HearingError.CloudKeyRejected else -> HearingError.CloudFailed }))
                 close()
             }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -185,6 +185,17 @@ internal fun cloudTranscriptionConfig() = JSONObject().put("type", "session.upda
         .put("transcription", JSONObject().put("model", "gpt-live-transcribe").put("languages", JSONArray().put("de"))
             .put("prompt", "Sprachbefehle für HeimDash. Aktivierungswort: Hey Jarvis.").put("delay", "low"))
         .put("turn_detection", JSONObject.NULL))))
+
+/** Fehler-Ereignis von OpenAI: leeres Guthaben und abgelehnter Schlüssel bekommen eine eigene Meldung. */
+internal fun cloudError(event: JSONObject): HearingError {
+    val error = event.optJSONObject("error") ?: return HearingError.CloudFailed
+    val codes = setOf(error.optString("code"), error.optString("type"))
+    return when {
+        codes.any { it == "insufficient_quota" || it == "credit_balance_exhausted" || it == "billing_hard_limit_reached" } -> HearingError.CloudQuota
+        codes.any { it == "invalid_api_key" || it == "authentication_error" } -> HearingError.CloudKeyRejected
+        else -> HearingError.CloudFailed
+    }
+}
 
 /** Eine Sitzung enthält genau einen Audioturn; Deltas anderer Items werden nicht vermischt. */
 internal class CloudTranscript {

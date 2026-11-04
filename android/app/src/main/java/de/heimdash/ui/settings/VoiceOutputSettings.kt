@@ -16,6 +16,7 @@ import de.heimdash.assistant.stt.SherpaSpeechToText
 import de.heimdash.assistant.tts.OpenAiVoice
 import de.heimdash.assistant.tts.PiperTts
 import de.heimdash.assistant.tts.PiperVoice
+import de.heimdash.assistant.tts.SpeechTempo
 import de.heimdash.assistant.tts.TtsSettings
 import de.heimdash.assistant.tts.VoiceEngine
 import kotlinx.coroutines.launch
@@ -56,6 +57,14 @@ internal fun VoiceOutputSettings(assistant: AssistantCoordinator, androidVoices:
             })
             VoiceEngine.Android -> AndroidVoiceRows(androidVoices, onChosen = ::preview)
         }
+        RowDivider()
+        val tempos = SpeechTempo.entries
+        SegmentedRow("Tempo", tempos.map { it.label }, tempos.indexOf(tts.tempo), onSelect = {
+            if (tempos[it] != tts.tempo) {
+                update(tts.copy(tempo = tempos[it]))
+                preview()
+            }
+        })
         RowDivider()
         ActionRow("Hörprobe", onClick = ::preview)
     }
