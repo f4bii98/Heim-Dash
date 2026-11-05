@@ -96,6 +96,8 @@ data class Recipe(
     val cookedCount: Int = 0,
     /** In „Meine Rezepte“ gespeichert. */
     val saved: Boolean = false,
+    /** Mit Herz markiert; steht in „Favoriten“ oben. */
+    val favorite: Boolean = false,
 ) {
     /** Summe der Handgriffe, ohne Wartezeiten. */
     val activeMinutes: Int get() = steps.sumOf { it.handsMinutes }
@@ -105,6 +107,24 @@ data class Recipe(
 
     fun ingredient(id: String) = ingredients.firstOrNull { it.id == id }
     fun step(id: String) = steps.firstOrNull { it.id == id }
+
+    /** Nächste freie Zutaten-ID, z. B. „i12“. */
+    fun nextIngredientId(): String = "i" + ((ingredients.mapNotNull { it.id.removePrefix("i").toIntOrNull() }.maxOrNull() ?: 0) + 1)
+
+    /** Nächste freie Schritt-ID, z. B. „s9“. */
+    fun nextStepId(): String = "s" + ((steps.mapNotNull { it.id.removePrefix("s").toIntOrNull() }.maxOrNull() ?: 0) + 1)
+
+    /** Ohne Zutat: auch aus allen Schritten entfernt. */
+    fun withoutIngredient(id: String): Recipe =
+        copy(ingredients = ingredients.filter { it.id != id }, steps = steps.map { s -> s.copy(ingredients = s.ingredients - id) })
+
+    /** Ohne Schritt; wer auf ihn gewartet hat, wartet nun auf seine Vorgänger. */
+    fun withoutStep(id: String): Recipe {
+        val gone = step(id) ?: return this
+        return copy(steps = steps.filter { it.id != id }.map { s ->
+            if (id in s.after) s.copy(after = (s.after - id + gone.after).distinct()) else s
+        })
+    }
 
     /** Geräte, die das Rezept braucht. */
     val resources: List<Resource> get() = steps.mapNotNull { it.resource }.distinct().sortedBy { it.ordinal }

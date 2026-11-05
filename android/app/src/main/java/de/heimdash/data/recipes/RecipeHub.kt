@@ -25,7 +25,7 @@ enum class RecipeScreen { Library, Ideas, Compare, Detail, Cooking, Finish, Pant
 
 data class RecipePrefs(
     val servings: Int = 2,
-    val imageMode: ImageMode = ImageMode.Chosen,
+    val imageMode: ImageMode = ImageMode.All,
     /** Freitext für die KI: „keine Pilze, unter der Woche vegetarisch“. */
     val likes: String = "",
 )
@@ -36,6 +36,13 @@ data class RecipePrefs(
  */
 object RecipeHub {
     val saved = mutableStateListOf<Recipe>()
+    /** Was wann gekocht wurde, neueste zuerst. */
+    val history = mutableStateListOf<CookLog>()
+    /** Zwischenfragen zum offenen bzw. laufenden Rezept; beginnt mit jedem Rezept neu. */
+    val qa = mutableStateListOf<RecipeQa>()
+    private var qaFor: String? = null
+    /** Die Rezepte-App ist gerade zu sehen; nur dann landen Antworten der KI in [qa]. */
+    var visible by mutableStateOf(false)
     val pantry = mutableStateListOf<PantryItem>()
     val ideas = mutableStateListOf<IdeaCard>()
     /** Rückfrage der KI über dem Moodboard. */
@@ -64,8 +71,14 @@ object RecipeHub {
     /** Kurzer Hinweis unten in der App („Auf die Einkaufsliste gesetzt“). */
     var notice by mutableStateOf<String?>(null)
 
-    /** Fragt die KI wie per Sprache; gesetzt von der Oberfläche. */
+    /** Fragt die KI wie per Sprache, mit Sprachblase; gesetzt von der Oberfläche. */
     var ask: (String) -> Unit = {}
+    /** Fragt die KI ohne Sprachblase; die Antwort steht dann im Rezept (siehe [askAbout]). */
+    var askQuiet: (String) -> Unit = {}
+    /** Öffnet die Spracheingabe, wie das Herunterziehen der Sprachblase. */
+    var listen: () -> Unit = {}
+    /** Nach „Frage stellen“: Die nächste Antwort gehört ins Rezept, auch wenn sie lokal kam („Wie viel Mehl?“). */
+    private var voiceQuestion = false
     /** Öffnet die Rezepte-App, etwa wenn die KI ein Rezept zeigt. */
     var open: () -> Unit = {}
     var vision: VisionReader? = null
@@ -89,11 +102,14 @@ object RecipeHub {
         } else {
             saved.addAll(data.optJSONArray("saved").objects().mapNotNull { runCatching { RecipeCodec.decode(it) }.getOrNull() })
             pantry.addAll(ReceiptCodec.decode(data.optJSONArray("pantry")))
+            history.addAll(CookLogCodec.decode(data.optJSONArray("history")))
             session = data.optJSONObject("session")?.let(CookingSessionCodec::decode)
             data.optJSONObject("prefs")?.let { p ->
+                // Bis Version 2 war „nur gewählte Rezepte“ voreingestellt; Bilder sollen aber überall da sein.
+                val mode = runCatching { ImageMode.valueOf(p.optString("imageMode")) }.getOrDefault(ImageMode.All)
                 prefs = RecipePrefs(
                     p.optInt("servings", 2).coerceIn(1, 12),
-                    runCatching { ImageMode.valueOf(p.optString("imageMode")) }.getOrDefault(ImageMode.Chosen),
+                    if (p.optInt("version", 1) < 2 && mode == ImageMode.Chosen) ImageMode.All else mode,
                     p.optString("likes"),
                 )
             }
@@ -121,6 +137,31 @@ object RecipeHub {
         saved.removeAll { it.id == id }
         if (shown?.id == id) shown = shown?.copy(saved = false)
         persist()
+    }
+
+    fun toggleFavorite(recipe: Recipe) {
+        val next = (recipe(recipe.id) ?: recipe).copy(favorite = !recipe.favorite)
+        save(next)
+        notice = if (next.favorite) "Zu den Favoriten" else "Aus den Favoriten entfernt"
+    }
+
+    /**
+     * Rezept geändert (von Hand oder per KI). Läuft es gerade, übernimmt der Kochmodus die Änderung; gespeicherte
+     * Rezepte werden mitgespeichert, wenn [keep] gilt.
+     */
+    fun edit(next: Recipe, keep: Boolean = next.saved) {
+        val stored = if (keep) save(next) else next
+        if (shown?.id == next.id) shown = stored
+        session?.takeIf { it.recipe.id == next.id }?.let { update(it.withRecipe(stored)) }
+    }
+
+    /** Alle Kochtage eines Rezepts, neueste zuerst. */
+    fun cooked(recipeId: String): List<CookLog> = history.filter { it.recipeId == recipeId }.sortedByDescending { it.date }
+
+    /** Rezept aus dem Verlauf öffnen: gespeichert, sonst die Kopie von damals. */
+    fun openLog(log: CookLog) {
+        val r = recipe(log.recipeId) ?: log.recipe ?: return run { notice = "Dieses Rezept ist nicht mehr vorhanden" }
+        showRecipe(r, log.servings)
     }
 
     fun updatePrefs(next: RecipePrefs) {
@@ -170,6 +211,7 @@ object RecipeHub {
     }
 
     fun showRecipe(recipe: Recipe, servings: Int? = null) {
+        resetQa(recipe.id)
         shown = recipe
         shownServings = servings ?: if (recipe.saved) prefs.servings else recipe.servings
         loadingIdea = null
@@ -185,6 +227,7 @@ object RecipeHub {
     // region Kochen
 
     fun startCooking(recipe: Recipe, servings: Int, now: Instant = Instant.now()) {
+        resetQa(recipe.id)
         session = CookingSession(recipe, servings.coerceIn(1, 20), now)
         screen = RecipeScreen.Cooking
         persist()
@@ -223,6 +266,38 @@ object RecipeHub {
     fun remind(after: Duration, title: String) {
         timers?.start(after, "Kochen: $title".take(40), de.heimdash.data.TimerKind.Reminder)
     }
+
+    /**
+     * Wozu gehört ein Timer? Erst über den laufenden Kochvorgang (Schritt mit diesem Timer-Namen), sonst nach
+     * Stichwörtern im Namen. `null`, wenn nichts passt.
+     */
+    fun timerKind(name: String?): TimerKind? {
+        val n = name?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+        session?.recipe?.steps?.firstOrNull { it.timer?.name?.lowercase() == n }?.let { step ->
+            when (step.resource) {
+                Resource.Oven -> return TimerKind.Oven
+                Resource.Fridge -> return TimerKind.Cold
+                Resource.Stove -> return if (PotWords.any { it in n } || PotWords.any { it in step.text.lowercase() }) TimerKind.Pot else TimerKind.Stove
+                null -> if (step.attention == Attention.Passive) return TimerKind.Rest
+            }
+        }
+        return when {
+            OvenWords.any { it in n } -> TimerKind.Oven
+            ColdWords.any { it in n } -> TimerKind.Cold
+            PotWords.any { it in n } -> TimerKind.Pot
+            PanWords.any { it in n } -> TimerKind.Stove
+            RestWords.any { it in n } -> TimerKind.Rest
+            else -> null
+        }
+    }
+
+    enum class TimerKind { Oven, Stove, Pot, Cold, Rest }
+
+    private val OvenWords = listOf("ofen", "back", "pizza", "auflauf", "blech", "kuchen", "brot", "gratin", "vorheiz", "lasagne", "grill")
+    private val PotWords = listOf("nudel", "spaghetti", "pasta", "reis", "kartoffel", "wasser", "suppe", "curry", "eier", "köchel", "koch", "brühe", "soße", "sauce", "linsen", "gnocchi")
+    private val PanWords = listOf("pfanne", "brat", "anbrat", "zwiebel", "steak", "herd", "röst")
+    private val ColdWords = listOf("kühl", "kalt", "gefrier", "frost")
+    private val RestWords = listOf("ruhe", "teig", "zieh", "marin", "quell", "geh")
 
     /** Restzeit eines Rezept-Timers, falls er läuft. */
     fun timerLeft(name: String, now: Instant = Instant.now()): Duration? =
@@ -272,6 +347,9 @@ object RecipeHub {
             cookedCount = r.cookedCount + 1,
         )
         if (keep || recipe(r.id) != null) save(updated)
+        val stored = recipe(r.id)
+        history.add(0, CookLog(newId("c"), r.id, r.title, today, s.servings, rating, photo ?: updated.imageFile, recipe = if (stored == null) updated else null))
+        persist()
         if (usePantry) {
             val used = r.ingredients.map { it.name }
             pantry.removeAll { item -> used.any { Pantry.matches(item.name, it) } }
@@ -280,6 +358,55 @@ object RecipeHub {
         finished = null
         shown = if (keep || recipe(r.id) != null) recipe(r.id) else null
         screen = RecipeScreen.Library
+    }
+
+    // endregion
+
+    // region Zwischenfragen
+
+    private fun resetQa(recipeId: String) {
+        if (qaFor != recipeId) qa.clear()
+        qaFor = recipeId
+    }
+
+    /** Frage zum Rezept, getippt oder als Vorschlag angetippt; die Antwort erscheint im Rezept und wird vorgelesen. */
+    fun askAbout(question: String) {
+        val q = question.trim().takeIf { it.isNotEmpty() } ?: return
+        closeOpenQa()
+        qa.add(RecipeQa(System.nanoTime(), q))
+        askQuiet(q)
+    }
+
+    /** Knopf „Frage stellen“: Sprachblase öffnen, zuhören; die Antwort landet im Rezept. */
+    fun askByVoice() {
+        closeOpenQa()
+        voiceQuestion = true
+        listen()
+    }
+
+    /**
+     * Stand der KI-Antwort, aus dem Assistenten gemeldet. Eine offene Frage bekommt die Antwort; ohne offene Frage
+     * entsteht ein neuer Eintrag, wenn die Antwort von der KI kommt ([fromAi]), etwa nach „Hey Jarvis, kann ich statt
+     * Butter Öl nehmen?“. Lokale Befehle wie „weiter“ landen nicht hier.
+     */
+    fun noteAnswer(transcript: String, text: String, finished: Boolean, failed: Boolean, fromAi: Boolean) {
+        if (!visible || screen != RecipeScreen.Cooking && screen != RecipeScreen.Detail) return
+        val i = qa.indexOfLast { !it.finished }
+        when {
+            i >= 0 -> qa[i] = qa[i].copy(answer = text, finished = finished, failed = failed)
+            (fromAi || voiceQuestion) && transcript.isNotBlank() && text.isNotBlank() -> {
+                val last = qa.lastOrNull()
+                if (last != null && last.question == transcript && last.answer.isNotEmpty() && text.startsWith(last.answer.take(20))) {
+                    qa[qa.lastIndex] = last.copy(answer = text, finished = finished, failed = failed)
+                } else qa.add(RecipeQa(System.nanoTime(), transcript, text, finished, failed))
+            }
+        }
+        if (finished) voiceQuestion = false
+        while (qa.size > 12) qa.removeAt(0)
+    }
+
+    private fun closeOpenQa() {
+        qa.indices.filter { !qa[it].finished }.forEach { qa[it] = qa[it].copy(finished = true, failed = qa[it].answer.isEmpty(), answer = qa[it].answer.ifEmpty { "Keine Antwort" }) }
     }
 
     // endregion
@@ -346,18 +473,46 @@ object RecipeHub {
         session?.let { s ->
             val cur = s.current(now)
             append("Kochmodus läuft: ${s.recipe.title}, ${s.servings} Portionen, ${s.doneCount()} von ${s.recipe.steps.size} Schritten erledigt")
-            cur?.let { append(", jetzt: „${it.text}“") }
+            cur?.let { step ->
+                append(", jetzt Schritt ${s.recipe.steps.indexOf(step) + 1}: „${step.text}“")
+                val need = step.ingredients.mapNotNull { s.recipe.ingredient(it)?.label(s.factor) }
+                if (need.isNotEmpty()) append(" (braucht ${need.joinToString(", ")})")
+            }
             s.running().forEach { st -> st.timer?.let { t -> timerLeft(t.name, now)?.let { left -> append(", Timer ${t.name} noch ${left.toMinutes()} min") } } }
             appendLine(", fertig um ${s.finishAt(now).atZone(ZoneId.systemDefault()).format(TimeFormat)}")
         }
+        if (visible) appendLine(
+            "Bildschirm: Rezepte-App, " + when (screen) {
+                RecipeScreen.Library -> "Seite „Meine Rezepte“"
+                RecipeScreen.Ideas -> "Seite „Ideen“ (Moodboard)"
+                RecipeScreen.Compare -> "Vergleich von Ideen"
+                RecipeScreen.Detail -> "Detailseite eines Rezepts"
+                RecipeScreen.Cooking -> "Kochmodus"
+                RecipeScreen.Finish -> "Abschluss nach dem Kochen (Bewertung)"
+                RecipeScreen.Pantry -> "Vorrat"
+            } + ". Fragen wie „wie lange noch?“, „was ist das?“ oder „kann ich das ersetzen?“ beziehen sich auf das, was dort zu sehen ist.",
+        )
         when (screen) {
             RecipeScreen.Ideas -> if (ideas.isNotEmpty()) appendLine("Moodboard zeigt: " + ideas.mapIndexed { i, c -> "${i + 1}. ${c.title}" }.joinToString("; ") +
                 (if (picked.isNotEmpty()) ". Vorgemerkt: " + ideas.withIndex().filter { it.value.id in picked }.joinToString(", ") { "${it.index + 1}" } else ""))
             RecipeScreen.Compare -> appendLine("Vergleich zeigt: " + compare.joinToString("; ") { it.title })
-            RecipeScreen.Detail -> shown?.let { appendLine("Rezept offen: ${it.title} [${it.id}], ${shownServings} Portionen" + if (it.saved) ", gespeichert" else ", noch nicht gespeichert") }
+            RecipeScreen.Detail -> shown?.let {
+                appendLine("Rezept offen: ${it.title} [${it.id}], ${shownServings} Portionen" + if (it.saved) ", gespeichert" else ", noch nicht gespeichert")
+                appendLine(recipeBrief(it, shownServings.toDouble() / it.servings.coerceAtLeast(1)))
+            }
+            RecipeScreen.Cooking -> session?.let { appendLine(recipeBrief(it.recipe, it.factor)) }
             else -> Unit
         }
     }.trim().ifEmpty { null }
+
+    /** Zutaten und Schritte kurz, damit die KI Zwischenfragen zum Rezept beantworten kann. */
+    private fun recipeBrief(r: Recipe, factor: Double): String = buildString {
+        append("Zutaten: ")
+        append(r.ingredients.joinToString("; ") { it.label(factor) })
+        append(". Schritte: ")
+        append(r.steps.mapIndexed { i, s -> "${i + 1}. ${s.text} (${s.minutes} min)" }.joinToString(" "))
+        r.notes?.let { append(" Notiz: $it") }
+    }
 
     private fun daysText(days: Long) = when {
         days < 0 -> "abgelaufen"
@@ -379,8 +534,9 @@ object RecipeHub {
         val json = JSONObject()
             .put("saved", JSONArray(saved.map(RecipeCodec::encode)))
             .put("pantry", ReceiptCodec.encode(pantry.toList()))
+            .put("history", CookLogCodec.encode(history.take(300)))
             .putOpt("session", session?.let(CookingSessionCodec::encode))
-            .put("prefs", JSONObject().put("servings", prefs.servings).put("imageMode", prefs.imageMode.name).put("likes", prefs.likes))
+            .put("prefs", JSONObject().put("version", 2).put("servings", prefs.servings).put("imageMode", prefs.imageMode.name).put("likes", prefs.likes))
             .toString()
         writer.execute {
             runCatching {

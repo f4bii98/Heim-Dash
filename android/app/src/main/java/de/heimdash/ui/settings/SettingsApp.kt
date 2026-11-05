@@ -338,49 +338,37 @@ private fun MusicSettings() {
         }
         MusicService.MusicAssistant, null -> Unit
     }
-    Section("Dienste") {
-        InsetGroup {
-            MusicService.entries.forEachIndexed { i, service ->
-                if (i > 0) GroupDivider(inset = 84.dp)
-                // Music Assistant verbindet sich über Home Assistant: kein Anmelden und Abmelden auf dem Tablet.
-                if (service == MusicService.MusicAssistant) MusicServiceRow(service, onConnect = { massHelp = true }) {
-                    if (!service.connected) PillButton(null, "So geht’s", onClick = { massHelp = true })
-                }
-                else MusicServiceRow(service, onConnect = { if (!service.connected) connecting = service }) {
-                    if (service.connected) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PillButton(null, "Neu anmelden", onClick = { connecting = service })
-                            PillButton(R.drawable.ic_logout, "Abmelden", onClick = { signOut = service })
-                        }
-                    } else {
-                        PillButton(null, "Verbinden", onClick = { connecting = service }, highlighted = true)
+    RowSection("Dienste") {
+        MusicService.entries.forEachIndexed { i, service ->
+            if (i > 0) GroupDivider(inset = 88.dp)
+            // Music Assistant verbindet sich über Home Assistant: kein Anmelden und Abmelden auf dem Tablet.
+            if (service == MusicService.MusicAssistant) MusicServiceRow(service, onConnect = { massHelp = true }) {
+                if (!service.connected) PillButton(null, "So geht’s", onClick = { massHelp = true })
+            }
+            else MusicServiceRow(service, onConnect = { if (!service.connected) connecting = service }) {
+                if (service.connected) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton(null, "Neu anmelden", onClick = { connecting = service })
+                        PillButton(R.drawable.ic_logout, "Abmelden", onClick = { signOut = service })
                     }
+                } else {
+                    PillButton(null, "Verbinden", onClick = { connecting = service }, highlighted = true)
                 }
             }
-            GroupDivider(inset = 84.dp)
-            AppleMusicRow()
         }
+        GroupDivider(inset = 88.dp)
+        AppleMusicRow()
     }
     if (MusicServices.connected.size > 1) {
-        Section("Standard in Musik, Kachel und Face") {
+        RowSection("Standard") {
             val services = MusicService.entries
-            Segmented(services.map { it.label }, services.indexOf(MusicServices.preferred), onSelect = { MusicServices.select(services[it]) })
+            PickerRow("Musik spielt über", services.map { it.label }, services.indexOf(MusicServices.preferred), onSelect = { MusicServices.select(services[it]) }, icon = Sym.Music)
         }
     }
-    Section("Spotify-Entwickler-App") {
-        InsetGroup {
-            Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Client ID", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        Spotify.clientId.takeIf { it.isNotBlank() }?.let { it.take(6) + "…" + it.takeLast(4) } ?: "Noch nicht eingetragen",
-                        fontSize = 15.sp, color = HdColors.TextSecondary,
-                    )
-                }
-                PillButton(null, if (Spotify.clientId.isBlank()) "Eintragen" else "Ändern", onClick = { editClientId = true; connecting = MusicService.Spotify })
-            }
+    RowSection("Spotify-Entwickler-App", footnote = "Redirect URI: ${SpotifyAuth.REDIRECT_URI}") {
+        ValueRow("Client ID", Spotify.clientId.takeIf { it.isNotBlank() }?.let { it.take(6) + "…" + it.takeLast(4) } ?: "Fehlt", icon = Sym.Spotify) {
+            PillButton(null, if (Spotify.clientId.isBlank()) "Eintragen" else "Ändern", onClick = { editClientId = true; connecting = MusicService.Spotify })
         }
-        Text("Redirect URI in der Spotify-App: ${SpotifyAuth.REDIRECT_URI}", fontSize = 15.sp, color = HdColors.TextSecondary)
     }
     if (massHelp) AlertDialog(
         onDismissRequest = { massHelp = false },
@@ -407,49 +395,47 @@ private fun MusicSettings() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppSettings(nativeApps: NativeApps, onAddApps: () -> Unit) {
-    Section("Android-Apps auf dem Startbildschirm") {
+    RowSection("Auf dem Startbildschirm") {
         if (nativeApps.pinned.isEmpty()) {
-            Text("Noch keine. Installiere eine App im Play Store und füge sie hier hinzu.", fontSize = 16.sp, color = HdColors.TextSecondary)
+            EmptyRow("Noch keine Android-Apps hinzugefügt")
         } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 nativeApps.pinned.forEach { app -> PinnedApp(app, onRemove = { nativeApps.toggle(app) }) }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton(R.drawable.ic_add, "Apps hinzufügen", onAddApps)
-            PillButton(null, "Play Store", nativeApps::openStore)
-        }
+        RowDivider()
+        ActionRow("Apps hinzufügen", icon = Sym.Apps, onClick = onAddApps)
+        RowDivider()
+        LinkRow("Play Store", icon = Sym.Store, onClick = nativeApps::openStore)
     }
-    Section("Android-Apps öffnen als") {
-        Segmented(
+    RowSection(
+        "Öffnen",
+        footnote = "„Neben HeimDash“ und „Fenster“ gehen nur, wenn das Tablet geteilten Bildschirm bzw. Fenster kann. Sonst öffnet die App im Vollbild.",
+    ) {
+        SegmentedRow(
+            "Android-Apps öffnen",
             LaunchMode.entries.map { it.label },
             nativeApps.launchMode.ordinal,
             onSelect = { nativeApps.updateLaunchMode(LaunchMode.entries[it]) },
-        )
-        Text(
-            "„Neben HeimDash“ und „Fenster“ brauchen ein Tablet mit geteiltem Bildschirm bzw. Fenstermodus, sonst öffnet die App im Vollbild. " +
-                "Zurück zu HeimDash geht es immer über die Android-Navigation.",
-            fontSize = 15.sp, color = HdColors.TextSecondary,
+            icon = Sym.Window,
         )
     }
 }
 
 @Composable
 private fun WidgetSettings(widgets: HostedWidgets, onAddApps: () -> Unit) {
-    Section("Widgets anderer Apps") {
-        if (widgets.ids.isEmpty()) {
-            Text("Z. B. Google Kalender oder Gmail. Sie bleiben mit der Anmeldung ihrer App verbunden.", fontSize = 16.sp, color = HdColors.TextSecondary)
-        }
+    RowSection("Widgets", footnote = if (widgets.ids.isEmpty()) "Etwa Google Kalender oder Gmail. Widgets bleiben mit der Anmeldung ihrer App verbunden." else null) {
         widgets.ids.forEach { id ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(widgets.label(id), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(widgets.appLabel(id), fontSize = 15.sp, color = HdColors.TextSecondary)
-                }
-                PillButton(R.drawable.ic_close, "Entfernen", onClick = { widgets.remove(id) })
+            DetailRow(widgets.label(id), widgets.appLabel(id), leading = { RowIconTile(Sym.Widgets) }) {
+                PillButton(null, "Entfernen", onClick = { widgets.remove(id) })
             }
+            RowDivider()
         }
-        PillButton(R.drawable.ic_add, "Widget hinzufügen", onAddApps)
+        ActionRow("Widget hinzufügen", icon = Sym.Add, onClick = onAddApps)
     }
 }
 
@@ -457,23 +443,16 @@ private fun WidgetSettings(widgets: HostedWidgets, onAddApps: () -> Unit) {
 @Composable
 private fun PermissionSettings(onOpenSetup: () -> Unit) {
     val steps = rememberPermissionSteps()
-    InsetGroup {
+    RowSection("Freigaben") {
         steps.forEachIndexed { i, step ->
-            if (i > 0) GroupDivider(inset = 76.dp)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconTile(step.icon, step.colors, 42.dp)
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(step.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text(step.description, fontSize = 15.sp, color = HdColors.TextSecondary)
-                }
-                Spacer(Modifier.width(12.dp))
-                if (step.done) CheckBadge(size = 30.dp) else PillButton(null, "Erlauben", onClick = step.action, highlighted = true)
+            if (i > 0) GroupDivider(inset = 80.dp)
+            DetailRow(step.title, step.description, leading = { IconTile(step.icon, step.colors, 40.dp) }) {
+                if (step.done) CheckBadge(size = 26.dp) else PillButton(null, "Erlauben", onClick = step.action, highlighted = true)
             }
         }
     }
-    InsetGroup {
-        SettingsRow(R.drawable.ic_checklist, "Einrichtung erneut starten", "Alle Schritte noch einmal der Reihe nach", onOpenSetup)
+    RowSection(null) {
+        LinkRow("Einrichtung erneut starten", icon = Sym.Restart, onClick = onOpenSetup)
     }
 }
 
@@ -481,15 +460,15 @@ private fun PermissionSettings(onOpenSetup: () -> Unit) {
 private fun SystemSettings(nativeApps: NativeApps) {
     val activity = LocalActivity.current
     UpdateSettings()
-    InsetGroup {
-        SettingsRow(R.drawable.ic_logout, "Zu Android wechseln", "Öffnet den normalen Android-Startbildschirm") {
+    RowSection("Android") {
+        LinkRow("Zu Android wechseln", subtitle = "Normaler Android-Startbildschirm", icon = Sym.ExitToAndroid) {
             activity?.let(Kiosk::suspend)
             nativeApps.exitToAndroid()
         }
-        GroupDivider(inset = 78.dp)
-        SettingsRow(R.drawable.ic_settings, "Android-Einstellungen", "WLAN, Bluetooth, Apps und mehr", nativeApps::openAndroidSettings)
-        GroupDivider(inset = 78.dp)
-        SettingsRow(R.drawable.ic_home, "Standard-Startbildschirm", "Festlegen, ob HeimDash beim Home-Knopf startet", nativeApps::openHomeSettings)
+        RowDivider()
+        LinkRow("Android-Einstellungen", subtitle = "WLAN, Bluetooth, Apps", icon = Sym.AndroidSettings, onClick = nativeApps::openAndroidSettings)
+        RowDivider()
+        LinkRow("Standard-Startbildschirm", subtitle = "Ob der Home-Knopf HeimDash öffnet", icon = Sym.Home, onClick = nativeApps::openHomeSettings)
     }
     DevLogSettings()
 }
@@ -502,8 +481,7 @@ private fun DevLogSettings() {
     val crashes = remember(cleared, DevLog.serving) { DevLog.crashCount() }
     RowSection(
         "Entwicklung",
-        footnote = "Logs werden immer auf dem Tablet mitgeschrieben (höchstens etwa 12 MB). Freigegeben kann sie jedes Gerät " +
-            "im selben WLAN unter der Adresse lesen, etwa mit scripts/tablet-logs.sh.",
+        footnote = "Logs bleiben auf dem Tablet, höchstens etwa 12 MB. Freigegeben kann sie jedes Gerät im WLAN abrufen, z. B. mit scripts/tablet-logs.sh.",
     ) {
         ToggleRow(
             "Logs im WLAN freigeben", DevLog.shareEnabled, onChange = DevLog::setShare,
@@ -513,9 +491,10 @@ private fun DevLogSettings() {
                 DevLog.serving -> "Port ${DevLog.Port}"
                 else -> "Startet …"
             },
+            icon = Sym.Logs,
         )
         RowDivider()
-        ValueRow("Gespeichert", megabytes(stored) + if (crashes > 0) " · $crashes Absturz" + (if (crashes > 1) "e" else "") else "") {
+        ValueRow("Gespeichert", megabytes(stored) + if (crashes > 0) " · $crashes Absturz" + (if (crashes > 1) "e" else "") else "", icon = Sym.Storage) {
             PillButton(null, "Löschen", onClick = {
                 DevLog.clear()
                 cleared++
@@ -709,22 +688,17 @@ private fun UpdateSettings() {
     val context = LocalContext.current
     val state = AppUpdate.state
     LaunchedEffect(Unit) { if (state is UpdateState.Idle) AppUpdate.check() }
-    Section("Software-Update") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                val title = when (state) {
-                    is UpdateState.Available -> "HeimDash ${state.release.version} ist verfügbar"
-                    is UpdateState.Downloading -> "Wird geladen … ${(state.progress * 100).toInt()} %"
-                    UpdateState.Installing -> "Wird installiert …"
-                    UpdateState.Checking -> "Suche nach Updates …"
-                    UpdateState.UpToDate -> "HeimDash ist auf dem neuesten Stand"
-                    is UpdateState.Failed -> state.message
-                    UpdateState.Idle -> "HeimDash"
-                }
-                Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text("Installiert: Version ${AppUpdate.currentVersion}", fontSize = 15.sp, color = HdColors.TextSecondary)
-            }
-            Spacer(Modifier.width(12.dp))
+    RowSection("Software-Update", footnote = (state as? UpdateState.Available)?.release?.notes?.trim()?.takeIf { it.isNotBlank() }) {
+        val status = when (state) {
+            is UpdateState.Available -> "Version ${state.release.version} verfügbar"
+            is UpdateState.Downloading -> "Wird geladen … ${(state.progress * 100).toInt()} %"
+            UpdateState.Installing -> "Wird installiert …"
+            UpdateState.Checking -> "Sucht …"
+            UpdateState.UpToDate -> "Aktuell"
+            is UpdateState.Failed -> state.message
+            UpdateState.Idle -> null
+        }
+        ValueRow("Version ${AppUpdate.currentVersion}", status, error = state is UpdateState.Failed, icon = Sym.Update) {
             when (state) {
                 // Fehlt noch die Freigabe, führt der erste Tipp in die Android-Einstellung, der zweite installiert.
                 is UpdateState.Available -> PillButton(null, "Installieren", highlighted = true, onClick = {
@@ -732,11 +706,6 @@ private fun UpdateSettings() {
                 })
                 is UpdateState.Downloading, UpdateState.Installing, UpdateState.Checking -> Unit
                 else -> PillButton(null, "Prüfen", onClick = { AppUpdate.check() })
-            }
-        }
-        if (state is UpdateState.Available) {
-            state.release.notes.takeIf { it.isNotBlank() }?.let {
-                Text(it.trim(), fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 12, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -758,15 +727,8 @@ internal fun Section(title: String?, content: @Composable () -> Unit) {
 private fun AccessSettingsRow(onClick: () -> Unit) {
     val rules by EntityAccess.rules.collectAsState()
     val summary = remember(rules, HomeAssistant.accessCatalog) { accessSummary() }
-    Section("Freigabe") {
-        Text(
-            "Nur ausgewählte Geräte erscheinen auf dem Tablet und lassen sich von hier oder per Sprache steuern.",
-            fontSize = 15.sp,
-            color = HdColors.TextSecondary,
-        )
-        Box(Modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.06f))) {
-            SettingsRow(R.drawable.ic_checklist, "Freigegebene Geräte", summary, onClick)
-        }
+    RowSection("Geräte", footnote = "Nur freigegebene Geräte erscheinen auf dem Tablet und lassen sich per Sprache steuern.") {
+        LinkRow("Freigegebene Geräte", value = summary, icon = Sym.Devices, onClick = onClick)
     }
 }
 

@@ -1,0 +1,126 @@
+package de.heimdash.ui.faces
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.em
+import de.heimdash.data.AmbientPhoto
+import de.heimdash.data.placeClock
+import de.heimdash.ui.theme.InterDisplay
+import kotlinx.coroutines.delay
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+private const val ProbeSize = 0.30f
+/** Versalhöhe von Inter als Anteil der Schriftgröße. */
+private const val CapHeight = 0.73f
+private val ambientTime = DateTimeFormatter.ofPattern("H:mm")
+private val ambientDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+
+/**
+ * Sperrbildschirm im Apple-Stil für „Im Raum“: Foto randlos, oben mittig Datum und große Uhrzeit. Sind Personen
+ * freigestellt, stehen sie vor der Uhr (Tiefeneffekt), aber nur so weit, dass die Ziffern lesbar bleiben: Die Uhr wird
+ * dafür kleiner oder rückt nach oben; reicht das nicht, entfällt der Effekt. Mehrere Fotos blenden alle [intervalMs] über.
+ */
+@Composable
+fun AmbientPhotoView(photos: List<AmbientPhoto>, modifier: Modifier = Modifier, intervalMs: Long = 60_000) {
+    var index by remember { mutableIntStateOf(0) }
+    LaunchedEffect(photos.size) {
+        index = 0
+        while (photos.size > 1) {
+            delay(intervalMs)
+            index = (index + 1) % photos.size
+        }
+    }
+    val now by rememberNow()
+    val measurer = rememberTextMeasurer()
+    Crossfade(photos.getOrNull(index), modifier.fillMaxSize().background(Color.Black), tween(1_600), label = "ambient") { photo ->
+        if (photo == null) return@Crossfade
+        Canvas(Modifier.fillMaxSize()) {
+            val (dstOffset, dstSize) = cover(photo)
+            drawImage(photo.photo, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High)
+            // Leichter Schleier oben, damit Weiß auch auf hellem Himmel lesbar bleibt.
+            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.22f), 0.5f to Color.Transparent))
+
+            val shadow = Shadow(Color.Black.copy(alpha = 0.22f), Offset(0f, size.height * 0.004f), size.height * 0.02f)
+            val date = measurer.measure(
+                now.format(ambientDate),
+                TextStyle(
+                    fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, fontSize = (size.height * 0.036f).toSp(),
+                    color = Color.White.copy(alpha = 0.92f), shadow = shadow,
+                ),
+            )
+            fun time(fontSize: Float) = measurer.measure(
+                now.format(ambientTime),
+                TextStyle(
+                    fontFamily = InterDisplay, fontWeight = FontWeight.Bold, fontSize = (size.height * fontSize).toSp(),
+                    letterSpacing = (-0.02).em, fontFeatureSettings = "tnum", color = Color.White.copy(alpha = 0.95f), shadow = shadow,
+                ),
+            )
+            // Einmal messen, die übrigen Größen skalieren linear.
+            val probe = time(ProbeSize)
+            val coverage = photo.coverage.takeIf { photo.subject != null }
+            val place = placeClock(
+                coverage?.let { c ->
+                    { fontSize, top ->
+                        val k = fontSize / ProbeSize
+                        val w = probe.size.width * k
+                        // Ziffernkasten: von der Versalhöhe bis zur Grundlinie, ohne den leeren Zeilenabstand.
+                        val baseline = size.height * top + date.size.height * 0.7f + probe.firstBaseline * k
+                        val glyphTop = baseline - size.height * fontSize * CapHeight
+                        val left = (size.width - w) / 2
+                        c.average(
+                            (left - dstOffset.x) / dstSize.width, (glyphTop - dstOffset.y) / dstSize.height,
+                            (left + w - dstOffset.x) / dstSize.width, (baseline - dstOffset.y) / dstSize.height,
+                        )
+                    }
+                },
+            )
+            val time = if (place.fontSize == ProbeSize) probe else time(place.fontSize)
+            val top = size.height * place.top
+            drawText(date, topLeft = Offset((size.width - date.size.width) / 2, top))
+            drawText(time, topLeft = Offset((size.width - time.size.width) / 2, top + date.size.height * 0.7f))
+
+            // Personen nur dann vor der Uhr, wenn die Ziffern dabei lesbar bleiben.
+            if (place.depth) photo.subject?.let { drawImage(it, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High) }
+        }
+    }
+}
+
+/**
+ * Füllt die Fläche randlos. Waagrecht mittig auf den Gesichtern; senkrecht so, dass die Köpfe etwa bei einem Viertel
+ * der Höhe beginnen und mit der unteren Hälfte der Uhrzeit überlappen.
+ */
+private fun DrawScope.cover(photo: AmbientPhoto): Pair<IntOffset, IntSize> {
+    val pw = photo.photo.width.toFloat()
+    val ph = photo.photo.height.toFloat()
+    val scale = max(size.width / pw, size.height / ph)
+    val dw = pw * scale
+    val dh = ph * scale
+    val x = (size.width / 2 - photo.facesCenterX * dw).coerceIn(size.width - dw, 0f)
+    val y = (size.height * 0.24f - photo.facesTop * dh).coerceIn(size.height - dh, 0f)
+    return IntOffset(x.roundToInt(), y.roundToInt()) to IntSize(dw.roundToInt(), dh.roundToInt())
+}

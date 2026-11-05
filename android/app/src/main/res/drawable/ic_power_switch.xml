@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+  <!-- Ein/Aus-Symbol: offener Kreis mit Strich -->
+  <group android:translateY="-25">
+  <path
+      android:fillColor="@android:color/white"
+      android:pathData="M480,120Q497,120 508.5,131.5Q520,143 520,160V480Q520,497 508.5,508.5Q497,520 480,520Q463,520 451.5,508.5Q440,497 440,480V160Q440,143 451.5,131.5Q463,120 480,120ZM297,247Q311,261 310,280Q309,299 295,313Q250,355 225,412Q200,469 200,530Q200,647 281.5,728.5Q363,810 480,810Q597,810 678.5,728.5Q760,647 760,530Q760,469 735,412Q710,355 665,313Q651,299 650,280Q649,261 663,247Q677,233 696,233Q715,233 729,246Q784,298 812,368Q840,438 840,530Q840,680 735,785Q630,890 480,890Q330,890 225,785Q120,680 120,530Q120,438 148,368Q176,298 231,246Q245,233 264,233Q283,233 297,247Z"/>
+  </group>
+</vector>

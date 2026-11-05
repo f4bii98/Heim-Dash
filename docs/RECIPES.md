@@ -244,6 +244,18 @@ Abweichungen vom Konzept:
 - Die KI hat kein Gedächtnis über mehrere Anfragen; „das dritte“ funktioniert, weil der Stand des Moodboards bei jeder Anfrage als Kontext mitgeht.
 - Vorlieben gelten für den Haushalt, nicht pro Profil.
 
+## 10b. Überarbeitung (04.11.2026, abends)
+
+Nach dem ersten Ausprobieren:
+
+- **Kochmodus entschlackt:** Statt der großen Zeitleiste eine schmale Schrittleiste (ein Segment pro Schritt: erledigt, läuft, aktuell). Rechts nur noch laufende Timer, Fragen an HeimDash und eine Zeile „Danach“. Zeitplan, alle Schritte und Portionen liegen hinter „Schritte“.
+- **Ändern während des Kochens:** „Ändern“ öffnet einen Editor für Mengen, Zutaten, Schritte, Zeiten, Herd/Ofen und Timer (Name und Dauer). Der Fortschritt bleibt erhalten (`CookingSession.withRecipe`). Änderungswünsche gehen auch an die KI („ohne Sahne“); `recipe_show` ändert im Kochmodus das laufende Rezept.
+- **Zwischenfragen:** Feld „Frage zum Rezept“ auf Detailseite und im Kochmodus, mit Vorschlägen. Die Antwort steht im Rezept und wird vorgelesen, ohne Sprachblase. Gesprochene KI-Antworten landen dort ebenfalls, solange die App offen ist. Die KI bekommt dafür Zutaten und Schritte als Kontext.
+- **Sprachblase blockiert nicht mehr:** Steht die Antwort, gehen Berührungen unterhalb der Blase direkt an die App (scrollen, tippen). Ist fertig gesprochen, schließt sie sich dabei.
+- **Bilder:** Reihenfolge jetzt eigenes Foto → Bild-URL → `og:image` der Quelle → Wikipedia-Artikelbild (nur wenn der Artikel wirklich das Gericht ist, `wikiMatches`) → erzeugtes Symbolbild → Platzhalter. Symbolbilder standardmäßig auch für Ideen; die KI soll für Ideen im Netz suchen und echte Bild-URLs mitgeben.
+- **Favoriten und Verlauf:** Herz auf Kacheln und Detailseite; „Meine Rezepte“ hat „Alle · Favoriten · Gekocht“. Jeder Abschluss schreibt einen `CookLog` (Datum, Portionen, Bewertung, Foto; bei nicht gespeicherten Rezepten eine Kopie zum Wiederöffnen).
+- **Timer oben links:** neben dem Zifferblatt Symbol (Ofen, Topf, Pfanne, Kühlen, Ruhen; aus dem Rezeptschritt oder dem Namen) und Name samt Endzeit.
+
 ## 11. Offene Entscheidungen
 
 - Generierte Bilder für erfundene Rezepte: ja (wenige Cent pro Bild) oder nur Platzhalter?

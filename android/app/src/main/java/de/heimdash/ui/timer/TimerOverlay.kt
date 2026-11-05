@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,11 +91,11 @@ fun TimerOverlay(timers: Timers, appOpen: Boolean, chrome: Boolean, onOpen: () -
             if (active.isNotEmpty()) shown = active
             Column(
                 Modifier.clip(RoundedCornerShape(bottomEnd = 28.dp)).background(Color.Black)
-                    .padding(start = 4.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                    .padding(start = 4.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 shown.take(MaxBubbles).forEach { entry ->
-                    TimerBubble(entry, clock, Modifier.pressable(pressedScale = 0.9f, onClick = onOpen))
+                    TimerCornerRow(entry, clock, Modifier.pressable(pressedScale = 0.95f, onClick = onOpen))
                 }
                 if (shown.size > MaxBubbles) {
                     Box(
@@ -125,6 +126,38 @@ fun TimerOverlay(timers: Timers, appOpen: Boolean, chrome: Boolean, onOpen: () -
             var shown by remember { mutableStateOf(ringing) }
             if (ringing != null) shown = ringing
             shown?.let { RingingBubble(it, timers, extra = timers.ringing.size - 1, onOpen = onOpen) }
+        }
+    }
+}
+
+/**
+ * Ein Timer in der Ecke: Zifferblatt, daneben Symbol und Name („Kartoffeln“ mit Topf, „Ofen“ mit Ofen) und wann er
+ * klingelt. So sieht man bei mehreren Timern auf einen Blick, welcher welcher ist.
+ */
+@Composable
+private fun TimerCornerRow(entry: TimerEntry, clock: State<Long>, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        TimerBubble(entry, clock)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.widthIn(max = 200.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painterResource(if (entry.kind == de.heimdash.data.TimerKind.Timer) de.heimdash.ui.recipes.timerIcon(entry.name) else R.drawable.ic_schedule),
+                    null, tint = TimerOrange, modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    entry.name ?: if (entry.kind == de.heimdash.data.TimerKind.Timer) "Timer" else entry.title,
+                    fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                when (entry.phase) {
+                    TimerPhase.Paused -> "pausiert"
+                    else -> "um " + entry.endsAt.atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                },
+                fontSize = 14.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1,
+            )
         }
     }
 }

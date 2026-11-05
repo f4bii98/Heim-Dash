@@ -72,24 +72,23 @@ internal fun AssistantSettings() {
         }
     }
 
-    RowSection("Modell", footnote = "Claude, OpenAI und Ollama nutzen dieselben HeimDash-Aktionen. OpenAI verwendet denselben Schlüssel wie Cloud-Erkennung und Stimme. Ollama läuft auf deinem eigenen Rechner im Heimnetz.") {
+    RowSection("Modell", footnote = "Ollama läuft auf einem eigenen Rechner im Heimnetz. OpenAI nutzt denselben Schlüssel wie Spracherkennung und Stimme.") {
         val models = AiModel.entries
         PickerRow("Modell", models.map { it.label }, models.indexOf(model), onSelect = {
             model = models[it]
             AiPrefs.setModel(context, model)
-        })
+        }, optionIcons = models.map { if (it.isLocal) Sym.Ollama else if (it.isOpenAi) Sym.OpenAi else Sym.Claude })
     }
 
     RowSection(
         "KI-Assistent",
-        footnote = if (model.isLocal) "Ollama erhält den erkannten Text und freigegebene Werkzeugdaten; nichts verlässt das Heimnetz. " +
-            "Das Modell muss Werkzeuge aufrufen können, etwa Qwen 3 oder Llama 3.1. Websuche gibt es dabei nicht."
-        else "Der gewählte KI-Anbieter erhält den erkannten Text und freigegebene Werkzeugdaten. Cloud-Spracherkennung und Stimme werden separat unter Sprache gewählt. Abgerechnet wird über dein eigenes API-Konto.",
+        footnote = if (model.isLocal) "Nichts verlässt das Heimnetz. Das Modell muss Werkzeuge können, etwa Qwen 3 oder Llama 3.1. Websuche gibt es mit Ollama nicht."
+        else "Der Anbieter bekommt den erkannten Text und die freigegebenen Gerätedaten. Abgerechnet wird über dein eigenes API-Konto.",
     ) {
         ToggleRow("Fragen an die KI", enabled && hasKey, onChange = {
             enabled = it
             AiPrefs.setEnabled(context, it)
-        }, value = if (!hasKey) (if (model.isLocal) "Nicht eingerichtet" else "Schlüssel fehlt") else null)
+        }, value = if (!hasKey) (if (model.isLocal) "Nicht eingerichtet" else "Schlüssel fehlt") else null, icon = Sym.Ai)
         RowDivider()
         if (model.isLocal) {
             OllamaRows(onSaved = {
@@ -103,11 +102,12 @@ internal fun AssistantSettings() {
                     "Verbindung testen",
                     value = test?.label,
                     valueColor = if (test is TestResult.Problem) HdColors.Accent else HdColors.TextSecondary,
+                    icon = Sym.Check,
                     onClick = ::runTest,
                 )
             }
         } else if (hasKey) {
-            ValueRow(if (model.isOpenAi) "OpenAI-Schlüssel" else "Anthropic-Schlüssel", "Gespeichert") {
+            ValueRow(if (model.isOpenAi) "OpenAI-Schlüssel" else "Anthropic-Schlüssel", "Gespeichert", icon = Sym.Key) {
                 PillButton(null, "Entfernen", onClick = {
                     if (model.isOpenAi) AiPrefs.setOpenAiKey(context, null) else AiPrefs.setKey(context, null)
                     hasKey = false
@@ -119,6 +119,7 @@ internal fun AssistantSettings() {
                 "Verbindung testen",
                 value = test?.label,
                 valueColor = if (test is TestResult.Problem) HdColors.Accent else HdColors.TextSecondary,
+                icon = Sym.Check,
                 onClick = ::runTest,
             )
         } else {
@@ -131,15 +132,15 @@ internal fun AssistantSettings() {
     }
 
     var web by remember { mutableStateOf(AiPrefs.webSearch(context)) }
-    RowSection("Websuche", footnote = "Aktuelle Informationen mit Quellen. Suchanfragen gehen an den gewählten Anbieter; es können zusätzliche API-Kosten entstehen.") {
-        ToggleRow("Im Internet nachschlagen", web, { web = it; AiPrefs.setWebSearch(context, it) })
+    RowSection("Websuche", footnote = "Für aktuelle Fragen, mit Quellen. Kann zusätzliche API-Kosten verursachen.") {
+        ToggleRow("Im Internet nachschlagen", web, { web = it; AiPrefs.setWebSearch(context, it) }, icon = Sym.Web)
     }
 
     val month = remember(usageVersion) { AiPrefs.month(context) }
-    RowSection("Diesen Monat", footnote = "Geschätzt aus den gemeldeten Text-Tokens beider Anbieter. Websuche, Cloud-Erkennung und Stimme sind nicht enthalten; maßgeblich ist die Anbieterabrechnung.") {
-        ValueRow("Anfragen", month.requests.toString())
+    RowSection("Diesen Monat", footnote = "Schätzung ohne Websuche, Spracherkennung und Stimme. Verbindlich ist die Abrechnung des Anbieters.") {
+        ValueRow("Anfragen", month.requests.toString(), icon = Sym.Requests)
         RowDivider()
-        ValueRow("Kosten", String.format(Locale.GERMANY, "ca. %.2f $", month.cost))
+        ValueRow("Kosten", String.format(Locale.GERMANY, "ca. %.2f $", month.cost), icon = Sym.Cost)
     }
 }
 
@@ -195,7 +196,7 @@ private fun OllamaRows(onSaved: () -> Unit) {
     }
     problem?.let {
         RowDivider()
-        ValueRow("Ollama", it, error = true)
+        ValueRow("Ollama", it, error = true, icon = Sym.Ollama)
     }
     val list = models ?: selected?.let { listOf(it) }
     if (!list.isNullOrEmpty()) {
@@ -204,7 +205,7 @@ private fun OllamaRows(onSaved: () -> Unit) {
             selected = list[i]
             AiPrefs.setOllama(context, AiPrefs.ollamaUrl(context) ?: normalized(), list[i])
             onSaved()
-        })
+        }, icon = Sym.Model)
     }
 }
 

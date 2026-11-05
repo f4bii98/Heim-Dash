@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Baut eine signierte Release-APK lokal mit dem echten Release-Schlüssel und installiert sie per adb.
+# Gleiche Signatur wie die GitHub-Releases, daher Update ohne Deinstallation (Daten bleiben erhalten).
+#
+#   scripts/install-release.sh                # Version = letzter Git-Tag oder installierte, je nachdem was höher ist
+#   scripts/install-release.sh 0.4.42         # bestimmte Version
+#   scripts/install-release.sh --fast [ver]   # zum Testen: ohne R8-Verkleinerung, deutlich schneller
+#
+# Schlüssel: ~/HeimDash-Release/ (außerhalb des Repos, nie committen)
+#   heimdash-release.jks   Keystore
+#   passwort.txt           KEYSTORE_PASSWORD=…  und  KEY_ALIAS=…
+#
+# Nur ein Build gleichzeitig: Mehrere Sessions im selben Checkout teilen sich den Build-Ordner.
+set -euo pipefail
+
+VARIANT=release
+if [ "${1:-}" = "--fast" ]; then VARIANT=fastRelease; shift; fi
+
+KEY_DIR="${HEIMDASH_KEY_DIR:-$HOME/HeimDash-Release}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ADB="${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}"
+export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
+
+value() { grep -E "^$1=" "$KEY_DIR/passwort.txt" | head -1 | cut -d= -f2- | tr -d '\r"'; }
+
+export KEYSTORE_FILE="$KEY_DIR/heimdash-release.jks"
+export KEYSTORE_PASSWORD="$(value KEYSTORE_PASSWORD)"
+export KEY_ALIAS="$(value KEY_ALIAS)"
+[ -f "$KEYSTORE_FILE" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] || { echo "Schlüssel in $KEY_DIR unvollständig" >&2; exit 1; }
+
+# Android lehnt kleinere Versionen ab. Ohne Angabe also nie unter die installierte Version gehen.
+if [ -z "${1:-}" ]; then
+    TAG="$(git -C "$ROOT" describe --tags --abbrev=0 | sed 's/^v//')"
+    INSTALLED="$("$ADB" shell dumpsys package de.heimdash 2>/dev/null | grep -m1 versionName | sed 's/.*versionName=//' | tr -d '\r' || true)"
+    VERSION="$(printf '%s\n%s\n' "$TAG" "$INSTALLED" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
+else
+    VERSION="$1"
+fi
+export RELEASE_VERSION="$VERSION"
+echo "Baue HeimDash $VERSION ($VARIANT, signiert) …"
+
+cd "$ROOT/android"
+TASK=":app:assemble$(printf '%s' "${VARIANT:0:1}" | tr a-z A-Z)${VARIANT:1}"
+./gradlew --quiet "$TASK"
+
+APK="$ROOT/android/app/build/outputs/apk/$VARIANT/app-$VARIANT.apk"
+echo "Installiere $APK …"
+"$ADB" install -r "$APK"
+"$ADB" shell dumpsys package de.heimdash | grep -m1 versionName

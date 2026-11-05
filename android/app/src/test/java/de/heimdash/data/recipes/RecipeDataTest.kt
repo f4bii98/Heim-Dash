@@ -146,6 +146,19 @@ class RecipeDataTest {
         assertTrue(PublicOnlyDns.isPublic(ip("8.8.8.8")))
     }
 
+    @Test fun blocksIpLiteralInUrl() {
+        // IP-Adressen in der URL umgehen die DNS-Prüfung; der Interceptor muss sie trotzdem abweisen.
+        val server = java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())
+        server.use {
+            val client = okhttp3.OkHttpClient.Builder().dns(PublicOnlyDns).proxy(java.net.Proxy.NO_PROXY)
+                .addNetworkInterceptor(PublicOnlyDns.Guard).build()
+            val error = runCatching {
+                client.newCall(okhttp3.Request.Builder().url("http://127.0.0.1:${it.localPort}/").build()).execute()
+            }.exceptionOrNull()
+            assertEquals("Nur öffentliche Adressen", error?.message)
+        }
+    }
+
     @Test fun findsMetaImage() {
         assertEquals("https://img.example/a.jpg", metaImage("""<head><meta property="og:image" content="https://img.example/a.jpg"></head>"""))
         assertEquals("/b.jpg", metaImage("""<meta content="/b.jpg" name="twitter:image" />"""))

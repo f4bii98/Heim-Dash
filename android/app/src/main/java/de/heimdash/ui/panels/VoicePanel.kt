@@ -64,11 +64,21 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -126,6 +136,15 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+
+/** So weit bzw. so schnell nach oben gewischt, schließt die Blase. */
+private val DismissDistance = 70.dp
+private const val DismissVelocity = 900f
+
+/** Unterkante der Sprachblase im Fenster; darunter gehören Berührungen der App, sobald eine Antwort steht. */
+object VoiceCapsuleArea {
+    var bottom by androidx.compose.runtime.mutableFloatStateOf(0f)
+}
 
 /** Ab diesem Zug ist die Blase ganz da und das Mikrofon geht an. */
 private const val DetachAt = 0.85f
@@ -573,8 +592,54 @@ private fun VoiceCapsule(
     val (title, subtitle) = state.lines()
     val listening = state is AssistantState.Listening
     val waiting = listening && (state as AssistantState.Listening).partial.isEmpty()
+    // Nach oben wegwischen beendet alles, wie das X. Eine lange Antwort scrollt erst zu Ende, der Rest schiebt die Blase.
+    val lift = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    fun release(velocity: Float) {
+        val far = with(density) { DismissDistance.toPx() }
+        scope.launch {
+            if (lift.value < -far || velocity < -DismissVelocity && lift.value < 0f) {
+                lift.animateTo(-far * 4, tween(180))
+                onCancel()
+            } else lift.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium))
+        }
+    }
+    val drag = rememberDraggableState { dy -> scope.launch { lift.snapTo((lift.value + dy).coerceAtMost(0f)) } }
+    val nested = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // Zurück nach unten: erst die Blase zurückholen, dann scrollen.
+                if (lift.value < 0f && available.y > 0f) {
+                    val take = minOf(available.y, -lift.value)
+                    scope.launch { lift.snapTo(lift.value + take) }
+                    return Offset(0f, take)
+                }
+                return Offset.Zero
+            }
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < 0f && source == NestedScrollSource.UserInput) {
+                    scope.launch { lift.snapTo(lift.value + available.y) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (lift.value == 0f) return Velocity.Zero
+                release(available.y)
+                return available
+            }
+        }
+    }
     Column(
-        modifier.pointerInput(Unit) {
+        modifier
+            .graphicsLayer {
+                translationY = lift.value
+                alpha = (1f + lift.value / (DismissDistance.toPx() * 3f)).coerceIn(0f, 1f)
+            }
+            .nestedScroll(nested)
+            .draggable(drag, Orientation.Vertical, onDragStopped = { v -> release(v) })
+            .onGloballyPositioned { VoiceCapsuleArea.bottom = it.boundsInRoot().bottom }.pointerInput(Unit) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 onTouch()

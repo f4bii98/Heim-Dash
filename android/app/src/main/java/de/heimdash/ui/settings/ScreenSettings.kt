@@ -27,14 +27,14 @@ private fun KioskSettings() {
     val activity = LocalActivity.current
     var release by remember { mutableStateOf(false) }
     if (Kiosk.available && activity != null) {
-        RowSection("Kiosk", footnote = "Im Kiosk-Modus bleibt HeimDash im Vordergrund; Statusleiste und Android-Navigation sind gesperrt.") {
-            ToggleRow("Kiosk-Modus", Kiosk.enabled, { Kiosk.updateEnabled(activity, it) })
+        RowSection("Kiosk", footnote = "HeimDash bleibt im Vordergrund, Statusleiste und Navigation sind gesperrt.") {
+            ToggleRow("Kiosk-Modus", Kiosk.enabled, { Kiosk.updateEnabled(activity, it) }, icon = Sym.Kiosk)
             RowDivider()
-            ActionRow("Kiosk-Rechte abgeben", onClick = { release = true })
+            ActionRow("Kiosk-Rechte abgeben", icon = Sym.Lock, onClick = { release = true })
         }
     } else {
-        RowSection("Kiosk", footnote = "HeimDash ist nicht als Geräteinhaber eingetragen. Das geht einmalig per ADB.") {
-            ValueRow("Kiosk-Modus", "Nicht verfügbar")
+        RowSection("Kiosk", footnote = "Geht nur, wenn HeimDash einmalig per ADB als Geräteinhaber eingetragen wurde.") {
+            ValueRow("Kiosk-Modus", "Nicht verfügbar", icon = Sym.Kiosk)
         }
     }
     if (release && activity != null) {

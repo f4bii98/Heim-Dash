@@ -22,7 +22,7 @@ object RecipeCodec {
         .put("source", JSONObject().put("kind", r.source.kind.name).putOpt("url", r.source.url).putOpt("name", r.source.name))
         .putOpt("imageUrl", r.imageUrl).putOpt("imageFile", r.imageFile).put("imageGenerated", r.imageGenerated)
         .putOpt("notes", r.notes).putOpt("rating", r.rating).putOpt("lastCooked", r.lastCooked?.toString())
-        .put("cookedCount", r.cookedCount).put("saved", r.saved)
+        .put("cookedCount", r.cookedCount).put("saved", r.saved).put("favorite", r.favorite)
 
     fun decode(o: JSONObject): Recipe = Recipe(
         id = o.getString("id"),
@@ -55,6 +55,7 @@ object RecipeCodec {
         lastCooked = o.str("lastCooked")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
         cookedCount = o.optInt("cookedCount"),
         saved = o.optBoolean("saved"),
+        favorite = o.optBoolean("favorite"),
     )
 }
 

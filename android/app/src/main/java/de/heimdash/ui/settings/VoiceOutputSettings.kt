@@ -1,6 +1,7 @@
 package de.heimdash.ui.settings
 
 import android.content.Intent
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +27,12 @@ import kotlinx.coroutines.launch
  * Hörprobe. Fehlt die gewählte Stimme noch, spricht so lange Android.
  */
 @Composable
-internal fun VoiceOutputSettings(assistant: AssistantCoordinator, androidVoices: List<String>?) {
+internal fun VoiceOutputSettings(
+    assistant: AssistantCoordinator,
+    androidVoices: List<String>?,
+    note: String? = null,
+    leading: @Composable ColumnScope.() -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val piper = remember { PiperTts.of(context) }
@@ -43,11 +49,12 @@ internal fun VoiceOutputSettings(assistant: AssistantCoordinator, androidVoices:
         VoiceEngine.OpenAi -> "Für die Cloud-Stimme geht der Antworttext an OpenAI, keine Aufnahme. Ohne Verbindung spricht die HeimDash-Stimme, falls geladen."
         VoiceEngine.Android -> null
     }
-    RowSection("Stimme", footnote = footnote) {
+    RowSection("Antworten", footnote = listOfNotNull(note, footnote).joinToString(" ").ifEmpty { null }) {
+        leading()
         val engines = VoiceEngine.entries
-        SegmentedRow("Stimme", engines.map { it.label }, engines.indexOf(tts.engine), onSelect = {
+        PickerRow("Stimme", engines.map { it.label }, engines.indexOf(tts.engine), onSelect = {
             if (engines[it] != tts.engine) update(tts.copy(engine = engines[it]))
-        })
+        }, optionIcons = engines.map(Sym::of))
         RowDivider()
         when (tts.engine) {
             VoiceEngine.HeimDash -> PiperRows(piper, tts.piper, onVoice = { update(tts.copy(piper = it)) })
@@ -64,9 +71,9 @@ internal fun VoiceOutputSettings(assistant: AssistantCoordinator, androidVoices:
                 update(tts.copy(tempo = tempos[it]))
                 preview()
             }
-        })
+        }, icon = Sym.Tempo)
         RowDivider()
-        ActionRow("Hörprobe", onClick = ::preview)
+        ActionRow("Hörprobe", icon = Sym.Preview, onClick = ::preview)
     }
 }
 
@@ -75,7 +82,7 @@ internal fun VoiceOutputSettings(assistant: AssistantCoordinator, androidVoices:
 private fun PiperRows(piper: PiperTts, voice: PiperVoice, onVoice: (PiperVoice) -> Unit) {
     val store = piper.store
     val voices = PiperVoice.entries
-    PickerRow("Sprecher", voices.map { it.label }, voices.indexOf(voice), onSelect = { if (voices[it] != voice) onVoice(voices[it]) })
+    PickerRow("Sprecher", voices.map { it.label }, voices.indexOf(voice), onSelect = { if (voices[it] != voice) onVoice(voices[it]) }, icon = Sym.Speaker)
     RowDivider()
     val progress = store.progress[voice]
     val ready = store.isReady(voice)
@@ -88,7 +95,7 @@ private fun PiperRows(piper: PiperTts, voice: PiperVoice, onVoice: (PiperVoice) 
         failed -> "Laden fehlgeschlagen" to true
         else -> "Fehlt (${megabytes(store.missingBytes(voice))}), bis dahin spricht Android" to true
     }
-    ValueRow("Status", text, error) {
+    ValueRow("Stimme laden", text, error, icon = Sym.Download) {
         when {
             !supported || progress != null -> Unit
             ready -> CheckBadge(size = 24.dp)
@@ -118,7 +125,7 @@ private fun OpenAiRows(voice: OpenAiVoice, onVoice: (OpenAiVoice) -> Unit) {
         })
         return
     }
-    ValueRow("OpenAI-Schlüssel", "Gespeichert") {
+    ValueRow("OpenAI-Schlüssel", "Gespeichert", icon = Sym.Key) {
         PillButton(null, "Entfernen", onClick = {
             AiPrefs.setOpenAiKey(context, null)
             hasKey = false
@@ -126,7 +133,7 @@ private fun OpenAiRows(voice: OpenAiVoice, onVoice: (OpenAiVoice) -> Unit) {
     }
     RowDivider()
     val voices = OpenAiVoice.entries
-    PickerRow("Sprecher", voices.map { it.label }, voices.indexOf(voice), onSelect = { if (voices[it] != voice) onVoice(voices[it]) })
+    PickerRow("Sprecher", voices.map { it.label }, voices.indexOf(voice), onSelect = { if (voices[it] != voice) onVoice(voices[it]) }, icon = Sym.Speaker)
 }
 
 /** Androids Sprachausgabe: deutsche Offline-Stimme wählen oder installieren. */
@@ -134,9 +141,9 @@ private fun OpenAiRows(voice: OpenAiVoice, onVoice: (OpenAiVoice) -> Unit) {
 private fun AndroidVoiceRows(list: List<String>?, onChosen: () -> Unit) {
     val context = LocalContext.current
     when {
-        list == null -> ValueRow("Sprecher", "Wird geprüft …")
+        list == null -> ValueRow("Sprecher", "Wird geprüft …", icon = Sym.Speaker)
         // Ohne deutsche Offline-Stimme gibt es Töne statt Sprache.
-        list.isEmpty() -> ValueRow("Sprecher", "Keine installiert", error = true) {
+        list.isEmpty() -> ValueRow("Sprecher", "Keine installiert", error = true, icon = Sym.Speaker) {
             PillButton(null, "Installieren", onClick = {
                 context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             })
@@ -153,6 +160,7 @@ private fun AndroidVoiceRows(list: List<String>?, onChosen: () -> Unit) {
                     VoicePrefs.setVoice(context, list[i])
                     onChosen()
                 },
+                icon = Sym.Speaker,
             )
         }
     }

@@ -75,37 +75,59 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
         checks++
     }
 
+    val mic = remember(checks) { micAllowed() }
+
+    // 1. Dieses Tablet: Raum, und nur wenn etwas fehlt, das Mikrofon.
+    RowSection("Dieses Tablet", footnote = if (mic) null else "Ohne Mikrofon funktionieren weder Wakeword noch Spracherkennung.") {
+        if (!mic) {
+            ValueRow("Mikrofon", "Nicht erlaubt", error = true, icon = Sym.Mic) {
+                PillButton(null, "Erlauben", highlighted = true, onClick = {
+                    // Nach einer Ablehnung zeigt Android keinen Dialog mehr; dann zu den App-Einstellungen.
+                    if (!askedForMic) {
+                        askedForMic = true
+                        requestMic.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                })
+            }
+            RowDivider()
+        }
+        var here by remember { mutableStateOf(VoicePrefs.hereRoom(context)) }
+        val rooms = home.rooms.filter { it.id != HomeAssistant.NO_ROOM }
+        PickerRow(
+            "Raum",
+            listOf("Keiner") + rooms.map { it.name },
+            selected = rooms.indexOfFirst { it.id == here } + 1,
+            onSelect = { i ->
+                here = rooms.getOrNull(i - 1)?.id
+                VoicePrefs.setHereRoom(context, here)
+            },
+            icon = Sym.Room,
+        )
+    }
+
+    // 2. Starten ohne Berühren.
+    WakeWordSettings(wake, micAllowed = mic, checks = checks)
+
+    // 3. Zuhören: wer die Sprache in Text umwandelt, und ob ein Ton den Beginn anzeigt.
     RowSection(
-        "Sprachsteuerung",
+        "Zuhören",
         footnote = when (speech.engine) {
             SpeechEngine.HeimDash -> "${speech.model.description} Modell: ${speech.model.license}. Audio bleibt auf dem Gerät."
-            SpeechEngine.OpenAi -> "Nach dem Aktivieren wird deine Sprachaufnahme an OpenAI übertragen. Benötigt Internet und API-Guthaben. Das Wakeword bleibt lokal."
-            SpeechEngine.HomeAssistant -> "Nach dem Aktivieren geht deine Sprachaufnahme an Home Assistant im Heimnetz, etwa an Whisper auf dem Rechner. " +
+            SpeechEngine.OpenAi -> "Die Sprachaufnahme geht an OpenAI. Benötigt Internet und API-Guthaben. Das Wakeword bleibt lokal."
+            SpeechEngine.HomeAssistant -> "Die Sprachaufnahme geht an Home Assistant im Heimnetz, etwa an Whisper auf dem Rechner. " +
                 "Dort wird nur der Text erkannt; ausgeführt wird wie gewohnt hier. Das Wakeword bleibt lokal."
             SpeechEngine.Android -> null
         },
     ) {
-        val mic = remember(checks) { micAllowed() }
-        ValueRow("Mikrofon", if (mic) null else "Nicht erlaubt", error = !mic) {
-            if (mic) CheckBadge(size = 24.dp)
-            else PillButton(null, "Erlauben", highlighted = true, onClick = {
-                // Nach einer Ablehnung zeigt Android keinen Dialog mehr; dann zu den App-Einstellungen.
-                if (!askedForMic) {
-                    askedForMic = true
-                    requestMic.launch(Manifest.permission.RECORD_AUDIO)
-                } else {
-                    context.startActivity(
-                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                }
-            })
-        }
-        RowDivider()
         val engines = listOf(SpeechEngine.HeimDash, SpeechEngine.HomeAssistant, SpeechEngine.OpenAi)
-        SegmentedRow("Spracherkennung", engines.map { it.label }, engines.indexOf(speech.engine), onSelect = {
+        PickerRow("Spracherkennung", engines.map { it.label }, engines.indexOf(speech.engine), onSelect = {
             if (engines[it] != speech.engine) updateSpeech(speech.copy(engine = engines[it]))
-        })
+        }, optionIcons = engines.map(Sym::of))
         RowDivider()
         when (speech.engine) {
             SpeechEngine.OpenAi -> OpenAiSpeechRows()
@@ -113,43 +135,31 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
             else -> SherpaModelRows(sherpa, speech.model)
         }
         RowDivider()
-        // Testlabor: Erkennung, KI und Stimme vergleichen, mit Zeiten und Log.
-        ActionRow("Assistent ausprobieren", value = "Testlabor", onClick = onOpenBench)
+        var tone by remember { mutableStateOf(VoicePrefs.startTone(context)) }
+        ToggleRow("Startton", tone, {
+            tone = it
+            VoicePrefs.setStartTone(context, it)
+        }, icon = Sym.StartTone)
     }
 
-    WakeWordSettings(wake, micAllowed = remember(checks) { micAllowed() }, checks = checks)
-
+    // 4. Antworten: Ton oder Sprache, dann die Stimme.
     var mode by remember { mutableStateOf(VoicePrefs.feedback(context)) }
-    RowSection(
-        "Verhalten",
-        footnote = if (mode == FeedbackMode.Auto) "Automatisch: Ton bei Befehlen, Sprache bei Antworten und Rückfragen." else null,
+    VoiceOutputSettings(
+        assistant, voices,
+        note = if (mode == FeedbackMode.Auto) "Automatisch: Ton bei Befehlen, Sprache bei Antworten und Rückfragen." else null,
     ) {
-        var here by remember { mutableStateOf(VoicePrefs.hereRoom(context)) }
-        val rooms = home.rooms.filter { it.id != HomeAssistant.NO_ROOM }
-        PickerRow(
-            "Raum dieses Tablets",
-            listOf("Keiner") + rooms.map { it.name },
-            selected = rooms.indexOfFirst { it.id == here } + 1,
-            onSelect = { i ->
-                here = rooms.getOrNull(i - 1)?.id
-                VoicePrefs.setHereRoom(context, here)
-            },
-        )
-        RowDivider()
         val modes = FeedbackMode.entries
         SegmentedRow("Rückmeldung", modes.map { it.label }, modes.indexOf(mode), onSelect = {
             mode = modes[it]
             VoicePrefs.setFeedback(context, mode)
-        })
+        }, icon = Sym.Feedback)
         RowDivider()
-        var tone by remember { mutableStateOf(VoicePrefs.startTone(context)) }
-        ToggleRow("Startton beim Zuhören", tone, {
-            tone = it
-            VoicePrefs.setStartTone(context, it)
-        })
     }
 
-    VoiceOutputSettings(assistant, voices)
+    // 5. Testlabor: Erkennung, KI und Stimme vergleichen, mit Zeiten und Log.
+    RowSection("Ausprobieren") {
+        LinkRow("Testlabor", value = "Erkennung, KI und Stimme", icon = Sym.Lab, onClick = onOpenBench)
+    }
 }
 
 /** HeimDash-Erkennung (Kroko): Status mit Download; geladen wird nur auf Tippen, das Modell ist gut 70 MB groß. */
@@ -167,7 +177,7 @@ private fun SherpaModelRows(sherpa: SherpaSpeechToText, model: SherpaModel) {
         failed -> "Laden fehlgeschlagen" to true
         else -> "Fehlt (${megabytes(store.missingBytes(model))})" to true
     }
-    ValueRow("Status", text, error) {
+    ValueRow("Sprachmodell", text, error, icon = Sym.Download) {
         when {
             !supported || progress != null -> Unit
             ready -> CheckBadge(size = 24.dp)
@@ -201,13 +211,13 @@ private fun HaSpeechRows(speech: SpeechSettings, onChange: (SpeechSettings) -> U
         value = if (connected) runCatching { HomeAssistant.assistPipelines() }.getOrElse { emptyList() } else null
     }
     if (!connected) {
-        ValueRow("Home Assistant", if (HomeAssistant.configured) HomeAssistant.status.label else "Nicht eingerichtet", error = true)
+        ValueRow("Home Assistant", if (HomeAssistant.configured) HomeAssistant.status.label else "Nicht eingerichtet", error = true, icon = Sym.HomeAssistant)
         return
     }
     val list = pipelines
     when {
-        list == null -> ValueRow("Pipeline", "Wird geladen …")
-        list.isEmpty() -> ValueRow("Pipeline", "Keine Assist-Pipeline gefunden", error = true)
+        list == null -> ValueRow("Pipeline", "Wird geladen …", icon = Sym.HomeAssistant)
+        list.isEmpty() -> ValueRow("Pipeline", "Keine Assist-Pipeline gefunden", error = true, icon = Sym.HomeAssistant)
         else -> {
             val selected = list.indexOfFirst { it.id == speech.haPipeline }.takeIf { it >= 0 }
                 ?: list.indexOfFirst { it.preferred }.coerceAtLeast(0)
@@ -216,10 +226,11 @@ private fun HaSpeechRows(speech: SpeechSettings, onChange: (SpeechSettings) -> U
                 list.map { it.name + if (it.preferred) " (bevorzugt)" else "" },
                 selected = selected,
                 onSelect = { i -> onChange(speech.copy(haPipeline = list[i].id.takeUnless { list[i].preferred })) },
+                icon = Sym.HomeAssistant,
             )
             val stt = list[selected].stt
             RowDivider()
-            ValueRow("Spracherkennung", stt ?: "In der Pipeline fehlt eine Spracherkennung", error = stt == null)
+            ValueRow("Erkennt mit", stt ?: "In der Pipeline fehlt eine Spracherkennung", error = stt == null, icon = Sym.Speaker)
         }
     }
 }
@@ -234,7 +245,7 @@ private fun OpenAiSpeechRows() {
             hasKey = true
         })
     } else {
-        ValueRow("OpenAI-Schlüssel", "Gespeichert · auch für Stimme und KI") {
+        ValueRow("OpenAI-Schlüssel", "Gespeichert", icon = Sym.Key) {
             PillButton(null, "Entfernen", onClick = { AiPrefs.setOpenAiKey(context, null); hasKey = false })
         }
     }

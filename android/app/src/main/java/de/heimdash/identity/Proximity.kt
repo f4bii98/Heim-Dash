@@ -1,0 +1,121 @@
+package de.heimdash.identity
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
+
+/** Wie nah jemand dem Tablet ist, grob aus der Frontkamera geschätzt. */
+enum class Nearness(val label: String) {
+    /** Seit einer Weile keine Bewegung und kein Gesicht. */
+    Away("Niemand da"),
+
+    /** Bewegung im Raum, aber kein Gesicht nah vor dem Tablet. */
+    Room("Im Raum"),
+
+    /** Ein Gesicht ist nah vor dem Tablet (etwa unter 70 cm) oder eine Hand kommt auf das Tablet zu. */
+    Near("Nah dran"),
+}
+
+/**
+ * [reaching]: Etwas Großes bewegt sich dicht vor der Kamera, meist eine Hand auf dem Weg zum Bildschirm.
+ * [approach]: Wie weit jemand auf dem Weg von „Im Raum“ zu „Nah dran“ ist, 0..1 in Schritten von 1/20. 0 heißt kein
+ * Gesicht oder weiter als etwa 1,5 m, 1 heißt die Schwelle zu [Nearness.Near] ist erreicht.
+ */
+data class ProximityState(val nearness: Nearness = Nearness.Away, val reaching: Boolean = false, val approach: Float = 0f) {
+    val label get() = if (reaching) "Hand kommt" else nearness.label
+}
+
+/**
+ * Gemeinsamer Nähe-Stand für die Anzeige, etwa um je nach Abstand ein anderes Face zu zeigen. Die Kamera schreibt
+ * auf dem Hauptthread; ohne laufende Kamera steht er auf [Nearness.Away].
+ */
+object Proximity {
+    var state by mutableStateOf(ProximityState())
+        internal set
+}
+
+/**
+ * Leitet aus einzelnen Kamerabildern einen ruhigen Nähe-Stand ab.
+ *
+ * - Der Abstand kommt aus der Gesichtsbreite als Anteil der langen Bildseite: Ein Gesicht (~15 cm) füllt bei einer
+ *   Frontkamera mit etwa 70° Blickwinkel in 60 cm Abstand rund 18 %, in 1 m rund 11 %. Zwischen [nearEnter] und
+ *   [nearLeave] liegt Spielraum, damit der Stand an der Grenze nicht hin- und herspringt.
+ * - Eine nahende Hand verdeckt schnell einen großen Teil des Bildes. Ändern sich in [reachHits] Bildern hintereinander
+ *   mindestens [reachShare] der Rasterfelder, gilt das als [ProximityState.reaching]. Das ist eine Schätzung: Wer
+ *   dicht an der Kamera vorbeigeht, löst es ebenso aus.
+ */
+class ProximityTracker(
+    private val nearEnter: Float = 0.16f,
+    private val approachFrom: Float = 0.07f,
+    private val approachHoldMs: Long = 800,
+    private val nearLeave: Float = 0.12f,
+    private val nearHoldMs: Long = 2_500,
+    private val roomHoldMs: Long = 3 * 60_000L,
+    private val reachShare: Float = 0.3f,
+    private val reachHits: Int = 2,
+    private val reachHoldMs: Long = 1_500,
+) {
+    private var near = false
+    private var lastNearAt = Long.MIN_VALUE / 2
+    private var lastPresenceAt = Long.MIN_VALUE / 2
+    private var lastReachAt = Long.MIN_VALUE / 2
+    private var reachRun = 0
+    private var approach = 0f
+    private var lastFaceAt = Long.MIN_VALUE / 2
+
+    var state = ProximityState()
+        private set
+
+    /**
+     * Ein ausgewertetes Bild.
+     * @param faceShare Breite des größten Gesichts geteilt durch die lange Bildseite; `null`, wenn kein Gesicht zu sehen war.
+     * @param facesChecked Wurde in diesem Bild überhaupt nach Gesichtern gesucht? Sonst bleibt der Gesichtsstand stehen.
+     * @param motionShare Anteil der geänderten Rasterfelder, 0..1.
+     * @param moved Hat die Bewegungserkennung in diesem Bild angeschlagen?
+     */
+    fun offer(now: Long, faceShare: Float?, facesChecked: Boolean, motionShare: Float, moved: Boolean): ProximityState {
+        if (moved || faceShare != null) lastPresenceAt = now
+
+        if (facesChecked) {
+            val share = faceShare ?: 0f
+            if (share >= nearEnter || (near && share >= nearLeave)) {
+                near = true
+                lastNearAt = now
+            }
+            if (faceShare != null) {
+                lastFaceAt = now
+                // Auf 1/20 gerundet, damit nicht jedes Bild einen neuen Stand auslöst.
+                approach = (((share - approachFrom) / (nearEnter - approachFrom)).coerceIn(0f, 1f) * 20).roundToInt() / 20f
+            }
+        }
+        // Ein einzelnes Bild ohne Gesicht soll den Übergang nicht zurückspringen lassen.
+        if (now - lastFaceAt > approachHoldMs) approach = 0f
+        if (near && now - lastNearAt > nearHoldMs) near = false
+
+        reachRun = if (motionShare >= reachShare) reachRun + 1 else 0
+        if (reachRun >= reachHits) lastReachAt = now
+        val reaching = now - lastReachAt <= reachHoldMs
+        if (reaching) lastPresenceAt = now
+
+        val nearness = when {
+            near || reaching -> Nearness.Near
+            now - lastPresenceAt <= roomHoldMs -> Nearness.Room
+            else -> Nearness.Away
+        }
+        state = ProximityState(nearness, reaching, if (nearness == Nearness.Near) 1f else approach)
+        return state
+    }
+
+    /** Kamera aus oder gewechselt: alles vergessen. */
+    fun reset() {
+        near = false
+        lastNearAt = Long.MIN_VALUE / 2
+        lastPresenceAt = Long.MIN_VALUE / 2
+        lastReachAt = Long.MIN_VALUE / 2
+        reachRun = 0
+        approach = 0f
+        lastFaceAt = Long.MIN_VALUE / 2
+        state = ProximityState()
+    }
+}

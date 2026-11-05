@@ -45,6 +45,15 @@ android {
             // behalten alle, damit der Emulator läuft.
             ndk { abiFilters += "arm64-v8a" }
         }
+        // Zum Testen auf dem Tablet: wie release (gleicher Schlüssel, gleiche App-ID, also Update ohne
+        // Deinstallation), aber ohne R8, das bei jedem Build minutenlang über den ganzen Code läuft.
+        // scripts/install-release.sh --fast baut diese Variante; GitHub-Releases bleiben verkleinert.
+        create("fastRelease") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            matchingFallbacks += "release"
+        }
     }
 
     packaging {
@@ -78,6 +87,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.face.detection)
+    implementation(libs.mlkit.selfie.segmentation)
     implementation("com.github.MetrolistGroup.innertubex:innertubex:v0.11.0")
     implementation("io.ktor:ktor-client-okhttp:3.6.0")
     implementation("io.ktor:ktor-client-content-negotiation:3.6.0")
@@ -89,3 +99,7 @@ dependencies {
     testImplementation("org.json:json:20250517")
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+// Die Testvariante überspringt die Lint-Prüfung, die bei Release-Builds sonst automatisch läuft
+// (kostet Zeit und stürzt ab, wenn eine andere Session gerade eine Datei bearbeitet).
+tasks.matching { it.name.startsWith("lintVital") && it.name.endsWith("FastRelease") }.configureEach { enabled = false }

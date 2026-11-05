@@ -75,6 +75,20 @@ Das Skript findet das Tablet über `HEIMDASH_TABLET=<IP>`, per mDNS (`_heimdash.
 
 Der Server antwortet jedem im selben WLAN und hat kein Passwort; die Logs können gesprochene Befehle enthalten. Deshalb ist er in Release-Builds aus, bis man ihn einschaltet.
 
+## Release-Version direkt aufs Tablet (lokal signiert)
+
+Auf dem Tablet läuft die Release-Version, signiert mit dem Release-Schlüssel. Der liegt auf dem Mac **außerhalb des Repos** unter `~/HeimDash-Release/` (`heimdash-release.jks`, dazu `passwort.txt` mit `KEYSTORE_PASSWORD=…` und `KEY_ALIAS=…`; dieselben Werte stehen als Secrets im Release-Workflow). Nie ins Repo kopieren.
+
+Tablet per USB (oder kabellosem Debugging) verbinden, dann:
+
+```bash
+scripts/install-release.sh          # Version: letzter Tag oder installierte, je nachdem was höher ist
+scripts/install-release.sh 0.4.42   # bestimmte Version
+scripts/install-release.sh --fast   # zum Testen: Variante fastRelease ohne R8, deutlich schneller
+```
+
+Das Skript baut `assembleRelease` mit diesem Schlüssel und installiert per `adb install -r`: gleiche Signatur wie die GitHub-Releases, also ein normales Update ohne Datenverlust. Die Version sollte nicht kleiner sein als die installierte, sonst lehnt Android ab. Ein offizielles Release (Tag `vX.Y.Z` auf `main`, siehe `.github/workflows/release.yml`) ist dafür nicht nötig.
+
 ## Entwicklungs-APK aus GitHub
 
 Jeder Push auf einen Branch außer `main` baut per GitHub Actions („Dev-Build“) eine Debug-APK und führt die Unit-Tests aus. Die APK liegt am Lauf unter *Artifacts → HeimDash-dev*. Sie ist mit dem Debug-Schlüssel des Runners signiert; über eine Version aus Android Studio oder ein Release lässt sie sich deshalb nur nach einer Deinstallation installieren.

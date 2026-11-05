@@ -72,6 +72,20 @@ data class CookingSession(
     fun focus(step: Step): CookingSession = copy(focus = step.id)
 
     fun withServings(n: Int): CookingSession = copy(servings = n.coerceIn(1, 20))
+
+    /**
+     * Rezept während des Kochens ändern (Menge, Schritt, Zeit). Der Fortschritt bleibt für alle Schritte, die es noch
+     * gibt; Startzeit und Portionen bleiben, der Zeitplan rechnet sich neu.
+     */
+    fun withRecipe(next: Recipe): CookingSession {
+        val ids = next.steps.map { it.id }.toSet()
+        return copy(
+            recipe = next,
+            progress = progress.filterKeys { it in ids },
+            history = history.filter { it in ids },
+            focus = focus?.takeIf { it in ids },
+        )
+    }
 }
 
 object CookingSessionCodec {

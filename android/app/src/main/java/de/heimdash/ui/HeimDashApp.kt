@@ -99,6 +99,14 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import de.heimdash.ui.components.WallpaperRenderer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
@@ -135,6 +143,8 @@ import de.heimdash.ui.launcher.ComingSoon
 import de.heimdash.ui.weather.WeatherApp
 import de.heimdash.ui.panels.ControlCenter
 import de.heimdash.ui.panels.VoiceOverlay
+import de.heimdash.assistant.AssistantState
+import de.heimdash.ui.panels.VoiceCapsuleArea
 import de.heimdash.assistant.AndroidSpeechToText
 import de.heimdash.assistant.stt.SelectedSpeechToText
 import de.heimdash.assistant.stt.SherpaSpeechToText
@@ -156,8 +166,15 @@ import java.time.LocalDateTime
 import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.identity.ConversationIdentity
 import de.heimdash.identity.FaceIdentity
+import de.heimdash.identity.Nearness
 import de.heimdash.identity.PersonIdentity
+import de.heimdash.identity.Proximity
+import de.heimdash.data.AmbientPhotos
+import de.heimdash.data.DisplayPhase
 import de.heimdash.data.DisplayRest
+import de.heimdash.data.DisplayScene
+import de.heimdash.data.sceneFor
+import de.heimdash.ui.faces.AmbientPhotoView
 import de.heimdash.data.ProfileStore
 import de.heimdash.data.SignInSource
 import de.heimdash.identity.voice.SpeakerIdentity
@@ -198,7 +215,9 @@ import kotlin.math.abs
 /** Ohne Berührung: nach dieser Zeit schließen Apps und Panels, die Faces kommen zurück. */
 private const val ReturnAfterMs = 120_000L
 /** So lange bleibt eine App, die zu einer Sprachantwort aufging, ohne Bedienung offen. */
-private const val VoiceAppCloseMs = 90_000L
+private const val VoiceAppCloseMs = 120_000L
+/** So lange nach der letzten Berührung gilt eine offene App als „in Benutzung“ und wird nicht verdeckt. */
+private const val BusyWithAppMs = 30_000L
 /** Mikrofon und Kamera starten erst kurz nach dem Fortsetzen, damit die Rückkehr-Animation nicht ruckelt. */
 private const val ResumeMediaDelayMs = 400L
 
@@ -236,6 +255,10 @@ private const val AppSettleMs = 700L
 
 /** Fingerstrecke (Anteil der Höhe), die beim Hochziehen einer App einer Einheit von appDismiss entspricht. */
 private const val DismissTravel = 0.4f
+/** Bis zu dieser Strecke (in Einheiten von appDismiss) ist die Übersicht hinter einer weggezogenen App wieder scharf. */
+private const val HomeRevealTravel = 0.9f
+/** Dasselbe beim Herunterziehen von oben, als Anteil der Fensterhöhe. */
+private const val HomePullRevealTravel = 0.6f
 
 /** Randzone, in der Wischgesten vom oberen oder unteren Rand beginnen. */
 private val EdgeZone = 56.dp
@@ -366,9 +389,13 @@ private fun HeimDashContent(homePresses: Int) {
     val appDismiss = remember { Animatable(0f) }
     // Per Wisch geschlossen: Die App fliegt weg statt über die geteilten Grenzen zurück ins Icon.
     var flyAway by remember { mutableStateOf(false) }
+    // Beim Öffnen fährt die App von unten herein, gespiegelt zum Herunterziehen: 1 = ganz unten, 0 = an ihrem Platz.
+    // Nur eine Verschiebung der fertigen Ebene, kein neues Anordnen.
+    val appEnter = remember { Animatable(0f) }
     val launcherFrame = remember { GlassFrame() }
-    // Ist eine App ganz geöffnet und liegt still, verdeckt sie Faces und Startbildschirm vollständig. Die werden dann
-    // gar nicht gezeichnet; sonst rechnet der Grafikchip bei jedem Frame der App alles darunter mit.
+    // Ist eine App ganz geöffnet und liegt still, verdeckt sie Faces und Startbildschirm vollständig. Die bleiben dann
+    // mit Deckkraft 0 im Baum: Der Grafikchip überspringt sie, ihre fertig aufgezeichneten Ebenen bleiben aber erhalten.
+    // Gar nicht zu zeichnen verwarf diese Ebenen; beim Wegziehen der App war dahinter dann erst einmal alles schwarz.
     var appSettled by remember { mutableStateOf(false) }
     LaunchedEffect(openApp) {
         appSettled = false
@@ -377,7 +404,26 @@ private fun HeimDashContent(homePresses: Int) {
             appSettled = true
         }
     }
-    val appCovers by remember { derivedStateOf { appSettled && openApp != null && appDismiss.value == 0f && launcher.value > 0.999f } }
+    // Wie weit die offene App von oben heruntergezogen ist (Anteil der Höhe).
+    var appPull by remember { mutableFloatStateOf(0f) }
+    val appCovers by remember {
+        derivedStateOf { appSettled && openApp != null && appDismiss.value == 0f && appPull == 0f && appEnter.value == 0f && launcher.value > 0.999f }
+    }
+    // Unschärfe hinter einer weggezogenen App, ohne sie je Frame zu rechnen: Steht eine App still, wird die App-Übersicht
+    // einmal abgezeichnet und einmal weichgezeichnet. Beim Wegziehen werden nur diese zwei fertigen Bilder von
+    // unscharf nach scharf überblendet, erst danach erscheint die echte Übersicht. Skalieren oder eine Live-Unschärfe
+    // der Übersicht ließen dagegen die Glasränder je Frame neu rendern (auf dem Tablet ~1 fps).
+    val gridLayer = rememberGraphicsLayer()
+    var gridShot by remember { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }
+    var revealFromApp by remember { mutableStateOf(false) }
+    // 0 = Übersicht noch ganz unscharf, 1 = scharf (echte Übersicht).
+    val homeReveal by remember {
+        derivedStateOf {
+            if (!revealFromApp) 1f
+            else maxOf(appDismiss.value / HomeRevealTravel, appPull / HomePullRevealTravel).coerceIn(0f, 1f)
+        }
+    }
+    val showGridShot by remember { derivedStateOf { gridShot != null && homeReveal < 1f && !appCovers } }
     val panel = remember { Animatable(0f) }
     var panelKind by remember { mutableStateOf(TopPanel.Controls) }
     var activeEdge by remember { mutableStateOf(Edge.Top) }
@@ -403,6 +449,15 @@ private fun HeimDashContent(homePresses: Int) {
     val launcherVisible by remember { derivedStateOf { launcher.value > 0.001f } }
     val onHomeScreen by remember { derivedStateOf { launcher.value > 0.999f && openApp == null } }
     val panelVisible by remember { derivedStateOf { panel.value > 0.001f } }
+    // Steht die Antwort in der Sprachblase, gehören Berührungen außerhalb der Blase wieder der App darunter: lesen,
+    // scrollen, tippen, ohne die Blase erst wegzutippen. Sie schließt sich dabei, sobald fertig gesprochen ist.
+    val voiceResting by remember {
+        derivedStateOf {
+            panelKind == TopPanel.Voice && assistant.state.let {
+                it is AssistantState.Answer || it is AssistantState.Done || it is AssistantState.Failed || it is AssistantState.NotUnderstood
+            }
+        }
+    }
     val edit by animateFloatAsState(if (editingFaces) 1f else 0f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow), label = "edit")
     val dim by animateFloatAsState(
         if (dimmed) 1f else 0f,
@@ -434,10 +489,19 @@ private fun HeimDashContent(homePresses: Int) {
 
     // Die offene App kam als Hintergrund einer Sprachantwort; dann schließt sie sich ohne Bedienung wieder.
     var appBehindVoice by remember { mutableStateOf(false) }
+    // Die App, die vor einer Sprachantwort offen war; nach der Antwort-App kehrt HeimDash dorthin zurück.
+    var appBeforeVoice by remember { mutableStateOf<AppId?>(null) }
+    // Letzte echte Berührung mit dem Finger (lastTouch zählt auch Bewegung vor der Kamera und Sprache).
+    var fingerAt by remember { mutableLongStateOf(0L) }
     var appFromFace by remember { mutableStateOf(false) }
     fun open(app: AppId) {
         appDismiss.snapNow(scope, 0f)
         flyAway = false
+        appPull = 0f
+        revealFromApp = false
+        gridShot = null
+        appEnter.snapNow(scope, 1f)
+        scope.launch { appEnter.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 300f)) }
         openApp = app
         appBehindVoice = false
     }
@@ -449,14 +513,34 @@ private fun HeimDashContent(homePresses: Int) {
             launcher.snapNow(scope, 0f)
             appFromFace = false
         }
+        // Ohne laufende Geste (Schließen per X): kein Hervortreten, sonst bliebe das unscharfe Bild stehen.
+        if (appDismiss.value == 0f && appPull == 0f) revealFromApp = false
         openApp = null
         appBehindVoice = false
+        appBeforeVoice = null
     }
+    // Antwort-App ohne Bedienung wieder weg: zurück zur App, die davor offen war, sonst schließen.
+    fun leaveVoiceApp() {
+        val back = appBeforeVoice
+        if (back != null && back != openApp) open(back) else closeApp()
+        appBeforeVoice = null
+    }
+    // Eine abgebrochene Geste federt zurück; danach beginnt das nächste Hervortreten wieder von vorn.
+    LaunchedEffect(appCovers) { if (appCovers) revealFromApp = false }
     fun openFromFace(app: AppId) {
         open(app)
         appFromFace = true
         launcherAxis = Axis.Vertical
         launcher.settle(1f)
+    }
+    // Steht eine aus der Übersicht geöffnete App still, die Übersicht einmal abzeichnen und weichzeichnen.
+    LaunchedEffect(appSettled) {
+        if (!appSettled || openApp == null || appFromFace) return@LaunchedEffect
+        val sharp = runCatching { gridLayer.toImageBitmap() }.getOrNull() ?: return@LaunchedEffect
+        val soft = withContext(Dispatchers.Default) {
+            runCatching { WallpaperRenderer.blurredLayer(sharp.asAndroidBitmap(), scale = 10, radius = 5).also { it.prepareToDraw() } }.getOrNull()
+        } ?: return@LaunchedEffect
+        gridShot = sharp to soft.asImageBitmap()
     }
     // Von der KI gewünscht: wie aus einem Face öffnen, wenn der Startbildschirm gerade nicht zu sehen ist. Eine App
     // zur Antwort ersetzt keine App, die man selbst geöffnet hat.
@@ -465,7 +549,15 @@ private fun HeimDashContent(homePresses: Int) {
             val current = openApp
             when {
                 current == request.app -> if (!request.behindAnswer) appBehindVoice = false
-                request.behindAnswer && current != null && !appBehindVoice -> if (request.app == AppId.Weather) WeatherService.endVisit()
+                // Eine selbst geöffnete App, mit der gerade jemand arbeitet, bleibt vorn. Ruht sie seit einer Weile
+                // (z. B. Rezept beim Kochen), zeigt HeimDash die Antwort-App und kehrt danach zu ihr zurück.
+                request.behindAnswer && current != null && !appBehindVoice && SystemClock.uptimeMillis() - fingerAt < BusyWithAppMs ->
+                    if (request.app == AppId.Weather) WeatherService.endVisit()
+                request.behindAnswer && current != null && !appBehindVoice -> {
+                    open(request.app)
+                    appBehindVoice = true
+                    appBeforeVoice = current
+                }
                 else -> {
                     if (launcher.value > 0.999f) open(request.app) else openFromFace(request.app)
                     appBehindVoice = request.behindAnswer
@@ -478,7 +570,7 @@ private fun HeimDashContent(homePresses: Int) {
     LaunchedEffect(appBehindVoice, openApp, lastTouch, assistant.active, panelVisible) {
         if (appBehindVoice && openApp != null && !assistant.active && !panelVisible) {
             delay(VoiceAppCloseMs)
-            closeApp()
+            leaveVoiceApp()
         }
     }
     LaunchedEffect(openApp) {
@@ -570,6 +662,34 @@ private fun HeimDashContent(homePresses: Int) {
 
     // Rezepte-App: Knöpfe fragen die KI wie per Sprache, und die KI öffnet die App, wenn sie etwas zeigt.
     de.heimdash.data.recipes.RecipeHub.open = { appFromAssistant = AssistantAppRequest(AppId.Recipes) }
+    // „Frage stellen“ in der Rezepte-App: Sprachblase öffnen und zuhören, wie beim Herunterziehen.
+    de.heimdash.data.recipes.RecipeHub.listen = {
+        lastTouch = SystemClock.uptimeMillis()
+        if (panelKind != TopPanel.Voice || panel.value < 0.999f) {
+            panelKind = TopPanel.Voice
+            panel.settle(1f)
+        } else assistant.start(
+            androidx.core.content.ContextCompat.checkSelfPermission(appContext, android.Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    de.heimdash.data.recipes.RecipeHub.askQuiet = { text ->
+        lastTouch = SystemClock.uptimeMillis()
+        assistant.askText(text)
+    }
+    // Antworten der KI, während ein Rezept offen ist, erscheinen dort als Zwischenfragen.
+    LaunchedEffect(assistant) {
+        snapshotFlow { assistant.state }.collect { s ->
+            val hub = de.heimdash.data.recipes.RecipeHub
+            when (s) {
+                is AssistantState.Answer -> hub.noteAnswer(s.transcript, s.text, s.finished, failed = false, fromAi = true)
+                is AssistantState.Done -> hub.noteAnswer(s.transcript, s.text, finished = true, failed = false, fromAi = false)
+                is AssistantState.Failed -> hub.noteAnswer(s.transcript.orEmpty(), s.text, finished = true, failed = true, fromAi = false)
+                is AssistantState.NotUnderstood -> hub.noteAnswer(s.transcript, "Das habe ich nicht verstanden", finished = true, failed = true, fromAi = false)
+                else -> Unit
+            }
+        }
+    }
     de.heimdash.data.recipes.RecipeHub.ask = { text ->
         lastTouch = SystemClock.uptimeMillis()
         assistant.askText(text)
@@ -616,7 +736,8 @@ private fun HeimDashContent(homePresses: Int) {
             editingFaces = false
             levelId = null
             // Eine selbst geöffnete App bleibt offen; nur Apps zu einer Sprachantwort und der Startbildschirm gehen zu.
-            if (openApp == null || appBehindVoice) {
+            if (appBehindVoice && appBeforeVoice != null) leaveVoiceApp()
+            else if (openApp == null || appBehindVoice) {
                 closeApp()
                 launcher.settle(0f)
             }
@@ -627,6 +748,8 @@ private fun HeimDashContent(homePresses: Int) {
         while (rest.dimAfterMin == 0 && !rest.isNight(LocalTime.now())) delay(30_000)
         // Beim Kochen bleibt die Anzeige hell, auch wenn niemand mit nassen Händen tippt.
         while (openApp == AppId.Recipes && de.heimdash.data.recipes.RecipeHub.session != null) delay(15_000)
+        // Solange die Kamera jemanden im Raum sieht, bleibt die Anzeige in Farbe.
+        while (Proximity.state.nearness != Nearness.Away) delay(5_000)
         if (!ringing) dimmed = true
     }
 
@@ -705,7 +828,9 @@ private fun HeimDashContent(homePresses: Int) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     lastTouch = down.uptimeMillis
+                    fingerAt = down.uptimeMillis
                     touching = true
+                    if (voiceResting && panelVisible && !assistant.active && down.position.y > VoiceCapsuleArea.bottom) panel.settle(0f)
                     if (dimmed) {
                         down.consume()
                         do {
@@ -744,6 +869,7 @@ private fun HeimDashContent(homePresses: Int) {
                         }
                         openApp != null -> {
                             activeEdge = Edge.Bottom
+                            if (appCovers) revealFromApp = true
                             true
                         }
                         // Vom Startbildschirm wie die Home-Geste zurück zu den Faces; im Kiosk fehlt die Systemgeste.
@@ -899,9 +1025,9 @@ private fun HeimDashContent(homePresses: Int) {
                     .fillMaxSize()
                     .graphicsLayer {
                         renderEffect = if (dim > 0.01f && launcher.value < 0.001f) nightFilter(dim) else null
+                        alpha = if (appCovers) 0f else 1f
                     }
                     .drawWithContent {
-                        if (appCovers) return@drawWithContent
                         val p = if (appFromFace && openApp != null) 0f else launcher.value
                         // Ganz geöffnet verdeckt der Startbildschirm die Faces samt scharfem Hintergrund: dann gar nicht erst zeichnen.
                         if (p < 0.999f) {
@@ -1069,13 +1195,36 @@ private fun HeimDashContent(homePresses: Int) {
                                     nativeApps = nativeApps, widgets = widgets, onAddApps = { pickingApps = true },
                                     sharedScope = this@SharedTransitionLayout, animatedScope = this@AnimatedVisibility,
                                     modifier = Modifier
-                                        .drawWithContent { if (!appCovers) drawContent() }
+                                        // Nur an oder aus, nie halb: Halbtransparenz kostete je Frame einen Zwischenpuffer.
+                                        .graphicsLayer { alpha = if (appCovers || showGridShot) 0f else 1f }
+                                        // Für den Schnappschuss mitschneiden; kostet nichts extra, solange sich nichts ändert.
+                                        .drawWithContent {
+                                            gridLayer.record { this@drawWithContent.drawContent() }
+                                            drawLayer(gridLayer)
+                                        }
                                         .windowInsetsPadding(WindowInsets.safeDrawing),
+                                )
+                            }
+                            if (!appFromFace) {
+                                Box(
+                                    Modifier.fillMaxSize().drawBehind {
+                                        if (!showGridShot) return@drawBehind
+                                        val (sharp, soft) = gridShot ?: return@drawBehind
+                                        val r = homeReveal
+                                        val full = IntSize(size.width.toInt(), size.height.toInt())
+                                        // Das scharfe Bild kommt erst spät dazu: Die Unschärfe bleibt länger stehen.
+                                        drawImage(soft, dstSize = full, alpha = 1f - r)
+                                        drawImage(sharp, dstSize = full, alpha = r * r)
+                                    },
                                 )
                             }
                             AnimatedContent(
                                 targetState = openApp,
-                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                                // Hereinfahren übernimmt appEnter; Einblenden zusätzlich ließe die App halb durchsichtig starten.
+                                // Ohne Größenanimation: Sonst wüchse die App von 0 aus der oberen linken Ecke auf.
+                                transitionSpec = {
+                                    (androidx.compose.animation.EnterTransition.None togetherWith fadeOut(tween(120))).using(null)
+                                },
                                 label = "app",
                             ) { app ->
                                 if (app != null) {
@@ -1090,12 +1239,18 @@ private fun HeimDashContent(homePresses: Int) {
                                                 scaleX = s
                                                 scaleY = s
                                                 transformOrigin = TransformOrigin(0.5f, 1f)
-                                                translationY = -d * size.height * DismissTravel
+                                                translationY = -d * size.height * DismissTravel + appEnter.value * size.height
                                                 clip = d > 0f
                                                 shape = RoundedCornerShape(48.dp * d.coerceAtMost(1f))
                                             }
                                             .glassFrame(appFrame)
-                                            .appPullDown { closeApp() }
+                                            .appPullDown(
+                                                onPull = { pull ->
+                                                    if (pull > 0f && appCovers) revealFromApp = true
+                                                    appPull = pull
+                                                },
+                                                onClose = { closeApp() },
+                                            )
                                             .frostedBackground()
                                             // Unten reichen die Apps bis an den Rand; AppScaffold rechnet die Leiste selbst ein.
                                             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
@@ -1207,12 +1362,15 @@ private fun HeimDashContent(homePresses: Int) {
 
         if (panelVisible) {
             val controls = panelKind == TopPanel.Controls
+            // Steht die Antwort, fängt die Fläche keine Berührungen mehr ab, damit die App darunter bedienbar ist.
+            // Das Sprach-Overlay selbst muss aber im Baum bleiben: Verlässt es ihn, bricht es den Assistenten ab
+            // (keine Ansage), und beim Wiedereinblenden hört es von vorn zu (leere Blase).
+            val resting = panelKind == TopPanel.Voice && voiceResting
             Box(
                 Modifier
                     .fillMaxSize()
                     .then(if (controls) Modifier.drawBehind { drawRect(Color.Black.copy(alpha = 0.35f * panel.value)) } else Modifier)
-                    .pointerInput(Unit) { detectTapGestures { panel.settle(0f) } }
-                    .pointerInput(Unit) {
+                    .then(if (resting) Modifier else Modifier.pointerInput(Unit) { detectTapGestures { panel.settle(0f) } }.pointerInput(Unit) {
                         val tracker = VelocityTracker()
                         detectVerticalDragGestures(
                             onDragStart = { tracker.resetTracking() },
@@ -1232,7 +1390,7 @@ private fun HeimDashContent(homePresses: Int) {
                             },
                             onDragCancel = { panel.settle(if (panel.value > 0.5f) 1f else 0f) },
                         )
-                    }
+                    })
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(24.dp),
             ) {
@@ -1274,6 +1432,100 @@ private fun HeimDashContent(homePresses: Int) {
             // Das Sprach-Overlay zeichnet Tropfen, Bubble und Abdunklung selbst. Es liegt oben, damit Kapsel und
             // Auswahlknöpfe Taps bekommen; alles andere geht an die Fläche darunter (Tippen schließt).
             if (!controls) VoiceOverlay(progress = { panel.value }, assistant = assistant, onClose = { panel.settle(0f) })
+        }
+
+        // Szenen je Zustand (Einstellungen → Anzeige): abgedunkelt, jemand im Raum, jemand nah dran. Gewechselt wird nur,
+        // wenn gerade nichts anderes offen ist; eine selbst geöffnete App oder ein Panel bleibt unangetastet.
+        LaunchedEffect(Unit) {
+            while (true) {
+                AmbientPhotos.refresh(appContext)
+                delay(5 * 60_000L)
+            }
+        }
+        val nearness = Proximity.state.nearness
+        val phase = when {
+            dimmed -> DisplayPhase.Sleep
+            nearness == Nearness.Near -> DisplayPhase.Near
+            nearness == Nearness.Room -> DisplayPhase.Room
+            else -> DisplayPhase.Awake
+        }
+        val scene = DisplayRest.settings.sceneFor(phase, AmbientPhotos.photos.isNotEmpty()) { id -> faces.any { it.id == id } }
+        // Den Startbildschirm, den eine Szene geöffnet hat, darf die nächste Szene wieder schließen.
+        var sceneLauncher by remember { mutableStateOf(false) }
+        LaunchedEffect(launcherVisible) { if (!launcherVisible) sceneLauncher = false }
+        val sceneIdle = openApp == null && !overlayOpen && !panelVisible && !editingFaces && levelId == null && !ringing &&
+            (!launcherVisible || sceneLauncher)
+        // Zuletzt von Hand gewähltes Face, für „Zuletzt genutztes Face“; Seiten, die eine Szene angesteuert hat, zählen nicht.
+        var lastFaceId by remember { mutableStateOf<Long?>(null) }
+        var scenePage by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(pager.settledPage) {
+            if (pager.settledPage == scenePage) return@LaunchedEffect
+            scenePage = null
+            faces.getOrNull(pager.settledPage)?.let { lastFaceId = it.id }
+        }
+        LaunchedEffect(phase, scene) {
+            if (!sceneIdle) return@LaunchedEffect
+            if (scene == DisplayScene.Apps) {
+                if (!launcherVisible) {
+                    sceneLauncher = true
+                    launcherAxis = Axis.Vertical
+                    launcher.settle(1f)
+                }
+                return@LaunchedEffect
+            }
+            if (sceneLauncher) launcher.settle(0f)
+            if (scene == DisplayScene.Photo) return@LaunchedEffect
+            val id = (scene as? DisplayScene.Face)?.id ?: lastFaceId
+            val index = faces.indexOfFirst { it.id == id }
+            if (index < 0 || index == pager.currentPage) return@LaunchedEffect
+            scenePage = if (scene is DisplayScene.Face) index else null
+            if (dimmed || reducedMotion) pager.scrollToPage(index) else pager.animateScrollToPage(index)
+        }
+
+        // Foto mit Uhr; abgedunkelt mit demselben Nachtfilter wie die Faces. Tippen blendet es aus, bis der Zustand wechselt.
+        var ambientDismissed by remember { mutableStateOf(false) }
+        LaunchedEffect(phase) { ambientDismissed = false }
+        val ambientShown = scene == DisplayScene.Photo && phase != DisplayPhase.Awake && !ambientDismissed && sceneIdle && !launcherVisible
+        // Wer sich nähert, zieht das Foto mit: Es wird größer und durchsichtiger, bis es bei „Nah dran“ ganz verschwindet.
+        // Geht man vorher wieder weg, kommt es zurück. Die Kamera liefert nur wenige Werte pro Sekunde, daher geglättet.
+        val approachTarget = if (phase == DisplayPhase.Room && ambientShown) Proximity.state.approach else 0f
+        val approach by animateFloatAsState(approachTarget, tween(450), label = "approach")
+        // Schon während der Annäherung das Face dahinter bereitlegen, das bei „Nah dran“ kommen soll, damit es durch das
+        // verblassende Foto zu sehen ist und danach nicht noch wechselt.
+        val nearFaceId = (DisplayRest.settings.sceneFor(DisplayPhase.Near, AmbientPhotos.photos.isNotEmpty()) { id ->
+            faces.any { it.id == id }
+        } as? DisplayScene.Face)?.id
+        val preparing = approachTarget >= 0.2f && nearFaceId != null
+        LaunchedEffect(preparing, nearFaceId) {
+            if (!preparing) return@LaunchedEffect
+            val index = faces.indexOfFirst { it.id == nearFaceId }
+            if (index < 0 || index == pager.currentPage) return@LaunchedEffect
+            scenePage = index
+            pager.scrollToPage(index)
+        }
+        AnimatedVisibility(
+            visible = ambientShown,
+            enter = fadeIn(tween(1_200)),
+            exit = if (phase == DisplayPhase.Near && !reducedMotion) fadeOut(tween(350)) + scaleOut(tween(350), targetScale = 1.08f)
+            else fadeOut(tween(400)),
+        ) {
+            AmbientPhotoView(
+                AmbientPhotos.photos,
+                Modifier
+                    .graphicsLayer {
+                        renderEffect = if (dim > 0.01f) nightFilter(dim) else null
+                        val (dx, dy) = if (dimmed) BurnInShift[burnInStep % BurnInShift.size] else 0 to 0
+                        translationX = dx.dp.toPx()
+                        translationY = dy.dp.toPx()
+                        // Bis kurz vor der Schwelle bleibt etwas vom Foto stehen, damit man sieht, dass es noch reagiert.
+                        alpha = 1f - 0.8f * approach
+                        if (!reducedMotion) {
+                            scaleX = 1f + 0.15f * approach
+                            scaleY = scaleX
+                        }
+                    }
+                    .pointerInput(Unit) { detectTapGestures { ambientDismissed = true } },
+            )
         }
 
         AnimatedVisibility(

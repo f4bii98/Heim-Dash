@@ -58,7 +58,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
+import de.heimdash.data.recipes.CookLog
 import de.heimdash.data.recipes.IdeaCard
+import de.heimdash.data.recipes.historyGroups
+import de.heimdash.data.recipes.shortDate
 import de.heimdash.data.recipes.ImageMode
 import de.heimdash.data.recipes.ImageRequest
 import de.heimdash.data.recipes.Pantry
@@ -85,6 +88,11 @@ import java.time.LocalDate
 fun RecipesApp(modifier: Modifier = Modifier) {
     val hub = RecipeHub
     var settings by remember { mutableStateOf(false) }
+    // Nur solange die App zu sehen ist, landen KI-Antworten als Zwischenfragen im Rezept.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        hub.visible = true
+        onDispose { hub.visible = false }
+    }
     Box(modifier.fillMaxSize()) {
         AnimatedContent(
             hub.screen.page(),
@@ -141,9 +149,9 @@ private fun HomeTabs(onSettings: () -> Unit) {
         if (hub.session == null) "Rezepte" else null,
         leading = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SelectionChip("Meine Rezepte", hub.screen == RecipeScreen.Library) { hub.screen = RecipeScreen.Library }
-                SelectionChip(if (hub.ideas.isEmpty()) "Ideen" else "Ideen · ${hub.ideas.size}", hub.screen == RecipeScreen.Ideas) { hub.screen = RecipeScreen.Ideas }
-                SelectionChip(if (urgent > 0) "Vorrat · $urgent bald weg" else "Vorrat", hub.screen == RecipeScreen.Pantry) { hub.screen = RecipeScreen.Pantry }
+                SelectionChip("Meine Rezepte", hub.screen == RecipeScreen.Library, R.drawable.ic_bookmark) { hub.screen = RecipeScreen.Library }
+                SelectionChip(if (hub.ideas.isEmpty()) "Ideen" else "Ideen · ${hub.ideas.size}", hub.screen == RecipeScreen.Ideas, R.drawable.ic_sparkle) { hub.screen = RecipeScreen.Ideas }
+                SelectionChip(if (urgent > 0) "Vorrat · $urgent bald weg" else "Vorrat", hub.screen == RecipeScreen.Pantry, R.drawable.ic_receipt) { hub.screen = RecipeScreen.Pantry }
             }
         },
         actions = {
@@ -175,14 +183,16 @@ private fun LibraryPage(padding: PaddingValues) {
     val hub = RecipeHub
     var query by rememberSaveable { mutableStateOf("") }
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
+    var section by rememberSaveable { mutableStateOf(LibrarySection.All) }
     var camera by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val tags = remember(hub.saved.toList()) { hub.saved.flatMap { it.tags }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(8).map { it.key } }
     val shown = hub.saved.filter { r ->
         (query.isBlank() || r.title.contains(query, true) || r.ingredients.any { it.name.contains(query, true) } || r.tags.any { it.contains(query, true) }) &&
-            (tag == null || tag in r.tags)
-    }
+            (tag == null || tag in r.tags) && (section != LibrarySection.Favorites || r.favorite)
+    }.sortedByDescending { it.favorite }
+    val logs = hub.history.filter { query.isBlank() || it.title.contains(query, true) }
     LazyVerticalGrid(
         GridCells.Adaptive(300.dp),
         Modifier.fillMaxSize(),
@@ -191,22 +201,50 @@ private fun LibraryPage(padding: PaddingValues) {
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SearchField(query, { query = it }, Modifier.width(320.dp))
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SearchField(query, { query = it }, Modifier.width(320.dp))
+                    LibrarySection.entries.forEach { sct ->
+                        SelectionChip(
+                            when (sct) {
+                                LibrarySection.All -> "Alle · ${hub.saved.size}"
+                                LibrarySection.Favorites -> "Favoriten"
+                                LibrarySection.History -> "Gekocht"
+                            },
+                            section == sct, sct.icon,
+                        ) { section = sct }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    PillButton(if (reading) "Wird gelesen …" else "Vom Foto", icon = R.drawable.ic_photo_camera, filled = false, color = Color.White, enabled = !reading) { camera = true }
+                }
+                if (section != LibrarySection.History && tags.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     tags.forEach { t -> SelectionChip(t.replaceFirstChar { it.uppercase() }, tag == t) { tag = if (tag == t) null else t } }
                 }
-                PillButton(if (reading) "Wird gelesen …" else "Vom Foto", icon = R.drawable.ic_photo_camera, filled = false, color = Color.White, enabled = !reading) { camera = true }
             }
         }
-        if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            Text(
-                if (hub.saved.isEmpty()) "Noch keine Rezepte. Frag HeimDash nach Ideen oder sag: „Speichere mein Rezept …“ und erzähl es in einem Stück."
-                else "Nichts gefunden",
-                Modifier.padding(top = 60.dp), fontSize = 20.sp, color = SoftWhite,
-            )
+        if (section == LibrarySection.History) {
+            if (logs.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Noch nichts gekocht. Nach dem Kochen steht hier, was es wann gab.", Modifier.padding(top = 60.dp), fontSize = 20.sp, color = SoftWhite)
+            }
+            historyGroups(logs).forEach { (label, group) ->
+                item(span = { GridItemSpan(maxLineSpan) }, key = "h_$label") {
+                    Text(label, Modifier.padding(top = 6.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                }
+                items(group, key = { it.id }) { log -> HistoryTile(log, Modifier.animateItem()) { hub.openLog(log) } }
+            }
+        } else {
+            if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    when {
+                        hub.saved.isEmpty() -> "Noch keine Rezepte. Frag HeimDash nach Ideen oder sag: „Speichere mein Rezept …“ und erzähl es in einem Stück."
+                        section == LibrarySection.Favorites -> "Noch keine Favoriten. Tipp auf das Herz eines Rezepts."
+                        else -> "Nichts gefunden"
+                    },
+                    Modifier.padding(top = 60.dp), fontSize = 20.sp, color = SoftWhite,
+                )
+            }
+            items(shown, key = { it.id }) { r -> RecipeTile(r, Modifier.animateItem()) { hub.showRecipe(r) } }
         }
-        items(shown, key = { it.id }) { r -> RecipeTile(r, Modifier.animateItem()) { hub.showRecipe(r) } }
     }
     if (camera) CameraCapture(
         "Rezept fotografieren", "Kochbuchseite oder Zettel gut lesbar ins Bild halten",
@@ -228,6 +266,36 @@ private fun LibraryPage(padding: PaddingValues) {
     )
 }
 
+private enum class LibrarySection(val icon: Int) {
+    All(R.drawable.ic_bookmark),
+    Favorites(R.drawable.ic_favorite),
+    History(R.drawable.ic_history),
+}
+
+/** Ein Kochtag im Verlauf: Bild, Titel, Datum, Bewertung. */
+@Composable
+private fun HistoryTile(log: CookLog, modifier: Modifier, onClick: () -> Unit) {
+    val hub = RecipeHub
+    val recipe = hub.recipe(log.recipeId) ?: log.recipe
+    Row(modifier.glass(CardShape).pressable(pressedScale = 0.97f, onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        FoodPicture(
+            ImageRequest(log.title, log.imageFile ?: recipe?.imageFile, recipe?.imageUrl, recipe?.source?.url, generate = false),
+            Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)), badge = false,
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(log.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(4.dp))
+            Fact(R.drawable.ic_history, "${shortDate(log.date)} · ${log.servings} ${if (log.servings == 1) "Portion" else "Portionen"}")
+            log.rating?.let {
+                Spacer(Modifier.height(4.dp))
+                StarLine(it)
+            }
+            if (recipe == null) Text("nicht mehr gespeichert", fontSize = 13.sp, color = SoftWhite)
+        }
+    }
+}
+
 @Composable
 private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Modifier) {
     Row(modifier.glass(CircleShape).padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -243,10 +311,13 @@ private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Mod
 @Composable
 private fun RecipeTile(r: Recipe, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.glass(CardShape).pressable(pressedScale = 0.97f, onClick = onClick)) {
-        FoodPicture(
-            ImageRequest(r.title, r.imageFile, r.imageUrl, r.source.url, generate = RecipeHub.prefs.imageMode != ImageMode.Off),
-            Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
-        )
+        Box {
+            FoodPicture(
+                ImageRequest(r.title, r.imageFile, r.imageUrl, r.source.url, generate = RecipeHub.prefs.imageMode != ImageMode.Off),
+                Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+            )
+            HeartButton(r.favorite, Modifier.align(Alignment.TopEnd).padding(10.dp), size = 42.dp) { RecipeHub.toggleFavorite(r) }
+        }
         Column(Modifier.padding(18.dp)) {
             Text(r.title, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
@@ -254,13 +325,13 @@ private fun RecipeTile(r: Recipe, modifier: Modifier, onClick: () -> Unit) {
                 Fact(R.drawable.ic_schedule, minutesLabel(r.totalMinutes))
                 Difficulty(r.difficulty)
             }
-            Spacer(Modifier.height(6.dp))
-            val line = listOfNotNull(
-                r.rating?.let { "★".repeat(it) },
-                r.lastCooked?.let { "zuletzt ${it.dayOfMonth}.${it.monthValue}." },
-                r.source.label.takeIf { r.rating == null && r.lastCooked == null },
-            ).joinToString("  ·  ")
-            Text(line, fontSize = 14.sp, color = SoftWhite, maxLines = 1)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                r.rating?.let { StarLine(it, 14.dp) }
+                val cooked = r.lastCooked
+                if (cooked != null) Fact(R.drawable.ic_history, "${r.cookedCount}× · zuletzt ${shortDate(cooked)}", SoftWhite, 14)
+                else if (r.rating == null) Text(r.source.label, fontSize = 14.sp, color = SoftWhite, maxLines = 1)
+            }
         }
     }
 }
@@ -276,8 +347,13 @@ private val Moods = listOf(
     "Vegetarisch" to "Zeig mir vegetarische Ideen.",
     "Aus dem Vorrat" to "Was kann ich mit meinem Vorrat kochen? Bevorzuge, was bald weg muss.",
     "Aus meinen Rezepten" to "Schlag mir etwas aus meinen gespeicherten Rezepten vor, am liebsten was ich länger nicht gekocht habe.",
-    "Was Neues" to "Überrasch mich mit etwas Neuem, das ich noch nie gekocht habe. Such gern im Netz.",
+    "Was Neues" to "Überrasch mich mit etwas Neuem, das ich noch nie gekocht habe. Such im Netz nach echten Rezepten mit Bild.",
     "Für Gäste" to "Ich bekomme Gäste. Zeig mir Ideen, die gut ankommen und sich vorbereiten lassen.",
+)
+
+private val MoodIcons = listOf(
+    R.drawable.ic_bolt, R.drawable.ic_flame, R.drawable.ic_wb_sunny, R.drawable.ic_eco,
+    R.drawable.ic_receipt, R.drawable.ic_bookmark, R.drawable.ic_sparkle, R.drawable.ic_person,
 )
 
 private val Refine = listOf(
@@ -349,9 +425,10 @@ private fun IdeasPage(padding: PaddingValues) {
 @Composable
 private fun MoodGrid(onPick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Moods.chunked(4).forEach { row ->
+        Moods.zip(MoodIcons).chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                row.forEach { (label, prompt) ->
+                row.forEach { (mood, icon) ->
+                    val (label, prompt) = mood
                     Box(
                         Modifier.size(210.dp, 120.dp).clip(RoundedCornerShape(26.dp))
                             .background(Brush.linearGradient(listOf(RecipeAccent.copy(alpha = 0.55f), RecipeAccentDark.copy(alpha = 0.35f))))
@@ -360,6 +437,7 @@ private fun MoodGrid(onPick: (String) -> Unit) {
                             .padding(18.dp),
                         contentAlignment = Alignment.BottomStart,
                     ) {
+                        Icon(painterResource(icon), null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.align(Alignment.TopStart).size(30.dp))
                         Text(label, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }

@@ -9,6 +9,7 @@ onnxruntime = "1.31.1"
 sherpaOnnx = "1.13.8"
 camerax = "1.6.2"
 mlkitFaceDetection = "16.1.7"
+mlkitSelfieSegmentation = "16.0.0-beta6"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -29,6 +30,8 @@ androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", 
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 mlkit-face-detection = { group = "com.google.mlkit", name = "face-detection", version.ref = "mlkitFaceDetection" }
+# Freistellen der Personen für den Tiefeneffekt der Foto-Uhr; Modell ist eingebaut, läuft ohne Netz.
+mlkit-selfie-segmentation = { group = "com.google.mlkit", name = "segmentation-selfie", version.ref = "mlkitSelfieSegmentation" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

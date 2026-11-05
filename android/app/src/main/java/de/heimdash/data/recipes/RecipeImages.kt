@@ -55,11 +55,14 @@ object RecipeImages {
     private lateinit var dir: File
     private var openAiKey: () -> String? = { null }
     /**
-     * Bild- und Seiten-URLs stammen von der KI oder aus Webseiten. Deshalb nur öffentliche Adressen: Die DNS-Prüfung
-     * gilt für jede Verbindung, auch nach Weiterleitungen, und verhindert Abrufe ins Heimnetz (Home Assistant, Router).
+     * Bild- und Seiten-URLs stammen von der KI oder aus Webseiten. Deshalb nur öffentliche Adressen, damit nichts
+     * ins Heimnetz geht (Home Assistant, Router). Die DNS-Prüfung greift bei Namen; IP-Adressen in der URL löst OkHttp
+     * aber ohne DNS auf. Darum prüft der Netzwerk-Interceptor zusätzlich die tatsächliche Gegenstelle jeder Verbindung,
+     * auch nach Weiterleitungen. Ohne Proxy, damit diese Gegenstelle wirklich der Zielserver ist.
      */
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
-        .dns(PublicOnlyDns).followSslRedirects(false).build()
+        .dns(PublicOnlyDns).proxy(java.net.Proxy.NO_PROXY).followSslRedirects(false)
+        .addNetworkInterceptor(PublicOnlyDns.Guard).build()
     private val imageClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build()
     private val memory = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.asAndroidBitmap().byteCount
@@ -90,6 +93,7 @@ object RecipeImages {
             if (key in failed && !request.generate) return@withLock null
             val bytes = request.url?.let { download(it) }
                 ?: request.sourceUrl?.let { pageImage(it) }?.let { download(it) }
+                ?: wikiImage(request.title)?.let { download(it) }
             val generated = if (bytes == null && request.generate) generate(request) else null
             val data = bytes ?: generated ?: run { failed += key; return@withLock null }
             val bitmap = store(data, name) ?: return@withLock null
@@ -170,6 +174,28 @@ object RecipeImages {
         }.getOrNull()
     }
 
+    /**
+     * Bild aus dem Wikipedia-Artikel zum Gericht, kostenlos und echt. Nur wenn der Artikel wirklich das Gericht ist
+     * ([wikiMatches]); sonst käme zu „Ofen-Lachs mit Kartoffeln“ ein Foto von einem lebenden Lachs.
+     */
+    private suspend fun wikiImage(title: String): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val q = java.net.URLEncoder.encode(title, "UTF-8")
+            val url = "https://de.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrsearch=$q" +
+                "&gsrlimit=3&prop=pageimages&piprop=thumbnail&pithumbsize=1000"
+            val json = client.newCall(Request.Builder().url(url).header("User-Agent", WikiAgent).build()).execute().use { r ->
+                check(r.isSuccessful)
+                JSONObject(String(r.body.byteStream().upTo(256 * 1024)))
+            }
+            val pages = json.optJSONObject("query")?.optJSONArray("pages") ?: return@runCatching null
+            val dish = titleKey(title)
+            (0 until pages.length()).mapNotNull { pages.optJSONObject(it) }.sortedBy { it.optInt("index") }.firstNotNullOfOrNull { page ->
+                page.optJSONObject("thumbnail")?.optString("source")
+                    ?.takeIf { it.startsWith("https://") && !it.contains(".svg") && wikiMatches(dish, titleKey(page.optString("title"))) }
+            }
+        }.getOrNull()
+    }
+
     /** Erzeugt ein Symbolbild über die OpenAI-Bild-API; `null` ohne Schlüssel oder bei Fehlern. */
     private suspend fun generate(request: ImageRequest): ByteArray? = withContext(Dispatchers.IO) {
         val key = openAiKey()?.takeIf { it.isNotBlank() } ?: return@withContext null
@@ -192,6 +218,20 @@ object RecipeImages {
     private fun sha(text: String): String = MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).take(10).joinToString("") { "%02x".format(it) }
 
     private const val UserAgent = "Mozilla/5.0 (Linux; Android 15; Tablet) HeimDash"
+    /** Wikimedia möchte erkennbare Programme statt Browser-Kennungen. */
+    private const val WikiAgent = "HeimDash/1.0 (Android-Tablet-App; https://github.com/f4bii98/Home-Dash)"
+}
+
+/**
+ * Passt ein Wikipedia-Artikel zum Gericht? Beide als gefaltete Schlüssel ohne Leerzeichen. Gleich, oder einer
+ * enthält den anderen und deckt mindestens 60 % davon ab: „spaghettibolognese“ passt zu „spaghettibolognesesauce“, „lachs“
+ * aber nicht zu „ofenlachsmitzitronenkartoffeln“.
+ */
+internal fun wikiMatches(dish: String, article: String): Boolean {
+    if (dish.length < 4 || article.length < 4) return false
+    if (dish == article) return true
+    if (!dish.contains(article) && !article.contains(dish)) return false
+    return minOf(dish.length, article.length).toFloat() / maxOf(dish.length, article.length) >= 0.6f
 }
 
 /** Löst nur zu öffentlichen Adressen auf; private, lokale und Link-Local-Bereiche gelten als nicht vorhanden. */
@@ -203,6 +243,13 @@ internal object PublicOnlyDns : okhttp3.Dns {
         val addresses = okhttp3.Dns.SYSTEM.lookup(hostname)
         if (addresses.isEmpty() || addresses.any { !isPublic(it) }) throw java.net.UnknownHostException("Nur öffentliche Adressen")
         return addresses
+    }
+
+    /** Bricht jede Verbindung ab, deren Gegenstelle keine öffentliche Adresse ist, auch bei IP-Adressen in der URL. */
+    val Guard = okhttp3.Interceptor { chain ->
+        val address = chain.connection()?.route()?.socketAddress?.address
+        if (address == null || !isPublic(address)) throw java.io.IOException("Nur öffentliche Adressen")
+        chain.proceed(chain.request())
     }
 
     fun isPublic(a: java.net.InetAddress): Boolean {

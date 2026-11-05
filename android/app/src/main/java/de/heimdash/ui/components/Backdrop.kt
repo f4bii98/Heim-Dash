@@ -111,6 +111,36 @@ object WallpaperRenderer {
         return small
     }
 
+    /**
+     * Weiche Kopie einer teils durchsichtigen Ebene in 1/[scale] Auflösung. Anders als [blurred] wird vorher mit
+     * Alpha multipliziert, sonst zögen die durchsichtigen (schwarzen) Pixel dunkle Säume um jedes Element.
+     */
+    fun blurredLayer(source: Bitmap, scale: Int = 6, radius: Int = 3): Bitmap {
+        val soft = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
+        val w = max(1, soft.width / scale)
+        val h = max(1, soft.height / scale)
+        val small = Bitmap.createScaledBitmap(soft, w, h, true).let { if (it.isMutable) it else it.copy(Bitmap.Config.ARGB_8888, true) }
+        val pixels = IntArray(w * h)
+        small.getPixels(pixels, 0, w, 0, 0, w, h)
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            val a = p ushr 24
+            pixels[i] = (a shl 24) or ((((p shr 16) and 0xFF) * a / 255) shl 16) or
+                ((((p shr 8) and 0xFF) * a / 255) shl 8) or ((p and 0xFF) * a / 255)
+        }
+        repeat(3) { boxBlur(pixels, w, h, radius) }
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            val a = p ushr 24
+            pixels[i] = if (a == 0) 0 else (a shl 24) or
+                ((((p shr 16) and 0xFF) * 255 / a).coerceAtMost(255) shl 16) or
+                ((((p shr 8) and 0xFF) * 255 / a).coerceAtMost(255) shl 8) or
+                ((p and 0xFF) * 255 / a).coerceAtMost(255)
+        }
+        small.setPixels(pixels, 0, w, 0, 0, w, h)
+        return small
+    }
+
     private fun drawRibbons(canvas: Canvas, width: Int, height: Int, colors: RibbonColors) {
         val s = max(width / 1600f, height / 1000f)
         canvas.translate((width - 1600 * s) / 2f, (height - 1000 * s) / 2f)

@@ -86,16 +86,13 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
         "Wakeword",
         footnote = when {
             !on -> null
-            micro -> "microWakeWord (ESPHome, Apache 2.0), englisch trainiert, läuft ganz auf dem Tablet. Gezielt auf wenige " +
-                "Fehlauslösungen trainiert; am gründlichsten „Okay Nabu“. Läuft ein Fernseher, hilft zusätzlich „Streng“."
-            local -> "Modelle: openWakeWord, CC BY-NC-SA 4.0, englisch trainiert. Läuft ein Fernseher, hilft „Streng“: " +
-                "Das Wort muss dann deutlich und mehrere Augenblicke lang erkannt werden."
-            else -> "In Bereitschaft geht das Mikrofon-Audio laufend an Home Assistant im Heimnetz, das dort auf das Wort hört " +
-                "(etwa openWakeWord oder microWakeWord). Die Pipeline braucht dafür eine Wakeword-Erkennung."
+            micro -> "Das Tablet hört selbst zu, nichts verlässt das Gerät. Am zuverlässigsten ist „Okay Nabu“. Läuft der Fernseher, hilft „Streng“."
+            local -> "Das Tablet hört selbst zu, nichts verlässt das Gerät. Läuft der Fernseher, hilft „Streng“."
+            else -> "Das Mikrofon-Audio geht laufend an Home Assistant im Heimnetz. Die Pipeline braucht dafür eine Wakeword-Erkennung."
         },
     ) {
         ToggleRow(
-            "Ohne Berühren starten", on,
+            "Auf Wakeword hören", on,
             onChange = { enable ->
                 if (enable && !micAllowed) return@ToggleRow
                 // Sofort umschalten; Laden und Vorbereiten laufen im Hintergrund und zeigen sich am Schalter.
@@ -105,6 +102,7 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
             },
             value = if (!micAllowed) "Braucht das Mikrofon" else wakeStatus(wake),
             error = !micAllowed,
+            icon = Sym.WakeOn,
         )
         // Modellstatus nur, solange etwas zu tun ist: Laden, Fortschritt oder Fehler.
         if (local && (progress != null || (on && !ready) || (failed && !ready))) {
@@ -114,52 +112,42 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
                 failed -> "Laden fehlgeschlagen" to true
                 else -> "Fehlt (${megabytes(wake.store.missingBytes(settings.word))})" to true
             }
-            ValueRow("Modell", status, error) {
+            ValueRow("Modell", status, error, icon = Sym.Download) {
                 if (progress == null) PillButton(null, if (failed) "Erneut laden" else "Laden", highlighted = true, onClick = {
                     download { wake.refresh() }
                 })
             }
         }
         if (on) {
+            // Erst das Wort, dann wo zugehört wird. Auf dem Tablet hört microWakeWord zu (in der APK, kein Download);
+            // openWakeWord bleibt nur für bestehende Einstellungen und wird beim nächsten Wortwechsel abgelöst.
+            val ha = settings.engine == WakeEngine.HomeAssistant
             RowDivider()
-            val engines = WakeEngine.entries
-            SegmentedRow("Erkennung", engines.map { it.label }, engines.indexOf(settings.engine), onSelect = { i ->
-                val engine = engines[i]
-                if (engine != settings.engine) {
-                    wake.update(settings.copy(engine = engine))
-                    if (engine == WakeEngine.Tablet && !wake.store.isReady(settings.word)) download { wake.refresh() }
-                }
-            })
-        }
-        if (on && settings.engine == WakeEngine.HomeAssistant) {
+            if (ha) {
+                ValueRow("Wakeword", "Wie in Home Assistant eingestellt", icon = Sym.WakeWord)
+            } else {
+                val words = MicroWakeWord.entries
+                val current = if (micro) settings.microWord else words.firstOrNull { it.label == settings.word.label } ?: settings.microWord
+                PickerRow("Wakeword", words.map { it.label }, words.indexOf(current), onSelect = { i ->
+                    if (!micro || words[i] != settings.microWord) wake.update(settings.copy(engine = WakeEngine.Micro, microWord = words[i]))
+                }, icon = Sym.WakeWord)
+            }
             RowDivider()
-            HaWakeRows(wake)
-        }
-        if (on && micro) {
-            RowDivider()
-            val words = MicroWakeWord.entries
-            SegmentedRow("Wort", words.map { it.label }, words.indexOf(settings.microWord), onSelect = { i ->
-                if (words[i] != settings.microWord) wake.update(settings.copy(microWord = words[i]))
-            })
-        }
-        if (on && local) {
-            RowDivider()
-            val words = WakeWord.entries
-            SegmentedRow("Wort", words.map { it.label }, words.indexOf(settings.word), onSelect = { i ->
-                val word = words[i]
-                if (word != settings.word) {
-                    wake.update(settings.copy(word = word))
-                    // Eingeschaltet, aber das neue Wort fehlt noch: gleich laden.
-                    if (settings.enabled && !wake.store.isReady(word)) download { wake.refresh() }
-                }
-            })
+            PickerRow("Hört zu auf", listOf("Tablet", "Home Assistant"), if (ha) 1 else 0, onSelect = { i ->
+                val engine = if (i == 1) WakeEngine.HomeAssistant else WakeEngine.Micro
+                if (engine != settings.engine && !(i == 0 && !ha)) wake.update(settings.copy(engine = engine))
+            }, optionIcons = listOf(Sym.Tablet, Sym.HomeAssistant))
+            if (ha) {
+                RowDivider()
+                HaWakeRows(wake)
+            }
         }
         if (on && (local || micro)) {
             RowDivider()
             val levels = WakeSensitivity.entries
             SegmentedRow("Empfindlichkeit", levels.map { it.label }, levels.indexOf(settings.sensitivity), onSelect = {
                 wake.update(settings.copy(sensitivity = levels[it]))
-            })
+            }, icon = Sym.Sensitivity)
         }
         if (on) {
             RowDivider()
@@ -177,13 +165,13 @@ private fun HaWakeRows(wake: WakeWordEngine) {
         value = if (connected) runCatching { HomeAssistant.assistPipelines() }.getOrElse { emptyList() } else null
     }
     if (!connected) {
-        ValueRow("Home Assistant", if (HomeAssistant.configured) HomeAssistant.status.label else "Nicht eingerichtet", error = true)
+        ValueRow("Home Assistant", if (HomeAssistant.configured) HomeAssistant.status.label else "Nicht eingerichtet", error = true, icon = Sym.HomeAssistant)
         return
     }
     val list = pipelines
     when {
-        list == null -> ValueRow("Pipeline", "Wird geladen …")
-        list.isEmpty() -> ValueRow("Pipeline", "Keine Assist-Pipeline gefunden", error = true)
+        list == null -> ValueRow("Pipeline", "Wird geladen …", icon = Sym.HomeAssistant)
+        list.isEmpty() -> ValueRow("Pipeline", "Keine Assist-Pipeline gefunden", error = true, icon = Sym.HomeAssistant)
         else -> {
             val selected = list.indexOfFirst { it.id == settings.haPipeline }.takeIf { it >= 0 }
                 ?: list.indexOfFirst { it.preferred }.coerceAtLeast(0)
@@ -192,6 +180,7 @@ private fun HaWakeRows(wake: WakeWordEngine) {
                 list.map { it.name + if (it.preferred) " (bevorzugt)" else "" },
                 selected = selected,
                 onSelect = { i -> wake.update(settings.copy(haPipeline = list[i].id.takeUnless { list[i].preferred })) },
+                icon = Sym.HomeAssistant,
             )
             RowDivider()
             val entity = list[selected].wakeWord
@@ -200,6 +189,7 @@ private fun HaWakeRows(wake: WakeWordEngine) {
                 "Wakeword-Erkennung",
                 problem ?: entity ?: "In der Pipeline nicht eingerichtet",
                 error = problem != null || entity == null,
+                icon = Sym.WakeWord,
             )
         }
     }
@@ -236,6 +226,7 @@ private fun WakeTest(wake: WakeWordEngine, micAllowed: Boolean, onStart: () -> U
     ActionRow(
         if (testing) "Test beenden" else "Testen", value,
         valueColor = if (flash) HdColors.TileOn else HdColors.TextSecondary,
+        icon = Sym.Test,
         onClick = { if (testing) wake.test(false) else onStart() },
     )
     AnimatedVisibility(testing) {

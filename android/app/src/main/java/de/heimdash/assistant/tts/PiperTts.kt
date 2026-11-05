@@ -96,13 +96,7 @@ class PiperTts(val store: ModelStore<PiperVoice>, private val voice: () -> Piper
             launch(Dispatchers.Default) {
                 try {
                     generating.withLock {
-                        var first = true
-                        tts.generateWithCallback(text, sid = 0, speed = Speed * tempo) { samples ->
-                            if (first) Log.d(Tag, "Erster Satz nach ${SystemClock.uptimeMillis() - start} ms")
-                            first = false
-                            chunks.trySend(samples.copyOf())
-                            if (going.get()) 1 else 0
-                        }
+                        tts.generateWithCallback(text, sid = 0, speed = Speed * tempo, callback = ChunkSink(start, chunks, going))
                     }
                 } finally {
                     chunks.close()
@@ -132,5 +126,25 @@ class PiperTts(val store: ModelStore<PiperVoice>, private val voice: () -> Piper
             val app = context.applicationContext
             return instance ?: PiperTts(ModelStore(app, "tts"), voice = { VoicePrefs.tts(app).piper }).also { instance = it }
         }
+    }
+}
+
+/**
+ * Nimmt die Audio-Stücke von sherpa-onnx entgegen. Bewusst eine eigene Klasse statt eines Lambdas: Der native Code
+ * sucht per JNI genau `invoke(float[]): Integer`, ein Kotlin-Lambda hat aber nur `invoke(Object)`. Ohne diese
+ * Methode (und die Regel in proguard-rules.pro) stürzt die App beim ersten Satz ab.
+ */
+private class ChunkSink(
+    private val start: Long,
+    private val chunks: Channel<FloatArray>,
+    private val going: AtomicBoolean,
+) : (FloatArray) -> Int {
+    private var first = true
+
+    override fun invoke(samples: FloatArray): Int {
+        if (first) Log.d("PiperTts", "Erster Satz nach ${SystemClock.uptimeMillis() - start} ms")
+        first = false
+        chunks.trySend(samples.copyOf())
+        return if (going.get()) 1 else 0
     }
 }

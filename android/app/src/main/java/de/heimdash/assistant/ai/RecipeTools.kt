@@ -179,12 +179,24 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
             hub.open()
             return ToolOutcome.Result(summary(r.title, r.ingredients.size, r.steps.size, r.totalMinutes), shown = r.title)
         }
+        // Im Kochmodus ändert recipe_show das laufende Rezept („ohne Sahne“), der Fortschritt bleibt.
+        hub.session?.takeIf { hub.screen == RecipeScreen.Cooking }?.let { s ->
+            return when (val parsed = AiRecipeReader.read(input, s.recipe.id)) {
+                is RecipeParse.Bad -> error("Rezept unvollständig: ${parsed.problems.joinToString("; ")}. Bitte vollständig erneut senden.")
+                is RecipeParse.Ok -> {
+                    val old = s.recipe
+                    hub.edit(parsed.recipe.copy(saved = old.saved, imageFile = old.imageFile, imageUrl = parsed.recipe.imageUrl ?: old.imageUrl, rating = old.rating,
+                        lastCooked = old.lastCooked, cookedCount = old.cookedCount, favorite = old.favorite, notes = old.notes), keep = false)
+                    ToolOutcome.Result("Der Kochmodus nutzt jetzt das geänderte Rezept. Sag in einem Satz, was sich geändert hat.", shown = "Rezept geändert")
+                }
+            }
+        }
         // Änderung am offenen, noch nicht gespeicherten Rezept behält dessen ID; gespeicherte bleiben unverändert, bis man speichert.
         val keep = hub.shown?.takeIf { hub.screen == RecipeScreen.Detail && it.title.equals(input.optString("title").trim(), true) }
         return when (val parsed = AiRecipeReader.read(input, keep?.id ?: hub.newId())) {
             is RecipeParse.Bad -> error("Rezept unvollständig: ${parsed.problems.joinToString("; ")}. Bitte vollständig erneut senden.")
             is RecipeParse.Ok -> {
-                val r = parsed.recipe.copy(saved = keep?.saved ?: false, imageFile = keep?.imageFile, rating = keep?.rating, lastCooked = keep?.lastCooked, cookedCount = keep?.cookedCount ?: 0)
+                val r = parsed.recipe.copy(saved = keep?.saved ?: false, imageFile = keep?.imageFile, rating = keep?.rating, lastCooked = keep?.lastCooked, cookedCount = keep?.cookedCount ?: 0, favorite = keep?.favorite ?: false)
                 if (keep?.saved == true) hub.save(r)
                 hub.showRecipe(r, r.servings)
                 hub.open()
@@ -288,8 +300,9 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         val Rules = """
             - Rezepte und Kochen laufen über die Rezepte-App: Ideen mit recipe_ideas zeigen, statt sie aufzuzählen. Danach sehr kurz antworten und höchstens eine Frage stellen.
             - Erst wenn sich die Person entschieden hat („das dritte“, „das nehm ich“), mit recipe_show das vollständige Rezept zeigen. Nummern beziehen sich auf das Moodboard im Kontext.
-            - Gespeicherte Rezepte mit ihrer saved_id einbeziehen, für Neues gern die Websuche nutzen. Vorlieben, „heute nicht“ und den Vorrat aus dem Kontext beachten; was bald weg muss, bevorzugen und das kurz erwähnen.
-            - Zutatenlisten und Schritte nie vorlesen, außer auf ausdrückliche Nachfrage. Im Kochmodus kurz und praktisch antworten, mit dem aktuellen Schritt aus dem Kontext.
+            - Gespeicherte Rezepte mit ihrer saved_id einbeziehen. Für neue Ideen und Rezepte darfst und sollst du im Internet suchen: echte Rezepte mit source_url und, wo die Suchergebnisse eins zeigen, image_url, damit die Karten Bilder haben. Vorlieben, „heute nicht“ und den Vorrat aus dem Kontext beachten; was bald weg muss, bevorzugen und das kurz erwähnen.
+            - Zutatenlisten und Schritte nie vorlesen, außer auf ausdrückliche Nachfrage. Zwischenfragen zum offenen oder laufenden Rezept (Ersatz, Garprobe, Vorbereiten) kurz und praktisch beantworten, mit Zutaten und Schritt aus dem Kontext; die Antwort steht auch im Rezept.
+            - „Ändere das Rezept: …“ oder Änderungswünsche beim Kochen: recipe_show mit dem vollständigen geänderten Rezept und gleichem Titel. Im Kochmodus übernimmt das laufende Rezept die Änderung, der Fortschritt bleibt; Schritte möglichst in derselben Reihenfolge lassen.
             - Diktierte eigene Rezepte mit recipe_show (source own) und recipe_save übernehmen.
         """.trimIndent()
     }

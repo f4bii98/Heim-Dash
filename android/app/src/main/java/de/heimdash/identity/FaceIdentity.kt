@@ -331,6 +331,9 @@ class FaceIdentity private constructor(private val context: Context) {
         analyzer.mode = Mode.Off
         if (wanted == Mode.Off) {
             AmbientLight.clearCamera()
+            // Ohne Kamera weiß HeimDash nicht, wer da ist; beim nächsten Start fängt die Nähe neu an.
+            analyzer.resetProximity = true
+            Proximity.state = ProximityState()
             return
         }
 
@@ -501,6 +504,7 @@ class FaceIdentity private constructor(private val context: Context) {
         @Volatile var forceNext = false
         @Volatile var exposureSec = 0f
         @Volatile var iso = 0
+        @Volatile var resetProximity = false
 
         private val detector by lazy {
             FaceDetection.getClient(
@@ -527,6 +531,10 @@ class FaceIdentity private constructor(private val context: Context) {
         private var lastLight = 0L
         private var lastMode = Mode.Off
         private var modeSince = 0L
+        /** Anteil der geänderten Rasterfelder im letzten Bild, 0..1. */
+        private var motionShare = 0f
+        private var lastMotionAt = Long.MIN_VALUE / 2
+        private val proximity = ProximityTracker()
 
         @OptIn(ExperimentalGetImage::class)
         override fun analyze(proxy: ImageProxy) {
@@ -553,11 +561,28 @@ class FaceIdentity private constructor(private val context: Context) {
             }
             try {
                 // Bewegung auch während der Gesichtssuche: Sie hält die Anzeige wach.
-                if (current != Mode.Enroll && sampleGrid(proxy, now)) main.post { onMotion() }
-                if (current == Mode.Motion) return
+                val moved = current != Mode.Enroll && sampleGrid(proxy, now)
+                if (moved) {
+                    lastMotionAt = now
+                    main.post { onMotion() }
+                }
+                if (resetProximity) {
+                    resetProximity = false
+                    proximity.reset()
+                }
+                if (current == Mode.Motion) {
+                    // Für die Nähe auch hier nach Gesichtern schauen, aber nur kurz nach Bewegung oder solange jemand
+                    // nah ist; sonst bleibt der Bewegungsmodus so sparsam wie bisher.
+                    val look = now - lastMotionAt <= MotionFaceWindowMs || proximity.state.nearness == Nearness.Near ||
+                        proximity.state.approach > 0f
+                    val faces = if (look) proxy.image?.let { detect(it, proxy.imageInfo.rotationDegrees) } else null
+                    reportProximity(now, faces, proxy, moved)
+                    return
+                }
                 val image = proxy.image ?: return
                 val rotation = proxy.imageInfo.rotationDegrees
-                val faces = Tasks.await(detector.process(InputImage.fromMediaImage(image, rotation)), 2, TimeUnit.SECONDS)
+                val faces = detect(image, rotation)
+                if (current == Mode.Recognize) reportProximity(now, faces, proxy, moved)
                 val sizable = faces.filter { it.boundingBox.width() >= MinFaceWidth * 0.6f }
                 faceSeen = sizable.isNotEmpty()
                 when (current) {
@@ -623,11 +648,29 @@ class FaceIdentity private constructor(private val context: Context) {
                 var changed = 0
                 for (k in grid.indices) if (abs(grid[k] - previous[k] - shift) > MotionCellDelta) changed++
                 // Gleich nach dem Start regelt die Belichtung noch nach; das ist keine Bewegung.
-                moved = changed >= grid.size * MotionShare && now - modeSince > MotionWarmupMs
+                val warm = now - modeSince > MotionWarmupMs
+                moved = changed >= grid.size * MotionShare && warm
+                motionShare = if (warm) changed.toFloat() / grid.size else 0f
+            } else {
+                motionShare = 0f
             }
             grid.copyInto(previous)
             hasPrevious = true
             return moved
+        }
+
+        @OptIn(ExperimentalGetImage::class)
+        private fun detect(image: android.media.Image, rotation: Int): List<Face> =
+            Tasks.await(detector.process(InputImage.fromMediaImage(image, rotation)), 2, TimeUnit.SECONDS)
+
+        /** Gesichtsgröße und Bewegung an den Nähe-Stand geben; [faces] ist `null`, wenn nicht gesucht wurde. */
+        private fun reportProximity(now: Long, faces: List<Face>?, proxy: ImageProxy, moved: Boolean) {
+            // Die lange Bildseite bleibt bei jeder Drehung dieselbe; so passen die Schwellen hoch- wie querkant.
+            val long = maxOf(proxy.width, proxy.height).toFloat()
+            val share = faces?.maxOfOrNull { it.boundingBox.width() }?.let { it / long }
+            val before = proximity.state
+            val after = proximity.offer(now, share, faces != null, motionShare, moved)
+            if (after != before) main.post { Proximity.state = after }
         }
 
         private fun recognize(face: Face, proxy: ImageProxy, rotation: Int): Sighting {
@@ -737,6 +780,8 @@ class FaceIdentity private constructor(private val context: Context) {
         private const val MotionShare = 0.025f
         /** So lange nach dem Umschalten der Kamera zählt keine Bewegung. */
         private const val MotionWarmupMs = 2_000L
+        /** Im Bewegungsmodus sucht die Nähe so lange nach der letzten Bewegung nach Gesichtern. */
+        private const val MotionFaceWindowMs = 5_000L
         /** Abgedunkelt so lange, bis die Kamera pausiert. */
         private const val PauseWhenDimmedMs = 2 * 60_000L
         /** Ältere Bilder zählen für den Identitätskontext nicht mehr. */

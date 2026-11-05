@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -192,3 +193,86 @@ fun SectionHeading(text: String, modifier: Modifier = Modifier) {
 }
 
 val CardShape = RoundedCornerShape(28.dp)
+
+/** Symbol zu einem Gerät: Ofen, Herd, Kühlschrank. */
+@DrawableRes
+fun resourceIcon(resource: de.heimdash.data.recipes.Resource): Int = when (resource) {
+    de.heimdash.data.recipes.Resource.Oven -> R.drawable.ic_oven
+    de.heimdash.data.recipes.Resource.Stove -> R.drawable.ic_flame
+    de.heimdash.data.recipes.Resource.Fridge -> R.drawable.ic_snow
+}
+
+fun resourceColor(resource: de.heimdash.data.recipes.Resource): Color = when (resource) {
+    de.heimdash.data.recipes.Resource.Oven -> OvenOrange
+    de.heimdash.data.recipes.Resource.Stove -> StoveBlue
+    de.heimdash.data.recipes.Resource.Fridge -> Color(0xFF9FE2FF)
+}
+
+/** Passendes Symbol zu einem Timer-Namen („Kartoffeln“ → Topf, „Ofen“ → Ofen), sonst die Stoppuhr. */
+@DrawableRes
+fun timerIcon(name: String?): Int = when (de.heimdash.data.recipes.RecipeHub.timerKind(name)) {
+    de.heimdash.data.recipes.RecipeHub.TimerKind.Oven -> R.drawable.ic_oven
+    de.heimdash.data.recipes.RecipeHub.TimerKind.Stove -> R.drawable.ic_flame
+    de.heimdash.data.recipes.RecipeHub.TimerKind.Pot -> R.drawable.ic_pot
+    de.heimdash.data.recipes.RecipeHub.TimerKind.Cold -> R.drawable.ic_snow
+    de.heimdash.data.recipes.RecipeHub.TimerKind.Rest -> R.drawable.ic_schedule
+    null -> R.drawable.ic_timer
+}
+
+/** Herz zum Favorisieren, gefüllt oder blass. */
+@Composable
+fun HeartButton(on: Boolean, modifier: Modifier = Modifier, size: Dp = 44.dp, color: Color = Color.Black.copy(alpha = 0.45f), onClick: () -> Unit) {
+    RoundIcon(
+        R.drawable.ic_favorite, modifier, size = size,
+        color = if (on) RecipeAccent.copy(alpha = 0.9f) else color,
+        tint = if (on) Color.White else Color.White.copy(alpha = 0.8f), onClick = onClick,
+    )
+}
+
+/** Bewertung als kleine Sterne. */
+@Composable
+fun StarLine(rating: Int, size: Dp = 15.dp) {
+    Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        repeat(5) { i -> Icon(painterResource(R.drawable.ic_star), null, tint = if (i < rating) Color(0xFFFFD60A) else Color.White.copy(alpha = 0.2f), modifier = Modifier.size(size)) }
+    }
+}
+
+/** Runder Knopf mit Symbol und kleiner Beschriftung darunter, für Kopfzeilen. */
+@Composable
+fun IconAction(@DrawableRes icon: Int, label: String, active: Boolean = false, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(CircleShape).background(if (active) Color.White else Color.White.copy(alpha = 0.14f))
+            .pressable(pressedScale = 0.92f, onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val tint = if (active) Color.Black else Color.White
+        Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = tint)
+    }
+}
+
+/** Schlichtes Eingabefeld im Glas-Stil. */
+@Composable
+fun FieldBox(
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    size: Int = 17,
+    singleLine: Boolean = true,
+    keyboard: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+    onDone: (() -> Unit)? = null,
+) {
+    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.09f)).padding(horizontal = 14.dp, vertical = 11.dp)) {
+        if (value.isEmpty()) Text(placeholder, fontSize = size.sp, color = Color.White.copy(alpha = 0.38f), maxLines = 1)
+        androidx.compose.foundation.text.BasicTextField(
+            value, onChange, singleLine = singleLine,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = size.sp, color = Color.White),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(RecipeAccent),
+            keyboardOptions = if (onDone != null) keyboard.copy(imeAction = androidx.compose.ui.text.input.ImeAction.Send) else keyboard,
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { onDone?.invoke() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}

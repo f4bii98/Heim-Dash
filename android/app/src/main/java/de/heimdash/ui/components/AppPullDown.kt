@@ -4,7 +4,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -15,17 +19,24 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-/** Jede interne App lässt sich am oberen Fensterrand greifen und nach unten schließen. */
-fun Modifier.appPullDown(onClose: () -> Unit): Modifier = composed {
+/**
+ * Jede interne App lässt sich am oberen Fensterrand greifen und nach unten schließen.
+ * [onPull] meldet, wie weit das Fenster heruntergezogen ist (Anteil der Höhe), damit dahinter etwas erscheinen kann.
+ */
+fun Modifier.appPullDown(onPull: (Float) -> Unit = {}, onClose: () -> Unit): Modifier = composed {
     val close by rememberUpdatedState(onClose)
+    val pull by rememberUpdatedState(onPull)
     val offset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    var height by remember { mutableFloatStateOf(1f) }
+    LaunchedEffect(offset) { snapshotFlow { offset.value / height }.collect { pull(it) } }
     // Pointer-Koordinaten bleiben außerhalb der verschobenen Grafik und folgen damit dem Finger 1:1.
-    pointerInput(Unit) {
+    onSizeChanged { height = it.height.toFloat().coerceAtLeast(1f) }.pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (down.position.y > 128.dp.toPx()) return@awaitEachGesture
