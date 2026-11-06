@@ -1,0 +1,293 @@
+package de.heimdash.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * Eine Live-Aktivität wie auf dem iPhone: etwas, das gerade läuft und eine Weile sichtbar bleibt, etwa die Heimfahrt
+ * oder die Müllabfuhr morgen. Den Vertrag mit Home Assistant beschreibt `docs/live-activities.md`.
+ *
+ * [icon]: Symbol aus Home Assistant (`mdi:car`), [accent]: Farbe als ARGB oder null für die Standardfarbe.
+ * [progress] 0..1 und [steps]/[step] ergänzen sich: Fehlt eins, wird es aus dem anderen abgeleitet ([fraction]).
+ * [updated] dient nur dazu, bei gleicher [priority] die zuletzt geänderte Aktivität nach vorn zu holen.
+ */
+data class LiveActivity(
+    val id: String,
+    val title: String,
+    val subtitle: String? = null,
+    val icon: String? = null,
+    val accent: Long? = null,
+    val progress: Float? = null,
+    val steps: List<String> = emptyList(),
+    val step: Int? = null,
+    val eta: Instant? = null,
+    val priority: Int = 0,
+    val details: List<String> = emptyList(),
+    val expires: Instant? = null,
+    val state: String = "on",
+    val updated: Instant? = null,
+) {
+    /** Fortschritt 0..1 für Timeline und Ring; null, wenn die Aktivität keinen hat. */
+    val fraction: Float?
+        get() {
+            progress?.let { return it.coerceIn(0f, 1f) }
+            val s = step ?: return null
+            if (steps.size < 2) return null
+            return (s.toFloat() / (steps.size - 1)).coerceIn(0f, 1f)
+        }
+
+    /** Index des erreichten Schritts; ohne [step] aus [progress] abgeleitet. */
+    val currentStep: Int?
+        get() {
+            if (steps.isEmpty()) return null
+            step?.let { return it.coerceIn(0, steps.lastIndex) }
+            val p = progress ?: return null
+            return (p.coerceIn(0f, 1f) * steps.lastIndex + 1e-4f).toInt().coerceIn(0, steps.lastIndex)
+        }
+
+    fun isVisible(now: Instant): Boolean =
+        state.trim().lowercase(Locale.ROOT) !in LiveActivityContract.HiddenStates && (expires == null || now < expires)
+}
+
+/** Liest Live-Aktivitäten aus Zuständen von Home Assistant (`heimdash_live: true`). Rein, damit testbar. */
+object LiveActivityContract {
+    const val Marker = "heimdash_live"
+
+    /** Event, über das Automationen Aktivitäten ohne Template-Sensor senden. */
+    const val EventType = "heimdash_live_activity"
+
+    /** In diesen Zuständen ist eine Aktivität ausgeblendet. */
+    val HiddenStates = setOf("off", "idle", "inactive", "unknown", "unavailable", "")
+
+    /** Ob [state] (ein Zustand aus `get_states` oder `state_changed`) eine Live-Aktivität beschreibt. */
+    fun isLive(state: JSONObject?): Boolean {
+        val attrs = state?.optJSONObject("attributes") ?: return false
+        return when (val v = attrs.opt(Marker)) {
+            is Boolean -> v
+            is String -> v.trim().lowercase(Locale.ROOT) in setOf("true", "on", "yes", "1")
+            is Number -> v.toInt() != 0
+            else -> false
+        }
+    }
+
+    /** Wandelt einen Zustand in eine Aktivität; null, wenn er keine ist. [zone] gilt für Zeiten ohne Zeitzone. */
+    fun parse(state: JSONObject, zone: ZoneId = ZoneId.systemDefault()): LiveActivity? {
+        if (!isLive(state)) return null
+        val id = state.optString("entity_id").takeIf { it.isNotBlank() } ?: return null
+        return fromFields(
+            id = id,
+            a = state.getJSONObject("attributes"),
+            state = state.optString("state", "on"),
+            updated = state.optStringOrNull("last_updated")?.let { parseTime(it, zone) },
+            zone = zone,
+        )
+    }
+
+    /** In diesen Zuständen beendet ein Event seine Aktivität. */
+    val EndingEventStates = HiddenStates + "ended"
+
+    /** Ohne `expires` verschwindet eine Aktivität aus einem Event nach dieser Zeit, damit nichts hängen bleibt. */
+    val EventTtl: Duration = Duration.ofMinutes(15)
+
+    /** Ergebnis eines Events `heimdash_live_activity`. */
+    sealed interface EventResult {
+        data class Upsert(val activity: LiveActivity) : EventResult
+        data class Remove(val id: String) : EventResult
+    }
+
+    /**
+     * Liest `event.data` eines Events `heimdash_live_activity`: dieselben Felder wie die Attribute, dazu `id`
+     * (Pflicht) und `state`. Ohne `expires` gilt [EventTtl] ab [received]. Null ohne `id`.
+     */
+    fun parseEvent(data: JSONObject, received: Instant, zone: ZoneId = ZoneId.systemDefault()): EventResult? {
+        val id = data.optStringOrNull("id") ?: return null
+        val state = data.optStringOrNull("state") ?: "on"
+        if (state.lowercase(Locale.ROOT) in EndingEventStates) return EventResult.Remove(id)
+        val activity = fromFields(id, data, state, received, zone)
+        return EventResult.Upsert(if (activity.expires == null) activity.copy(expires = received.plus(EventTtl)) else activity)
+    }
+
+    private fun fromFields(id: String, a: JSONObject, state: String, updated: Instant?, zone: ZoneId) = LiveActivity(
+        id = id,
+        title = a.optStringOrNull("title") ?: a.optStringOrNull("friendly_name") ?: id.substringAfter('.'),
+        subtitle = a.optStringOrNull("subtitle"),
+        icon = a.optStringOrNull("icon"),
+        accent = a.optStringOrNull("accent")?.let(::parseColor),
+        progress = a.number("progress")?.let { if (it > 1.0 && it <= 100.0) it / 100.0 else it }?.toFloat()?.coerceIn(0f, 1f),
+        steps = a.list("steps", split = true),
+        step = a.number("step")?.roundToInt(),
+        eta = a.optStringOrNull("eta")?.let { parseTime(it, zone) },
+        priority = a.number("priority")?.roundToInt() ?: 0,
+        details = a.list("details", split = false),
+        expires = a.optStringOrNull("expires")?.let { parseTime(it, zone) },
+        state = state,
+        updated = updated,
+    )
+
+    /**
+     * Liste als JSON-Array oder als Text: `["a","b"]` (so liefern Templates sie oft), sonst bei [split] getrennt an
+     * `|` oder `,`, ohne als einzelne Zeile.
+     */
+    private fun JSONObject.list(key: String, split: Boolean): List<String> {
+        optJSONArray(key)?.let { return it.strings() }
+        val text = optStringOrNull(key) ?: return emptyList()
+        if (text.startsWith("[")) {
+            runCatching { return JSONArray(text).strings() }
+            // Python-Schreibweise mit einfachen Anführungszeichen
+            runCatching { return JSONArray(text.replace('\'', '"')).strings() }
+        }
+        return if (split) text.split('|', ',').map { it.trim() }.filter { it.isNotEmpty() } else listOf(text)
+    }
+
+    /** Sichtbare Aktivitäten, höchste [LiveActivity.priority] zuerst, bei Gleichstand die zuletzt geänderte. */
+    fun visible(activities: List<LiveActivity>, now: Instant): List<LiveActivity> =
+        activities.filter { it.isVisible(now) }.sortedWith(Order)
+
+    val Order: Comparator<LiveActivity> = compareByDescending<LiveActivity> { it.priority }
+        .thenByDescending { it.updated ?: Instant.EPOCH }
+        .thenBy { it.id }
+
+    /**
+     * ISO-Zeitpunkt mit oder ohne Zeitzone, auch mit Leerzeichen statt „T“ (so gibt Home Assistant `now()` als Text
+     * aus), oder Unix-Sekunden. Null, wenn nichts davon passt.
+     */
+    fun parseTime(text: String, zone: ZoneId = ZoneId.systemDefault()): Instant? {
+        val t = text.trim().takeIf { it.isNotEmpty() && it != "None" && it != "null" } ?: return null
+        t.toDoubleOrNull()?.let { return Instant.ofEpochMilli((it * 1000).toLong()) }
+        val iso = if (t.length > 10 && t[10] == ' ') t.substring(0, 10) + "T" + t.substring(11) else t
+        runCatching { return OffsetDateTime.parse(iso).toInstant() }
+        runCatching { return Instant.parse(iso) }
+        runCatching { return LocalDateTime.parse(iso).atZone(zone).toInstant() }
+        runCatching { return LocalDate.parse(iso).atStartOfDay(zone).toInstant() }
+        return null
+    }
+
+    /** Farbe als `#RGB`, `#RRGGBB`, `#AARRGGBB` (auch ohne #) oder Name wie „orange“; null, wenn unbekannt. */
+    fun parseColor(text: String): Long? {
+        val t = text.trim().lowercase(Locale.ROOT)
+        NamedColors[t.replace(" ", "").replace("-", "").replace("_", "")]?.let { return it }
+        val hex = t.removePrefix("#")
+        if (hex.isEmpty() || hex.any { it !in "0123456789abcdef" }) return null
+        return when (hex.length) {
+            3 -> 0xFF000000 or hex.map { "$it$it" }.joinToString("").toLong(16)
+            6 -> 0xFF000000 or hex.toLong(16)
+            8 -> hex.toLong(16)
+            else -> null
+        }
+    }
+
+    /** Systemfarben im Stil von iOS (dunkle Variante), dazu ein paar deutsche Namen. */
+    private val NamedColors: Map<String, Long> = mapOf(
+        "red" to 0xFFFF453A, "rot" to 0xFFFF453A,
+        "orange" to 0xFFFF9F0A,
+        "yellow" to 0xFFFFD60A, "gelb" to 0xFFFFD60A,
+        "green" to 0xFF30D158, "grün" to 0xFF30D158, "gruen" to 0xFF30D158,
+        "mint" to 0xFF66D4CF,
+        "teal" to 0xFF40C8E0,
+        "cyan" to 0xFF64D2FF,
+        "blue" to 0xFF0A84FF, "blau" to 0xFF0A84FF,
+        "indigo" to 0xFF5E5CE6,
+        "purple" to 0xFFBF5AF2, "lila" to 0xFFBF5AF2, "violett" to 0xFFBF5AF2,
+        "pink" to 0xFFFF375F,
+        "brown" to 0xFFAC8E68, "braun" to 0xFFAC8E68,
+        "gray" to 0xFF8E8E93, "grey" to 0xFF8E8E93, "grau" to 0xFF8E8E93,
+        "white" to 0xFFFFFFFF, "weiß" to 0xFFFFFFFF, "weiss" to 0xFFFFFFFF,
+    )
+
+    private fun JSONObject.number(key: String): Double? = when (val v = opt(key)) {
+        is Number -> v.toDouble()
+        is String -> v.trim().replace(',', '.').toDoubleOrNull()
+        else -> null
+    }?.takeIf { !it.isNaN() && !it.isInfinite() }
+
+    private fun JSONObject.optStringOrNull(key: String): String? =
+        if (!has(key) || isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() && it != "None" }
+
+    private fun JSONArray?.strings(): List<String> =
+        if (this == null) emptyList() else (0 until length()).mapNotNull { i -> opt(i)?.takeIf { it != JSONObject.NULL }?.toString()?.trim()?.takeIf { it.isNotEmpty() } }
+}
+
+/** Eine Abholung aus dem Müllkalender. */
+data class WastePickup(val title: String, val date: LocalDate)
+
+/**
+ * Müllabfuhr als Live-Aktivität: sichtbar von [showFrom] am Vortag bis [showUntil] am Abholtag. Mehrere Abfuhren am
+ * selben Tag werden zu einer Aktivität zusammengefasst. Rein, damit testbar.
+ */
+object WasteSchedule {
+    const val Id = "heimdash.waste"
+    val showFrom: LocalTime = LocalTime.of(16, 0)
+    val showUntil: LocalTime = LocalTime.of(10, 0)
+
+    private val dayFormat = DateTimeFormatter.ofPattern("EEE d. MMM", Locale.GERMAN)
+
+    /** Der Abholtag, dessen Fenster [now] enthält, oder null. */
+    fun activeDay(pickups: List<WastePickup>, now: LocalDateTime): LocalDate? {
+        val days = pickups.map { it.date }.toSet()
+        val today = now.toLocalDate()
+        return when {
+            now.toLocalTime() < showUntil && today in days -> today
+            now.toLocalTime() >= showFrom && today.plusDays(1) in days -> today.plusDays(1)
+            else -> null
+        }
+    }
+
+    fun activity(pickups: List<WastePickup>, now: LocalDateTime, zone: ZoneId = ZoneId.systemDefault()): LiveActivity? {
+        val day = activeDay(pickups, now) ?: return null
+        val kinds = pickups.filter { it.date == day }.map { it.title.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (kinds.isEmpty()) return null
+        val today = day == now.toLocalDate()
+        val upcoming = pickups.filter { it.date > day }
+            .groupBy { it.date }.toSortedMap().entries.take(4)
+            .map { (date, list) -> dayFormat.format(date).replace("..", ".") + " · " + list.map { it.title.trim() }.distinct().joinToString(", ") }
+        return LiveActivity(
+            id = Id,
+            title = (if (today) "Heute: " else "Morgen: ") + joinGerman(kinds),
+            subtitle = if (today) "Wird heute abgeholt" else "Heute Abend rausstellen",
+            icon = "mdi:trash-can",
+            accent = accentFor(kinds),
+            priority = 5,
+            details = if (upcoming.isEmpty()) listOf("Keine weiteren Termine in den nächsten Wochen") else listOf("Nächste Abholungen:") + upcoming,
+            expires = day.atTime(showUntil).atZone(zone).toInstant(),
+            updated = day.minusDays(1).atTime(showFrom).atZone(zone).toInstant(),
+        )
+    }
+
+    /** Aus den Zeilen von `calendar.get_events`: Startdatum und Titel jedes Termins. */
+    fun fromCalendar(rows: JSONArray, zone: ZoneId = ZoneId.systemDefault()): List<WastePickup> =
+        (0 until rows.length()).mapNotNull { i ->
+            val row = rows.optJSONObject(i) ?: return@mapNotNull null
+            val start = row.optString("start").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val date = if (start.length == 10) runCatching { LocalDate.parse(start) }.getOrNull()
+            else LiveActivityContract.parseTime(start, zone)?.atZone(zone)?.toLocalDate()
+            date?.let { WastePickup(row.optString("summary", "Müll").ifBlank { "Müll" }, it) }
+        }
+
+    private fun joinGerman(items: List<String>): String =
+        if (items.size <= 1) items.joinToString() else items.dropLast(1).joinToString(", ") + " und " + items.last()
+
+    /** Farbe nach der Tonne; bei mehreren Abfuhren die erste erkannte. */
+    fun accentFor(kinds: List<String>): Long {
+        for (k in kinds.map { it.lowercase(Locale.GERMAN) }) {
+            when {
+                "gelb" in k || "wertstoff" in k || "verpackung" in k -> return 0xFFFFD60A
+                "papier" in k || "blau" in k || "pappe" in k -> return 0xFF0A84FF
+                "bio" in k || "grün" in k || "garten" in k -> return 0xFF8FB339
+                "rest" in k || "schwarz" in k || "grau" in k -> return 0xFF8E8E93
+                "glas" in k -> return 0xFF30D158
+                "sperr" in k -> return 0xFFAC8E68
+            }
+        }
+        return 0xFF30D158
+    }
+}

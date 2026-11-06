@@ -66,6 +66,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import de.heimdash.data.AppUpdate
 import de.heimdash.data.DevLog
+import de.heimdash.data.PhotoDrop
 import de.heimdash.data.Calendars
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
@@ -106,6 +107,7 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
     Voice("Sprache", R.drawable.ic_mic, listOf(Color(0xFFB98CFF), Color(0xFF6A3DE8))),
     Apps("Apps", R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
     Widgets("Widgets", R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0))),
+    Photos("Fotos senden", R.drawable.ic_photo_library, listOf(Color(0xFFFF8FB1), Color(0xFFE5407A))),
     Screen("Bildschirm", R.drawable.ic_wb_sunny, listOf(Color(0xFF6E8BFF), Color(0xFF3A4FD8))),
     Permissions("Berechtigungen", R.drawable.ic_lock, listOf(Color(0xFFFFA25C), Color(0xFFF0532B))),
     System("System", R.drawable.ic_settings, listOf(Color(0xFFA7ADB8), Color(0xFF636A76))),
@@ -118,7 +120,7 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
 private val SettingsGroups = listOf(
     "Konten & Dienste" to listOf(SettingsPage.HomeAssistant, SettingsPage.Music, SettingsPage.Assistant, SettingsPage.Calendar, SettingsPage.Weather),
     "Haushalt & Sprache" to listOf(SettingsPage.People, SettingsPage.Voice),
-    "Startbildschirm" to listOf(SettingsPage.Apps, SettingsPage.Widgets),
+    "Startbildschirm" to listOf(SettingsPage.Apps, SettingsPage.Widgets, SettingsPage.Photos),
     "Gerät" to listOf(SettingsPage.Screen, SettingsPage.Permissions, SettingsPage.System),
 )
 
@@ -202,6 +204,7 @@ fun SettingsApp(
                                 SettingsPage.People -> PeopleSettings(wake)
                                 SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
                                 SettingsPage.Widgets -> WidgetSettings(widgets, onAddApps)
+                                SettingsPage.Photos -> PhotoDropSettings()
                                 SettingsPage.Screen -> ScreenSettings()
                                 SettingsPage.Permissions -> PermissionSettings(onOpenSetup)
                                 SettingsPage.System -> SystemSettings(nativeApps)
@@ -317,6 +320,7 @@ private fun sidebarStatus(page: SettingsPage, context: Context): String? = when 
         !AiPrefs.enabled(context) -> "Claude · Aus"
         else -> "Claude · ${AiPrefs.model(context).label}"
     }
+    SettingsPage.Photos -> if (PhotoDrop.enabled) "Empfang an" else null
     SettingsPage.Screen -> if (Kiosk.available) (if (Kiosk.enabled) "Kiosk-Modus an" else "Kiosk-Modus aus") else null
     else -> null
 }

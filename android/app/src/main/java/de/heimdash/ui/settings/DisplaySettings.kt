@@ -9,10 +9,13 @@ import de.heimdash.data.DisplayRest
 import de.heimdash.data.DisplayScene
 import de.heimdash.data.FaceStore
 import de.heimdash.data.DisplaySettings
+import de.heimdash.data.HomeAssistant
+import de.heimdash.data.LiveActivities
+import de.heimdash.data.LiveActivitySettings
 import de.heimdash.identity.FaceIdentity
 import de.heimdash.identity.Proximity
 
-/** Anzeige: Ruhezustand, Szenen je nach Nähe, schwarzes Nacht-Fenster, Wecken per Bewegung und automatische Helligkeit. */
+/** Anzeige: Live-Aktivitäten, Ruhezustand, Szenen je nach Nähe, schwarzes Nacht-Fenster, Wecken per Bewegung und automatische Helligkeit. */
 @Composable
 internal fun DisplaySettingsPage() {
     val context = LocalContext.current
@@ -20,6 +23,8 @@ internal fun DisplaySettingsPage() {
     fun update(new: DisplaySettings) = DisplayRest.update(context, new)
     val camera = remember { FaceIdentity.of(context).cameraAllowed() }
     val sensor = remember { AmbientLight.hasSensor(context) }
+
+    LiveActivitySection()
 
     val dimChoices = DisplaySettings.DimChoices
     RowSection(
@@ -52,7 +57,7 @@ internal fun DisplaySettingsPage() {
         val label = if (same.size > 1) "${f.kind.label} ${same.indexOf(f) + 1}" else f.kind.label
         DisplayScene.Face(f.id) to "Face: $label"
     }
-    val photos = AmbientPhotos.photos.isNotEmpty()
+    val photos = AmbientPhotos.isNotEmpty()
     fun choices(apps: Boolean) = buildList {
         add(DisplayScene.Photo to if (photos) "Foto mit Uhr" else "Foto mit Uhr (kein Foto)")
         add(DisplayScene.LastFace to "Zuletzt genutztes Face")
@@ -69,7 +74,7 @@ internal fun DisplaySettingsPage() {
     RowSection(
         "Anzeige je nach Nähe",
         footnote = "Die Frontkamera erkennt, ob jemand im Raum oder direkt vor dem Tablet ist. Eine offene App bleibt offen. " +
-            "Fotos liegen unter Android/data/de.heimdash/files/ambient.",
+            "Fotos fürs „Foto mit Uhr“ schickt man unter Einstellungen → Fotos senden vom Handy (Ziel „Sperrbildschirm“).",
     ) {
         SceneRow("Abgedunkelt", settings.sleepScene, apps = false, icon = Sym.Sleep) { update(settings.copy(sleepScene = it)) }
         RowDivider()
@@ -103,5 +108,52 @@ internal fun DisplaySettingsPage() {
             value = AmbientLight.reading?.takeIf { settings.autoBrightness },
             icon = Sym.Brightness,
         )
+    }
+}
+
+/**
+ * Live-Aktivitäten: generell an oder aus, Müllabfuhr aus einem Kalender von Home Assistant und eine Vorschau ohne
+ * Home Assistant. Eigene Aktivitäten entstehen in Home Assistant über das Attribut `heimdash_live: true`.
+ */
+@Composable
+private fun LiveActivitySection() {
+    val context = LocalContext.current
+    remember(context) { LiveActivities.load(context.applicationContext) }
+    val live = LiveActivities.settings
+    fun update(new: LiveActivitySettings) = LiveActivities.update(context, new)
+    RowSection(
+        "Live-Aktivitäten",
+        footnote = "Laufende Dinge aus Home Assistant, etwa die Heimfahrt: im Ruhezustand als Karte unten, sonst als Pille oben. " +
+            "Jede Entität mit dem Attribut heimdash_live: true und jedes Event heimdash_live_activity erscheint automatisch. " +
+            "Die Müllabfuhr ist ab 16 Uhr am Vortag bis 10 Uhr am Abholtag zu sehen.",
+    ) {
+        val count = LiveActivities.fromHomeAssistant.size + LiveActivities.fromEvents.size
+        ToggleRow(
+            "Live-Aktivitäten", live.enabled, { update(live.copy(enabled = it)) }, icon = Sym.Live,
+            value = if (!live.enabled) null else LiveActivities.eventChannelError ?: count.takeIf { it > 0 }?.let { "$it aus Home Assistant" },
+            error = live.enabled && LiveActivities.eventChannelError != null,
+        )
+        if (live.enabled) {
+            RowDivider()
+            ToggleRow(
+                "Müllabfuhr", live.waste, { update(live.copy(waste = it)) }, icon = Sym.Waste,
+                value = LiveActivities.wasteError.takeIf { live.waste && HomeAssistant.configured },
+                error = LiveActivities.wasteError != null,
+            )
+            if (live.waste) {
+                val calendars = HomeAssistant.calendarEntities.ifEmpty { listOf(live.wasteCalendar to live.wasteCalendar) }
+                    .let { list -> if (list.none { it.first == live.wasteCalendar }) listOf(live.wasteCalendar to live.wasteCalendar) + list else list }
+                RowDivider()
+                PickerRow(
+                    "Müllkalender",
+                    calendars.map { (id, name) -> if (name == id) id else name },
+                    calendars.indexOfFirst { it.first == live.wasteCalendar }.coerceAtLeast(0),
+                    onSelect = { update(live.copy(wasteCalendar = calendars[it].first)) },
+                    icon = Sym.Calendar,
+                )
+            }
+            RowDivider()
+            ToggleRow("Vorschau ohne Home Assistant", live.preview, { update(live.copy(preview = it)) }, icon = Sym.LivePreview)
+        }
     }
 }
