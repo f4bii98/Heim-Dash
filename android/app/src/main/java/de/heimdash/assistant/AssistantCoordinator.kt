@@ -16,6 +16,9 @@ import de.heimdash.assistant.ai.SentenceChunker
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.assistant.intent.NameCorrector
+import de.heimdash.assistant.intent.ShoppingCommands
+import de.heimdash.data.ShoppingList
+import de.heimdash.data.ShoppingUnavailable
 import de.heimdash.assistant.intent.VoiceCommands
 import de.heimdash.data.HomeState
 import android.util.Log
@@ -95,6 +98,8 @@ class AssistantCoordinator(
      * wenn der Satz nicht dazugehört.
      */
     private val local: (String) -> String? = { null },
+    /** Setzt Artikel auf die Einkaufsliste; wirft [ShoppingUnavailable] mit einem fertigen Satz, wenn das nicht geht. */
+    private val addToShoppingList: suspend (List<String>) -> Unit = { ShoppingList.add(it) },
 ) {
     var state by mutableStateOf<AssistantState>(AssistantState.Idle)
         private set
@@ -373,6 +378,8 @@ class AssistantCoordinator(
             state = AssistantState.Done(transcript, reply, answer = true)
             return
         }
+        // „Setz Milch auf die Einkaufsliste“ braucht keine KI; was der Schnellpfad nicht sicher erkennt, geht weiter.
+        ShoppingCommands.parse(transcript)?.let { items -> return shop(transcript, items) }
         if (requiresExtendedTools(transcript)) {
             val assistant = ai(identity)
             if (assistant != null) ask(transcript, assistant)
@@ -594,6 +601,19 @@ class AssistantCoordinator(
         Round(done?.stop, done?.reply, calls, done?.usage, failure)
     }
 
+    private suspend fun shop(transcript: String, items: List<String>) {
+        state = try {
+            addToShoppingList(items)
+            AssistantState.Done(transcript, ShoppingCommands.reply(items))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ShoppingUnavailable) {
+            AssistantState.Failed(transcript, e.message.orEmpty())
+        } catch (_: Exception) {
+            AssistantState.Failed(transcript, "Die Einkaufsliste hat nicht geantwortet.")
+        }
+    }
+
     private suspend fun execute(transcript: String, command: Command) {
         state = AssistantState.Working(transcript)
         state = when (val outcome = dispatcher.run(command, nextRequest++)) {
@@ -629,7 +649,9 @@ internal fun requiresExtendedTools(text: String): Boolean =
         word in setOf("wecker", "weck", "wecke", "wecken", "musik", "lautstaerke", "lauter", "leiser", "kalender", "termin", "termine", "heizung", "heizen", "thermostat") ||
             word.startsWith("erinner") || word.startsWith("rolllad") || word.startsWith("rolla") || word.startsWith("jalous") ||
             // Rezepte: „Koch was in 20 Minuten“ ist kein Timer.
-            word.startsWith("rezept") || word.startsWith("koch") || word in setOf("essen", "gericht", "gerichte", "abendessen", "mittagessen", "vorrat", "einkaufsliste", "zutaten", "moodboard")
+            word.startsWith("rezept") || word.startsWith("koch") || word in setOf("essen", "gericht", "gerichte", "abendessen", "mittagessen", "vorrat", "zutaten", "moodboard") ||
+            // Einkaufsliste lesen, abhaken, streichen: nicht als Licht- oder Szenenbefehl deuten.
+            word.startsWith("einkauf") || word in setOf("liste", "abhaken", "hak", "hake", "streich", "streiche")
     }
 
 private fun joinSentences(before: String, next: String) = if (before.isEmpty()) next else "$before $next"

@@ -234,20 +234,59 @@ object HomeAssistant : HomeRemote {
     }
 
     /**
-     * Freigegebene To-do-Listen als (Entity-ID, Name), die Einkaufsliste zuerst: Name oder ID mit „einkauf“ bzw.
-     * „shopping“ gewinnt.
+     * Alle To-do-Listen aus Home Assistant, auch nicht freigegebene ([TodoList.allowed]), damit Einstellungen und
+     * [ShoppingList] sagen können, was fehlt, statt still eine andere Liste zu nehmen.
      */
-    fun todoLists(): List<Pair<String, String>> = session?.entities("todo").orEmpty()
-        .map { it.getString("entity_id") to (it.optJSONObject("attributes")?.optString("friendly_name")?.takeIf { n -> n.isNotBlank() } ?: it.getString("entity_id")) }
-        .filter { EntityAccess.isAllowed(it.first) }
-        .sortedByDescending { (id, name) -> listOf(id, name).any { s -> s.lowercase().let { "einkauf" in it || "shopping" in it } } }
+    fun allTodoLists(): List<TodoList> = session?.entities("todo").orEmpty()
+        .map { s ->
+            val id = s.getString("entity_id")
+            TodoList(id, s.optJSONObject("attributes")?.optString("friendly_name")?.takeIf { it.isNotBlank() } ?: id, EntityAccess.isAllowed(id))
+        }
+        .sortedBy { it.name.lowercase() }
+
+    private fun requireTodo(entityId: String) =
+        require(entityId.startsWith("todo.") && EntityAccess.isAllowed(entityId) && allTodoLists().any { it.id == entityId })
 
     /** Einträge auf eine To-do-Liste setzen, einzeln über `todo.add_item`; erst nach Bestätigung erfolgreich. */
     suspend fun addTodoItems(entityId: String, items: List<String>) {
-        require(todoLists().any { it.first == entityId })
+        requireTodo(entityId)
         items.map { it.trim() }.filter { it.isNotEmpty() }.forEach { item ->
             callAndWait("todo", "add_item", listOf(entityId), JSONObject().put("item", item))
         }
+    }
+
+    /** Einträge einer To-do-Liste über `todo.get_items`. */
+    suspend fun todoItems(entityId: String): List<TodoEntry> {
+        requireTodo(entityId)
+        val result = musicRequest(
+            JSONObject()
+                .put("type", "call_service")
+                .put("domain", "todo")
+                .put("service", "get_items")
+                .put("target", JSONObject().put("entity_id", entityId))
+                .put("service_data", JSONObject())
+                .put("return_response", true),
+        )
+        val items = result.optJSONObject("result")?.optJSONObject("response")?.optJSONObject(entityId)?.optJSONArray("items")
+            ?: error("Antwort der To-do-Liste fehlt")
+        return buildList {
+            items.forEachObject { o ->
+                add(TodoEntry(o.optStringOrNull("uid"), o.optString("summary"), o.optString("status") == "completed"))
+            }
+        }
+    }
+
+    /** Einen Eintrag ([item]: UID oder Text) abhaken, über `todo.update_item`. */
+    suspend fun completeTodoItem(entityId: String, item: String) {
+        requireTodo(entityId)
+        callAndWait("todo", "update_item", listOf(entityId), JSONObject().put("item", item).put("status", "completed"))
+    }
+
+    /** Einträge ([items]: UIDs oder Texte) löschen, über `todo.remove_item`. */
+    suspend fun removeTodoItems(entityId: String, items: List<String>) {
+        requireTodo(entityId)
+        if (items.isEmpty()) return
+        callAndWait("todo", "remove_item", listOf(entityId), JSONObject().put("item", JSONArray(items)))
     }
 
     /** Neuen Termin anlegen; erst nach Bestätigung durch Home Assistant erfolgreich. */

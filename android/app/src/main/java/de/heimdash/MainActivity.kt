@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         HomeAssistant.init(this)
         de.heimdash.data.RoomIcons.init(this)
         de.heimdash.data.WeatherService.init(this)
+        de.heimdash.data.ShoppingList.init(this)
         AppUpdate.init(this)
         Kiosk.init(this)
         if (intent.getBooleanExtra(AppUpdate.EXTRA_OPEN_UPDATE, false)) AppUpdate.openRequests++

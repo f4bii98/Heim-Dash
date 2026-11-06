@@ -290,7 +290,7 @@ class AccessCatalog(
     }
 
     /**
-     * Der Vorschlag „Empfohlen“: steuerbare Geräte in Räumen, dazu Szenen, Wetter und Kalender auch ohne Raum.
+     * Der Vorschlag „Empfohlen“: steuerbare Geräte in Räumen, dazu Szenen, Wetter, Kalender und To-do-Listen auch ohne Raum.
      * Nichts Verstecktes, Deaktiviertes oder Diagnostisches.
      */
     fun recommended(): AccessRules = AccessRules(
@@ -316,7 +316,7 @@ class AccessCatalog(
             "light", "switch", "input_boolean", "cover", "climate", "fan", "humidifier", "water_heater",
             "lock", "media_player", "camera", "vacuum", "valve", "scene", "script",
         )
-        private val RoomlessDomains = setOf("scene", "weather", "calendar")
+        private val RoomlessDomains = setOf("scene", "weather", "calendar", "todo")
     }
 }
 

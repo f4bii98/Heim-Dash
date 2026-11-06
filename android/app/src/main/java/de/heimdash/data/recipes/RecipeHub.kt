@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import de.heimdash.data.HomeAssistant
 import de.heimdash.data.TimerPhase
 import de.heimdash.data.Timers
 import org.json.JSONArray
@@ -437,11 +436,12 @@ object RecipeHub {
 
     /** Setzt Einträge auf die Einkaufsliste in Home Assistant; liefert eine Meldung. */
     suspend fun addToShoppingList(items: List<String>): String {
-        val list = HomeAssistant.todoLists().firstOrNull() ?: return "Keine Einkaufsliste in Home Assistant gefunden"
-        return runCatching {
-            HomeAssistant.addTodoItems(list.first, items)
-            "${items.size} ${if (items.size == 1) "Eintrag" else "Einträge"} auf „${list.second}“"
-        }.getOrElse { "Die Einkaufsliste hat nicht geantwortet" }
+        return try {
+            val list = de.heimdash.data.ShoppingList.add(items)
+            "${items.size} ${if (items.size == 1) "Eintrag" else "Einträge"} auf „${list.name}“"
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: de.heimdash.data.ShoppingUnavailable) { e.message.orEmpty() }
+        catch (_: Exception) { "Die Einkaufsliste hat nicht geantwortet" }
     }
 
     suspend fun readReceipt(photo: Bitmap): List<PantryItem> {
