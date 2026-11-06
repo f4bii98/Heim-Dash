@@ -37,8 +37,10 @@ object RubberBandOverscrollFactory : OverscrollFactory {
     override fun hashCode(): Int = javaClass.hashCode()
 }
 
-private class RubberBandOverscroll : OverscrollEffect {
-    private var offset by mutableStateOf(Offset.Zero)
+internal class RubberBandOverscroll : OverscrollEffect {
+    /** Wie weit der Inhalt gerade über das Ende hinaus verschoben ist. */
+    var offset by mutableStateOf(Offset.Zero)
+        private set
     private var settling by mutableStateOf(false)
     // Fensterhöhe bzw. -breite der Scrollfläche; begrenzt, wie weit sich der Inhalt ziehen lässt.
     private val extentX = mutableFloatStateOf(1f)
@@ -77,7 +79,9 @@ private class RubberBandOverscroll : OverscrollEffect {
     }
 
     override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
-        val left = if (offset == Offset.Zero) performFling(velocity) else velocity
+        // performFling liefert den VERBRAUCHTEN Schwung, nicht den übrigen. Früher wurde er als Rest genommen: Nach jedem
+        // Auslaufen mitten in der Liste war das fast der volle Anfangsschwung, und der Inhalt federte danach hin und her.
+        val left = if (offset == Offset.Zero) velocity - performFling(velocity) else velocity
         settling = true
         try {
             // Übrig gebliebener Schwung schiebt den Inhalt kurz über das Ende, dann federt er zurück. Läuft ein Schwung
