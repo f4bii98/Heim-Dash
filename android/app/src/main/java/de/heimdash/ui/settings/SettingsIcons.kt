@@ -33,6 +33,8 @@ internal object Sym {
     val Brightness = RowIcon(R.drawable.ic_brightness_auto, Tint.Yellow)
     val Kiosk = RowIcon(R.drawable.ic_screen_lock_portrait, Tint.Gray)
     val Lock = RowIcon(R.drawable.ic_lock, Tint.Red)
+    val Photos = RowIcon(R.drawable.ic_photo_library, Tint.Pink)
+    val Wallpaper = RowIcon(R.drawable.ic_photo_library, Tint.Teal)
 
     // KI
     val Ai = RowIcon(R.drawable.ic_sparkle, Tint.Orange)

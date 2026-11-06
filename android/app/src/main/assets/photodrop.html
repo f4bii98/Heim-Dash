@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HeimDash Fotos">
+<meta name="theme-color" content="#0e1116">
+<title>Fotos an HeimDash</title>
+<!--
+  Upload-Seite von „Fotos senden“ (data/PhotoDrop.kt). Liegt in der App und wird vom Tablet ausgeliefert.
+  Der Schlüssel steht in der Adresse (?k=…) und geht bei jeder Anfrage mit.
+-->
+<style>
+  :root {
+    --bg: #0e1116; --card: #1a1f27; --line: #2a313c; --text: #f2f4f7; --muted: #9aa4b2;
+    --accent: #3b8cff; --danger: #ff5a52; --ok: #34c759;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 20px 16px calc(32px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 28px; margin: 8px 0 4px; letter-spacing: -0.02em; }
+  p.sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+  .label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; }
+  .targets { display: grid; gap: 8px; }
+  .target { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; border: 2px solid var(--line); cursor: pointer; }
+  .target.on { border-color: var(--accent); background: rgba(59,140,255,0.12); }
+  .target b { display: block; }
+  .target small { color: var(--muted); }
+  .target .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); border-radius: 10px; padding: 3px; }
+  .seg button { border: 0; background: none; color: var(--text); font: inherit; padding: 9px; border-radius: 8px; }
+  .seg button.on { background: var(--line); font-weight: 600; }
+  .hint { color: var(--muted); font-size: 14px; margin: 8px 2px 0; }
+  .send { display: block; width: 100%; padding: 16px; border: 0; border-radius: 14px; background: var(--accent); color: #fff; font-family: inherit; font-size: 18px; font-weight: 600; }
+  .send:disabled { opacity: 0.5; }
+  #progress { margin-top: 12px; display: none; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+  #status { margin-top: 8px; color: var(--muted); font-size: 14px; }
+  #status.ok { color: var(--ok); } #status.err { color: var(--danger); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+  .tile { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--line); }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 14px; border: 0; background: rgba(0,0,0,0.6); color: #fff; font-size: 16px; line-height: 28px; padding: 0; }
+  .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .link { white-space: nowrap; border: 0; background: none; color: var(--danger); font: inherit; padding: 4px; }
+  .empty { color: var(--muted); }
+  details { color: var(--muted); font-size: 14px; }
+  details summary { cursor: pointer; color: var(--text); }
+  code { background: var(--bg); padding: 2px 5px; border-radius: 5px; word-break: break-all; }
+  .locked { text-align: center; padding: 48px 8px; }
+</style>
+</head>
+<body>
+<main id="app">
+  <h1>Fotos an HeimDash</h1>
+  <p class="sub">Fotos aussuchen, Ziel wählen, senden. Mehrere Fotos werden zur Diashow.</p>
+
+  <div class="card">
+    <p class="label">Ziel</p>
+    <div class="targets" id="targets"></div>
+  </div>
+
+  <div class="card">
+    <p class="label">Neue Fotos</p>
+    <div class="seg" id="mode">
+      <button data-mode="add" class="on">Hinzufügen</button>
+      <button data-mode="replace">Ersetzen</button>
+    </div>
+    <p class="hint" id="modeHint">Die neuen Fotos kommen zur Diashow dazu.</p>
+  </div>
+
+  <input id="files" type="file" accept="image/*" multiple hidden>
+  <button class="send" id="pick">Fotos auswählen</button>
+  <div id="progress"><div class="bar"><i id="barFill"></i></div></div>
+  <div id="status"></div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="row">
+      <p class="label" style="margin:0" id="currentTitle">Auf dem Tablet</p>
+      <button class="link" id="clearAll">Alle löschen</button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <details class="card">
+    <summary>Aus dem Teilen-Menü senden (iPhone)</summary>
+    <p>Mit einem Kurzbefehl geht es direkt aus der Fotos-App, ähnlich wie AirDrop:</p>
+    <ol>
+      <li>Kurzbefehle → neuer Kurzbefehl → in den Details „Im Share-Sheet anzeigen“ einschalten, Eingabe: Bilder.</li>
+      <li>Aktion „Wiederholen mit jedem Objekt“ in der Kurzbefehl-Eingabe.</li>
+      <li>Darin „Bild konvertieren“ zu JPEG, dann „Inhalte von URL abrufen“ mit dieser Adresse, Methode <b>POST</b>, Hauptteil <b>Datei</b> = konvertiertes Bild:
+        <br><code id="shortcutUrl"></code></li>
+    </ol>
+    <p>Statt <code>t=raum</code> geht auch <code>t=face</code> (Foto-Face) oder <code>t=hintergrund</code>.</p>
+  </details>
+</main>
+
+<script>
+(function () {
+  var key = new URLSearchParams(location.search).get('k') || '';
+  var state = { targets: [] };
+  var target = localStorage.getItem('hd-target') || 'raum';
+  var mode = 'add';
+  var busy = false;
+
+  function $(id) { return document.getElementById(id); }
+  function api(path, params) {
+    var q = new URLSearchParams(params || {});
+    q.set('k', key);
+    return path + '?' + q.toString();
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function locked() {
+    $('app').innerHTML = '<div class="locked"><h1>Fotos an HeimDash</h1><p class="sub">Bitte auf dem Tablet unter ' +
+      'Einstellungen → Fotos senden den QR-Code scannen. Diese Adresse ist nicht (mehr) gültig.</p></div>';
+  }
+  function setStatus(text, kind) {
+    var el = $('status');
+    el.textContent = text || '';
+    el.className = kind || '';
+  }
+
+  function load() {
+    return fetch(api('/api/state')).then(function (r) {
+      if (r.status === 403) { locked(); throw new Error('locked'); }
+      return r.json();
+    }).then(function (s) {
+      state = s;
+      if (!s.targets.some(function (t) { return t.id === target; })) target = s.targets[0].id;
+      render();
+    });
+  }
+
+  function current() {
+    return state.targets.filter(function (t) { return t.id === target; })[0];
+  }
+
+  function render() {
+    $('targets').innerHTML = state.targets.map(function (t) {
+      var n = t.photos.length;
+      return '<div class="target' + (t.id === target ? ' on' : '') + '" data-id="' + esc(t.id) + '">' +
+        '<div><b>' + esc(t.label) + '</b><small>' + esc(t.hint) + '</small></div>' +
+        '<span class="count">' + (n === 1 ? '1 Foto' : n + ' Fotos') + '</span></div>';
+    }).join('');
+    var t = current();
+    $('currentTitle').textContent = 'Auf dem Tablet · ' + t.label;
+    $('clearAll').style.display = t.photos.length ? '' : 'none';
+    $('grid').innerHTML = t.photos.length ? t.photos.slice().reverse().map(function (n) {
+      return '<div class="tile"><img loading="lazy" src="' + esc(api('/photo', { t: t.id, n: n })) + '" alt="">' +
+        '<button data-name="' + esc(n) + '" aria-label="Löschen">×</button></div>';
+    }).join('') : '<p class="empty">Noch keine Fotos.</p>';
+    var base = location.origin + '/upload?k=' + encodeURIComponent(key) + '&t=raum';
+    $('shortcutUrl').textContent = base;
+    $('modeHint').textContent = mode === 'add'
+      ? 'Die neuen Fotos kommen zur Diashow dazu.'
+      : 'Die bisherigen ' + t.label + '-Fotos werden vorher gelöscht.';
+  }
+
+  /** Verkleinert große Fotos vor dem Senden; das spart Zeit im WLAN und Speicher auf dem Tablet. */
+  function shrink(file) {
+    var maxSide = 2880;
+    if (!window.createImageBitmap || !file.type || file.type.indexOf('image/') !== 0) return Promise.resolve(file);
+    return createImageBitmap(file).then(function (bmp) {
+      var s = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+      if (s === 1 && file.size < 6 * 1024 * 1024 && /jpe?g|png|webp/.test(file.type)) { bmp.close && bmp.close(); return file; }
+      var c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * s);
+      c.height = Math.round(bmp.height * s);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close && bmp.close();
+      return new Promise(function (resolve) {
+        c.toBlob(function (blob) { resolve(blob || file); }, 'image/jpeg', 0.9);
+      });
+    }).catch(function () { return file; });
+  }
+
+  function send(files) {
+    if (!files.length || busy) return;
+    busy = true;
+    $('pick').disabled = true;
+    $('progress').style.display = 'block';
+    var t = current();
+    var done = 0, failed = 0, lastError = '';
+    function bar() { $('barFill').style.width = Math.round(100 * (done + failed) / files.length) + '%'; }
+    bar();
+    setStatus('Sende ' + files.length + (files.length === 1 ? ' Foto' : ' Fotos') + ' …');
+    var chain = mode === 'replace' ? fetch(api('/clear', { t: t.id }), { method: 'POST' }) : Promise.resolve();
+    files.forEach(function (file) {
+      chain = chain.then(function () { return shrink(file); }).then(function (body) {
+        return fetch(api('/upload', { t: t.id }), { method: 'POST', body: body });
+      }).then(function (r) {
+        return r.json().then(function (j) {
+          if (r.ok && j.ok) done++; else { failed++; lastError = j.error || ('Fehler ' + r.status); }
+        });
+      }).catch(function (e) { failed++; lastError = e.message; }).then(function () {
+        bar();
+        setStatus('Gesendet ' + done + ' von ' + files.length + ' …');
+      });
+    });
+    chain.then(function () {
+      busy = false;
+      $('pick').disabled = false;
+      $('files').value = '';
+      setTimeout(function () { $('progress').style.display = 'none'; }, 800);
+      if (failed) setStatus(done + ' gesendet, ' + failed + ' fehlgeschlagen: ' + lastError, 'err');
+      else setStatus((done === 1 ? '1 Foto' : done + ' Fotos') + ' sind jetzt auf dem Tablet (' + t.label + ').', 'ok');
+      mode = 'add';
+      Array.prototype.forEach.call(document.querySelectorAll('#mode button'), function (b) {
+        b.classList.toggle('on', b.getAttribute('data-mode') === 'add');
+      });
+      return load();
+    });
+  }
+
+  if (!key) { locked(); return; }
+
+  $('targets').addEventListener('click', function (e) {
+    var el = e.target.closest('.target');
+    if (!el || busy) return;
+    target = el.getAttribute('data-id');
+    localStorage.setItem('hd-target', target);
+    render();
+  });
+  $('mode').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b || busy) return;
+    mode = b.getAttribute('data-mode');
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
+    render();
+  });
+  $('pick').addEventListener('click', function () { $('files').click(); });
+  $('files').addEventListener('change', function () { send(Array.prototype.slice.call(this.files)); });
+  $('grid').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b || busy) return;
+    fetch(api('/delete', { t: target, n: b.getAttribute('data-name') }), { method: 'POST' }).then(load);
+  });
+  $('clearAll').addEventListener('click', function () {
+    var t = current();
+    if (busy || !confirm('Alle ' + t.photos.length + ' Fotos für ' + t.label + ' löschen?')) return;
+    fetch(api('/clear', { t: t.id }), { method: 'POST' }).then(load);
+  });
+
+  load().catch(function (e) { if (e.message !== 'locked') setStatus('Tablet nicht erreichbar.', 'err'); });
+})();
+</script>
+</body>
+</html>

@@ -44,10 +44,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -61,6 +63,9 @@ import de.heimdash.R
 import de.heimdash.data.CoverStyle
 import de.heimdash.data.FaceColor
 import de.heimdash.data.FaceFont
+import de.heimdash.data.DropTarget
+import de.heimdash.data.FacePhotos
+import de.heimdash.data.PhotoDrop
 import de.heimdash.data.NowPlaying
 import de.heimdash.data.Track
 import de.heimdash.ui.components.LocalReducedMotion
@@ -68,6 +73,7 @@ import de.heimdash.ui.components.pressable
 import de.heimdash.ui.theme.HeimDashTheme
 import de.heimdash.ui.theme.InterDisplay
 import kotlinx.coroutines.delay
+import java.io.File
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.sin
@@ -232,6 +238,92 @@ fun PhotoFace(
     font: FaceFont = FaceFont.Standard,
     intervalMs: Int = 12_000,
 ) {
+    // Eigene Fotos kommen über Einstellungen → Fotos senden; bis dahin die gemalten Landschaften.
+    val own = if (LocalInspectionMode.current) emptyList() else FacePhotos.files
+    if (own.isNotEmpty()) OwnPhotoFace(own, modifier, style, color, font, PhotoDrop.interval(DropTarget.Face) * 1_000)
+    else DemoPhotoFace(modifier, style, color, font, intervalMs)
+}
+
+/**
+ * Eigene Fotos als Diashow. „Tiefe“: randlos, die Uhr oben; sind Personen freigestellt und verdecken die Ziffern kaum,
+ * treten sie vor die Uhr. „Rahmen“: abgerundet auf Schwarz, Uhrzeit unten rechts. Jedes Foto gleitet langsam.
+ */
+@Composable
+private fun OwnPhotoFace(files: List<File>, modifier: Modifier, style: Int, color: FaceColor?, font: FaceFont, intervalMs: Int) {
+    val reduced = LocalReducedMotion.current
+    val current by rememberSlideshow(files, FacePhotos, intervalMs.toLong())
+    val now by rememberNow()
+    val depth = style == 0
+    val measurer = rememberTextMeasurer()
+    Box(modifier.fillMaxSize().background(Color.Black).padding(if (depth) 0.dp else 24.dp)) {
+        AnimatedContent(
+            targetState = current,
+            transitionSpec = { fadeIn(tween(1_600)) togetherWith fadeOut(tween(1_600)) },
+            label = "ownPhoto",
+        ) { photo ->
+            if (photo == null) return@AnimatedContent
+            val drift = remember(photo) { Animatable(0f) }
+            LaunchedEffect(photo) { if (!reduced) drift.animateTo(1f, tween(intervalMs + 1_600, easing = LinearEasing)) }
+            val dir = if (System.identityHashCode(photo) % 2 == 0) 1f else -1f
+            Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(if (depth) 0.dp else 36.dp))
+                    .graphicsLayer {
+                        val p = drift.value
+                        val s = 1.02f + 0.06f * p
+                        scaleX = s
+                        scaleY = s
+                        translationX = dir * (p - 0.5f) * size.width * 0.03f
+                        translationY = (0.5f - p) * size.height * 0.015f
+                    },
+            ) {
+                val (dstOffset, dstSize) = cover(photo)
+                drawImage(photo.photo, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High)
+                if (!depth) return@Canvas
+                drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.25f), 0.5f to Color.Transparent))
+                val tint = color?.base ?: Color.White
+                val text = measurer.measure(
+                    now.format(photoTime),
+                    androidx.compose.ui.text.TextStyle(
+                        fontFamily = font.family(), fontWeight = font.weight(FontWeight.SemiBold),
+                        fontSize = (size.height * 0.30f).toSp(), fontFeatureSettings = "tnum", color = tint,
+                        shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.25f), Offset(0f, 6f), 24f),
+                    ),
+                )
+                val date = measurer.measure(
+                    now.format(photoDate).uppercase(Locale.GERMAN),
+                    androidx.compose.ui.text.TextStyle(fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
+                )
+                val textTop = Offset((size.width - text.size.width) / 2, size.height * 0.08f)
+                drawText(date, topLeft = Offset((size.width - date.size.width) / 2, size.height * 0.05f))
+                drawText(text, topLeft = textTop)
+                // Personen nur vor die Uhr, wenn sie die Ziffern höchstens zu einem kleinen Teil verdecken.
+                val subject = photo.subject
+                val coverage = photo.coverage
+                if (subject != null && coverage != null) {
+                    val hidden = coverage.average(
+                        (textTop.x - dstOffset.x) / dstSize.width, (textTop.y - dstOffset.y) / dstSize.height,
+                        (textTop.x + text.size.width - dstOffset.x) / dstSize.width, (textTop.y + text.size.height - dstOffset.y) / dstSize.height,
+                    )
+                    if (hidden <= 0.2f) drawImage(subject, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High)
+                }
+            }
+        }
+        if (!depth) {
+            Column(Modifier.align(Alignment.BottomEnd).padding(36.dp), horizontalAlignment = Alignment.End) {
+                Text(
+                    now.format(photoTime), fontFamily = font.family(), fontSize = 64.sp,
+                    fontWeight = font.weight(FontWeight.SemiBold), lineHeight = 66.sp, color = color?.base ?: Color.White,
+                )
+                Text(now.format(photoDate), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, font: FaceFont, intervalMs: Int) {
     val reduced = LocalReducedMotion.current
     var index by remember { mutableIntStateOf(0) }
     val drift = remember { Animatable(0f) }
@@ -299,7 +391,7 @@ fun PhotoFace(
                 Text(now.format(photoDate), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Text("Demo-Fotos", Modifier.align(Alignment.TopStart).padding(28.dp), fontSize = 15.sp, color = Color.White.copy(alpha = 0.75f))
+        Text("Demo-Fotos · eigene über Einstellungen → Fotos senden", Modifier.align(Alignment.TopStart).padding(28.dp), fontSize = 15.sp, color = Color.White.copy(alpha = 0.75f))
     }
 }
 

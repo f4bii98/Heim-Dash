@@ -38,7 +38,8 @@ class MainActivity : ComponentActivity() {
         // Zuerst: So landen auch Fehler beim Start im Log (WLAN-Zugriff siehe data/DevLog.kt).
         de.heimdash.data.DevLog.init(this)
         de.heimdash.data.MusicServices.init(this)
-        de.heimdash.ui.components.WallpaperRenderer.glass = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.wallpaper_glass)
+        de.heimdash.ui.components.WallpaperRenderer.builtIn = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.wallpaper_glass)
+        de.heimdash.data.PhotoDrop.init(this)
         Calendars.init(this)
         HomeAssistant.init(this)
         de.heimdash.data.RoomIcons.init(this)
