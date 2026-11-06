@@ -53,6 +53,14 @@ object ShoppingList {
             .firstOrNull()?.first
     }
 
+    /**
+     * Darf [list] einmalig von selbst freigegeben werden? Nur die eindeutige „Einkaufsliste“ ohne eigene Auswahl, und
+     * nur, solange das noch nie passiert ist: Freigaben von vor den To-do-Listen in „Empfohlen“ sperren sie sonst, und
+     * wer sie danach selbst wieder sperrt, bekommt sie nicht erneut freigegeben.
+     */
+    fun autoAllow(list: TodoList, selected: String?, alreadyDone: Boolean): Boolean =
+        !list.allowed && !alreadyDone && selected == null && score(list) == 2
+
     private fun score(list: TodoList): Int {
         val name = list.name.trim().lowercase(Locale.GERMAN)
         val objectId = list.id.substringAfter('.').lowercase(Locale.ROOT)
@@ -68,12 +76,18 @@ object ShoppingList {
         if (HomeAssistant.status != HaStatus.Connected) throw ShoppingUnavailable("Home Assistant ist gerade nicht verbunden.")
         val list = pick(HomeAssistant.allTodoLists(), selectedId)
             ?: throw ShoppingUnavailable("Ich finde keine Einkaufsliste in Home Assistant. In den Einstellungen unter Home Assistant lässt sie sich wählen.")
+        if (autoAllow(list, selectedId, prefs?.getBoolean(KEY_AUTO_ALLOWED, false) ?: true)) {
+            val rules = EntityAccess.rules.value
+            EntityAccess.update(rules.copy(entities = rules.entities + list.id))
+            prefs?.edit()?.putBoolean(KEY_AUTO_ALLOWED, true)?.apply()
+            return list.copy(allowed = true)
+        }
         if (!list.allowed) throw ShoppingUnavailable(notAllowed(list))
         return list
     }
 
     fun notAllowed(list: TodoList) =
-        "Die Liste „${list.name}“ ist für das Tablet nicht freigegeben. In den Einstellungen unter Home Assistant lässt sie sich freigeben."
+        "Die Liste „${list.name}“ ist für das Tablet nicht freigegeben. Unter Einstellungen › Home Assistant › Einkaufsliste lässt sie sich freigeben."
 
     suspend fun add(items: List<String>): TodoList = target().also { HomeAssistant.addTodoItems(it.id, items) }
 
@@ -107,4 +121,5 @@ object ShoppingList {
     private val ExactNames = setOf("einkaufsliste", "einkaufszettel", "shopping list", "shopping-liste", "shoppingliste")
     private val ExactIds = setOf("einkaufsliste", "einkaufszettel", "shopping_list", "shoppingliste")
     private const val KEY_SELECTED = "selected"
+    private const val KEY_AUTO_ALLOWED = "auto_allowed"
 }

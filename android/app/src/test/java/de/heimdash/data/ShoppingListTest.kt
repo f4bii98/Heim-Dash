@@ -1,7 +1,9 @@
 package de.heimdash.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ShoppingListTest {
@@ -45,5 +47,16 @@ class ShoppingListTest {
         assertNull(ShoppingList.match(entries, "Butter"))
         // Mehrdeutig ohne exakten Treffer: lieber nichts.
         assertNull(ShoppingList.match(listOf(TodoEntry("1", "Vollmilch", false), TodoEntry("2", "Hafermilch", false)), "milch"))
+    }
+
+    @Test fun einmaligeFreigabeNurFuerDieEindeutigeEinkaufsliste() {
+        val locked = apple.copy(allowed = false)
+        assertTrue(ShoppingList.autoAllow(locked, selected = null, alreadyDone = false))
+        // Schon einmal freigegeben und wieder gesperrt: bleibt gesperrt.
+        assertFalse(ShoppingList.autoAllow(locked, selected = null, alreadyDone = true))
+        // Selbst gewählte oder nur ähnlich heißende Listen nie von selbst.
+        assertFalse(ShoppingList.autoAllow(locked, selected = locked.id, alreadyDone = false))
+        assertFalse(ShoppingList.autoAllow(google.copy(allowed = false), selected = null, alreadyDone = false))
+        assertFalse(ShoppingList.autoAllow(apple, selected = null, alreadyDone = false))
     }
 }

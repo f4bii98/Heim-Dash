@@ -28,6 +28,14 @@ class ShoppingCommandsTest {
         assertEquals(listOf("Milch"), items("Setz Milch und milch auf die Liste"))
     }
 
+    @Test fun zusammengezogenesVerb() {
+        assertEquals(listOf("Hühnchen"), items("Schreibhühnchen auf die Einkaufsliste"))
+        assertEquals(listOf("Milch", "Eier"), items("Setzmilch und Eier auf die Liste"))
+        // Echte Zusammensetzungen bleiben.
+        assertEquals(listOf("Schreibpapier"), items("Schreibpapier auf die Einkaufsliste"))
+        assertEquals(listOf("Packband"), items("Packband auf die Einkaufsliste"))
+    }
+
     @Test fun nichtsFalschAbfangen() {
         assertNull(items("Mach das Licht in der Küche an"))
         assertNull(items("Stell einen Timer auf 5 Minuten"))
