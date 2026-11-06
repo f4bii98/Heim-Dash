@@ -6,6 +6,8 @@
 #   scripts/install-release.sh 0.4.42         # bestimmte Version
 #   scripts/install-release.sh --fast [ver]   # zum Testen: ohne R8-Verkleinerung, deutlich schneller
 #
+# Geht per Kabel oder drahtlos über „Kabelloses Debugging“ (einmal koppeln: adb pair <IP:Kopplungsport> <Code>).
+#
 # Schlüssel: ~/HeimDash-Release/ (außerhalb des Repos, nie committen)
 #   heimdash-release.jks   Keystore
 #   passwort.txt           KEYSTORE_PASSWORD=…  und  KEY_ALIAS=…
@@ -20,6 +22,24 @@ KEY_DIR="${HEIMDASH_KEY_DIR:-$HOME/HeimDash-Release}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ADB="${ADB:-$HOME/Library/Android/sdk/platform-tools/adb}"
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
+
+# Tablet finden: per Kabel oder im WLAN („Kabelloses Debugging“, einmal mit `adb pair` gekoppelt). Der WLAN-Port
+# ändert sich nach jedem Neustart; adb findet ihn über mDNS. Sind Kabel und WLAN beide verbunden, nimmt das Skript
+# eines davon, sonst scheitert `adb install` an „more than one device“. ANDROID_SERIAL von außen gewinnt.
+pick_device() {
+    "$ADB" devices | awk 'NR>1 && $2=="device" {print $1}' | head -1
+}
+if [ -z "${ANDROID_SERIAL:-}" ]; then
+    SERIAL="$(pick_device)"
+    if [ -z "$SERIAL" ]; then
+        WIFI="$("$ADB" mdns services 2>/dev/null | awk '$2 ~ /_adb-tls-connect/ {print $3}' | head -1)"
+        [ -n "$WIFI" ] && "$ADB" connect "$WIFI" >/dev/null 2>&1 || true
+        SERIAL="$(pick_device)"
+    fi
+    [ -n "$SERIAL" ] || { echo "Kein Tablet gefunden: Kabel anstecken oder am Tablet „Kabelloses Debugging“ einschalten" >&2; exit 1; }
+    export ANDROID_SERIAL="$SERIAL"
+fi
+echo "Tablet: $ANDROID_SERIAL"
 
 value() { grep -E "^$1=" "$KEY_DIR/passwort.txt" | head -1 | cut -d= -f2- | tr -d '\r"'; }
 
