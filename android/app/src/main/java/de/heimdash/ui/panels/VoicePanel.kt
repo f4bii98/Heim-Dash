@@ -120,6 +120,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import de.heimdash.R
 import de.heimdash.assistant.AssistantCoordinator
+import de.heimdash.assistant.AutoClose
 import de.heimdash.assistant.AssistantState
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.data.Profile
@@ -154,19 +155,6 @@ private const val DetachAt = 0.85f
  * des Fingers um die Schwelle die Blase verschwinden und neu erscheinen, und jedes Mal startete das Zuhören neu.
  */
 private const val ReleaseAt = 0.6f
-
-/** So lange bleibt ein ausgeführter Befehl stehen, bevor sich das Overlay von selbst schließt. */
-private const val CloseAfterDone = 2_000L
-/** Eine kurze Auskunft („Noch 3 Minuten“) bleibt etwas länger. */
-private const val CloseAfterInfo = 5_000L
-
-/**
- * Eine KI-Antwort bleibt nach dem Vorlesen so lange stehen, dass man sie in Ruhe lesen kann: ein Sockel plus Zeit pro
- * Wort, höchstens [AnswerMax]. Jede Berührung der Blase startet die Zählung neu.
- */
-private const val AnswerBase = 8_000L
-private const val AnswerPerWord = 300L
-private const val AnswerMax = 45_000L
 
 private val CapsuleGap = 20.dp
 private val CapsuleRadius = 36.dp
@@ -267,8 +255,12 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
     val speaker = (assistant.identity as? ConversationIdentity.Identified)?.let { people.byId(it.profileId) }
     // Die Lautstärke ändert sich viele Male pro Sekunde. Sie geht nur an das Symbol, der Rest sieht den
     // Zustand ohne sie und komponiert dadurch nicht bei jedem Pegel neu.
+    // Eine ausblendende Blase zeigt weiter, was zuletzt stand.
     val state by remember(assistant) {
-        derivedStateOf { assistant.state.let { if (it is AssistantState.Listening) it.copy(level = 0f) else it } }
+        derivedStateOf {
+            assistant.state.let { if (it is AssistantState.Closing) it.shown else it }
+                .let { if (it is AssistantState.Listening) it.copy(level = 0f) else it }
+        }
     }
     // Solange nach einem Ergebnis noch gesprochen wird, ist der Assistent aktiv.
     val speaking by remember(assistant) {
@@ -290,18 +282,14 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
     LaunchedEffect(reducedMotion) { if (!reducedMotion) motion.run() }
     // Wer die Blase berührt (lesen, scrollen), will sie noch sehen: Das Schließen zählt dann von vorn.
     var touched by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(state, touched) {
-        val done = state as? AssistantState.Done ?: return@LaunchedEffect
-        delay(if (done.answer) CloseAfterInfo else CloseAfterDone)
-        onClose()
+    // Ein Ergebnis schließt sich nach dem Ende der Sprachausgabe plus Lesezeit (AutoClose); hängt die Ausgabe, nach
+    // einer großzügigen Höchstzeit trotzdem. Offen bleibt nur, was ausdrücklich auf den Menschen wartet.
+    val closing by remember(assistant) {
+        derivedStateOf { assistant.state.let { if (it is AssistantState.Listening) it.copy(level = 0f) else it } to assistant.active }
     }
-    // Erst schließen, wenn die Antwort vollständig ist und fertig vorgelesen wurde, und dann erst nach der Lesezeit.
-    val answered by remember(assistant) {
-        derivedStateOf { (assistant.state as? AssistantState.Answer)?.takeIf { it.finished && !assistant.active }?.text }
-    }
-    LaunchedEffect(answered, touched) {
-        val text = answered ?: return@LaunchedEffect
-        delay(readingTime(text))
+    LaunchedEffect(closing, touched) {
+        val (s, active) = closing
+        delay(AutoClose.delay(s, active) ?: return@LaunchedEffect)
         onClose()
     }
     fun onTap() {
@@ -364,12 +352,6 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
     }
 }
 
-/** Lesezeit für eine Antwort nach dem Vorlesen. */
-private fun readingTime(text: String): Long {
-    val words = text.split(' ').count { it.isNotBlank() }
-    return (AnswerBase + words * AnswerPerWord).coerceAtMost(AnswerMax)
-}
-
 /**
  * Wie Wellenform und Leuchtrand in einem Zustand wirken. [energy]: Stärke, [breath]: ruhiges Atmen,
  * [speed]: Tempo, mit dem die Farben kreisen, [warn]: Anteil der warmen Töne, [think]: Wellenform als
@@ -385,6 +367,7 @@ private fun AssistantState.mood(): Mood = when (this) {
     is AssistantState.Done, is AssistantState.Answer -> Mood(energy = 0.6f, breath = 0.25f, speed = 0.6f)
     is AssistantState.Choose, is AssistantState.Permission -> Mood(energy = 0.6f, breath = 0.5f, speed = 0.4f)
     is AssistantState.NotUnderstood, is AssistantState.Failed -> Mood(energy = 0.8f, breath = 0.3f, speed = 0.4f, warn = 1f)
+    is AssistantState.Closing -> shown.mood()
     else -> Mood(energy = 0.35f, breath = 0.4f, speed = 0.5f)
 }
 
@@ -543,24 +526,38 @@ internal fun AssistantState.lines(): Pair<String, String> {
         is AssistantState.Unavailable ->
             if (canDownload) "Deutsch fehlt noch" to "Tippen, um das Sprachpaket zu laden"
             else "Spracherkennung nicht verfügbar" to "Deutsch ist auf diesem Gerät nicht offline verfügbar"
-        is AssistantState.Listening ->
-            if (partial.isEmpty()) "Ich höre zu …" to "Zum Beispiel „Licht im Wohnzimmer an“" else partial to "Ich höre zu …"
+        is AssistantState.Listening -> when {
+            partial.isNotEmpty() -> partial to "Ich höre zu …"
+            // Erkenner ohne Zwischentext (Home Assistant): wenigstens zeigen, dass die Stimme ankommt.
+            hearing -> "Ich höre dich …" to (prompt ?: "Der Text erscheint, sobald er erkannt ist")
+            prompt != null -> prompt to FollowUpHint
+            else -> "Ich höre zu …" to "Zum Beispiel „Licht im Wohnzimmer an“"
+        }
         is AssistantState.Working -> transcript to "Einen Moment …"
         is AssistantState.Done -> text to quoted(transcript)!!
         is AssistantState.Permission -> question to quoted(transcript)!!
         is AssistantState.Choose -> question to quoted(transcript)!!
-        is AssistantState.NotUnderstood -> "Das kann ich noch nicht" to quoted(transcript)!!
+        is AssistantState.NotUnderstood -> AutoClose.NotUnderstoodText to quoted(transcript)!!
         is AssistantState.Answer -> text to quoted(transcript)!!
         is AssistantState.Failed -> text to (quoted(transcript) ?: "Tippen zum Wiederholen")
+        is AssistantState.Closing -> shown.lines()
     }
 }
+
+/** Unterzeile, solange nach einer Rückfrage das Mikrofon offen ist. */
+private const val FollowUpHint = "Mikrofon an · antworte einfach"
 
 /**
  * Was gerade als Haupttext steht. Solange der Text dasselbe meint (das Gehörte beim Zuhören und Denken), bleiben
  * schon sichtbare Wörter stehen und nur neue blenden ein.
  */
 private fun AssistantState.textKey(title: String): String = when (this) {
-    is AssistantState.Listening -> if (partial.isEmpty()) "hint" else "heard"
+    is AssistantState.Listening -> when {
+        partial.isNotEmpty() -> "heard"
+        hearing -> "hearing"
+        prompt != null -> "prompt"
+        else -> "hint"
+    }
     is AssistantState.Working -> "heard"
     // Die Antwort wächst mit dem Strom; schon sichtbare Wörter bleiben stehen.
     is AssistantState.Answer -> "answer"
@@ -591,7 +588,10 @@ private fun VoiceCapsule(
 ) {
     val (title, subtitle) = state.lines()
     val listening = state is AssistantState.Listening
-    val waiting = listening && (state as AssistantState.Listening).partial.isEmpty()
+    // Nach einer Rückfrage steht beim Zuhören die Frage statt des Platzhalters.
+    val prompt = (state as? AssistantState.Listening)?.prompt
+    val waiting = listening && (state as AssistantState.Listening).let { it.partial.isEmpty() && !it.hearing } && prompt == null
+    val showSubtitle = !listening || prompt != null || (state as AssistantState.Listening).hearing
     // Nach oben wegwischen beendet alles, wie das X. Eine lange Antwort scrollt erst zu Ende, der Rest schiebt die Blase.
     val lift = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -689,7 +689,7 @@ private fun VoiceCapsule(
                         )
                     }
                 }
-                if (!listening) {
+                if (showSubtitle) {
                     Crossfade(subtitle, animationSpec = if (animate) tween(300) else snap(), label = "subtitle") {
                         Text(
                             it,
@@ -700,7 +700,13 @@ private fun VoiceCapsule(
                     }
                 }
             }
-            MicGlyph(if (listening) Color.White else Placeholder, Modifier.align(Alignment.Top).padding(top = (SymbolSize - 26.dp) / 2))
+            // Offenes Mikrofon deutlich zeigen (Datenschutz): weiß mit pulsierendem roten Punkt.
+            MicGlyph(
+                if (listening) Color.White else Placeholder,
+                live = listening,
+                animate = animate,
+                modifier = Modifier.align(Alignment.Top).padding(top = (SymbolSize - 26.dp) / 2),
+            )
         }
         // Was die KI ausgeführt hat, als ruhige Marken unter der Antwort.
         if (state is AssistantState.Answer && state.actions.isNotEmpty()) {
@@ -756,17 +762,26 @@ private fun Cursor(animate: Boolean) {
     )
 }
 
-/** Mikrofon-Symbol, gezeichnet statt als Icon-Bibliothek. */
+/** Mikrofon-Symbol, gezeichnet statt als Icon-Bibliothek. [live]: Mikrofon offen, mit pulsierendem roten Punkt. */
 @Composable
-private fun MicGlyph(color: Color, modifier: Modifier = Modifier) {
+private fun MicGlyph(color: Color, live: Boolean, animate: Boolean, modifier: Modifier = Modifier) {
+    val pulse = if (live && animate) rememberInfiniteTransition(label = "mic").animateFloat(
+        1f, 0.35f,
+        infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse),
+        label = "micPulse",
+    ) else null
     Canvas(modifier.size(26.dp)) {
         val w = size.width
         val line = 1.8.dp.toPx()
         drawRoundRect(color, Offset(w * 0.35f, w * 0.04f), Size(w * 0.3f, w * 0.52f), CornerRadius(w * 0.15f))
         drawArc(color, 0f, 180f, false, Offset(w * 0.2f, w * 0.2f), Size(w * 0.6f, w * 0.52f), style = Stroke(line, cap = StrokeCap.Round))
         drawLine(color, Offset(w / 2f, w * 0.72f), Offset(w / 2f, w * 0.94f), line, cap = StrokeCap.Round)
+        if (live) drawCircle(MicLive, radius = w * 0.13f, center = Offset(w * 0.9f, w * 0.1f), alpha = pulse?.value ?: 1f)
     }
 }
+
+/** Roter Punkt am Mikrofon, solange es offen ist. */
+private val MicLive = Color(0xFFFF453A)
 
 /**
  * Text, dessen Wörter nacheinander weich einblenden. Kommt ein Text auf einmal (eine Antwort), laufen sie

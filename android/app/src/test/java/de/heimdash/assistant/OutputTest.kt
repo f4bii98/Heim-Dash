@@ -59,7 +59,7 @@ class OutputTest {
 
     private fun feedbackFor(said: String?, here: String? = "kitchen"): List<String> = runBlocking {
         val out = RecordingOutput()
-        val c = AssistantCoordinator(HomeState(), OneShot(said), this, hereRoomId = { here }, output = out)
+        val c = AssistantCoordinator(HomeState(), OneShot(said), this, hereRoomId = { here }, output = out, followUps = 0)
         c.start(micAllowed = true)
         delay(200)
         out.log

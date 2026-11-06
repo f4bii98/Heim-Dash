@@ -28,7 +28,16 @@ Mikrofon ─► Wakeword (lokal, dauerhaft) ─► Aufnahme mit VAD ─► Sprac
 
 ### 2. Gesprächsmodus – kein Wakeword für jeden Satz
 
-Nach dem Wakeword bleibt das Mikrofon für ~8 Sekunden nach jeder Antwort offen. Folgefragen gehen ohne erneutes „Hey …“. Ein Sprach-Detektor (Silero VAD) erkennt Satzende und Stille.
+Stellt der Assistent eine **Rückfrage**, hört er nach dem Ende der eigenen Sprachausgabe (mit Startton) direkt wieder zu, ohne Wakeword. So umgesetzt (`assistant/Conversation.kt`, `AssistantCoordinator.converse`):
+
+- **Erkennung:** lokale Rückfragen (Auswahl wie „In welchem Raum?“, Bestätigungen) immer; KI-Antworten, wenn die KI das Werkzeug `expects_reply` aufruft, sonst wenn die Antwort mit „?“ endet
+- **Kontext:** Eine KI-Antwort geht in denselben Verlauf (bei `expects_reply` samt Tool-Ergebnis, ohne Zwischenrunde). Lokale Auswahl per Name („im Büro“), „ja“ oder „nein“; sonst wird der ergänzte Satz neu verstanden
+- **Grenzen:** höchstens 3 Rückfragen hintereinander; nach 7 s Stille endet das Zuhören und die Blase blendet aus. Fragen per `askText` (Rezepte, ohne sichtbare Blase) öffnen das Mikrofon nie von selbst
+- **Sichtbar:** Die Blase zeigt die Frage, „Mikrofon an · antworte einfach“ und einen pulsierenden roten Punkt am Mikrofon
+
+**Ausblenden** (`AutoClose`): Jedes Ergebnis, auch Fehler, bleibt nach dem Ende der Sprachausgabe 4–12 s lesbar (je nach Länge), auch ein kurzer ausgeführter Befehl. Berühren startet die Zeit neu. Meldet die Sprachausgabe nie „fertig“, schließt die Blase nach geschätzter Sprechdauer plus Puffer trotzdem. Offen bleiben nur Zustände, die auf den Menschen warten: Mikrofon-Erlaubnis, fehlendes Sprachpaket, eine Freigabe.
+
+Noch geplant: Ein Sprach-Detektor (Silero VAD) für Satzende und Stille.
 
 - **Unterbrechen:** Während die KI spricht, beendet „Stopp“ oder neue Sprache die Ausgabe sofort
 - **Echo-Unterdrückung:** Audioquelle `VOICE_COMMUNICATION` + `AcousticEchoCanceler`, damit die KI sich nicht selbst hört
