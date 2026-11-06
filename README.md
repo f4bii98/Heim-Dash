@@ -109,7 +109,12 @@ actions:
 
 Alle Felder, das Beenden einer Aktivität und weitere Beispiele: [Live-Aktivitäten einrichten](docs/live-activities.md).
 
-<!-- TODO screenshot: Live-Aktivität als Karte auf dem Ruhebildschirm (Heimweg mit Timeline) und als Pille oben während der Bedienung – im Demo-Modus aufnehmen -->
+<p align="center">
+  <img src="docs/media/live-activity-pill.png" alt="Live-Aktivität als kompakte Pille oben auf dem Startbildschirm: Auf dem Heimweg, 12 Min" width="720"><br>
+  <img src="docs/media/live-activity-card.png" alt="Aufgeklappte Live-Aktivität: Auf dem Heimweg mit Timeline von der Arbeit nach Hause, Ankunft 16:34 in 12 Minuten, noch 3,4 km" width="560">
+</p>
+
+<!-- TODO screenshot: Live-Aktivität als Karte auf dem Ruhebildschirm -->
 
 ## Einkaufsliste per Sprache
 
@@ -151,7 +156,7 @@ Sag „Was koche ich heute?“, und die Rezepte-App zeigt dir eine Wand voller I
 - ⏱️ **Timer und Zeitplan** – HeimDash rechnet aus, was parallel geht, und sagt dir, wann du fertig bist
 - ⭐ **Meine Rezepte** – bewerten, Notiz dazu, nochmal kochen
 
-<!-- TODO screenshot: Rezepte-App mit Ideen-Wand und Kochmodus – im Demo-Modus aufnehmen -->
+<!-- TODO screenshot: Rezepte-App (Meine Rezepte mit echten Bildern, Ideen-Wand, Kochmodus) – erst, wenn die Beispielrezepte eigene, frei nutzbare Bilder haben -->
 
 Mehr dazu: [Rezepte-App](docs/RECIPES.md)
 
