@@ -31,6 +31,9 @@ internal object Sym {
     val Night = RowIcon(R.drawable.ic_nightlight, Tint.Indigo)
     val From = RowIcon(R.drawable.ic_schedule, Tint.Gray)
     val Brightness = RowIcon(R.drawable.ic_brightness_auto, Tint.Yellow)
+    val Live = RowIcon(R.drawable.ic_notifications_active, Tint.Green)
+    val Waste = RowIcon(R.drawable.ic_delete, Tint.Yellow)
+    val LivePreview = RowIcon(R.drawable.ic_directions_car, Tint.Teal)
     val Kiosk = RowIcon(R.drawable.ic_screen_lock_portrait, Tint.Gray)
     val Lock = RowIcon(R.drawable.ic_lock, Tint.Red)
 

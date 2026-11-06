@@ -1553,6 +1553,13 @@ private fun HeimDashContent(homePresses: Int) {
             },
         )
 
+        // Live-Aktivitäten aus Home Assistant: im Ruhezustand als Karten unten (auch über der Foto-Uhr), während das
+        // Tablet bedient wird als Pille oben. Bei offenem Panel, Türklingel, Face-Bearbeitung oder klingelndem Timer
+        // bleibt die Pille weg, damit sie nichts verdeckt.
+        val liveResting = !black && (ambientShown || sceneIdle && !launcherVisible && (phase == DisplayPhase.Sleep || phase == DisplayPhase.Room))
+        val liveInteractive = !black && !panelVisible && !ringing && !editingFaces && !timerRinging && !coaching
+        de.heimdash.ui.live.LiveActivityLayer(resting = liveResting, interactive = liveInteractive, dimmed = dimmed)
+
         if (coaching) CoachMarks(onDone = {
             SetupPrefs.markCoached(appContext)
             coaching = false

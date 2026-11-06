@@ -155,6 +155,7 @@ object HomeAssistant : HomeRemote {
         cameras = emptyList()
         accessCatalog = null
         HaMusic.clear()
+        LiveActivities.clearHomeAssistant()
         TabletAudio.stop()
         status = HaStatus.Off
         home?.resetToDemo()
@@ -782,6 +783,9 @@ object HomeAssistant : HomeRemote {
         private fun allowedStates() = states.values.filter { EntityAccess.isAllowed(it.getString("entity_id")) }
 
         fun publish() {
+            // Live-Aktivitäten sind in Home Assistant ausdrücklich für HeimDash markiert und gelten daher unabhängig
+            // von der Geräte-Freigabe.
+            LiveActivities.onHomeAssistant(this.states.values)
             val states = allowedStates()
             HaMusic.publish(states, registry.platforms)
             val target = home ?: return
@@ -831,6 +835,7 @@ object HomeAssistant : HomeRemote {
             }
             val known = states.containsKey(id)
             states[id] = newState
+            if (LiveActivityContract.isLive(newState) || LiveActivities.knows(id)) LiveActivities.onHomeAssistant(states.values)
             if (!EntityAccess.isAllowed(id)) return
             if (id.startsWith("media_player.")) HaMusic.publish(allowedStates(), registry.platforms)
             // Kameras melden sich hier ab und wieder an; das Bild selbst holt die Kachel.
