@@ -12,14 +12,84 @@ HeimDash zeigt laufende Dinge aus Home Assistant wie Live-Aktivitäten unter iOS
 Ein- und ausschalten lässt sich das unter **Einstellungen → Anzeige → Live-Aktivitäten**. Dort gibt es auch die
 Müllabfuhr und eine Vorschau ohne Home Assistant.
 
-## Zwei Wege
+## Drei Wege
 
-1. **Event** `heimdash_live_activity` aus einer Automation (empfohlen, geht ohne YAML-Template-Sensor)
-2. **Entität** mit dem Attribut `heimdash_live: true`, z. B. ein Template-Sensor
+1. **`input_text.heimdash_live_<id>`** mit einem JSON-Objekt als Wert. **Empfohlen:** geht ohne Admin-Rechte und
+   ohne YAML, das `input_text` lässt sich in der Oberfläche als Helfer anlegen.
+2. **Entität** mit dem Attribut `heimdash_live: true`, z. B. ein Template-Sensor in YAML.
+3. **Event** `heimdash_live_activity` aus einer Automation. **Nur, wenn das Tablet in Home Assistant als
+   Administrator angemeldet ist**, sonst lehnt Home Assistant das Abo ab.
 
-Beide laufen in derselben Liste zusammen und nutzen dieselben Felder.
+Alle drei laufen in derselben Liste zusammen und nutzen dieselben Felder. Die ersten beiden kommen über das normale
+Zustands-Abo, das jeder Benutzer hat, und überstehen Verbindungsabbrüche. Weil die Entitäten ausdrücklich für
+HeimDash angelegt sind, gilt die Geräte-Freigabe für sie nicht.
 
-## Vertrag
+## Weg 1: `input_text.heimdash_live_<id>` (empfohlen)
+
+Jede Entität `input_text.heimdash_live_<id>` ist eine Live-Aktivität, `<id>` ist der Rest der Entity-ID (z. B.
+`input_text.heimdash_live_heimweg` → `heimweg`). Ihr **Wert ist ein JSON-Objekt** mit den Feldern aus dem Vertrag
+unten.
+
+- Leer, `off`, `unknown`, `unavailable` oder kein gültiges JSON-Objekt heißt: keine Aktivität.
+- Ein Feld `state` im JSON mit `off`, `idle` oder `inactive` blendet ebenfalls aus. `expires` gilt wie gehabt.
+- **Höchstens 255 Zeichen.** Das ist die Grenze von `input_text`. Beim Anlegen des Helfers die maximale Länge auf
+  255 stellen. `steps`, `accent`, `priority` und `details` sind optional und können wegfallen. Statt einer Liste darf
+  `steps` eine Zahl sein (`"steps": 5`): dann gibt es fünf Punkte ohne Beschriftung, am Anfang ein Arbeits- und am
+  Ende ein Haus-Symbol.
+
+### Beispiel: Automation für den Heimweg mit `input_text.set_value`
+
+Vorher in Home Assistant unter Einstellungen → Geräte & Dienste → Helfer einen Text-Helfer
+`heimdash_live_heimweg` mit maximaler Länge 255 anlegen.
+
+```yaml
+alias: HeimDash Heimweg
+mode: restart
+triggers:
+  - trigger: zone
+    entity_id: person.anna
+    zone: zone.arbeit
+    event: leave
+actions:
+  - repeat:
+      while:
+        - condition: not
+          conditions:
+            - condition: state
+              entity_id: person.anna
+              state: home
+      sequence:
+        - variables:
+            start_km: "{{ states('input_number.pendeln_start_km') | float(1) }}"
+            km: "{{ states('sensor.anna_entfernung_zuhause') | float(0) }}"
+            minutes: "{{ states('sensor.fahrzeit_nach_hause') | int(0) }}"
+            progress: "{{ [[(start_km - km) / start_km, 0] | max, 1] | min | round(2) }}"
+        - action: input_text.set_value
+          target:
+            entity_id: input_text.heimdash_live_heimweg
+          data:
+            value: >
+              {{ {
+                "title": "Auf dem Heimweg",
+                "subtitle": "Noch " ~ (km | round(1)) ~ " km",
+                "icon": "mdi:car",
+                "steps": 5,
+                "progress": progress,
+                "eta": (now() + timedelta(minutes=minutes)).strftime('%Y-%m-%dT%H:%M%z'),
+                "expires": (now() + timedelta(minutes=5)).strftime('%Y-%m-%dT%H:%M%z')
+              } | to_json }}
+        - delay: "00:01:00"
+  # Zuhause angekommen: Aktivität beenden.
+  - action: input_text.set_value
+    target:
+      entity_id: input_text.heimdash_live_heimweg
+    data:
+      value: "off"
+```
+
+Das ergibt etwa 190 Zeichen. `expires` sorgt dafür, dass nichts stehen bleibt, falls die Automation abbricht.
+
+## Vertrag (Felder) und Weg 2: Attribut `heimdash_live`
 
 Jede Entität mit dem Attribut `heimdash_live: true` ist eine Live-Aktivität. Es braucht keine Konfiguration in
 HeimDash. Gelesen wird über das normale Zustands-Abo, daher übersteht alles Verbindungsabbrüche. Weil die Entität
@@ -37,7 +107,7 @@ Alle Attribute sind optional:
 | `icon`     | `mdi:…`              | Symbol, z. B. `mdi:car`, `mdi:trash-can`, `mdi:train`, `mdi:truck`. Unbekannte Symbole bekommen eine Glocke. |
 | `accent`   | Hex oder Name        | `#30D158`, `#f90`, `orange`, `blue`, `gelb` … (iOS-Systemfarben). Standard ist Grün. |
 | `progress` | Zahl 0..1            | Fortschritt. Werte über 1 bis 100 gelten als Prozent. |
-| `steps`    | Liste                | Beschriftungen der Timeline, z. B. `["Arbeit","¼","½","¾","Zuhause"]`. |
+| `steps`    | Liste oder Zahl      | Beschriftungen der Timeline, z. B. `["Arbeit","¼","½","¾","Zuhause"]`, oder nur die Anzahl der Punkte (`5`, mit Arbeits- und Haus-Symbol). |
 | `step`     | Zahl                 | Index des erreichten Schritts. Ohne `progress` ergibt er den Fortschritt. Ohne `step` folgt er aus `progress`. |
 | `eta`      | ISO-Zeitpunkt        | Zeigt „Ankunft 17:24“ und einen Countdown („in 14 Min“). |
 | `priority` | Zahl                 | Höher kommt zuerst. Bei Gleichstand gewinnt die zuletzt geänderte. |
@@ -50,7 +120,7 @@ Tablets. Auch die Form mit Leerzeichen, die `now()` als Text liefert, wird verst
 Zahlen (`progress`, `step`, `priority`) dürfen auch als Text kommen, wie Templates sie oft liefern. Listen
 (`steps`, `details`) dürfen ein JSON-Array oder ein Text wie `["Arbeit","Zuhause"]` sein.
 
-## Event-Kanal `heimdash_live_activity`
+## Weg 3: Event `heimdash_live_activity` (nur für Administratoren)
 
 HeimDash abonniert das Event `heimdash_live_activity` über die WebSocket-API. `event.data` hat dieselben Felder wie
 die Attribute oben, dazu:
