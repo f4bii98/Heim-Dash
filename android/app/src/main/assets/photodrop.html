@@ -12,80 +12,117 @@
   Der Schlüssel steht in der Adresse (?k=…) und geht bei jeder Anfrage mit.
 -->
 <style>
+  /* Glas wie in HeimDash (ui/components/Glass.kt): Hintergrund des Tablets, darüber unscharfes Glas mit heller Kante. */
   :root {
-    --bg: #0e1116; --card: #1a1f27; --line: #2a313c; --text: #f2f4f7; --muted: #9aa4b2;
-    --accent: #3b8cff; --danger: #ff5a52; --ok: #34c759;
+    --bg: #0b0e14; --text: #fff; --muted: rgba(255,255,255,0.7);
+    --glass: rgba(255,255,255,0.12); --glass-strong: rgba(255,255,255,0.22);
+    --tile-on: rgba(247,247,249,0.92); --on-text: #1d1d21; --on-muted: #6c6c74;
+    --danger: #ff6b66; --ok: #4cd97b; --accent: #2f7cf5;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, system-ui, sans-serif; }
-  main { max-width: 640px; margin: 0 auto; padding: 20px 16px calc(32px + env(safe-area-inset-bottom)); }
-  h1 { font-size: 28px; margin: 8px 0 4px; letter-spacing: -0.02em; }
-  p.sub { color: var(--muted); margin: 0 0 20px; }
-  .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
-  .label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 10px; }
-  .targets { display: grid; gap: 8px; }
-  .target { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; border: 2px solid var(--line); cursor: pointer; }
-  .target.on { border-color: var(--accent); background: rgba(59,140,255,0.12); }
-  .target b { display: block; }
-  .target small { color: var(--muted); }
-  .target .count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); border-radius: 10px; padding: 3px; }
-  .seg button { border: 0; background: none; color: var(--text); font: inherit; padding: 9px; border-radius: 8px; }
-  .seg button.on { background: var(--line); font-weight: 600; }
-  .hint { color: var(--muted); font-size: 14px; margin: 8px 2px 0; }
-  .send { display: block; width: 100%; padding: 16px; border: 0; border-radius: 14px; background: var(--accent); color: #fff; font-family: inherit; font-size: 18px; font-weight: 600; }
-  .send:disabled { opacity: 0.5; }
-  #progress { margin-top: 12px; display: none; }
-  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
-  #status { margin-top: 8px; color: var(--muted); font-size: 14px; }
+  html, body { margin: 0; overflow-x: hidden; min-height: 100%; background: var(--bg); color: var(--text);
+    font: 17px/1.35 "Inter", -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .wall { position: fixed; inset: 0; background: #0e3a3c center / cover no-repeat; }
+  .wall::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(16,32,51,0.25), rgba(11,14,20,0.55)); }
+  main { position: relative; max-width: 620px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom)); }
+
+  .glass { position: relative; background: var(--glass); border-radius: 30px;
+    -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%);
+    box-shadow: 0 12px 36px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.18); }
+  /* Lichtkante: oben links hell, unten rechts schwächer, wie die Glaskante der App. */
+  .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(135deg, rgba(255,255,255,0.9), rgba(255,255,255,0.25) 22%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.2) 80%, rgba(255,255,255,0.6));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); opacity: 0.55; }
+
+  header { display: flex; align-items: center; gap: 14px; margin: 4px 4px 22px; }
+  header .logo { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; flex: none; }
+  header .logo svg { width: 28px; height: 28px; }
+  h1 { font-size: 30px; line-height: 1.1; margin: 0; font-weight: 700; letter-spacing: -0.02em; }
+  .sub { color: var(--muted); margin: 3px 0 0; font-size: 15px; }
+  .section { margin: 0 6px 10px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+
+  .targets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+  .target { aspect-ratio: 1; border-radius: 26px; padding: 14px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; gap: 6px; cursor: pointer; transition: transform 0.15s, background 0.2s; }
+  .target:active { transform: scale(0.96); }
+  .target svg { width: 34px; height: 34px; fill: #fff; }
+  .target b { font-size: 15px; font-weight: 600; line-height: 1.15; max-width: 100%; overflow-wrap: anywhere; hyphens: auto; }
+  .target small { font-feature-settings: "tnum"; font-size: 13px; color: var(--muted); }
+  .target.on { background: var(--tile-on); color: var(--on-text); }
+  .target.on small { color: var(--on-muted); }
+  .target.on svg { fill: var(--accent); }
+  .target.on::before { opacity: 0; }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 22px; margin-bottom: 8px; }
+  .seg button { position: relative; z-index: 1; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; padding: 12px; border-radius: 18px; transition: background 0.2s, color 0.2s; }
+  .seg button.on { background: var(--tile-on); color: var(--on-text); }
+  .hint { color: var(--muted); font-size: 14px; margin: 0 8px 22px; }
+
+  .send { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 18px; border: 0; border-radius: 999px;
+    background: var(--tile-on); color: var(--on-text); font-family: inherit; font-size: 18px; font-weight: 600;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3); transition: transform 0.15s, opacity 0.2s; }
+  .send:active { transform: scale(0.97); }
+  .send:disabled { opacity: 0.55; }
+  .send svg { width: 24px; height: 24px; fill: var(--on-text); }
+  #progress { margin: 14px 4px 0; display: none; }
+  .bar { height: 6px; background: var(--glass-strong); border-radius: 3px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #fff; border-radius: 3px; transition: width 0.25s; }
+  #status { margin: 10px 8px 0; color: var(--muted); font-size: 15px; min-height: 1.35em; }
   #status.ok { color: var(--ok); } #status.err { color: var(--danger); }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
-  .tile { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--line); }
+
+  .card { padding: 18px; margin-top: 22px; }
+  .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; }
+  .row .section { margin: 0 2px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .tile { position: relative; aspect-ratio: 1; border-radius: 18px; overflow: hidden; background: var(--glass); }
   .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .tile button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 14px; border: 0; background: rgba(0,0,0,0.6); color: #fff; font-size: 16px; line-height: 28px; padding: 0; }
-  .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .link { white-space: nowrap; border: 0; background: none; color: var(--danger); font: inherit; padding: 4px; }
-  .empty { color: var(--muted); }
-  details { color: var(--muted); font-size: 14px; }
-  details summary { cursor: pointer; color: var(--text); }
-  code { background: var(--bg); padding: 2px 5px; border-radius: 5px; word-break: break-all; }
-  .locked { text-align: center; padding: 48px 8px; }
+  .tile button { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border-radius: 14px; border: 0; padding: 0;
+    background: rgba(30,30,34,0.5); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: #fff; font-size: 17px; line-height: 28px; }
+  .link { white-space: nowrap; border: 0; background: var(--glass-strong); color: #fff; font: inherit; font-size: 14px; font-weight: 600; padding: 7px 14px; border-radius: 999px; }
+  .empty { color: var(--muted); margin: 4px 2px; }
+  details { color: var(--muted); font-size: 15px; }
+  details summary { cursor: pointer; color: var(--text); font-weight: 600; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details summary::after { content: "›"; float: right; transition: transform 0.2s; }
+  details[open] summary::after { transform: rotate(90deg); }
+  details ol { padding-left: 20px; }
+  code { background: rgba(0,0,0,0.25); padding: 2px 6px; border-radius: 6px; word-break: break-all; font-size: 13px; }
+  .locked { text-align: center; padding: 40px 22px; margin-top: 18vh; }
+  .locked h1 { margin-bottom: 10px; }
 </style>
 </head>
 <body>
+<div class="wall" id="wall"></div>
 <main id="app">
-  <h1>Fotos an HeimDash</h1>
-  <p class="sub">Fotos aussuchen, Ziel wählen, senden. Mehrere Fotos werden zur Diashow.</p>
+  <header>
+    <div class="logo glass"><svg viewBox="0 0 24 24" fill="#fff"><path d="M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zM11 12l2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z"/></svg></div>
+    <div><h1>Fotos an HeimDash</h1><p class="sub">Mehrere Fotos werden zur Diashow</p></div>
+  </header>
 
-  <div class="card">
-    <p class="label">Ziel</p>
-    <div class="targets" id="targets"></div>
-  </div>
+  <p class="section">Ziel</p>
+  <div class="targets" id="targets"></div>
 
-  <div class="card">
-    <p class="label">Neue Fotos</p>
-    <div class="seg" id="mode">
-      <button data-mode="add" class="on">Hinzufügen</button>
-      <button data-mode="replace">Ersetzen</button>
-    </div>
-    <p class="hint" id="modeHint">Die neuen Fotos kommen zur Diashow dazu.</p>
+  <div class="seg glass" id="mode">
+    <button data-mode="add" class="on">Hinzufügen</button>
+    <button data-mode="replace">Ersetzen</button>
   </div>
+  <p class="hint" id="modeHint">Die neuen Fotos kommen zur Diashow dazu.</p>
 
   <input id="files" type="file" accept="image/*" multiple hidden>
-  <button class="send" id="pick">Fotos auswählen</button>
+  <button class="send" id="pick"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>Fotos auswählen</button>
   <div id="progress"><div class="bar"><i id="barFill"></i></div></div>
   <div id="status"></div>
 
-  <div class="card" style="margin-top:16px">
+  <div class="card glass">
     <div class="row">
-      <p class="label" style="margin:0" id="currentTitle">Auf dem Tablet</p>
+      <p class="section" id="currentTitle">Auf dem Tablet</p>
       <button class="link" id="clearAll">Alle löschen</button>
     </div>
     <div class="grid" id="grid"></div>
   </div>
 
-  <details class="card">
+  <details class="card glass">
     <summary>Aus dem Teilen-Menü senden (iPhone)</summary>
     <p>Mit einem Kurzbefehl geht es direkt aus der Fotos-App, ähnlich wie AirDrop:</p>
     <ol>
@@ -105,6 +142,12 @@
   var target = localStorage.getItem('hd-target') || 'raum';
   var mode = 'add';
   var busy = false;
+  var icons = {
+    raum: 'M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM9 8V6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9z',
+    face: 'M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z',
+    hintergrund: 'M4 4h7V2H4c-1.1 0-2 .9-2 2v7h2V4zm6 9l-4 5h12l-3-4-2.03 2.71L10 13zm7-4.5c0-.83-.67-1.5-1.5-1.5S14 7.67 14 8.5s.67 1.5 1.5 1.5S17 9.33 17 8.5zM20 2h-7v2h7v7h2V4c0-1.1-.9-2-2-2zm0 18h-7v2h7c1.1 0 2-.9 2-2v-7h-2v7zM4 13H2v7c0 1.1.9 2 2 2h7v-2H4v-7z'
+  };
+  var shownWall = null;
 
   function $(id) { return document.getElementById(id); }
   function api(path, params) {
@@ -118,7 +161,7 @@
     });
   }
   function locked() {
-    $('app').innerHTML = '<div class="locked"><h1>Fotos an HeimDash</h1><p class="sub">Bitte auf dem Tablet unter ' +
+    $('app').innerHTML = '<div class="locked glass"><h1>Fotos an HeimDash</h1><p class="sub">Bitte auf dem Tablet unter ' +
       'Einstellungen → Fotos senden den QR-Code scannen. Diese Adresse ist nicht (mehr) gültig.</p></div>';
   }
   function setStatus(text, kind) {
@@ -145,10 +188,20 @@
   function render() {
     $('targets').innerHTML = state.targets.map(function (t) {
       var n = t.photos.length;
-      return '<div class="target' + (t.id === target ? ' on' : '') + '" data-id="' + esc(t.id) + '">' +
-        '<div><b>' + esc(t.label) + '</b><small>' + esc(t.hint) + '</small></div>' +
-        '<span class="count">' + (n === 1 ? '1 Foto' : n + ' Fotos') + '</span></div>';
+      return '<div class="target glass' + (t.id === target ? ' on' : '') + '" data-id="' + esc(t.id) + '" title="' + esc(t.hint) + '">' +
+        '<svg viewBox="0 0 24 24"><path d="' + (icons[t.id] || icons.face) + '"/></svg>' +
+        '<b>' + esc(t.label) + '</b><small>' + (n === 1 ? '1 Foto' : n + ' Fotos') + '</small></div>';
     }).join('');
+    // Derselbe Hintergrund wie auf dem Tablet; neu laden, wenn ein neues eigenes Bild dazukommt.
+    var walls = (state.targets.filter(function (x) { return x.id === 'hintergrund'; })[0] || { photos: [] }).photos;
+    var wallKey = walls.length ? walls[walls.length - 1] : 'builtin';
+    if (wallKey !== shownWall) {
+      shownWall = wallKey;
+      var img = new Image();
+      var src = api('/wallpaper', { v: wallKey });
+      img.onload = function () { $('wall').style.backgroundImage = 'url("' + src + '")'; };
+      img.src = src;
+    }
     var t = current();
     $('currentTitle').textContent = 'Auf dem Tablet · ' + t.label;
     $('clearAll').style.display = t.photos.length ? '' : 'none';
@@ -220,6 +273,10 @@
   }
 
   if (!key) { locked(); return; }
+  try {
+    var font = new FontFace('Inter', 'url("' + api('/inter.ttf') + '")', { weight: '100 900' });
+    font.load().then(function (f) { document.fonts.add(f); }).catch(function () {});
+  } catch (e) {}
 
   $('targets').addEventListener('click', function (e) {
     var el = e.target.closest('.target');

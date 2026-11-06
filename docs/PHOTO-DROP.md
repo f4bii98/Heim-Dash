@@ -33,7 +33,9 @@ Methode POST, Hauptteil „Datei“, URL `http://<tablet>:8766/upload?k=<schlüs
   pro Ziel höchstens 300 Fotos. Angenommen werden nur JPEG, PNG, WebP und HEIC (am Dateianfang geprüft).
 - `data/PhotoDropHttp.kt`: Kopf und Körper lesen (Content-Length oder chunked), ohne Android, getestet in
   `PhotoDropHttpTest`.
-- `assets/photodrop.html`: die Upload-Seite. Sie verkleinert Fotos vor dem Senden auf höchstens 2880 px.
+- `assets/photodrop.html`: die Upload-Seite im Glas-Look von HeimDash. Als Hintergrund dient das neueste eigene
+  Hintergrundbild des Tablets (`/wallpaper`), sonst das eingebaute. Die Schrift ist Inter aus der App (`/inter.ttf`).
+  Fotos werden vor dem Senden auf höchstens 2880 px verkleinert.
 - Ordner unter `Android/data/de.heimdash/files/`: `ambient/` (Sperrbildschirm), `photoface/`, `wallpaper/`.
   Per adb hineingelegte Fotos gehen weiterhin.
 - `PhotoAlbum` (in `data/AmbientPhotos.kt`) bereitet Fotos erst bei Bedarf auf und hält nur drei im Speicher.

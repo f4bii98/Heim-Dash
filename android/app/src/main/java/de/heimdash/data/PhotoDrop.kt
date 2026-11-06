@@ -2,6 +2,7 @@ package de.heimdash.data
 
 import android.content.Context
 import android.util.Log
+import de.heimdash.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -217,6 +218,8 @@ object PhotoDrop {
             "GET" to "/", "GET" to "/index.html" -> DropHttp.respond(out, "200 OK", "text/html; charset=utf-8", page())
             "GET" to "/api/state" -> DropHttp.respond(out, "200 OK", "application/json; charset=utf-8", state().toByteArray())
             "GET" to "/photo" -> photo(out, target, request.query["n"])
+            "GET" to "/wallpaper" -> wallpaper(out)
+            "GET" to "/inter.ttf" -> raw(out, R.font.inter, "font/ttf")
             "POST" to "/upload", "PUT" to "/upload" -> upload(request, input, out, target ?: DropTarget.Lock)
             "POST" to "/delete" -> {
                 val file = target?.let { fileIn(it, request.query["n"]) }
@@ -283,6 +286,10 @@ object PhotoDrop {
 
     private fun photo(out: OutputStream, target: DropTarget?, name: String?) {
         val file = target?.let { fileIn(it, name) } ?: return error(out, "404 Not Found", "Foto nicht gefunden.")
+        send(out, file)
+    }
+
+    private fun send(out: OutputStream, file: File) {
         val type = when (file.extension.lowercase()) {
             "png" -> "image/png"
             "webp" -> "image/webp"
@@ -291,6 +298,20 @@ object PhotoDrop {
         }
         out.write("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${file.length()}\r\nConnection: close\r\nCache-Control: private, max-age=86400\r\n\r\n".toByteArray())
         file.inputStream().use { it.copyTo(out, 64 * 1024) }
+        out.flush()
+    }
+
+    /** Hintergrund für die Upload-Seite, damit sie aussieht wie HeimDash: das neueste eigene Bild, sonst das eingebaute. */
+    private fun wallpaper(out: OutputStream) {
+        val own = WallpaperPhotos.files.lastOrNull()?.takeIf { it.isFile }
+        if (own != null) return send(out, own)
+        raw(out, R.drawable.wallpaper_glass, "image/webp")
+    }
+
+    private fun raw(out: OutputStream, res: Int, type: String) {
+        val bytes = app.resources.openRawResource(res).use { it.readBytes() }
+        out.write("HTTP/1.1 200 OK\r\nContent-Type: $type\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\nCache-Control: private, max-age=86400\r\n\r\n".toByteArray())
+        out.write(bytes)
         out.flush()
     }
 
