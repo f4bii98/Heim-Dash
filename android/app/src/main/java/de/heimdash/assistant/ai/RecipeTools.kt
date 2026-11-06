@@ -19,7 +19,7 @@ import java.time.LocalTime
  * Ansichten und rechnet Zeitplan, Portionen und Timer selbst (siehe docs/RECIPES.md).
  */
 class RecipeTools(private val hub: RecipeHub = RecipeHub) {
-    val names = setOf("recipe_ideas", "recipe_compare", "recipe_show", "recipe_save", "cooking", "shopping_list", "pantry")
+    val names = setOf("recipe_ideas", "recipe_compare", "recipe_show", "recipe_save", "cooking", "pantry")
 
     val tools: List<AiTool> = listOf(
         AiTool(
@@ -114,14 +114,6 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
             listOf("action"),
         ),
         AiTool(
-            "shopping_list",
-            "Setzt Einträge auf die Einkaufsliste in Home Assistant. missing=true nimmt die fehlenden Zutaten des offenen Rezepts (nach Vorrat).",
-            mapOf(
-                "items" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
-                "missing" to mapOf("type" to "boolean"),
-            ),
-        ),
-        AiTool(
             "pantry",
             "Vorrat: list (alles mit Haltbarkeit), add (gekaufte Lebensmittel, mit category und geschätzten days bis es weg muss), remove (aufgebraucht, per Name).",
             mapOf(
@@ -144,7 +136,6 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
             "recipe_show" -> show(call.input)
             "recipe_save" -> save()
             "cooking" -> cooking(call.input)
-            "shopping_list" -> shopping(call.input)
             "pantry" -> pantry(call.input)
             else -> error("Unbekanntes Werkzeug")
         }
@@ -250,19 +241,6 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
             }
             else -> error("Unbekannte action.")
         }
-    }
-
-    private suspend fun shopping(input: JSONObject): ToolOutcome {
-        val explicit = input.optJSONArray("items")?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } }.orEmpty()
-        val items = explicit.ifEmpty {
-            if (!input.optBoolean("missing")) return error("items oder missing angeben.")
-            val r = hub.shown ?: return error("Kein Rezept offen.")
-            val factor = hub.shownServings.toDouble() / r.servings.coerceAtLeast(1)
-            hub.missing(r).map { it.label(factor) }
-        }
-        if (items.isEmpty()) return ToolOutcome.Result("Es fehlt nichts, alles ist im Vorrat.")
-        val message = hub.addToShoppingList(items)
-        return ToolOutcome.Result(message, isError = !message.contains("auf „"), shown = "Einkaufsliste")
     }
 
     private fun pantry(input: JSONObject): ToolOutcome {

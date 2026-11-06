@@ -234,7 +234,7 @@ Alle fünf Schritte sind gebaut, Unit-Tests grün, im Emulator angesehen. Mit ec
 | --- | --- |
 | Datenmodell, Zeitplanung, Kochablauf, Vorrat | `data/recipes/` (`Recipe`, `CookingPlanner`, `CookingSession`, `Pantry`, `RecipeHub`) |
 | Sprachbefehle im Kochmodus (lokal) | `data/recipes/CookingVoice.kt`, `CookingReplies.kt`, Haken `local` im `AssistantCoordinator` |
-| KI-Werkzeuge | `assistant/ai/RecipeTools.kt`: `recipe_ideas`, `recipe_compare`, `recipe_show`, `recipe_save`, `cooking`, `shopping_list`, `pantry` |
+| KI-Werkzeuge | `assistant/ai/RecipeTools.kt`: `recipe_ideas`, `recipe_compare`, `recipe_show`, `recipe_save`, `cooking`, `pantry`; Einkaufsliste: `assistant/ai/ShoppingTools.kt` (`shopping_list`) |
 | Bilder | `data/recipes/RecipeImages.kt` (Foto → Netzbild → `og:image` → `gpt-image-1` → Platzhalter) |
 | Fotos lesen (Kassenbon, Kochbuch) | `data/recipes/VisionReader.kt` (OpenAI, sonst Anthropic) |
 | Oberfläche | `ui/recipes/` |

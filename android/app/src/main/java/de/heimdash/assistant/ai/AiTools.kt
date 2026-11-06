@@ -66,6 +66,8 @@ class AiToolbox(
     private val extra: AssistantExtensions? = null,
     /** Rezepte-App: Ideen, Rezepte, Kochmodus, Vorrat, Einkaufsliste. */
     private val recipes: RecipeTools? = null,
+    /** Einkaufsliste in Home Assistant; immer da, auch ohne Rezepte-App. */
+    private val shopping: ShoppingTools = ShoppingTools(),
 ) {
     val tools: List<AiTool> = buildList {
         add(AiTool("get_home", "Aktueller Zustand aller Geräte (an/aus, Helligkeit, Schlösser, Rollläden, Temperaturen). Vor Antworten auf Fragen zum Zustand aufrufen."))
@@ -104,6 +106,7 @@ class AiToolbox(
         ), listOf("action")))
         extra?.tools?.let { addAll(it) }
         recipes?.tools?.let { addAll(it) }
+        addAll(shopping.tools)
         add(
             AiTool(
                 "activate_scene", "Eine Szene aus dem Katalog aktivieren.",
@@ -207,6 +210,7 @@ class AiToolbox(
                 ToolOutcome.Result("${apps.getValue(app)} ist geöffnet.", shown = "${apps.getValue(app)} geöffnet")
             }
         }
+        in shopping.names -> shopping.execute(call)
         in recipes?.names.orEmpty() -> recipes!!.execute(call)
         else -> extra?.execute(call) ?: error("Unbekanntes Werkzeug „${call.name}“.")
     }
