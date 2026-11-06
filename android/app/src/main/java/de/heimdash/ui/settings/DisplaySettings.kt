@@ -52,7 +52,7 @@ internal fun DisplaySettingsPage() {
         val label = if (same.size > 1) "${f.kind.label} ${same.indexOf(f) + 1}" else f.kind.label
         DisplayScene.Face(f.id) to "Face: $label"
     }
-    val photos = AmbientPhotos.photos.isNotEmpty()
+    val photos = AmbientPhotos.isNotEmpty()
     fun choices(apps: Boolean) = buildList {
         add(DisplayScene.Photo to if (photos) "Foto mit Uhr" else "Foto mit Uhr (kein Foto)")
         add(DisplayScene.LastFace to "Zuletzt genutztes Face")
@@ -69,7 +69,7 @@ internal fun DisplaySettingsPage() {
     RowSection(
         "Anzeige je nach Nähe",
         footnote = "Die Frontkamera erkennt, ob jemand im Raum oder direkt vor dem Tablet ist. Eine offene App bleibt offen. " +
-            "Fotos liegen unter Android/data/de.heimdash/files/ambient.",
+            "Fotos fürs „Foto mit Uhr“ schickt man unter Einstellungen → Fotos senden vom Handy (Ziel „Sperrbildschirm“).",
     ) {
         SceneRow("Abgedunkelt", settings.sleepScene, apps = false, icon = Sym.Sleep) { update(settings.copy(sleepScene = it)) }
         RowDivider()

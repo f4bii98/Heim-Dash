@@ -10,6 +10,7 @@ sherpaOnnx = "1.13.8"
 camerax = "1.6.2"
 mlkitFaceDetection = "16.1.7"
 mlkitSelfieSegmentation = "16.0.0-beta6"
+zxing = "3.5.3"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -32,6 +33,8 @@ androidx-camera-view = { group = "androidx.camera", name = "camera-view", versio
 mlkit-face-detection = { group = "com.google.mlkit", name = "face-detection", version.ref = "mlkitFaceDetection" }
 # Freistellen der Personen für den Tiefeneffekt der Foto-Uhr; Modell ist eingebaut, läuft ohne Netz.
 mlkit-selfie-segmentation = { group = "com.google.mlkit", name = "segmentation-selfie", version.ref = "mlkitSelfieSegmentation" }
+# QR-Code für „Fotos senden“: Das Handy scannt ihn und öffnet die Upload-Seite des Tablets.
+zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -170,11 +170,16 @@ import de.heimdash.identity.Nearness
 import de.heimdash.identity.PersonIdentity
 import de.heimdash.identity.Proximity
 import de.heimdash.data.AmbientPhotos
+import de.heimdash.data.DropTarget
+import de.heimdash.data.FacePhotos
+import de.heimdash.data.PhotoDrop
+import de.heimdash.data.WallpaperPhotos
 import de.heimdash.data.DisplayPhase
 import de.heimdash.data.DisplayRest
 import de.heimdash.data.DisplayScene
 import de.heimdash.data.sceneFor
 import de.heimdash.ui.faces.AmbientPhotoView
+import de.heimdash.ui.faces.rememberSlideshow
 import de.heimdash.data.ProfileStore
 import de.heimdash.data.SignInSource
 import de.heimdash.identity.voice.SpeakerIdentity
@@ -1439,9 +1444,14 @@ private fun HeimDashContent(homePresses: Int) {
         LaunchedEffect(Unit) {
             while (true) {
                 AmbientPhotos.refresh(appContext)
+                FacePhotos.refresh(appContext)
+                WallpaperPhotos.refresh(appContext)
                 delay(5 * 60_000L)
             }
         }
+        // Eigene Hintergrundbilder aus „Fotos senden“ wechseln als Diashow; ohne sie bleibt der eingebaute Hintergrund.
+        val wallpaper by rememberSlideshow(WallpaperPhotos.files, WallpaperPhotos, PhotoDrop.interval(DropTarget.Wallpaper) * 1_000L)
+        LaunchedEffect(wallpaper) { WallpaperRenderer.showCustom(wallpaper?.photo?.asAndroidBitmap()) }
         val nearness = Proximity.state.nearness
         val phase = when {
             dimmed -> DisplayPhase.Sleep
@@ -1449,7 +1459,7 @@ private fun HeimDashContent(homePresses: Int) {
             nearness == Nearness.Room -> DisplayPhase.Room
             else -> DisplayPhase.Awake
         }
-        val scene = DisplayRest.settings.sceneFor(phase, AmbientPhotos.photos.isNotEmpty()) { id -> faces.any { it.id == id } }
+        val scene = DisplayRest.settings.sceneFor(phase, AmbientPhotos.isNotEmpty()) { id -> faces.any { it.id == id } }
         // Den Startbildschirm, den eine Szene geöffnet hat, darf die nächste Szene wieder schließen.
         var sceneLauncher by remember { mutableStateOf(false) }
         LaunchedEffect(launcherVisible) { if (!launcherVisible) sceneLauncher = false }
@@ -1492,7 +1502,7 @@ private fun HeimDashContent(homePresses: Int) {
         val approach by animateFloatAsState(approachTarget, tween(450), label = "approach")
         // Schon während der Annäherung das Face dahinter bereitlegen, das bei „Nah dran“ kommen soll, damit es durch das
         // verblassende Foto zu sehen ist und danach nicht noch wechselt.
-        val nearFaceId = (DisplayRest.settings.sceneFor(DisplayPhase.Near, AmbientPhotos.photos.isNotEmpty()) { id ->
+        val nearFaceId = (DisplayRest.settings.sceneFor(DisplayPhase.Near, AmbientPhotos.isNotEmpty()) { id ->
             faces.any { it.id == id }
         } as? DisplayScene.Face)?.id
         val preparing = approachTarget >= 0.2f && nearFaceId != null
@@ -1510,7 +1520,9 @@ private fun HeimDashContent(homePresses: Int) {
             else fadeOut(tween(400)),
         ) {
             AmbientPhotoView(
-                AmbientPhotos.photos,
+                AmbientPhotos.files,
+                intervalMs = PhotoDrop.interval(DropTarget.Lock) * 1_000L,
+                modifier =
                 Modifier
                     .graphicsLayer {
                         renderEffect = if (dim > 0.01f) nightFilter(dim) else null

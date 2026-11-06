@@ -6,11 +6,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -26,9 +24,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.em
 import de.heimdash.data.AmbientPhoto
+import de.heimdash.data.AmbientPhotos
+import de.heimdash.data.PhotoAlbum
 import de.heimdash.data.placeClock
 import de.heimdash.ui.theme.InterDisplay
 import kotlinx.coroutines.delay
+import java.io.File
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.max
@@ -46,19 +47,12 @@ private val ambientDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GE
  * dafür kleiner oder rückt nach oben; reicht das nicht, entfällt der Effekt. Mehrere Fotos blenden alle [intervalMs] über.
  */
 @Composable
-fun AmbientPhotoView(photos: List<AmbientPhoto>, modifier: Modifier = Modifier, intervalMs: Long = 60_000) {
-    var index by remember { mutableIntStateOf(0) }
-    LaunchedEffect(photos.size) {
-        index = 0
-        while (photos.size > 1) {
-            delay(intervalMs)
-            index = (index + 1) % photos.size
-        }
-    }
+fun AmbientPhotoView(files: List<File>, modifier: Modifier = Modifier, album: PhotoAlbum = AmbientPhotos, intervalMs: Long = 60_000) {
+    val current by rememberSlideshow(files, album, intervalMs)
     val now by rememberNow()
     val measurer = rememberTextMeasurer()
-    Crossfade(photos.getOrNull(index), modifier.fillMaxSize().background(Color.Black), tween(1_600), label = "ambient") { photo ->
-        if (photo == null) return@Crossfade
+    Crossfade(current, modifier.fillMaxSize().background(Color.Black), tween(1_600), label = "ambient") { shown ->
+        val photo = shown ?: return@Crossfade
         Canvas(Modifier.fillMaxSize()) {
             val (dstOffset, dstSize) = cover(photo)
             drawImage(photo.photo, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High)
@@ -114,7 +108,7 @@ fun AmbientPhotoView(photos: List<AmbientPhoto>, modifier: Modifier = Modifier, 
  * Füllt die Fläche randlos. Waagrecht mittig auf den Gesichtern; senkrecht so, dass die Köpfe etwa bei einem Viertel
  * der Höhe beginnen und mit der unteren Hälfte der Uhrzeit überlappen.
  */
-private fun DrawScope.cover(photo: AmbientPhoto): Pair<IntOffset, IntSize> {
+internal fun DrawScope.cover(photo: AmbientPhoto): Pair<IntOffset, IntSize> {
     val pw = photo.photo.width.toFloat()
     val ph = photo.photo.height.toFloat()
     val scale = max(size.width / pw, size.height / ph)
@@ -124,3 +118,35 @@ private fun DrawScope.cover(photo: AmbientPhoto): Pair<IntOffset, IntSize> {
     val y = (size.height * 0.24f - photo.facesTop * dh).coerceIn(size.height - dh, 0f)
     return IntOffset(x.roundToInt(), y.roundToInt()) to IntSize(dw.roundToInt(), dh.roundToInt())
 }
+
+/**
+ * Diashow über [files]: das aktuelle Foto aus [album], alle [intervalMs] das nächste. Das nächste wird schon während der
+ * Wartezeit aufbereitet, damit es ohne Pause überblendet. Nicht lesbare Dateien werden übersprungen.
+ */
+@Composable
+fun rememberSlideshow(files: List<File>, album: PhotoAlbum, intervalMs: Long): State<AmbientPhoto?> =
+    produceState<AmbientPhoto?>(null, files, album, intervalMs) {
+        if (files.isEmpty()) {
+            value = null
+            return@produceState
+        }
+        var index = 0
+        suspend fun loadFrom(start: Int): Pair<Int, AmbientPhoto>? {
+            for (k in files.indices) {
+                val i = (start + k) % files.size
+                album.load(files[i])?.let { return i to it }
+            }
+            return null
+        }
+        val first = loadFrom(0) ?: return@produceState
+        index = first.first
+        value = first.second
+        if (files.size < 2) return@produceState
+        while (true) {
+            val started = System.currentTimeMillis()
+            val next = loadFrom(index + 1) ?: return@produceState
+            delay((intervalMs - (System.currentTimeMillis() - started)).coerceAtLeast(0))
+            index = next.first
+            value = next.second
+        }
+    }

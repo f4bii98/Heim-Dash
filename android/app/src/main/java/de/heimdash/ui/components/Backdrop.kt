@@ -16,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,8 +75,24 @@ private fun bboxGradient(path: Path, x1: Float, y1: Float, x2: Float, y2: Float,
 private fun withAlpha(color: Int, alpha: Float) = (color and 0x00FFFFFF) or ((alpha * 255).roundToInt() shl 24)
 
 object WallpaperRenderer {
-    /** Foto-Hintergrund für [WallpaperKind.Glass]; wird beim Start einmal geladen. */
-    @Volatile var glass: Bitmap? = null
+    /** Eingebauter Foto-Hintergrund für [WallpaperKind.Glass]; wird beim Start einmal geladen. */
+    @Volatile var builtIn: Bitmap? = null
+
+    /** Eigenes Hintergrundbild aus „Fotos senden“, sonst `null`. */
+    @Volatile private var custom: Bitmap? = null
+
+    /** Zählt bei jedem neuen eigenen Bild hoch, damit alle [Backdrop]s neu zeichnen. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    private val glass get() = custom ?: builtIn
+
+    /** Zeigt [photo] als Hintergrund, `null` kehrt zum eingebauten zurück. */
+    fun showCustom(photo: Bitmap?) {
+        if (photo === custom) return
+        custom = photo
+        version++
+    }
 
     fun render(kind: WallpaperKind, width: Int, height: Int): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -329,7 +346,7 @@ fun LayoutCoordinates.glassOrigin(frame: GlassFrame?): Offset {
 @Composable
 fun BackdropHost(backdrop: Backdrop, modifier: Modifier = Modifier, drawSharp: Boolean = true, content: @Composable () -> Unit) {
     val inspection = LocalInspectionMode.current
-    LaunchedEffect(backdrop.size, backdrop.kind) { if (!inspection) backdrop.render() }
+    LaunchedEffect(backdrop.size, backdrop.kind, WallpaperRenderer.version) { if (!inspection) backdrop.render() }
     Box(
         modifier
             .onSizeChanged {

@@ -21,6 +21,8 @@ import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.segmentation.Segmentation
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -44,34 +46,62 @@ class AmbientPhoto(
 )
 
 /**
- * Private Fotos für die Ansicht, die erscheint, wenn jemand im Raum ist. Sie liegen nur auf dem Tablet unter
- * `Android/data/de.heimdash/files/ambient/` und kommen per adb dorthin, nie ins Repo oder in ein Release.
- * Gesichter und Freistellung rechnet ML Kit einmal beim Laden aus, ohne Netz.
+ * Ein Fotoordner auf dem Tablet unter `Android/data/de.heimdash/files/<folder>/`. Die Fotos kommen per „Fotos senden“
+ * (siehe [PhotoDrop]) vom Handy oder per adb dorthin, nie ins Repo oder in ein Release.
+ *
+ * Für eine Diashow mit vielen Fotos liegen nicht alle aufbereitet im Speicher: [files] ist nur die Liste, [load] bereitet
+ * ein Foto bei Bedarf auf und hält die letzten paar vor. Mit [analyze] rechnet ML Kit dabei Gesichter und Freistellung
+ * aus, ohne Netz.
  */
-object AmbientPhotos {
-    private const val Tag = "AmbientPhotos"
-    private const val MaxSide = 2400
-    private const val MaskSide = 1024
-    private val extensions = setOf("jpg", "jpeg", "png", "webp", "heic", "heif")
-
-    var photos by mutableStateOf<List<AmbientPhoto>>(emptyList())
+class PhotoAlbum(val folder: String, private val analyze: Boolean) {
+    var files by mutableStateOf<List<File>>(emptyList())
         private set
 
-    private var loadedNames: List<String>? = null
+    fun isNotEmpty() = files.isNotEmpty()
 
-    fun dir(context: Context): File = File(context.getExternalFilesDir(null), "ambient")
+    private var loadedKeys: List<String>? = null
+    private val cache = LinkedHashMap<String, AmbientPhoto>(4, 0.75f, true)
+    private val preparing = Mutex()
 
-    /** Lädt neu, wenn sich die Dateien im Ordner geändert haben. Läuft im Hintergrund. */
+    fun dir(context: Context): File = File(context.getExternalFilesDir(null), folder)
+
+    /** Liest den Ordner neu ein, wenn sich darin etwas geändert hat. Läuft im Hintergrund. */
     suspend fun refresh(context: Context) {
-        val files = withContext(Dispatchers.IO) {
+        val list = withContext(Dispatchers.IO) {
             dir(context).apply { mkdirs() }.listFiles().orEmpty()
-                .filter { it.isFile && it.extension.lowercase() in extensions }
+                .filter { it.isFile && it.extension.lowercase() in PhotoExtensions }
                 .sortedBy { it.name }
         }
-        val names = files.map { "${it.name}:${it.length()}:${it.lastModified()}" }
-        if (names == loadedNames) return
-        loadedNames = names
-        photos = withContext(Dispatchers.Default) { files.mapNotNull(::prepare) }
+        val keys = list.map(::key)
+        if (keys == loadedKeys) return
+        loadedKeys = keys
+        synchronized(cache) { cache.keys.retainAll(keys.toSet()) }
+        files = list
+    }
+
+    /** Das aufbereitete Foto; `null`, wenn die Datei nicht lesbar ist. */
+    suspend fun load(file: File): AmbientPhoto? {
+        val key = key(file)
+        synchronized(cache) { cache[key] }?.let { return it }
+        return preparing.withLock {
+            synchronized(cache) { cache[key] }?.let { return@withLock it }
+            val photo = withContext(Dispatchers.Default) { prepare(file) } ?: return@withLock null
+            synchronized(cache) {
+                cache[key] = photo
+                while (cache.size > CacheSize) cache.remove(cache.keys.first())
+            }
+            photo
+        }
+    }
+
+    private fun key(file: File) = "${file.name}:${file.length()}:${file.lastModified()}"
+
+    private companion object {
+        const val Tag = "PhotoAlbum"
+        const val MaxSide = 2400
+        const val MaskSide = 1024
+        /** Aktuelles, nächstes und das gerade ausblendende Foto. */
+        const val CacheSize = 3
     }
 
     private fun prepare(file: File): AmbientPhoto? = try {
@@ -84,8 +114,8 @@ object AmbientPhotos {
                 decoder.setTargetSize((info.size.width * s).roundToInt(), (info.size.height * s).roundToInt())
             }
         }
-        val faces = runCatching { faceBounds(photo) }.getOrNull()
-        val subject = runCatching { subject(photo) }.onFailure { Log.w(Tag, "Freistellen fehlgeschlagen", it) }.getOrNull()
+        val faces = if (analyze) runCatching { faceBounds(photo) }.getOrNull() else null
+        val subject = if (analyze) runCatching { subject(photo) }.onFailure { Log.w(Tag, "Freistellen fehlgeschlagen", it) }.getOrNull() else null
         AmbientPhoto(
             photo.asImageBitmap(),
             subject?.first?.asImageBitmap(),
@@ -157,6 +187,17 @@ object AmbientPhotos {
         return out to coverage
     }
 }
+
+val PhotoExtensions = setOf("jpg", "jpeg", "png", "webp", "heic", "heif")
+
+/** Fotos für die Ansicht, die erscheint, wenn jemand im Raum ist (Sperrbildschirm mit Uhr). */
+val AmbientPhotos = PhotoAlbum("ambient", analyze = true)
+
+/** Eigene Fotos für das Foto-Face; ohne Fotos zeigt es gezeichnete Landschaften. */
+val FacePhotos = PhotoAlbum("photoface", analyze = true)
+
+/** Eigene Hintergrundbilder; ohne Fotos der eingebaute Glas-Hintergrund. */
+val WallpaperPhotos = PhotoAlbum("wallpaper", analyze = false)
 
 /**
  * Grobes Raster, wie stark Personen jede Stelle des Fotos bedecken (0..1), damit die Uhr dorthin kommt, wo sie lesbar
