@@ -11,6 +11,7 @@ import de.heimdash.assistant.ai.AiStop
 import de.heimdash.assistant.ai.AiToolResult
 import de.heimdash.assistant.ai.AiTurn
 import de.heimdash.assistant.ai.AiUsage
+import de.heimdash.assistant.ai.ExpectsReplyTool
 import de.heimdash.assistant.ai.ToolOutcome
 import de.heimdash.assistant.ai.SentenceChunker
 import de.heimdash.assistant.intent.Command
@@ -50,7 +51,11 @@ sealed interface AssistantState {
     data object NeedsPermission : AssistantState
     /** Keine Offline-Erkennung für Deutsch. [canDownload]: Das Sprachpaket lässt sich laden. */
     data class Unavailable(val canDownload: Boolean) : AssistantState
-    data class Listening(val partial: String = "", val level: Float = 0f) : AssistantState
+    /**
+     * Mikrofon offen. [prompt]: die Rückfrage, auf die gerade ohne Wakeword eine Antwort erwartet wird
+     * („Für wie lange?“); die Blase zeigt sie, bis gesprochen wird.
+     */
+    data class Listening(val partial: String = "", val level: Float = 0f, val prompt: String? = null) : AssistantState
     data class Working(val transcript: String) : AssistantState
     /** [answer]: eine Auskunft („Noch 3 Minuten“) statt einer ausgeführten Aktion. */
     data class Done(val transcript: String, val text: String, val answer: Boolean = false) : AssistantState
@@ -70,6 +75,12 @@ sealed interface AssistantState {
         val sources: List<AiSource> = emptyList(),
     ) : AssistantState
     data class Failed(val transcript: String?, val text: String) : AssistantState
+
+    /**
+     * Auf eine Rückfrage kam keine Antwort: Zuhören beendet, die Blase blendet mit [shown] weich aus, ohne nochmals
+     * Lesezeit.
+     */
+    data class Closing(val shown: AssistantState) : AssistantState
 }
 
 /**
@@ -100,6 +111,10 @@ class AssistantCoordinator(
     private val local: (String) -> String? = { null },
     /** Setzt Artikel auf die Einkaufsliste; wirft [ShoppingUnavailable] mit einem fertigen Satz, wenn das nicht geht. */
     private val addToShoppingList: suspend (List<String>) -> Unit = { ShoppingList.add(it) },
+    /** Höchstens so viele Rückfragen hintereinander mit erneutem Zuhören ohne Wakeword; 0 schaltet es ab. */
+    private val followUps: Int = FollowUp.MaxRounds,
+    /** Stille nach einer Rückfrage, bis das Zuhören endet. */
+    private val followUpSilence: Long = FollowUp.Silence,
 ) {
     var state by mutableStateOf<AssistantState>(AssistantState.Idle)
         private set
@@ -123,6 +138,10 @@ class AssistantCoordinator(
     /** Vom Wakeword gestartet und noch nicht beendet; ein [start] vom sich öffnenden Overlay ändert dann nichts. */
     private var fromWake = false
     private var permission: CompletableDeferred<Boolean>? = null
+
+    /** KI-Verlauf der letzten Antwort, damit eine Antwort auf ihre Rückfrage im selben Gespräch weitergeht. */
+    private class AiThread(val assistant: AiAssistant, val history: List<AiTurn>, val expectsReply: Boolean)
+    private var aiThread: AiThread? = null
 
     /**
      * Start durch das Wakeword: sofort zuhören, mit dem lückenlos weitergereichten Audio ab dem Treffer, ohne Startton
@@ -173,7 +192,7 @@ class AssistantCoordinator(
                 state = AssistantState.Unavailable(canDownload = availability == SpeechAvailability.NeedsDownload)
                 return@launch
             }
-            withFeedback {
+            converse {
                 state = AssistantState.Listening()
                 val heard = if (feed != null && word != null) {
                     // Musik absenken, aber kein Startton: Die Aufnahme läuft schon.
@@ -186,18 +205,7 @@ class AssistantCoordinator(
                 }
                 when (heard) {
                     is Hearing.Final -> understand(heard.text)
-                    is Hearing.Error -> state = when (heard.reason) {
-                        HearingError.NothingHeard -> AssistantState.Failed(null, "Ich habe nichts gehört")
-                        HearingError.LanguageMissing -> AssistantState.Unavailable(canDownload = false)
-                        HearingError.NoPermission -> AssistantState.NeedsPermission
-                        HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
-                        HearingError.CloudKeyMissing -> AssistantState.Failed(null, "Der OpenAI-Schlüssel fehlt")
-                        HearingError.CloudFailed -> AssistantState.Failed(null, "Cloud-Erkennung nicht verfügbar. Internet und OpenAI-Schlüssel prüfen")
-                        HearingError.CloudQuota -> AssistantState.Failed(null, "Beim OpenAI-Konto ist das Guthaben aufgebraucht")
-                        HearingError.CloudKeyRejected -> AssistantState.Failed(null, "OpenAI hat den Schlüssel abgelehnt. Bitte in den Spracheinstellungen prüfen")
-                        HearingError.HomeAssistantFailed -> AssistantState.Failed(null, "Die Spracherkennung in Home Assistant hat nicht geantwortet")
-                        HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
-                    }
+                    is Hearing.Error -> state = heard.reason.toState()
                     else -> Unit
                 }
             }
@@ -222,6 +230,86 @@ class AssistantCoordinator(
         return listen(word = word)
     }
 
+    private fun HearingError.toState(): AssistantState = when (this) {
+        HearingError.NothingHeard -> AssistantState.Failed(null, "Ich habe nichts gehört")
+        HearingError.LanguageMissing -> AssistantState.Unavailable(canDownload = false)
+        HearingError.NoPermission -> AssistantState.NeedsPermission
+        HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
+        HearingError.CloudKeyMissing -> AssistantState.Failed(null, "Der OpenAI-Schlüssel fehlt")
+        HearingError.CloudFailed -> AssistantState.Failed(null, "Cloud-Erkennung nicht verfügbar. Internet und OpenAI-Schlüssel prüfen")
+        HearingError.CloudQuota -> AssistantState.Failed(null, "Beim OpenAI-Konto ist das Guthaben aufgebraucht")
+        HearingError.CloudKeyRejected -> AssistantState.Failed(null, "OpenAI hat den Schlüssel abgelehnt. Bitte in den Spracheinstellungen prüfen")
+        HearingError.HomeAssistantFailed -> AssistantState.Failed(null, "Die Spracherkennung in Home Assistant hat nicht geantwortet")
+        HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
+    }
+
+    /**
+     * Ein Gespräch: [first] wie gehabt mit Rückmeldung, danach, solange der Assistent eine Rückfrage gestellt hat,
+     * erneut zuhören, ohne Wakeword und erst nach dem Ende der eigenen Sprachausgabe (sonst hörte er sich selbst).
+     * Höchstens [followUps] Runden; bleibt es [followUpSilence] lang still, endet das Zuhören und die Blase schließt.
+     */
+    private suspend fun converse(first: suspend () -> Unit) {
+        aiThread = null
+        withFeedback(first)
+        var round = 0
+        while (true) {
+            val asked = state
+            val thread = aiThread
+            aiThread = null
+            if (!FollowUp.expectsReply(asked, thread?.expectsReply == true, round, followUps)) return
+            round++
+            val prompt = when (asked) {
+                is AssistantState.Choose -> asked.question
+                is AssistantState.Answer -> asked.text
+                is AssistantState.Done -> asked.text
+                else -> null
+            }
+            log { Log.d(TimingTag, "Rückfrage $round: höre ohne Wakeword zu") }
+            val heard = withFeedbackResult {
+                // Startton wie beim Herunterziehen: Er zeigt hörbar, dass das Mikrofon wieder offen ist.
+                output.beginListening()
+                state = AssistantState.Listening(prompt = prompt)
+                val heard = listen(silence = followUpSilence, prompt = prompt)
+                when (heard) {
+                    is Hearing.Final -> if (heard.text.isNotBlank()) reply(asked, thread, heard.text)
+                    else -> Unit
+                }
+                heard
+            }
+            val text = (heard as? Hearing.Final)?.text
+            if (text.isNullOrBlank()) {
+                // Keine Antwort: still schließen. Echte Fehler (Mikrofon belegt …) zeigen, was los ist.
+                state = when {
+                    heard is Hearing.Error && heard.reason != HearingError.NothingHeard -> heard.reason.toState()
+                    else -> AssistantState.Closing(asked)
+                }
+                return
+            }
+        }
+    }
+
+    /** Antwort [heard] auf die Rückfrage [asked] im Zusammenhang verstehen. */
+    private suspend fun reply(asked: AssistantState, thread: AiThread?, heard: String) {
+        when {
+            asked is AssistantState.Choose -> when (val r = FollowUp.match(heard, asked.options)) {
+                is FollowUp.Reply.Pick -> execute(asked.transcript, r.option.command)
+                FollowUp.Reply.Decline -> state = AssistantState.Done(heard, "Okay, abgebrochen", answer = true)
+                // „Licht an“ → „In welchem Raum?“ → „in der Küche“: als ergänzter Satz neu verstehen. Ist die Antwort
+                // selbst ein vollständiger Befehl, gilt sie allein; sonst würden etwa zwei Timer-Angaben addiert.
+                FollowUp.Reply.Other -> understand(if (standsAlone(heard)) heard else "${asked.transcript} $heard")
+            }
+            thread != null && asked is AssistantState.Answer -> {
+                val transcript = NameCorrector.correct(heard, home.voiceCatalog(hereRoomId()))
+                ask(transcript, thread.assistant, thread.history + AiTurn.User(transcript))
+            }
+            else -> understand(heard)
+        }
+    }
+
+    private fun standsAlone(heard: String): Boolean =
+        requiresExtendedTools(heard) || ShoppingCommands.parse(heard) != null ||
+            VoiceCommands.interpret(heard, home.voiceCatalog(hereRoomId())) is Interpretation.Run
+
     private fun track(running: Job) {
         job = running
         active = true
@@ -237,31 +325,41 @@ class AssistantCoordinator(
      * Führt [block] aus und meldet das Ergebnis per Ton oder Sprache. Musik bleibt bis zum Ende der Rückmeldung
      * leiser; bei Abbruch endet die Ausgabe sofort.
      */
-    private suspend fun withFeedback(block: suspend () -> Unit) {
+    private suspend fun withFeedback(block: suspend () -> Unit) { withFeedbackResult(block) }
+
+    private suspend fun <T> withFeedbackResult(block: suspend () -> T): T {
         try {
-            block()
+            val result = block()
             when (val s = state) {
-                is AssistantState.Done -> boundedSpeech { output.respond(if (s.answer) Cue.Answer else Cue.Done, s.text) }
-                is AssistantState.Choose -> boundedSpeech { output.respond(Cue.Question, s.question) }
-                is AssistantState.NotUnderstood -> boundedSpeech { output.respond(Cue.Problem, "Das kann ich noch nicht") }
-                is AssistantState.Failed -> boundedSpeech { output.respond(Cue.Problem, s.text) }
+                is AssistantState.Done -> boundedSpeech(s.text) { output.respond(if (s.answer) Cue.Answer else Cue.Done, s.text) }
+                is AssistantState.Choose -> boundedSpeech(s.question) { output.respond(Cue.Question, s.question) }
+                is AssistantState.NotUnderstood -> boundedSpeech(AutoClose.NotUnderstoodText) { output.respond(Cue.Problem, AutoClose.NotUnderstoodText) }
+                is AssistantState.Failed -> boundedSpeech(s.text) { output.respond(Cue.Problem, s.text) }
                 else -> Unit
             }
+            return result
         } finally {
             output.end()
         }
     }
 
-    /** Auch bei fehlendem TTS-Endsignal das Gespräch und die Musik wieder freigeben. */
-    private suspend fun boundedSpeech(block: suspend () -> Unit) {
-        if (withTimeoutOrNull(speechOutputLimit) { block(); true } == null) output.end()
+    /**
+     * Auch bei fehlendem TTS-Endsignal das Gespräch und die Musik wieder freigeben: nach der großzügig geschätzten
+     * Sprechdauer von [text] plus Puffer, höchstens [speechOutputLimit].
+     */
+    private suspend fun boundedSpeech(text: String, block: suspend () -> Unit) {
+        val limit = (AutoClose.speakingTime(text) * 2 + 8_000L).coerceAtMost(speechOutputLimit)
+        if (withTimeoutOrNull(limit) { block(); true } == null) {
+            log { Log.w(TimingTag, "Sprachausgabe hat nach $limit ms kein Ende gemeldet") }
+            output.end()
+        }
     }
 
     /** Antwort auf eine Rückfrage. */
     fun choose(option: Interpretation.Option) {
         val transcript = (state as? AssistantState.Choose)?.transcript ?: return
         job?.cancel()
-        track(scope.launch { withFeedback { execute(transcript, option.command) } })
+        track(scope.launch { converse { execute(transcript, option.command) } })
     }
 
     fun approveTool(approved: Boolean) { permission?.complete(approved) }
@@ -273,7 +371,9 @@ class AssistantCoordinator(
     fun askText(text: String) {
         cancel()
         identity = null
-        track(scope.launch { withFeedback { understand(text) } })
+        // Ohne Rückfrage-Zuhören: askText läuft auch ohne sichtbare Blase (Rezepte), dann darf das Mikrofon nicht
+        // von selbst aufgehen.
+        track(scope.launch { aiThread = null; withFeedback { understand(text) } })
         // Wie beim Wakeword: Das sich öffnende Overlay startet dann keine neue Aufnahme.
         fromWake = true
     }
@@ -307,7 +407,13 @@ class AssistantCoordinator(
      * Höchstens [ReadyLimit] wird darauf gewartet; jede andere Meldung zählt ebenfalls als bereit. Mit [word] zählt nur, was nach dem Wakeword kam, auch in der Anzeige.
      * Startwerte aus dem Plan: [SilenceLimit], [ListenLimit].
      */
-    private suspend fun listen(feed: WakeAudioFeed? = null, word: String? = null): Hearing = coroutineScope {
+    private suspend fun listen(
+        feed: WakeAudioFeed? = null,
+        word: String? = null,
+        silence: Long = silenceLimit,
+        /** Rückfrage, auf die geantwortet wird; bleibt in der Anzeige, bis gesprochen wird. */
+        prompt: String? = null,
+    ): Hearing = coroutineScope {
         var partial = ""
         var silent = false
         var recognizing = false
@@ -322,9 +428,9 @@ class AssistantCoordinator(
                     when (h) {
                         is Hearing.Partial -> {
                             partial = liveTranscript(word?.let { stripWakeWord(h.text, it) } ?: h.text)
-                            state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f)
+                            state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f, prompt)
                         }
-                        is Hearing.Level -> if (!recognizing) { state = AssistantState.Listening(partial, h.value) }
+                        is Hearing.Level -> if (!recognizing) { state = AssistantState.Listening(partial, h.value, prompt) }
                         Hearing.SpeechStarted -> speechStarted = true
                         Hearing.Recognizing -> { recognizing = true; state = AssistantState.Working(partial.ifBlank { "Sprache wird erkannt …" }) }
                         else -> Unit
@@ -335,13 +441,15 @@ class AssistantCoordinator(
         }
         val watchdog = launch {
             withTimeoutOrNull(ReadyLimit) { ready.await() }
-            delay(silenceLimit)
+            delay(silence)
             if (partial.isEmpty() && !recognizing && !speechStarted) {
                 silent = true
                 heard.cancel()
                 return@launch
             }
-            delay((listenLimit - silenceLimit).coerceAtLeast(0))
+            // Nach einer Rückfrage ist die Stille länger eingestellt; wer dann zu sprechen beginnt, darf ausreden.
+            val total = if (silence > silenceLimit) maxOf(listenLimit, silence + ListenAfterSpeech) else listenLimit
+            delay((total - silence).coerceAtLeast(0))
             if (recognizing) delay(16_000)
             heard.cancel()
         }
@@ -414,14 +522,22 @@ class AssistantCoordinator(
      * Runden lang. Braucht ein Werkzeug eine Entscheidung des Menschen (Timer ersetzen?), endet die KI-Runde mit
      * Auswahl-Chips. Ein Fehler mitten in der Antwort lässt das schon Gesagte und Erledigte stehen.
      */
-    private suspend fun ask(transcript: String, assistant: AiAssistant) = coroutineScope {
+    private suspend fun ask(
+        transcript: String,
+        assistant: AiAssistant,
+        /** Bisheriger Verlauf samt dieser Frage; bei einer Antwort auf eine Rückfrage der Verlauf davor. */
+        prior: List<AiTurn> = listOf(assistant.question(transcript)),
+    ) = coroutineScope {
         state = AssistantState.Working(transcript)
         val sentences = Channel<String>(Channel.UNLIMITED)
         // Wird vorgelesen, erscheint der Text erst, während er gesprochen wird, statt der Stimme weit voraus.
         val synced = output.speaksAnswers()
         var spoken = ""
         val chunker = SentenceChunker()
-        val history = mutableListOf<AiTurn>(assistant.question(transcript))
+        val history = prior.toMutableList()
+        // Die KI hat ausdrücklich eine Antwort erbeten (expects_reply); deren Tool-Ergebnisse gehen mit der Antwort mit.
+        var expectsReply = false
+        var awaiting: List<AiToolResult>? = null
         val actions = mutableListOf<String>()
         val sources = mutableListOf<AiSource>()
         var text = ""
@@ -448,7 +564,7 @@ class AssistantCoordinator(
                         show()
                     }
                 } else null
-                boundedSpeech { output.speakAnswer(sentence, first) { audible.complete(Unit) } }
+                boundedSpeech(sentence) { output.speakAnswer(sentence, first) { audible.complete(Unit) } }
                 reveal?.cancel()
                 if (synced) {
                     spoken = joinSentences(before, sentence)
@@ -482,12 +598,20 @@ class AssistantCoordinator(
                 continue
             }
             if (round.stop != AiStop.ToolUse || round.calls.isEmpty()) break
+            val calls = round.calls.distinctBy { it.id }
+            if (calls.any { it.name == ExpectsReplyTool.Name }) expectsReply = true
+            if (calls.all { it.name == ExpectsReplyTool.Name }) {
+                // Nur „ich warte auf Antwort“: keine weitere Runde, die Antwort der Person setzt den Verlauf fort.
+                awaiting = calls.map { AiToolResult(it.id, ExpectsReplyTool.Result) }
+                break
+            }
             if (++rounds > MaxToolRounds) {
                 failure = "Das war mir zu verschachtelt"
                 break
             }
             val results = mutableListOf<AiToolResult>()
-            for (call in round.calls.distinctBy { it.id }) {
+            for (call in calls) {
+                if (call.name == ExpectsReplyTool.Name) { results += AiToolResult(call.id, ExpectsReplyTool.Result); continue }
                 val completed = completedTools[call.id]
                 if (completed != null) { results += completed; continue }
                 var outcome = assistant.toolbox?.execute(call) { command -> dispatcher.run(command, nextRequest++) }
@@ -546,6 +670,8 @@ class AssistantCoordinator(
                 if (synced) speaker.join()
                 state = AssistantState.Answer(transcript, text.trim() + if (cut) " …" else "", finished = true, actions = actions.toList(), sources = sources.toList())
                 if (!synced) speaker.join()
+                // Abgebrochene Antworten setzen kein Gespräch fort.
+                if (!cut) aiThread = AiThread(assistant, history.toList() + listOfNotNull(awaiting?.let(AiTurn::ToolResults)), expectsReply)
             }
         }
         Unit
@@ -637,6 +763,8 @@ class AssistantCoordinator(
         const val FirstAnswerLimit = 15_000L
         /** So viele Werkzeug-Runden darf eine Anfrage brauchen; mehr deutet auf eine Schleife. */
         const val MaxToolRounds = 4
+        /** Nach dem ersten Wort darf noch so lange gesprochen werden, auch wenn die Stille kurz eingestellt ist. */
+        private const val ListenAfterSpeech = 5_000L
     }
 }
 
@@ -653,6 +781,9 @@ internal fun requiresExtendedTools(text: String): Boolean =
             // Einkaufsliste lesen, abhaken, streichen: nicht als Licht- oder Szenenbefehl deuten.
             word.startsWith("einkauf") || word in setOf("liste", "abhaken", "hak", "hake", "streich", "streiche")
     }
+
+/** Protokoll, das in Unit-Tests ohne Android still bleibt. */
+private inline fun log(block: () -> Unit) { runCatching(block) }
 
 private fun joinSentences(before: String, next: String) = if (before.isEmpty()) next else "$before $next"
 

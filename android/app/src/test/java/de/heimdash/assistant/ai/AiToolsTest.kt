@@ -68,6 +68,7 @@ class AiToolsTest {
             home, Said(heard), this, hereRoomId = { "kitchen" },
             silenceLimit = 300, listenLimit = 800, firstAnswerLimit = 500,
             ai = { AiAssistant(provider, toolbox) },
+            followUps = 0,
         )
         c.start(micAllowed = true)
         withTimeout(3_000) {

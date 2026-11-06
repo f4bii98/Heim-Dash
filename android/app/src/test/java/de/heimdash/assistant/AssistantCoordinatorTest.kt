@@ -41,7 +41,7 @@ class AssistantCoordinatorTest {
         home: HomeState = HomeState(),
         block: suspend CoroutineScope.(AssistantCoordinator) -> Unit = {},
     ): AssistantCoordinator = runBlocking {
-        val c = AssistantCoordinator(home, speech, this, hereRoomId = { here }, silenceLimit = 300, listenLimit = 800)
+        val c = AssistantCoordinator(home, speech, this, hereRoomId = { here }, silenceLimit = 300, listenLimit = 800, followUps = 0)
         c.start(micAllowed = true)
         settle(c)
         block(c)
