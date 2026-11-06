@@ -1,9 +1,11 @@
 package de.heimdash.data.recipes
 
 import android.content.Context
+import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
+import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -46,13 +48,55 @@ data class ImageRequest(
 /** Ein gefundenes Bild; [generated] heißt Symbolbild. */
 data class FoodImage(val bitmap: ImageBitmap, val file: String, val generated: Boolean)
 
+/** Woher ein Bild kommen kann, in der Reihenfolge, in der [RecipeImages] sucht. */
+internal enum class ImageSource { Own, Bundled, Stored, Url, Page, Wiki, Generated }
+
 /**
- * Bilder für Rezepte, in dieser Reihenfolge: eigenes Foto, Bild aus dem Netz, `og:image` der Quelle, erzeugtes
- * Symbolbild. Alles wird einmal heruntergeladen bzw. erzeugt und als Datei abgelegt, Schlüssel ist der Titel; so
- * bekommt das fertige Rezept dasselbe Bild wie seine Idee.
+ * Reihenfolge der Bildquellen für [request]. [bundled]: Die App bringt ein eigenes Bild mit (Beispielrezepte).
+ * [lookupAllowed]: Die freien Quellen im Netz dürfen gerade gefragt werden. [canGenerate]: Ein Bildanbieter ist da
+ * und die Wartezeit nach einem Fehler vorbei.
+ */
+internal fun imagePlan(request: ImageRequest, bundled: Boolean, lookupAllowed: Boolean, canGenerate: Boolean): List<ImageSource> = buildList {
+    if (request.file != null) add(ImageSource.Own)
+    if (bundled) add(ImageSource.Bundled)
+    add(ImageSource.Stored)
+    if (lookupAllowed) {
+        if (request.url != null) add(ImageSource.Url)
+        if (request.sourceUrl != null) add(ImageSource.Page)
+        add(ImageSource.Wiki)
+    }
+    if (request.generate && canGenerate) add(ImageSource.Generated)
+}
+
+/**
+ * Merkt sich Fehlschläge pro Schlüssel und sperrt danach für eine wachsende Wartezeit aus [delays], nie für immer.
+ * Ein Erfolg setzt alles zurück.
+ */
+internal class RetryGate(private val delays: List<Long>, private val now: () -> Long = System::currentTimeMillis) {
+    private class Failure(val count: Int, val retryAt: Long)
+    private val failures = HashMap<String, Failure>()
+
+    @Synchronized fun allowed(key: String): Boolean = failures[key]?.let { now() >= it.retryAt } ?: true
+
+    @Synchronized fun failed(key: String) {
+        val count = (failures[key]?.count ?: 0) + 1
+        failures[key] = Failure(count, now() + delays[minOf(count, delays.size) - 1])
+    }
+
+    @Synchronized fun succeeded(key: String) {
+        failures.remove(key)
+    }
+}
+
+/**
+ * Bilder für Rezepte, Reihenfolge siehe [imagePlan]: eigenes Foto, mitgeliefertes Bild, schon abgelegtes Bild, Bild aus
+ * dem Netz, `og:image` der Quelle, Wikipedia, erzeugtes Symbolbild. Alles wird einmal heruntergeladen bzw. erzeugt und
+ * als Datei abgelegt, Schlüssel ist der Titel; so bekommt das fertige Rezept dasselbe Bild wie seine Idee. Findet sich
+ * nichts, wird es nach einer Wartezeit erneut versucht ([RetryGate]).
  */
 object RecipeImages {
     private lateinit var dir: File
+    private var assets: AssetManager? = null
     private var openAiKey: () -> String? = { null }
     /**
      * Bild- und Seiten-URLs stammen von der KI oder aus Webseiten. Deshalb nur öffentliche Adressen, damit nichts
@@ -69,36 +113,56 @@ object RecipeImages {
     }
     /** Pro Titel nur ein Ladevorgang zur Zeit; sonst erzeugen Karte und Vergleich dasselbe Bild doppelt. */
     private val locks = HashMap<String, Mutex>()
-    /** Titel, für die gerade nichts zu finden war; nicht bei jedem Neuzeichnen erneut versuchen. */
-    private val failed = HashSet<String>()
+    /** Freie Quellen ohne Treffer: nicht bei jedem Neuzeichnen erneut im Netz suchen, aber später wieder. */
+    private val lookups = RetryGate(listOf(10 * MINUTE, 60 * MINUTE, 6 * 60 * MINUTE))
+    /** Fehlgeschlagenes Erzeugen (Netz, Kontingent, abgelehnt): nach einer Wartezeit erneut, nicht für immer gesperrt. */
+    private val generation = RetryGate(listOf(5 * MINUTE, 30 * MINUTE, 2 * 60 * MINUTE, 12 * 60 * MINUTE))
 
     fun init(context: Context, openAiKey: () -> String?) {
         dir = File(context.filesDir, "recipe-images").apply { mkdirs() }
+        assets = context.assets
         this.openAiKey = openAiKey
     }
 
     fun file(name: String): File = File(dir, name)
 
-    fun cached(request: ImageRequest): ImageBitmap? = (request.file ?: keyFile(request.title).takeIf { File(dir, it).exists() })?.let { memory.get(it) }
+    fun cached(request: ImageRequest): ImageBitmap? =
+        (request.file ?: bundled(request.title) ?: keyFile(request.title).takeIf { File(dir, it).exists() })?.let { memory.get(it) }
+
+    /** Mitgeliefertes Bild zum Titel als Dateiname mit [AssetPrefix], sonst `null`. */
+    private fun bundled(title: String): String? = bundledImages[titleKey(title)]?.let { AssetPrefix + it }
+    private val bundledImages by lazy { SampleRecipes.images.mapKeys { titleKey(it.key) } }
+
+    /** Gibt es gerade einen Bildanbieter? Ohne Schlüssel gilt das nicht als Fehler; mit Schlüssel geht es sofort los. */
+    private fun canGenerate(): Boolean = !openAiKey().isNullOrBlank()
 
     suspend fun load(request: ImageRequest): FoodImage? {
         if (!::dir.isInitialized) return null
         request.file?.let { name -> decodeFile(name)?.let { return FoodImage(it, name, false) } }
+        bundled(request.title)?.let { name -> decodeFile(name)?.let { return FoodImage(it, name, false) } }
         val key = titleKey(request.title)
         val lock = synchronized(locks) { locks.getOrPut(key) { Mutex() } }
         return lock.withLock {
             val name = keyFile(request.title)
             val generatedMark = File(dir, "$name.generated")
             decodeFile(name)?.let { return@withLock FoodImage(it, name, generatedMark.exists()) }
-            if (key in failed && !request.generate) return@withLock null
-            val bytes = request.url?.let { download(it) }
-                ?: request.sourceUrl?.let { pageImage(it) }?.let { download(it) }
-                ?: wikiImage(request.title)?.let { download(it) }
-            val generated = if (bytes == null && request.generate) generate(request) else null
-            val data = bytes ?: generated ?: run { failed += key; return@withLock null }
-            val bitmap = store(data, name) ?: return@withLock null
-            if (generated != null) generatedMark.writeText("1")
-            FoodImage(bitmap, name, generated != null)
+            val plan = imagePlan(request, bundled = false, lookupAllowed = lookups.allowed(key), canGenerate = canGenerate() && generation.allowed(key))
+            var bytes: ByteArray? = null
+            if (ImageSource.Wiki in plan) {
+                bytes = request.url?.let { download(it) }
+                    ?: request.sourceUrl?.let { pageImage(it) }?.let { download(it) }
+                    ?: wikiImage(request.title)?.let { download(it) }
+                if (bytes == null) lookups.failed(key) else lookups.succeeded(key)
+            }
+            var generated = false
+            if (bytes == null && ImageSource.Generated in plan) {
+                bytes = generate(request)
+                if (bytes == null) generation.failed(key) else generation.succeeded(key)
+                generated = bytes != null
+            }
+            val bitmap = bytes?.let { store(it, name) } ?: return@withLock null
+            if (generated) generatedMark.writeText("1")
+            FoodImage(bitmap, name, generated)
         }
     }
 
@@ -118,9 +182,12 @@ object RecipeImages {
     private suspend fun decodeFile(name: String): ImageBitmap? {
         memory.get(name)?.let { return it }
         return withContext(Dispatchers.IO) {
-            val f = File(dir, name)
-            if (!f.exists()) return@withContext null
-            runCatching { decode(f.readBytes(), 1100) }.getOrNull()?.also { memory.put(name, it) }
+            val bytes = if (name.startsWith(AssetPrefix)) {
+                runCatching { assets?.open(name.removePrefix(AssetPrefix))?.use { it.readBytes() } }.getOrNull()
+            } else {
+                File(dir, name).takeIf { it.exists() }?.let { runCatching { it.readBytes() }.getOrNull() }
+            } ?: return@withContext null
+            runCatching { decode(bytes, 1100) }.getOrNull()?.also { memory.put(name, it) }
         }
     }
 
@@ -196,7 +263,7 @@ object RecipeImages {
         }.getOrNull()
     }
 
-    /** Erzeugt ein Symbolbild über die OpenAI-Bild-API; `null` ohne Schlüssel oder bei Fehlern. */
+    /** Erzeugt ein Symbolbild über die OpenAI-Bild-API; `null` ohne Schlüssel oder bei Fehlern (die ins Log gehen). */
     private suspend fun generate(request: ImageRequest): ByteArray? = withContext(Dispatchers.IO) {
         val key = openAiKey()?.takeIf { it.isNotBlank() } ?: return@withContext null
         val prompt = "Appetizing food photograph of the dish \"${request.title}\"" +
@@ -208,15 +275,21 @@ object RecipeImages {
                 Request.Builder().url("https://api.openai.com/v1/images/generations").header("Authorization", "Bearer $key")
                     .post(body.toString().toRequestBody("application/json".toMediaType())).build(),
             ).execute().use { r ->
-                check(r.isSuccessful)
-                val data = JSONObject(r.body.string()).getJSONArray("data").getJSONObject(0)
+                val text = r.body.string()
+                // Fehlermeldung von OpenAI (z. B. Organisation nicht verifiziert, Kontingent aufgebraucht) fürs Log.
+                check(r.isSuccessful) { "HTTP ${r.code}: ${runCatching { JSONObject(text).getJSONObject("error").optString("message") }.getOrDefault(text.take(200))}" }
+                val data = JSONObject(text).getJSONArray("data").getJSONObject(0)
                 Base64.decode(data.getString("b64_json"), Base64.DEFAULT)
             }
-        }.getOrNull()
+        }.onFailure { Log.w(Tag, "Symbolbild für „${request.title}“ fehlgeschlagen: ${it.message}") }.getOrNull()
     }
 
     private fun sha(text: String): String = MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).take(10).joinToString("") { "%02x".format(it) }
 
+    /** Dateinamen mit diesem Präfix liegen in den App-Assets, nicht im App-Speicher. */
+    private const val AssetPrefix = "asset:"
+    private const val MINUTE = 60_000L
+    private const val Tag = "RecipeImages"
     private const val UserAgent = "Mozilla/5.0 (Linux; Android 15; Tablet) HeimDash"
     /** Wikimedia möchte erkennbare Programme statt Browser-Kennungen. */
     private const val WikiAgent = "HeimDash/1.0 (Android-Tablet-App; https://github.com/f4bii98/Home-Dash)"

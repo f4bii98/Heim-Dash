@@ -235,7 +235,7 @@ Alle fünf Schritte sind gebaut, Unit-Tests grün, im Emulator angesehen. Mit ec
 | Datenmodell, Zeitplanung, Kochablauf, Vorrat | `data/recipes/` (`Recipe`, `CookingPlanner`, `CookingSession`, `Pantry`, `RecipeHub`) |
 | Sprachbefehle im Kochmodus (lokal) | `data/recipes/CookingVoice.kt`, `CookingReplies.kt`, Haken `local` im `AssistantCoordinator` |
 | KI-Werkzeuge | `assistant/ai/RecipeTools.kt`: `recipe_ideas`, `recipe_compare`, `recipe_show`, `recipe_save`, `cooking`, `pantry`; Einkaufsliste: `assistant/ai/ShoppingTools.kt` (`shopping_list`) |
-| Bilder | `data/recipes/RecipeImages.kt` (Foto → Netzbild → `og:image` → `gpt-image-1` → Platzhalter) |
+| Bilder | `data/recipes/RecipeImages.kt` (Foto → mitgeliefert → Netzbild → `og:image` → Wikipedia → `gpt-image-1` → Platzhalter), Beispielbilder in `assets/recipes/` |
 | Fotos lesen (Kassenbon, Kochbuch) | `data/recipes/VisionReader.kt` (OpenAI, sonst Anthropic) |
 | Oberfläche | `ui/recipes/` |
 
@@ -255,6 +255,13 @@ Nach dem ersten Ausprobieren:
 - **Bilder:** Reihenfolge jetzt eigenes Foto → Bild-URL → `og:image` der Quelle → Wikipedia-Artikelbild (nur wenn der Artikel wirklich das Gericht ist, `wikiMatches`) → erzeugtes Symbolbild → Platzhalter. Symbolbilder standardmäßig auch für Ideen; die KI soll für Ideen im Netz suchen und echte Bild-URLs mitgeben.
 - **Favoriten und Verlauf:** Herz auf Kacheln und Detailseite; „Meine Rezepte“ hat „Alle · Favoriten · Gekocht“. Jeder Abschluss schreibt einen `CookLog` (Datum, Portionen, Bewertung, Foto; bei nicht gespeicherten Rezepten eine Kopie zum Wiederöffnen).
 - **Timer oben links:** neben dem Zifferblatt Symbol (Ofen, Topf, Pfanne, Kühlen, Ruhen; aus dem Rezeptschritt oder dem Namen) und Name samt Endzeit.
+
+## 10c. Bilder zuverlässiger (06.11.2026)
+
+- **Warum Beispielrezepte nur den Platzhalter zeigten:** Symbolbilder erzeugt nur OpenAI (`gpt-image-1`). Ohne OpenAI-Schlüssel (etwa wenn die KI über Claude läuft) gibt es keinen Bildanbieter, und ein Fehler der Bild-API (z. B. nicht verifizierte Organisation, Kontingent) wurde still verschluckt. Wikipedia passt für Lachs und Curry nicht (`wikiMatches`), also blieb der Platzhalter.
+- **Jetzt:** Fehler beim Erzeugen gehen ins Log (`RecipeImages`, mit HTTP-Code und Meldung). Nach einem Fehlschlag sperrt eine wachsende Wartezeit (5 min, 30 min, 2 h, dann 12 h) statt bei jedem Neuzeichnen erneut anzufragen, aber nie für immer (`RetryGate`). Fehlender Schlüssel zählt nicht als Fehler: Sobald einer hinterlegt ist, bekommt jedes gespeicherte Rezept ohne Bild beim nächsten Anzeigen ein Symbolbild. Die freien Quellen (Bild-URL, `og:image`, Wikipedia) werden ohne Treffer nach 10 min, 1 h, dann alle 6 h erneut gefragt.
+- **Mitgelieferte Bilder:** Die drei Beispielrezepte haben eigene Bilder in `android/app/src/main/assets/recipes/` (WebP, 1024 × 768, je etwa 55 KB). Sie kommen direkt nach dem eigenen Foto, sind also ohne Netz und Schlüssel sofort da und ersetzen auch das Wikipedia-Foto bei Aglio e Olio. Zuordnung über den Titel (`SampleRecipes.images`), damit schon gespeicherte Beispielrezepte sie ebenfalls bekommen.
+- **Herkunft der Beispielbilder:** eigene Illustrationen, von Claude als SVG gezeichnet (`scripts/make_sample_recipe_images.py`), mit Chrome headless gerendert und mit Pillow nach WebP gewandelt. Kein Foto, keine KI-Bilddienste, keine fremden Vorlagen; frei nutzbar wie der übrige Code des Projekts, also auch für Screenshots im README.
 
 ## 11. Offene Entscheidungen
 
