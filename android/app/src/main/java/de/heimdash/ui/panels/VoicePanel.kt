@@ -528,6 +528,8 @@ internal fun AssistantState.lines(): Pair<String, String> {
             else "Spracherkennung nicht verfügbar" to "Deutsch ist auf diesem Gerät nicht offline verfügbar"
         is AssistantState.Listening -> when {
             partial.isNotEmpty() -> partial to "Ich höre zu …"
+            // Erkenner ohne Zwischentext (Home Assistant): wenigstens zeigen, dass die Stimme ankommt.
+            hearing -> "Ich höre dich …" to (prompt ?: "Der Text erscheint, sobald er erkannt ist")
             prompt != null -> prompt to FollowUpHint
             else -> "Ich höre zu …" to "Zum Beispiel „Licht im Wohnzimmer an“"
         }
@@ -552,6 +554,7 @@ private const val FollowUpHint = "Mikrofon an · antworte einfach"
 private fun AssistantState.textKey(title: String): String = when (this) {
     is AssistantState.Listening -> when {
         partial.isNotEmpty() -> "heard"
+        hearing -> "hearing"
         prompt != null -> "prompt"
         else -> "hint"
     }
@@ -587,7 +590,8 @@ private fun VoiceCapsule(
     val listening = state is AssistantState.Listening
     // Nach einer Rückfrage steht beim Zuhören die Frage statt des Platzhalters.
     val prompt = (state as? AssistantState.Listening)?.prompt
-    val waiting = listening && (state as AssistantState.Listening).partial.isEmpty() && prompt == null
+    val waiting = listening && (state as AssistantState.Listening).let { it.partial.isEmpty() && !it.hearing } && prompt == null
+    val showSubtitle = !listening || prompt != null || (state as AssistantState.Listening).hearing
     // Nach oben wegwischen beendet alles, wie das X. Eine lange Antwort scrollt erst zu Ende, der Rest schiebt die Blase.
     val lift = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -685,7 +689,7 @@ private fun VoiceCapsule(
                         )
                     }
                 }
-                if (!listening || prompt != null) {
+                if (showSubtitle) {
                     Crossfade(subtitle, animationSpec = if (animate) tween(300) else snap(), label = "subtitle") {
                         Text(
                             it,

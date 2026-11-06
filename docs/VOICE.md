@@ -35,7 +35,7 @@ Stellt der Assistent eine **Rückfrage**, hört er nach dem Ende der eigenen Spr
 - **Grenzen:** höchstens 3 Rückfragen hintereinander; nach 7 s Stille endet das Zuhören und die Blase blendet aus. Fragen per `askText` (Rezepte, ohne sichtbare Blase) öffnen das Mikrofon nie von selbst
 - **Sichtbar:** Die Blase zeigt die Frage, „Mikrofon an · antworte einfach“ und einen pulsierenden roten Punkt am Mikrofon
 
-**Ausblenden** (`AutoClose`): Jedes Ergebnis, auch Fehler, bleibt nach dem Ende der Sprachausgabe 4–12 s lesbar (je nach Länge), ein ausgeführter Befehl 2,5 s. Berühren startet die Zeit neu. Meldet die Sprachausgabe nie „fertig“, schließt die Blase nach geschätzter Sprechdauer plus Puffer trotzdem. Offen bleiben nur Zustände, die auf den Menschen warten: Mikrofon-Erlaubnis, fehlendes Sprachpaket, eine Freigabe.
+**Ausblenden** (`AutoClose`): Jedes Ergebnis, auch Fehler, bleibt nach dem Ende der Sprachausgabe 4–12 s lesbar (je nach Länge), auch ein kurzer ausgeführter Befehl. Berühren startet die Zeit neu. Meldet die Sprachausgabe nie „fertig“, schließt die Blase nach geschätzter Sprechdauer plus Puffer trotzdem. Offen bleiben nur Zustände, die auf den Menschen warten: Mikrofon-Erlaubnis, fehlendes Sprachpaket, eine Freigabe.
 
 Noch geplant: Ein Sprach-Detektor (Silero VAD) für Satzende und Stille.
 

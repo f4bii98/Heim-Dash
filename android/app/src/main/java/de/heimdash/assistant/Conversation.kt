@@ -16,9 +16,6 @@ object AutoClose {
     const val MaxLinger = 12_000L
     private const val PerWord = 250L
 
-    /** Ein ausgeführter Befehl („Küche aus“) ist mit einem Blick gelesen. */
-    const val AfterCommand = 2_500L
-
     /** Auswahl-Chips ohne Zuhören (Rückfragen aufgebraucht): Zeit zum Tippen. */
     const val ChooseLinger = 20_000L
 
@@ -61,11 +58,8 @@ object AutoClose {
             active -> speakingFallback(state.text)
             else -> linger(state.text)
         }
-        is AssistantState.Done -> when {
-            active -> speakingFallback(state.text)
-            state.answer -> linger(state.text)
-            else -> AfterCommand
-        }
+        // Auch ein kurzer Befehl („Küche aus“) bleibt die volle Mindestzeit stehen; kürzer wirkte wie sofort weg.
+        is AssistantState.Done -> if (active) speakingFallback(state.text) else linger(state.text)
         is AssistantState.Choose -> if (active) speakingFallback(state.question) else ChooseLinger
         is AssistantState.Failed -> if (active) speakingFallback(state.text) else linger(state.text)
         is AssistantState.NotUnderstood -> if (active) speakingFallback(NotUnderstoodText) else linger(NotUnderstoodText)

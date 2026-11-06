@@ -55,7 +55,13 @@ sealed interface AssistantState {
      * Mikrofon offen. [prompt]: die Rückfrage, auf die gerade ohne Wakeword eine Antwort erwartet wird
      * („Für wie lange?“); die Blase zeigt sie, bis gesprochen wird.
      */
-    data class Listening(val partial: String = "", val level: Float = 0f, val prompt: String? = null) : AssistantState
+    data class Listening(
+        val partial: String = "",
+        val level: Float = 0f,
+        val prompt: String? = null,
+        /** Es wird gesprochen, aber der Erkenner liefert (noch) keinen Zwischentext, etwa Home Assistant. */
+        val hearing: Boolean = false,
+    ) : AssistantState
     data class Working(val transcript: String) : AssistantState
     /** [answer]: eine Auskunft („Noch 3 Minuten“) statt einer ausgeführten Aktion. */
     data class Done(val transcript: String, val text: String, val answer: Boolean = false) : AssistantState
@@ -428,10 +434,13 @@ class AssistantCoordinator(
                     when (h) {
                         is Hearing.Partial -> {
                             partial = liveTranscript(word?.let { stripWakeWord(h.text, it) } ?: h.text)
-                            state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f, prompt)
+                            state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f, prompt, speechStarted)
                         }
-                        is Hearing.Level -> if (!recognizing) { state = AssistantState.Listening(partial, h.value, prompt) }
-                        Hearing.SpeechStarted -> speechStarted = true
+                        is Hearing.Level -> if (!recognizing) { state = AssistantState.Listening(partial, h.value, prompt, speechStarted) }
+                        Hearing.SpeechStarted -> {
+                            speechStarted = true
+                            if (!recognizing) state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f, prompt, hearing = true)
+                        }
                         Hearing.Recognizing -> { recognizing = true; state = AssistantState.Working(partial.ifBlank { "Sprache wird erkannt …" }) }
                         else -> Unit
                     }
