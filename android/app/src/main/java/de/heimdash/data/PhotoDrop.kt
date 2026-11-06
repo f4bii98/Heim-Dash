@@ -92,7 +92,7 @@ object PhotoDrop {
         if (enabled) start()
     }
 
-    fun setEnabled(on: Boolean) {
+    fun updateEnabled(on: Boolean) {
         enabled = on
         prefs().edit { putBoolean(KeyEnabled, on) }
         if (on) start() else stop()

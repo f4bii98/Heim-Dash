@@ -61,7 +61,7 @@ internal fun PhotoDropSettings() {
             "Seite des Tablets und schickt die Fotos von dort. Das klappt mit iPhone und Android. Die Fotos bleiben auf dem Tablet.",
     ) {
         ToggleRow(
-            "Fotos empfangen", PhotoDrop.enabled, onChange = PhotoDrop::setEnabled,
+            "Fotos empfangen", PhotoDrop.enabled, onChange = PhotoDrop::updateEnabled,
             value = when {
                 !PhotoDrop.enabled -> null
                 PhotoDrop.address != null -> PhotoDrop.address
