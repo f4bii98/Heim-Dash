@@ -124,7 +124,9 @@ private fun LiveActivitySection() {
     RowSection(
         "Live-Aktivitäten",
         footnote = "Laufende Dinge aus Home Assistant, etwa die Heimfahrt: im Ruhezustand als Karte unten, sonst als Pille oben. " +
-            "Jede Entität mit dem Attribut heimdash_live: true und jedes Event heimdash_live_activity erscheint automatisch. " +
+            "Am einfachsten über ein input_text.heimdash_live_<id> in Home Assistant, dessen Wert ein JSON-Objekt ist. " +
+            "Entitäten mit dem Attribut heimdash_live: true erscheinen ebenfalls automatisch. Das Event heimdash_live_activity " +
+            "funktioniert nur, wenn das Tablet als Administrator angemeldet ist. " +
             "Die Müllabfuhr ist ab 16 Uhr am Vortag bis 10 Uhr am Abholtag zu sehen.",
     ) {
         val count = LiveActivities.fromHomeAssistant.size + LiveActivities.fromEvents.size

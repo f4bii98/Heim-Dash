@@ -36,6 +36,8 @@ data class LiveActivity(
     val expires: Instant? = null,
     val state: String = "on",
     val updated: Instant? = null,
+    /** `steps` kam als Zahl: Punkte ohne Beschriftung, am Anfang ein Arbeits-, am Ende ein Haus-Symbol. */
+    val stepIcons: Boolean = false,
 ) {
     /** Fortschritt 0..1 für Timeline und Ring; null, wenn die Aktivität keinen hat. */
     val fraction: Float?
@@ -93,6 +95,35 @@ object LiveActivityContract {
         )
     }
 
+    /** Präfix der Entitäten, deren Zustand ein JSON-Objekt mit den Feldern des Vertrags ist. */
+    const val InputTextPrefix = "input_text.heimdash_live_"
+
+    fun isInputText(entityId: String) = entityId.startsWith(InputTextPrefix) && entityId.length > InputTextPrefix.length
+
+    /**
+     * `input_text.heimdash_live_<id>`: Der Zustand ist ein JSON-Objekt mit denselben Feldern wie die Attribute.
+     * Leer, `off`, `unknown`, `unavailable` oder kein gültiges JSON-Objekt heißt: keine Aktivität (null).
+     * Ein `state` im JSON blendet wie bei den Attributen aus, `expires` gilt wie gehabt.
+     */
+    fun parseInputText(state: JSONObject, zone: ZoneId = ZoneId.systemDefault()): LiveActivity? {
+        val entityId = state.optString("entity_id")
+        if (!isInputText(entityId)) return null
+        val raw = state.optString("state").trim()
+        if (raw.lowercase(Locale.ROOT) in HiddenStates || !raw.startsWith("{")) return null
+        val data = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        return fromFields(
+            id = entityId.removePrefix(InputTextPrefix),
+            a = data,
+            state = data.optStringOrNull("state") ?: "on",
+            updated = state.optStringOrNull("last_updated")?.let { parseTime(it, zone) },
+            zone = zone,
+        )
+    }
+
+    /** Aktivität aus einem beliebigen Zustand: `input_text.heimdash_live_*` oder Attribut `heimdash_live`. */
+    fun fromState(state: JSONObject, zone: ZoneId = ZoneId.systemDefault()): LiveActivity? =
+        parseInputText(state, zone) ?: parse(state, zone)
+
     /** In diesen Zuständen beendet ein Event seine Aktivität. */
     val EndingEventStates = HiddenStates + "ended"
 
@@ -124,7 +155,8 @@ object LiveActivityContract {
         icon = a.optStringOrNull("icon"),
         accent = a.optStringOrNull("accent")?.let(::parseColor),
         progress = a.number("progress")?.let { if (it > 1.0 && it <= 100.0) it / 100.0 else it }?.toFloat()?.coerceIn(0f, 1f),
-        steps = a.list("steps", split = true),
+        steps = a.stepCount()?.let { n -> List(n) { "" } } ?: a.list("steps", split = true),
+        stepIcons = a.stepCount() != null,
         step = a.number("step")?.roundToInt(),
         eta = a.optStringOrNull("eta")?.let { parseTime(it, zone) },
         priority = a.number("priority")?.roundToInt() ?: 0,
@@ -138,6 +170,10 @@ object LiveActivityContract {
      * Liste als JSON-Array oder als Text: `["a","b"]` (so liefern Templates sie oft), sonst bei [split] getrennt an
      * `|` oder `,`, ohne als einzelne Zeile.
      */
+    /** `steps` als Zahl (auch als Text „5“): so viele Punkte, 2 bis 12. */
+    private fun JSONObject.stepCount(): Int? =
+        (opt("steps") as? Number ?: (opt("steps") as? String)?.trim()?.toIntOrNull())?.toInt()?.coerceIn(2, 12)
+
     private fun JSONObject.list(key: String, split: Boolean): List<String> {
         optJSONArray(key)?.let { return it.strings() }
         val text = optStringOrNull(key) ?: return emptyList()
@@ -167,10 +203,14 @@ object LiveActivityContract {
         val iso = if (t.length > 10 && t[10] == ' ') t.substring(0, 10) + "T" + t.substring(11) else t
         runCatching { return OffsetDateTime.parse(iso).toInstant() }
         runCatching { return Instant.parse(iso) }
+        // Kurzform aus strftime('%Y-%m-%dT%H:%M%z'): Zeitzone ohne Doppelpunkt, Sekunden optional.
+        runCatching { return OffsetDateTime.parse(iso, CompactOffset).toInstant() }
         runCatching { return LocalDateTime.parse(iso).atZone(zone).toInstant() }
         runCatching { return LocalDate.parse(iso).atStartOfDay(zone).toInstant() }
         return null
     }
+
+    private val CompactOffset = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm[:ss]XX")
 
     /** Farbe als `#RGB`, `#RRGGBB`, `#AARRGGBB` (auch ohne #) oder Name wie „orange“; null, wenn unbekannt. */
     fun parseColor(text: String): Long? {

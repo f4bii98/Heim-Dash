@@ -166,7 +166,7 @@ object LiveActivities {
 
     /** Von [HomeAssistant] mit allen bekannten Zuständen, nach dem Laden und bei Änderungen an Live-Entitäten. */
     internal fun onHomeAssistant(states: Collection<JSONObject>) {
-        val list = states.mapNotNull { runCatching { LiveActivityContract.parse(it) }.getOrNull() }
+        val list = states.mapNotNull { runCatching { LiveActivityContract.fromState(it) }.getOrNull() }
         if (list != fromHomeAssistant) fromHomeAssistant = list
     }
 

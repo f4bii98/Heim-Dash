@@ -202,4 +202,59 @@ class LiveActivityTest {
         }
         assertNull(LiveActivityContract.parseEvent(event("title" to "ohne id"), received, zone))
     }
+
+    // input_text.heimdash_live_<id>
+
+    private fun inputText(value: String, id: String = "input_text.heimdash_live_heimweg") =
+        JSONObject().put("entity_id", id).put("state", value).put("attributes", JSONObject())
+
+    @Test
+    fun inputTextWithJson() {
+        val a = LiveActivityContract.fromState(
+            inputText("""{"title":"Heimweg","icon":"mdi:car","progress":"0.5","step":2,"steps":["Arbeit","Zuhause"],"eta":"2026-11-06T17:24:00+01:00"}"""),
+            zone,
+        )!!
+        assertEquals("heimweg", a.id)
+        assertEquals("Heimweg", a.title)
+        assertEquals(0.5f, a.fraction!!, 1e-4f)
+        assertEquals(listOf("Arbeit", "Zuhause"), a.steps)
+        assertFalse(a.stepIcons)
+        assertEquals(Instant.parse("2026-11-06T16:24:00Z"), a.eta)
+        assertTrue(a.isVisible(received))
+    }
+
+    @Test
+    fun inputTextEmptyOrBroken() {
+        for (v in listOf("", "off", "unknown", "unavailable", "{\"title\": ", "kein json", "[1,2]")) {
+            assertNull(v, LiveActivityContract.fromState(inputText(v), zone))
+        }
+        assertNull(LiveActivityContract.fromState(inputText("{\"title\":\"x\"}", id = "input_text.heimdash_live_"), zone))
+        assertNull(LiveActivityContract.fromState(inputText("{\"title\":\"x\"}", id = "input_text.anderes"), zone))
+    }
+
+    @Test
+    fun inputTextExpiresAndState() {
+        val expired = LiveActivityContract.fromState(inputText("{\"title\":\"x\",\"expires\":\"2026-11-06T15:00:00Z\"}"), zone)!!
+        assertFalse(expired.isVisible(received))
+        val ended = LiveActivityContract.fromState(inputText("{\"title\":\"x\",\"state\":\"off\"}"), zone)!!
+        assertFalse(ended.isVisible(received))
+    }
+
+    @Test
+    fun stepsAsNumber() {
+        val a = LiveActivityContract.fromState(inputText("{\"title\":\"x\",\"steps\":5,\"step\":\"2\"}"), zone)!!
+        assertEquals(5, a.steps.size)
+        assertTrue(a.stepIcons)
+        assertEquals(0.5f, a.fraction!!, 1e-4f)
+        assertEquals(2, a.currentStep)
+        val text = LiveActivityContract.fromState(inputText("{\"title\":\"x\",\"steps\":\"4\"}"), zone)!!
+        assertEquals(4, text.steps.size)
+        assertTrue(text.stepIcons)
+    }
+
+    @Test
+    fun compactOffsetFromStrftime() {
+        assertEquals(Instant.parse("2026-11-06T16:24:00Z"), LiveActivityContract.parseTime("2026-11-06T17:24+0100", zone))
+        assertEquals(Instant.parse("2026-11-06T16:24:30Z"), LiveActivityContract.parseTime("2026-11-06T17:24:30+0100", zone))
+    }
 }

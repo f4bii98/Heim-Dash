@@ -794,8 +794,8 @@ object HomeAssistant : HomeRemote {
         private fun allowedStates() = states.values.filter { EntityAccess.isAllowed(it.getString("entity_id")) }
 
         fun publish() {
-            // Live-Aktivitäten sind in Home Assistant ausdrücklich für HeimDash markiert und gelten daher unabhängig
-            // von der Geräte-Freigabe.
+            // Live-Aktivitäten (Attribut heimdash_live, input_text.heimdash_live_*) sind in Home Assistant ausdrücklich
+            // für HeimDash angelegt und gelten daher unabhängig von der Geräte-Freigabe.
             LiveActivities.onHomeAssistant(this.states.values)
             val states = allowedStates()
             HaMusic.publish(states, registry.platforms)
@@ -846,7 +846,7 @@ object HomeAssistant : HomeRemote {
             }
             val known = states.containsKey(id)
             states[id] = newState
-            if (LiveActivityContract.isLive(newState) || LiveActivities.knows(id)) LiveActivities.onHomeAssistant(states.values)
+            if (LiveActivityContract.isLive(newState) || LiveActivityContract.isInputText(id) || LiveActivities.knows(id)) LiveActivities.onHomeAssistant(states.values)
             if (!EntityAccess.isAllowed(id)) return
             if (id.startsWith("media_player.")) HaMusic.publish(allowedStates(), registry.platforms)
             // Kameras melden sich hier ab und wieder an; das Bild selbst holt die Kachel.

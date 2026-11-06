@@ -209,7 +209,16 @@ fun LiveTimeline(activity: LiveActivity, modifier: Modifier = Modifier, large: B
             drawCircle(Color.White, marker.toPx() * 0.32f, Offset(mx, cy))
             drawCircle(accent, marker.toPx() * 0.32f, Offset(mx, cy), style = Stroke(2.5.dp.toPx()))
         }
-        if (steps.size >= 2) {
+        if (steps.size >= 2 && activity.stepIcons) {
+            // Kurzform `steps: 5`: Punkte ohne Beschriftung, Arbeit am Anfang, Zuhause am Ende.
+            Spacer(Modifier.height(if (large) 6.dp else 4.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val iconSize = if (large) 20.dp else 15.dp
+                Icon(painterResource(R.drawable.ic_work), "Arbeit", tint = if (reached >= 0) accent else Secondary, modifier = Modifier.size(iconSize))
+                Spacer(Modifier.weight(1f))
+                Icon(painterResource(R.drawable.ic_home), "Zuhause", tint = if (reached == steps.lastIndex) accent else Secondary, modifier = Modifier.size(iconSize))
+            }
+        } else if (steps.size >= 2) {
             Spacer(Modifier.height(if (large) 6.dp else 4.dp))
             StepLabels(steps, reached, accent, inset = marker / 2, fontSize = if (large) 15 else 12)
         }
