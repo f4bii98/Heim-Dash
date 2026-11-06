@@ -2,6 +2,7 @@ package de.heimdash.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -62,6 +63,9 @@ data class LiveActivity(
 object LiveActivityContract {
     const val Marker = "heimdash_live"
 
+    /** Event, über das Automationen Aktivitäten ohne Template-Sensor senden. */
+    const val EventType = "heimdash_live_activity"
+
     /** In diesen Zuständen ist eine Aktivität ausgeblendet. */
     val HiddenStates = setOf("off", "idle", "inactive", "unknown", "unavailable", "")
 
@@ -80,24 +84,69 @@ object LiveActivityContract {
     fun parse(state: JSONObject, zone: ZoneId = ZoneId.systemDefault()): LiveActivity? {
         if (!isLive(state)) return null
         val id = state.optString("entity_id").takeIf { it.isNotBlank() } ?: return null
-        val a = state.getJSONObject("attributes")
-        val steps = a.optJSONArray("steps").strings().ifEmpty { a.optStringOrNull("steps")?.split('|', ',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty() }
-        return LiveActivity(
+        return fromFields(
             id = id,
-            title = a.optStringOrNull("title") ?: a.optStringOrNull("friendly_name") ?: id.substringAfter('.'),
-            subtitle = a.optStringOrNull("subtitle"),
-            icon = a.optStringOrNull("icon"),
-            accent = a.optStringOrNull("accent")?.let(::parseColor),
-            progress = a.number("progress")?.let { if (it > 1.0 && it <= 100.0) it / 100.0 else it }?.toFloat()?.coerceIn(0f, 1f),
-            steps = steps,
-            step = a.number("step")?.roundToInt(),
-            eta = a.optStringOrNull("eta")?.let { parseTime(it, zone) },
-            priority = a.number("priority")?.roundToInt() ?: 0,
-            details = a.optJSONArray("details").strings().ifEmpty { listOfNotNull(a.optStringOrNull("details")) },
-            expires = a.optStringOrNull("expires")?.let { parseTime(it, zone) },
+            a = state.getJSONObject("attributes"),
             state = state.optString("state", "on"),
             updated = state.optStringOrNull("last_updated")?.let { parseTime(it, zone) },
+            zone = zone,
         )
+    }
+
+    /** In diesen Zuständen beendet ein Event seine Aktivität. */
+    val EndingEventStates = HiddenStates + "ended"
+
+    /** Ohne `expires` verschwindet eine Aktivität aus einem Event nach dieser Zeit, damit nichts hängen bleibt. */
+    val EventTtl: Duration = Duration.ofMinutes(15)
+
+    /** Ergebnis eines Events `heimdash_live_activity`. */
+    sealed interface EventResult {
+        data class Upsert(val activity: LiveActivity) : EventResult
+        data class Remove(val id: String) : EventResult
+    }
+
+    /**
+     * Liest `event.data` eines Events `heimdash_live_activity`: dieselben Felder wie die Attribute, dazu `id`
+     * (Pflicht) und `state`. Ohne `expires` gilt [EventTtl] ab [received]. Null ohne `id`.
+     */
+    fun parseEvent(data: JSONObject, received: Instant, zone: ZoneId = ZoneId.systemDefault()): EventResult? {
+        val id = data.optStringOrNull("id") ?: return null
+        val state = data.optStringOrNull("state") ?: "on"
+        if (state.lowercase(Locale.ROOT) in EndingEventStates) return EventResult.Remove(id)
+        val activity = fromFields(id, data, state, received, zone)
+        return EventResult.Upsert(if (activity.expires == null) activity.copy(expires = received.plus(EventTtl)) else activity)
+    }
+
+    private fun fromFields(id: String, a: JSONObject, state: String, updated: Instant?, zone: ZoneId) = LiveActivity(
+        id = id,
+        title = a.optStringOrNull("title") ?: a.optStringOrNull("friendly_name") ?: id.substringAfter('.'),
+        subtitle = a.optStringOrNull("subtitle"),
+        icon = a.optStringOrNull("icon"),
+        accent = a.optStringOrNull("accent")?.let(::parseColor),
+        progress = a.number("progress")?.let { if (it > 1.0 && it <= 100.0) it / 100.0 else it }?.toFloat()?.coerceIn(0f, 1f),
+        steps = a.list("steps", split = true),
+        step = a.number("step")?.roundToInt(),
+        eta = a.optStringOrNull("eta")?.let { parseTime(it, zone) },
+        priority = a.number("priority")?.roundToInt() ?: 0,
+        details = a.list("details", split = false),
+        expires = a.optStringOrNull("expires")?.let { parseTime(it, zone) },
+        state = state,
+        updated = updated,
+    )
+
+    /**
+     * Liste als JSON-Array oder als Text: `["a","b"]` (so liefern Templates sie oft), sonst bei [split] getrennt an
+     * `|` oder `,`, ohne als einzelne Zeile.
+     */
+    private fun JSONObject.list(key: String, split: Boolean): List<String> {
+        optJSONArray(key)?.let { return it.strings() }
+        val text = optStringOrNull(key) ?: return emptyList()
+        if (text.startsWith("[")) {
+            runCatching { return JSONArray(text).strings() }
+            // Python-Schreibweise mit einfachen Anführungszeichen
+            runCatching { return JSONArray(text.replace('\'', '"')).strings() }
+        }
+        return if (split) text.split('|', ',').map { it.trim() }.filter { it.isNotEmpty() } else listOf(text)
     }
 
     /** Sichtbare Aktivitäten, höchste [LiveActivity.priority] zuerst, bei Gleichstand die zuletzt geänderte. */

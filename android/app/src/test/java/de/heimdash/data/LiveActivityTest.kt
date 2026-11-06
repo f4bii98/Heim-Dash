@@ -147,4 +147,59 @@ class LiveActivityTest {
             WasteSchedule.fromCalendar(rows, zone),
         )
     }
+
+    // Events heimdash_live_activity
+
+    private val received = Instant.parse("2026-11-06T16:00:00Z")
+
+    private fun event(vararg fields: Pair<String, Any?>) =
+        JSONObject().apply { fields.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } }
+
+    @Test
+    fun eventWithStringNumbersAndJsonList() {
+        val result = LiveActivityContract.parseEvent(
+            event(
+                "id" to "heimweg", "state" to "driving", "title" to "Heimweg", "icon" to "mdi:car",
+                "steps" to JSONArray(listOf("Arbeit", "¼", "½", "¾", "Zuhause")),
+                "step" to "2", "progress" to "0.55", "priority" to "10",
+                "details" to JSONArray(listOf("Noch 9 km")),
+            ),
+            received, zone,
+        ) as LiveActivityContract.EventResult.Upsert
+        val a = result.activity
+        assertEquals("heimweg", a.id)
+        assertEquals(2, a.step)
+        assertEquals(0.55f, a.fraction!!, 1e-4f)
+        assertEquals(10, a.priority)
+        assertEquals(5, a.steps.size)
+        assertEquals(listOf("Noch 9 km"), a.details)
+    }
+
+    @Test
+    fun eventListsAsTemplateStrings() {
+        val a = (LiveActivityContract.parseEvent(
+            event("id" to "x", "steps" to "['Arbeit', 'Zuhause']", "details" to "[\"a\", \"b\"]"), received, zone,
+        ) as LiveActivityContract.EventResult.Upsert).activity
+        assertEquals(listOf("Arbeit", "Zuhause"), a.steps)
+        assertEquals(listOf("a", "b"), a.details)
+    }
+
+    @Test
+    fun eventDefaultTtlAndExplicitExpiry() {
+        val ttl = (LiveActivityContract.parseEvent(event("id" to "x"), received, zone) as LiveActivityContract.EventResult.Upsert).activity
+        assertEquals(received.plusSeconds(15 * 60), ttl.expires)
+        assertTrue(ttl.isVisible(received.plusSeconds(14 * 60)))
+        assertFalse(ttl.isVisible(received.plusSeconds(15 * 60)))
+        val explicit = (LiveActivityContract.parseEvent(event("id" to "x", "expires" to "2026-11-06T18:00:00Z"), received, zone)
+            as LiveActivityContract.EventResult.Upsert).activity
+        assertEquals(Instant.parse("2026-11-06T18:00:00Z"), explicit.expires)
+    }
+
+    @Test
+    fun eventEndsOrIsIgnored() {
+        for (s in listOf("off", "idle", "inactive", "ended", "ENDED")) {
+            assertEquals(LiveActivityContract.EventResult.Remove("heimweg"), LiveActivityContract.parseEvent(event("id" to "heimweg", "state" to s), received, zone))
+        }
+        assertNull(LiveActivityContract.parseEvent(event("title" to "ohne id"), received, zone))
+    }
 }

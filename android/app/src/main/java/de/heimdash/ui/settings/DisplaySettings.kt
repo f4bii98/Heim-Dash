@@ -124,11 +124,15 @@ private fun LiveActivitySection() {
     RowSection(
         "Live-Aktivitäten",
         footnote = "Laufende Dinge aus Home Assistant, etwa die Heimfahrt: im Ruhezustand als Karte unten, sonst als Pille oben. " +
-            "Jede Entität mit dem Attribut heimdash_live: true erscheint automatisch. " +
+            "Jede Entität mit dem Attribut heimdash_live: true und jedes Event heimdash_live_activity erscheint automatisch. " +
             "Die Müllabfuhr ist ab 16 Uhr am Vortag bis 10 Uhr am Abholtag zu sehen.",
     ) {
-        ToggleRow("Live-Aktivitäten", live.enabled, { update(live.copy(enabled = it)) }, icon = Sym.Live,
-            value = LiveActivities.fromHomeAssistant.size.takeIf { live.enabled && it > 0 }?.let { "$it aus Home Assistant" })
+        val count = LiveActivities.fromHomeAssistant.size + LiveActivities.fromEvents.size
+        ToggleRow(
+            "Live-Aktivitäten", live.enabled, { update(live.copy(enabled = it)) }, icon = Sym.Live,
+            value = if (!live.enabled) null else LiveActivities.eventChannelError ?: count.takeIf { it > 0 }?.let { "$it aus Home Assistant" },
+            error = live.enabled && LiveActivities.eventChannelError != null,
+        )
         if (live.enabled) {
             RowDivider()
             ToggleRow(

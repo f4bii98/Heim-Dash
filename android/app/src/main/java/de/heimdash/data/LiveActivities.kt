@@ -56,12 +56,29 @@ object LiveActivities {
     var wasteError by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * Aktivitäten aus Events `heimdash_live_activity`, je `id` das letzte Event. Als Rohdaten mit Empfangszeit
+     * gespeichert, damit sie einen Neustart innerhalb ihrer Gültigkeit überstehen.
+     */
+    var fromEvents by mutableStateOf<List<LiveActivity>>(emptyList())
+        private set
+
+    /** Lesbarer Hinweis, wenn Home Assistant das Event-Abo ablehnt (etwa ohne Administratorrechte). */
+    var eventChannelError by mutableStateOf<String?>(null)
+        internal set
+
+    private val events = LinkedHashMap<String, StoredEvent>()
+    private var prefs: android.content.SharedPreferences? = null
     private var loaded = false
+
+    private data class StoredEvent(val data: JSONObject, val received: Instant)
 
     fun load(context: Context) {
         if (loaded) return
         loaded = true
         val p = context.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
+        prefs = p
+        loadEvents(p.getString("events", null))
         val d = LiveActivitySettings()
         settings = LiveActivitySettings(
             enabled = p.getBoolean("enabled", d.enabled),
@@ -89,10 +106,62 @@ object LiveActivities {
         val local = LocalDateTime.ofInstant(now, zone)
         val all = buildList {
             addAll(fromHomeAssistant)
+            addAll(fromEvents)
             if (s.waste) WasteSchedule.activity(wastePickups, local, zone)?.let(::add)
             if (s.preview) addAll(preview(now, zone))
         }
         return LiveActivityContract.visible(all, now)
+    }
+
+    /** Von [HomeAssistant] für jedes Event `heimdash_live_activity`. */
+    internal fun onEvent(data: JSONObject, received: Instant = Instant.now()) {
+        when (val result = LiveActivityContract.parseEvent(data, received)) {
+            null -> {
+                Log.w(TAG, "Event ohne id ignoriert: $data")
+                return
+            }
+            is LiveActivityContract.EventResult.Remove -> events.remove(result.id)
+            is LiveActivityContract.EventResult.Upsert -> {
+                events.remove(result.activity.id)
+                events[result.activity.id] = StoredEvent(data, received)
+            }
+        }
+        publishEvents(received)
+    }
+
+    /** Abgelaufene Events vergessen und die Liste neu aufbauen; speichert, wenn sich etwas geändert hat. */
+    private fun publishEvents(now: Instant) {
+        val parsed = events.values.mapNotNull { e ->
+            (LiveActivityContract.parseEvent(e.data, e.received) as? LiveActivityContract.EventResult.Upsert)?.activity
+        }
+        val expired = parsed.filter { !it.isVisible(now) }.map { it.id }.toSet()
+        expired.forEach(events::remove)
+        val list = parsed.filter { it.id !in expired }
+        if (list != fromEvents) fromEvents = list
+        saveEvents()
+    }
+
+    private fun saveEvents() {
+        val array = org.json.JSONArray(events.values.map { JSONObject().put("data", it.data).put("received", it.received.toEpochMilli()) })
+        prefs?.edit { putString("events", array.toString()) }
+    }
+
+    private fun loadEvents(raw: String?) {
+        runCatching {
+            val array = org.json.JSONArray(raw ?: return)
+            for (i in 0 until array.length()) {
+                val o = array.getJSONObject(i)
+                val data = o.getJSONObject("data")
+                val id = data.optString("id").takeIf { it.isNotBlank() } ?: continue
+                events[id] = StoredEvent(data, Instant.ofEpochMilli(o.getLong("received")))
+            }
+        }.onFailure { Log.w(TAG, "Gespeicherte Live-Aktivitäten unlesbar", it) }
+        publishEvents(Instant.now())
+    }
+
+    /** Abgelaufene Event-Aktivitäten aufräumen; aus dem Takt der Anzeige. */
+    fun prune(now: Instant) {
+        if (fromEvents.any { !it.isVisible(now) }) publishEvents(now)
     }
 
     /** Von [HomeAssistant] mit allen bekannten Zuständen, nach dem Laden und bei Änderungen an Live-Entitäten. */

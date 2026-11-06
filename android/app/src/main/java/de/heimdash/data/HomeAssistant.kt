@@ -107,6 +107,7 @@ object HomeAssistant : HomeRemote {
         store = HaCredentialStore(context.applicationContext)
         credentials = store.load()
         EntityAccess.init(context)
+        LiveActivities.load(context.applicationContext)
         HaMusic.init(context)
         TabletAudio.init(context)
         // Eine geänderte Freigabe gilt sofort; beim schnellen Abhaken vieler Häkchen nur einmal neu aufbauen.
@@ -539,6 +540,7 @@ object HomeAssistant : HomeRemote {
         private var socket: WebSocket? = null
         private var connected = false
         private var stateChangedSub = -1
+        private var liveEventSub = -1
         /** Laufende Assist-Pipelines nach Nachrichten-ID. */
         private val runs = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
 
@@ -693,6 +695,13 @@ object HomeAssistant : HomeRemote {
                         }
                         return
                     }
+                    if (message.optInt("id") == liveEventSub) {
+                        // Eigene Events darf nur ein Administrator abonnieren; ohne bleiben die Entitäten als Quelle.
+                        LiveActivities.eventChannelError = if (success) null
+                        else "Event-Abo abgelehnt: " + (message.optJSONObject("error")?.optString("message") ?: "ohne Grund")
+                        if (!success) Log.w(TAG, "Abo von ${LiveActivityContract.EventType} abgelehnt: ${message.optJSONObject("error")}")
+                        return
+                    }
                     val waiting = pending.remove(message.optInt("id"))
                     when {
                         waiting == null && !success -> {
@@ -717,6 +726,7 @@ object HomeAssistant : HomeRemote {
                     }
                     if (id == receiverSub) TabletAudio.handle(event)
                     if (id == stateChangedSub) onStateChanged(event.optJSONObject("data") ?: return)
+                    if (id == liveEventSub) LiveActivities.onEvent(event.optJSONObject("data") ?: return)
                     if (id in registrySubs) scheduleReload()
                 }
             }
@@ -728,6 +738,7 @@ object HomeAssistant : HomeRemote {
             locationName = config?.optString("location_name")?.takeIf { it.isNotBlank() }
             coordinates = config?.takeIf { it.has("latitude") && it.has("longitude") }?.let { it.getDouble("latitude") to it.getDouble("longitude") }
             stateChangedSub = send(JSONObject().put("type", "subscribe_events").put("event_type", "state_changed"))
+            liveEventSub = send(JSONObject().put("type", "subscribe_events").put("event_type", LiveActivityContract.EventType))
             RegistryEvents.forEach { registrySubs += send(JSONObject().put("type", "subscribe_events").put("event_type", it)) }
             reload()
         }

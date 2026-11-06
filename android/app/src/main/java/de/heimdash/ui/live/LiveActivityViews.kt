@@ -557,6 +557,7 @@ fun LiveActivityLayer(resting: Boolean, interactive: Boolean, dimmed: Boolean) {
     }
     if (!settings.enabled) return
     val now by rememberLiveNow()
+    LaunchedEffect(now) { de.heimdash.data.LiveActivities.prune(now) }
     val activities = de.heimdash.data.LiveActivities.current(now)
     LiveActivityRestCards(activities, now, visible = resting, dimmed = dimmed)
     LiveActivityIsland(activities, now, visible = interactive && !resting)

@@ -12,6 +12,13 @@ HeimDash zeigt laufende Dinge aus Home Assistant wie Live-Aktivitäten unter iOS
 Ein- und ausschalten lässt sich das unter **Einstellungen → Anzeige → Live-Aktivitäten**. Dort gibt es auch die
 Müllabfuhr und eine Vorschau ohne Home Assistant.
 
+## Zwei Wege
+
+1. **Event** `heimdash_live_activity` aus einer Automation (empfohlen, geht ohne YAML-Template-Sensor)
+2. **Entität** mit dem Attribut `heimdash_live: true`, z. B. ein Template-Sensor
+
+Beide laufen in derselben Liste zusammen und nutzen dieselben Felder.
+
 ## Vertrag
 
 Jede Entität mit dem Attribut `heimdash_live: true` ist eine Live-Aktivität. Es braucht keine Konfiguration in
@@ -40,7 +47,75 @@ Alle Attribute sind optional:
 Zeitpunkte dürfen eine Zeitzone haben (`2026-11-06T17:24:00+01:00`) oder keine, dann gilt die Zeitzone des
 Tablets. Auch die Form mit Leerzeichen, die `now()` als Text liefert, wird verstanden.
 
-## Beispiel: Pendel-Tracker
+Zahlen (`progress`, `step`, `priority`) dürfen auch als Text kommen, wie Templates sie oft liefern. Listen
+(`steps`, `details`) dürfen ein JSON-Array oder ein Text wie `["Arbeit","Zuhause"]` sein.
+
+## Event-Kanal `heimdash_live_activity`
+
+HeimDash abonniert das Event `heimdash_live_activity` über die WebSocket-API. `event.data` hat dieselben Felder wie
+die Attribute oben, dazu:
+
+| Feld    | Pflicht | Bedeutung |
+|---------|---------|-----------|
+| `id`    | ja      | Kennung der Aktivität. Ein Event mit gleicher `id` ersetzt die vorige. |
+| `state` | nein    | `off`, `idle`, `inactive` oder `ended` entfernt die Aktivität. Sonst bleibt sie sichtbar. |
+
+- Läuft `expires` ab, verschwindet die Aktivität. **Ohne `expires` gilt eine Standard-TTL von 15 Minuten** ab
+  Empfang. Eine Automation sendet während einer aktiven Fahrt deshalb jede Minute neu.
+- Die Aktivitäten werden auf dem Tablet gespeichert und überstehen einen App-Neustart innerhalb ihrer Gültigkeit.
+- **Wichtig:** Eigene Events darf in Home Assistant nur ein **Administrator** abonnieren. Ist der Benutzer des
+  Tablets keiner, lehnt Home Assistant das Abo ab. Das steht dann unter Einstellungen → Anzeige → Live-Aktivitäten.
+  Entitäten mit `heimdash_live: true` funktionieren auch ohne Administratorrechte.
+
+### Beispiel: Automation für den Heimweg
+
+```yaml
+alias: HeimDash Heimweg
+mode: restart
+triggers:
+  - trigger: zone
+    entity_id: person.anna
+    zone: zone.arbeit
+    event: leave
+actions:
+  - repeat:
+      while:
+        - condition: not
+          conditions:
+            - condition: state
+              entity_id: person.anna
+              state: home
+      sequence:
+        - variables:
+            start_km: "{{ states('input_number.pendeln_start_km') | float(1) }}"
+            km: "{{ states('sensor.anna_entfernung_zuhause') | float(0) }}"
+            minutes: "{{ states('sensor.fahrzeit_nach_hause') | int(0) }}"
+            progress: "{{ [[(start_km - km) / start_km, 0] | max, 1] | min | round(3) }}"
+        - event: heimdash_live_activity
+          event_data:
+            id: heimweg
+            state: driving
+            title: Auf dem Heimweg
+            subtitle: "Noch {{ km | round(1) }} km"
+            icon: mdi:car
+            accent: green
+            priority: 10
+            steps: ["Arbeit", "¼", "½", "¾", "Zuhause"]
+            progress: "{{ progress }}"
+            step: "{{ (progress * 4) | round(0, 'floor') | int }}"
+            eta: "{{ (now() + timedelta(minutes=minutes)).isoformat() }}"
+            details:
+              - "Fahrzeit laut Verkehr: {{ minutes }} Min"
+            expires: "{{ (now() + timedelta(minutes=5)).isoformat() }}"
+        - delay: "00:01:00"
+  # Zuhause angekommen: Aktivität beenden.
+  - event: heimdash_live_activity
+    event_data:
+      id: heimweg
+      state: ended
+```
+
+## Beispiel: Pendel-Tracker als Template-Sensor
 
 Ein Template-Sensor in `configuration.yaml` (oder als Paket). Er nimmt an, dass es eine Zone `zone.arbeit`, eine
 Entfernung nach Hause in `sensor.anna_entfernung_zuhause` (km) und eine Fahrzeit in `sensor.fahrzeit_nach_hause`
@@ -94,6 +169,6 @@ Aufgeklappt zeigt sie die nächsten Termine. Der Kalender wird alle 30 Minuten u
 ## Code
 
 - `android/app/src/main/java/de/heimdash/data/LiveActivity.kt`: Modell, Parser des Vertrags und Zeitfenster der Müllabfuhr
-- `android/app/src/main/java/de/heimdash/data/LiveActivities.kt`: Quellen, Einstellungen, Vorschau
+- `android/app/src/main/java/de/heimdash/data/LiveActivities.kt`: Quellen, Speicher der Events, Einstellungen, Vorschau
 - `android/app/src/main/java/de/heimdash/ui/live/LiveActivityViews.kt`: Karten, Pille, Timeline
 - Eingehängt in `ui/HeimDashApp.kt` über `LiveActivityLayer`, direkt über dem Timer-Overlay
