@@ -21,14 +21,28 @@ object ShoppingCommands {
     /** Nennt die Liste: „Setz Milch auf die Einkaufsliste“, „Füg Kaffee zur Einkaufsliste hinzu“, „Milch auf die Einkaufsliste“. */
     private fun explicit(t: String): List<String>? {
         val m = Explicit.matchEntire(t) ?: return null
-        val verb = m.groups["verb"]?.value
+        var verb = m.groups["verb"]?.value
+        var raw = m.groups["items"]!!.value
+        // Die Erkennung zieht „Schreib Hühnchen“ gern zu „Schreibhühnchen“ zusammen.
+        if (verb == null) unglue(raw)?.let { (glued, rest) -> verb = glued; raw = rest }
         val tail = m.groups["tail"]?.value.orEmpty()
         val list = m.groups["list"]!!.value.lowercase(Locale.GERMAN)
         val tailWords = tail.lowercase(Locale.GERMAN).split(' ').filter { it.isNotEmpty() }
         if (tailWords.any { it !in TailVerbs && it !in Trailing }) return null
         // „auf die Liste“ allein ist zu vage; dann muss ein Verb dabei sein.
         if (list == "liste" && verb == null && tailWords.none { it in TailVerbs }) return null
-        return items(m.groups["items"]!!.value, strict = false)
+        return items(raw, strict = false)
+    }
+
+    /** „schreibhühnchen milch“ → (`schreib`, `hühnchen milch`); `null`, wenn das erste Wort kein angeklebtes Verb hat. */
+    private fun unglue(raw: String): Pair<String, String>? {
+        val first = raw.substringBefore(' ')
+        val lower = first.lowercase(Locale.GERMAN)
+        val verb = GluedVerbs.firstOrNull { lower.startsWith(it) && lower.length >= it.length + 3 } ?: return null
+        val rest = lower.removePrefix(verb)
+        // Echte Wörter wie „Schreibpapier“ oder „Packband“ bleiben ganz.
+        if (CompoundTails.any { rest.startsWith(it) }) return null
+        return verb to (first.substring(verb.length) + raw.substring(first.length))
     }
 
     /** Ohne Liste: „Wir brauchen Klopapier“, „Die Milch ist alle“. Strenger, damit „Wir brauchen mehr Licht“ nicht passt. */
@@ -81,6 +95,13 @@ object ShoppingCommands {
     }
 
     private const val MaxWords = 4
+
+    /** Längere zuerst, damit „schreibe“ vor „schreib“ greift. */
+    private val GluedVerbs = listOf("schreibe", "schreib", "setze", "setz", "füge", "füg", "trage", "trag", "packe", "pack")
+    private val CompoundTails = listOf(
+        "papier", "block", "blöcke", "heft", "waren", "tisch", "maschine", "zeug", "stift", "band", "folie", "tasche", "taschen",
+        "ling", "linge", "kasten", "esel", "ung", "en", "er", "t ",
+    )
 
     private fun regex(pattern: String) = Pattern.compile(pattern, Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE).toRegex()
 
