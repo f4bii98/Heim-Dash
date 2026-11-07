@@ -62,7 +62,6 @@ import de.heimdash.data.recipes.CookLog
 import de.heimdash.data.recipes.IdeaCard
 import de.heimdash.data.recipes.historyGroups
 import de.heimdash.data.recipes.shortDate
-import de.heimdash.data.recipes.ImageMode
 import de.heimdash.data.recipes.ImageRequest
 import de.heimdash.data.recipes.Pantry
 import de.heimdash.data.recipes.Recipe
@@ -279,8 +278,8 @@ private fun HistoryTile(log: CookLog, modifier: Modifier, onClick: () -> Unit) {
     val recipe = hub.recipe(log.recipeId) ?: log.recipe
     Row(modifier.glass(CardShape).pressable(pressedScale = 0.97f, onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         FoodPicture(
-            ImageRequest(log.title, log.imageFile ?: recipe?.imageFile, recipe?.imageUrl, recipe?.source?.url, generate = false),
-            Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)), badge = false,
+            ImageRequest(log.title, log.imageFile ?: recipe?.imageFile, recipe?.imageUrl, recipe?.source?.url),
+            Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)),
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -313,7 +312,7 @@ private fun RecipeTile(r: Recipe, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.glass(CardShape).pressable(pressedScale = 0.97f, onClick = onClick)) {
         Box {
             FoodPicture(
-                ImageRequest(r.title, r.imageFile, r.imageUrl, r.source.url, generate = RecipeHub.prefs.imageMode != ImageMode.Off),
+                ImageRequest(r.title, r.imageFile, r.imageUrl, r.source.url),
                 Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
             )
             HeartButton(r.favorite, Modifier.align(Alignment.TopEnd).padding(10.dp), size = 42.dp) { RecipeHub.toggleFavorite(r) }
@@ -459,7 +458,7 @@ private fun IdeaTile(card: IdeaCard, today: LocalDate, modifier: Modifier) {
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.35f)) {
             FoodPicture(
-                ImageRequest(card.title, card.imageFile, card.imageUrl, card.sourceUrl, card.imagePrompt, generate = hub.prefs.imageMode == ImageMode.All),
+                ImageRequest(card.title, card.imageFile, card.imageUrl, card.sourceUrl),
                 Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
             )
             Text(
@@ -521,7 +520,7 @@ private fun ComparePage() {
             hub.compare.forEach { card ->
                 Column(Modifier.weight(1f).fillMaxHeight().glass(CardShape)) {
                     FoodPicture(
-                        ImageRequest(card.title, card.imageFile, card.imageUrl, card.sourceUrl, card.imagePrompt, generate = hub.prefs.imageMode != ImageMode.Off),
+                        ImageRequest(card.title, card.imageFile, card.imageUrl, card.sourceUrl),
                         Modifier.fillMaxWidth().aspectRatio(1.45f).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
                     )
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {

@@ -32,8 +32,6 @@ data class IdeaCard(
     /** Datei eines erzeugten oder geladenen Bilds. */
     val imageFile: String? = null,
     val imageGenerated: Boolean = false,
-    /** Kurze englische Bildbeschreibung für ein Symbolbild. */
-    val imagePrompt: String? = null,
 )
 
 object IdeaReader {
@@ -63,7 +61,6 @@ object IdeaReader {
             imageUrl = o.str("image_url")?.trim()?.takeIf { it.startsWith("https://") } ?: savedRecipe?.imageUrl,
             imageFile = savedRecipe?.imageFile,
             imageGenerated = savedRecipe?.imageGenerated ?: false,
-            imagePrompt = o.str("image_prompt")?.trim()?.take(200),
         )
     }
 }

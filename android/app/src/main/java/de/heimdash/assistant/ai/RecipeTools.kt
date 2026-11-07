@@ -25,7 +25,7 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         AiTool(
             "recipe_ideas",
             "Zeigt auf dem Tablet ein Moodboard mit 4 bis 8 Gerichte-Ideen zum Aussuchen und ersetzt das bisherige. Für „Was koche ich heute?“, Lust, Stimmung, „mehr wie das zweite“, „was anderes“. " +
-                "Mische gespeicherte Rezepte (saved_id), echte Rezepte aus dem Netz (origin web, source_url, möglichst image_url aus den Suchergebnissen) und neue Ideen (origin new, image_prompt). " +
+                "Mische gespeicherte Rezepte (saved_id), echte Rezepte aus dem Netz (origin web, source_url, möglichst image_url aus den Suchergebnissen) und neue Ideen (origin new). " +
                 "Nur kurze Angaben pro Karte, kein vollständiges Rezept. question: höchstens eine kurze Rückfrage zum Eingrenzen.",
             mapOf(
                 "cards" to mapOf(
@@ -45,7 +45,6 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
                             "saved_id" to mapOf("type" to "string", "description" to "ID aus „Meine Rezepte“"),
                             "source_url" to mapOf("type" to "string"),
                             "image_url" to mapOf("type" to "string", "description" to "Nur echte Bild-URLs aus Suchergebnissen, nie erfinden"),
-                            "image_prompt" to mapOf("type" to "string", "description" to "Kurze englische Beschreibung des Gerichts für ein Symbolbild"),
                         ),
                     ),
                 ),

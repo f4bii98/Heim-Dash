@@ -24,7 +24,6 @@ enum class RecipeScreen { Library, Ideas, Compare, Detail, Cooking, Finish, Pant
 
 data class RecipePrefs(
     val servings: Int = 2,
-    val imageMode: ImageMode = ImageMode.All,
     /** Freitext für die KI: „keine Pilze, unter der Woche vegetarisch“. */
     val likes: String = "",
 )
@@ -104,13 +103,7 @@ object RecipeHub {
             history.addAll(CookLogCodec.decode(data.optJSONArray("history")))
             session = data.optJSONObject("session")?.let(CookingSessionCodec::decode)
             data.optJSONObject("prefs")?.let { p ->
-                // Bis Version 2 war „nur gewählte Rezepte“ voreingestellt; Bilder sollen aber überall da sein.
-                val mode = runCatching { ImageMode.valueOf(p.optString("imageMode")) }.getOrDefault(ImageMode.All)
-                prefs = RecipePrefs(
-                    p.optInt("servings", 2).coerceIn(1, 12),
-                    if (p.optInt("version", 1) < 2 && mode == ImageMode.Chosen) ImageMode.All else mode,
-                    p.optString("likes"),
-                )
+                prefs = RecipePrefs(p.optInt("servings", 2).coerceIn(1, 12), p.optString("likes"))
             }
             shownServings = prefs.servings
             if (session != null) screen = RecipeScreen.Cooking
@@ -536,7 +529,7 @@ object RecipeHub {
             .put("pantry", ReceiptCodec.encode(pantry.toList()))
             .put("history", CookLogCodec.encode(history.take(300)))
             .putOpt("session", session?.let(CookingSessionCodec::encode))
-            .put("prefs", JSONObject().put("version", 2).put("servings", prefs.servings).put("imageMode", prefs.imageMode.name).put("likes", prefs.likes))
+            .put("prefs", JSONObject().put("version", 2).put("servings", prefs.servings).put("likes", prefs.likes))
             .toString()
         writer.execute {
             runCatching {

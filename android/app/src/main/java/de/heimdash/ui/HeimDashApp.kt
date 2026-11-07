@@ -325,7 +325,7 @@ private fun HeimDashContent(homePresses: Int) {
         app?.let { appFromAssistant = AssistantAppRequest(it, behindAnswer = true) }
     }
     remember {
-        de.heimdash.data.recipes.RecipeImages.init(appContext) { AiPrefs.openAiKey(appContext) }
+        de.heimdash.data.recipes.RecipeImages.init(appContext)
         de.heimdash.data.recipes.RecipeHub.init(
             appContext, home.timers,
             de.heimdash.data.recipes.VisionReader(

@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.data.recipes.Attention
 import de.heimdash.data.recipes.CookingPlanner
-import de.heimdash.data.recipes.ImageMode
 import de.heimdash.data.recipes.ImageRequest
 import de.heimdash.data.recipes.Pantry
 import de.heimdash.data.recipes.Recipe
@@ -90,7 +89,7 @@ fun RecipeDetailPage() {
         Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 92.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             Column(Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
                 FoodPicture(
-                    ImageRequest(recipe.title, recipe.imageFile, recipe.imageUrl, recipe.source.url, generate = hub.prefs.imageMode != ImageMode.Off),
+                    ImageRequest(recipe.title, recipe.imageFile, recipe.imageUrl, recipe.source.url),
                     Modifier.fillMaxWidth().aspectRatio(1.4f).clip(RoundedCornerShape(28.dp)),
                 )
                 Spacer(Modifier.height(18.dp))
