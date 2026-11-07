@@ -122,11 +122,21 @@ object HaSatellite {
     var output by mutableStateOf<String?>(null)
         private set
 
+    /** Lautstärke der Antworten auf dem Lautsprecher in Prozent, 0 = unverändert. */
+    var volume by mutableStateOf(0)
+        private set
+
+    fun changeVolume(percent: Int) {
+        volume = percent
+        SatellitePrefs.setVolume(app, percent)
+    }
+
     /** Beim Start von HeimDash: Schalter lesen und bei Bedarf den Server starten. */
     fun init(context: Context, appVersion: String) {
         version = appVersion
         app = context.applicationContext
         speakers = SatellitePrefs.speakers(app)
+        volume = SatellitePrefs.volume(app)
         output = SatellitePrefs.output(app)?.takeIf { e -> speakers.any { it.entityId == e } }
         enabled = SatellitePrefs.enabled(context)
         if (enabled) start(context)
@@ -435,6 +445,8 @@ object HaSatellite {
                 "media_player.play_media",
                 mapOf("entity_id" to entityId, "media_content_id" to absolute, "media_content_type" to "music", "announce" to "true"),
                 call,
+                // Sonos spielt Ansagen mit eigener Lautstärke (0–100), ohne die der Musik zu ändern.
+                templates = volume.takeIf { it > 0 }?.let { mapOf("extra" to "{{ {'volume': $it} }}") } ?: emptyMap(),
             ))
             return done
         }

@@ -11,6 +11,7 @@ object SatellitePrefs {
     private const val KeyMac = "mac"
     private const val KeySpeakers = "speakers"
     private const val KeyOutput = "output"
+    private const val KeyVolume = "volume"
     private fun prefs(context: Context) = context.getSharedPreferences("satellite", Context.MODE_PRIVATE)
 
     /** Aus, bis man es einschaltet. */
@@ -22,6 +23,10 @@ object SatellitePrefs {
         .lines().mapNotNull { line -> line.split('\t').takeIf { it.size == 2 }?.let { SatelliteSpeaker(it[0], it[1]) } }
     fun setSpeakers(context: Context, list: List<SatelliteSpeaker>) =
         prefs(context).edit { putString(KeySpeakers, list.joinToString("\n") { "${it.name}\t${it.entityId}" }) }
+
+    /** Lautstärke der Antworten auf dem Lautsprecher in Prozent; 0 = so laut, wie er gerade eingestellt ist. */
+    fun volume(context: Context): Int = prefs(context).getInt(KeyVolume, 0)
+    fun setVolume(context: Context, percent: Int) = prefs(context).edit { putInt(KeyVolume, percent) }
 
     /** Gewählte Ausgabe: Entität eines Lautsprechers, `null` = das Tablet selbst. */
     fun output(context: Context): String? = prefs(context).getString(KeyOutput, null)

@@ -182,9 +182,11 @@ object EspCodec {
     }
 
     /** Aktion in Home Assistant, etwa `media_player.play_media`; mit [callId] meldet HA Erfolg oder Fehler zurück. */
-    fun action(service: String, data: Map<String, String>, callId: Int): ByteArray {
+    fun action(service: String, data: Map<String, String>, callId: Int, templates: Map<String, String> = emptyMap()): ByteArray {
         val w = ProtoWriter().string(1, service)
         for ((k, v) in data) w.message(2, ProtoWriter().string(1, k).string(2, v))
+        // Vorlagen rendert Home Assistant zu echten Werten, so lassen sich auch Wörterbücher übergeben („extra“).
+        for ((k, v) in templates) w.message(3, ProtoWriter().string(1, k).string(2, v))
         return w.uint(6, callId).toByteArray()
     }
 

@@ -58,6 +58,17 @@ internal fun SatelliteSettings(wake: WakeWordEngine, home: HomeState, checks: In
                 onSelect = { i -> HaSatellite.selectOutput(speakers.getOrNull(i - 1)?.entityId) },
                 icon = Sym.Speaker,
             )
+            if (HaSatellite.output != null) {
+                RowDivider()
+                val levels = listOf(0, 30, 45, 60, 75)
+                SegmentedRow(
+                    "Lautstärke",
+                    levels.map { if (it == 0) "Wie eingestellt" else "$it %" },
+                    levels.indexOf(HaSatellite.volume).coerceAtLeast(0),
+                    onSelect = { HaSatellite.changeVolume(levels[it]) },
+                    icon = Sym.Speaker,
+                )
+            }
         }
     }
     if (on) SpeakerList(home)
