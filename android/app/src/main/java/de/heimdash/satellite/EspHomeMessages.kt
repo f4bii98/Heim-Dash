@@ -15,6 +15,12 @@ object EspMsg {
     const val DeviceInfoResponse = 10
     const val ListEntitiesRequest = 11
     const val ListEntitiesDoneResponse = 19
+    const val SubscribeStatesRequest = 20
+    const val HomeassistantActionRequest = 35
+    const val ListEntitiesSelectResponse = 52
+    const val SelectStateResponse = 53
+    const val SelectCommandRequest = 54
+    const val HomeassistantActionResponse = 130
     const val SubscribeVoiceAssistantRequest = 89
     const val VoiceAssistantRequest = 90
     const val VoiceAssistantResponse = 91
@@ -155,6 +161,42 @@ object EspCodec {
 
     /** Aus `SubscribeVoiceAssistantRequest`: ob Home Assistant zuhört. */
     fun parseSubscribe(payload: ByteArray): Boolean = protoFields(payload).any { it.number == 1 && it.bool }
+
+    /** Select-Entität in Home Assistant, etwa „Ausgabe“; Kategorie „Konfiguration“ wie beim ReSpeaker. */
+    fun listSelect(objectId: String, key: Int, name: String, icon: String, options: List<String>): ByteArray {
+        val w = ProtoWriter()
+            .string(1, objectId)
+            .fixed32(2, key)
+            .string(3, name)
+            .string(5, icon)
+        for (o in options) w.string(6, o)
+        return w.uint(8, 1).toByteArray()
+    }
+
+    fun selectState(key: Int, state: String): ByteArray = ProtoWriter().fixed32(1, key).string(2, state).toByteArray()
+
+    /** Aus `SelectCommandRequest`: Schlüssel der Entität und gewählte Option. */
+    fun parseSelectCommand(payload: ByteArray): Pair<Int, String> {
+        val f = protoFields(payload)
+        return (f.firstOrNull { it.number == 1 }?.int ?: 0) to (f.firstOrNull { it.number == 2 }?.string.orEmpty())
+    }
+
+    /** Aktion in Home Assistant, etwa `media_player.play_media`; mit [callId] meldet HA Erfolg oder Fehler zurück. */
+    fun action(service: String, data: Map<String, String>, callId: Int): ByteArray {
+        val w = ProtoWriter().string(1, service)
+        for ((k, v) in data) w.message(2, ProtoWriter().string(1, k).string(2, v))
+        return w.uint(6, callId).toByteArray()
+    }
+
+    /** Aus `HomeassistantActionResponse`: Aufruf-ID, Erfolg, Fehlermeldung. */
+    fun parseActionResponse(payload: ByteArray): Triple<Int, Boolean, String> {
+        val f = protoFields(payload)
+        return Triple(
+            f.firstOrNull { it.number == 1 }?.int ?: 0,
+            f.any { it.number == 2 && it.bool },
+            f.firstOrNull { it.number == 3 }?.string.orEmpty(),
+        )
+    }
 
     const val EsphomeVersion = "2026.10.0"
 }

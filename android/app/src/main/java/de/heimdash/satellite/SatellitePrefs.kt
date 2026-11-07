@@ -9,11 +9,23 @@ import kotlin.random.Random
 object SatellitePrefs {
     private const val KeyEnabled = "enabled"
     private const val KeyMac = "mac"
+    private const val KeySpeakers = "speakers"
+    private const val KeyOutput = "output"
     private fun prefs(context: Context) = context.getSharedPreferences("satellite", Context.MODE_PRIVATE)
 
     /** Aus, bis man es einschaltet. */
     fun enabled(context: Context) = prefs(context).getBoolean(KeyEnabled, false)
     fun setEnabled(context: Context, on: Boolean) = prefs(context).edit { putBoolean(KeyEnabled, on) }
+
+    /** Lautsprecher, die als Ausgabe zur Wahl stehen, je Zeile „Name<Tab>media_player.…“. */
+    fun speakers(context: Context): List<SatelliteSpeaker> = prefs(context).getString(KeySpeakers, null).orEmpty()
+        .lines().mapNotNull { line -> line.split('\t').takeIf { it.size == 2 }?.let { SatelliteSpeaker(it[0], it[1]) } }
+    fun setSpeakers(context: Context, list: List<SatelliteSpeaker>) =
+        prefs(context).edit { putString(KeySpeakers, list.joinToString("\n") { "${it.name}\t${it.entityId}" }) }
+
+    /** Gewählte Ausgabe: Entität eines Lautsprechers, `null` = das Tablet selbst. */
+    fun output(context: Context): String? = prefs(context).getString(KeyOutput, null)
+    fun setOutput(context: Context, entityId: String?) = prefs(context).edit { putString(KeyOutput, entityId) }
 
     /**
      * Einmal erzeugt und dann fest: Daran erkennt Home Assistant das Tablet wieder, auch mit neuer IP. Lokal
@@ -39,3 +51,6 @@ object SatellitePrefs {
         return b.joinToString(":") { "%02X".format(it.toInt() and 0xFF) }
     }
 }
+
+/** Ein Lautsprecher in Home Assistant, auf dem die Antworten des Satelliten laufen können. */
+data class SatelliteSpeaker(val name: String, val entityId: String)

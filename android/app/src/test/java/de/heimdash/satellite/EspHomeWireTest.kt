@@ -69,4 +69,22 @@ class EspHomeWireTest {
         assertEquals(0, second.payload.size)
         assertEquals(null, EspHomeFraming.read(input))
     }
+
+    @Test fun selectMatchesProtobuf() {
+        assertArrayEquals(
+            hex("0a0761757367616265157074756f1a07417573676162652a0b6d64693a737065616b657232065461626c65743205536f6e6f734001"),
+            EspCodec.listSelect("ausgabe", 0x6F757470, "Ausgabe", "mdi:speaker", listOf("Tablet", "Sonos")),
+        )
+        assertArrayEquals(hex("0d7074756f1205536f6e6f73"), EspCodec.selectState(0x6F757470, "Sonos"))
+        assertEquals(0x6F757470 to "Sonos", EspCodec.parseSelectCommand(hex("0d7074756f1205536f6e6f73")))
+    }
+
+    @Test fun actionCarriesDataAndCallId() {
+        val f = protoFields(EspCodec.action("media_player.play_media", mapOf("entity_id" to "media_player.sonos", "announce" to "true"), 7))
+        assertEquals("media_player.play_media", f.first { it.number == 1 }.string)
+        val data = f.filter { it.number == 2 }.map { protoFields(it.data!!).let { m -> m[0].string to m[1].string } }
+        assertEquals(listOf("entity_id" to "media_player.sonos", "announce" to "true"), data)
+        assertEquals(7, f.first { it.number == 6 }.int)
+        assertEquals(Triple(7, true, ""), EspCodec.parseActionResponse(ProtoWriter().uint(1, 7).bool(2, true).toByteArray()))
+    }
 }

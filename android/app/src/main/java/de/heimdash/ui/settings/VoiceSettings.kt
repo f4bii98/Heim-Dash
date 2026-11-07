@@ -81,7 +81,7 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
     // Als Satellit führt Home Assistant das Gespräch: Hier bleibt nur, was ein ESPHome-Satellit selbst einstellt
     // (Wakeword, Empfindlichkeit, Stummschalten). Pipeline, Stimme und Sprechpausen wählt man in Home Assistant.
     val satellite = HaSatellite.enabled
-    SatelliteSettings(wake, checks = checks)
+    SatelliteSettings(wake, home, checks = checks)
 
     // 1. Dieses Tablet: Raum, und nur wenn etwas fehlt, das Mikrofon.
     if (!mic || !satellite) RowSection("Dieses Tablet", footnote = if (mic) null else "Ohne Mikrofon funktionieren weder Wakeword noch Spracherkennung.") {

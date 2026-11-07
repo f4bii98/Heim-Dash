@@ -75,6 +75,13 @@ object HaSatellite {
     private const val ListenLimitMs = 15_000L
     private const val RunLimitMs = 90_000L
     private const val MaxRounds = 5
+    /** So lange auf die Bestätigung von `media_player.play_media` warten, sonst spielt das Tablet. */
+    private const val ActionTimeoutMs = 4_000L
+    private const val OutputKey = 0x6F757470
+    private const val TabletOutput = "Tablet"
+
+    /** Grobe Sprechdauer einer Ansage auf dem Lautsprecher, bis wieder zugehört wird. */
+    private fun speakingMs(text: String) = (text.length * 1_000L / 14 + 1_500L).coerceIn(2_500L, 60_000L)
 
     var status by mutableStateOf(SatelliteStatus.Off)
         private set
@@ -108,12 +115,43 @@ object HaSatellite {
         private set
     private var version = ""
 
+    /** Lautsprecher in Home Assistant, die als Ausgabe zur Wahl stehen. */
+    var speakers by mutableStateOf<List<SatelliteSpeaker>>(emptyList())
+        private set
+    /** Wo Antworten und Durchsagen laufen: Entität eines Lautsprechers, `null` = das Tablet. */
+    var output by mutableStateOf<String?>(null)
+        private set
+
     /** Beim Start von HeimDash: Schalter lesen und bei Bedarf den Server starten. */
     fun init(context: Context, appVersion: String) {
         version = appVersion
+        app = context.applicationContext
+        speakers = SatellitePrefs.speakers(app)
+        output = SatellitePrefs.output(app)?.takeIf { e -> speakers.any { it.entityId == e } }
         enabled = SatellitePrefs.enabled(context)
         if (enabled) start(context)
     }
+
+    /** Ausgabe wählen, aus HeimDash oder aus Home Assistant (Select „Ausgabe“). */
+    fun selectOutput(entityId: String?) {
+        val e = entityId?.takeIf { id -> speakers.any { it.entityId == id } }
+        output = e
+        SatellitePrefs.setOutput(app, e)
+        connection?.publishOutput()
+    }
+
+    /**
+     * Lautsprecherliste ändern. Home Assistant liest die Optionen von „Ausgabe“ nur beim Verbinden; die Verbindung
+     * wird deshalb neu aufgebaut, das geht in einer Sekunde.
+     */
+    fun updateSpeakers(list: List<SatelliteSpeaker>) {
+        speakers = list
+        SatellitePrefs.setSpeakers(app, list)
+        if (output != null && list.none { it.entityId == output }) selectOutput(null)
+        connection?.close()
+    }
+
+    private fun outputName() = speakers.firstOrNull { it.entityId == output }?.name ?: TabletOutput
 
     fun setEnabled(context: Context, on: Boolean) {
         SatellitePrefs.setEnabled(context, on)
@@ -264,6 +302,8 @@ object HaSatellite {
         private val closed = AtomicBoolean(false)
         private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "HeimDash-Satellit-Senden") }
         @Volatile var subscribed = false
+        private val pendingActions = java.util.concurrent.ConcurrentHashMap<Int, CompletableDeferred<Boolean>>()
+        private val nextCall = java.util.concurrent.atomic.AtomicInteger(1)
         @Volatile private var run: Run? = null
         private val address = socket.inetAddress?.hostAddress
 
@@ -289,6 +329,7 @@ object HaSatellite {
             runCatching { socket.close() }
             run?.accepted?.complete(false)
             run?.events?.close()
+            pendingActions.values.forEach { it.complete(false) }
             if (connection === this) {
                 connection = null
                 main.post {
@@ -323,8 +364,25 @@ object HaSatellite {
             when (frame.type) {
                 EspMsg.HelloRequest -> send(EspMsg.HelloResponse, EspCodec.helloResponse(id))
                 EspMsg.DeviceInfoRequest -> send(EspMsg.DeviceInfoResponse, EspCodec.deviceInfo(id, Features))
-                // Keine eigenen Entitäten; Pipeline- und Wakeword-Auswahl legt Home Assistant selbst an.
-                EspMsg.ListEntitiesRequest -> send(EspMsg.ListEntitiesDoneResponse, ByteArray(0))
+                // Eigene Entität ist nur „Ausgabe“; Pipeline- und Wakeword-Auswahl legt Home Assistant selbst an.
+                EspMsg.ListEntitiesRequest -> {
+                    val options = listOf(TabletOutput) + speakers.map { it.name }
+                    send(EspMsg.ListEntitiesSelectResponse, EspCodec.listSelect("ausgabe", OutputKey, "Ausgabe", "mdi:speaker", options))
+                    send(EspMsg.ListEntitiesDoneResponse, ByteArray(0))
+                }
+                EspMsg.SubscribeStatesRequest -> publishOutput()
+                EspMsg.SelectCommandRequest -> {
+                    val (key, option) = EspCodec.parseSelectCommand(frame.payload)
+                    if (key == OutputKey) main.post {
+                        Log.i(Tag, "Home Assistant wählt Ausgabe $option")
+                        selectOutput(speakers.firstOrNull { it.name == option }?.entityId)
+                    }
+                }
+                EspMsg.HomeassistantActionResponse -> {
+                    val (call, success, error) = EspCodec.parseActionResponse(frame.payload)
+                    if (!success) Log.w(Tag, "Aktion $call fehlgeschlagen: $error")
+                    pendingActions.remove(call)?.complete(success)
+                }
                 EspMsg.PingRequest -> send(EspMsg.PingResponse, ByteArray(0))
                 EspMsg.DisconnectRequest -> {
                     send(EspMsg.DisconnectResponse, ByteArray(0))
@@ -361,6 +419,33 @@ object HaSatellite {
             }
         }
 
+        fun publishOutput() = send(EspMsg.SelectStateResponse, EspCodec.selectState(OutputKey, outputName()))
+
+        /**
+         * Lässt Home Assistant [url] auf dem Lautsprecher [entityId] abspielen (`media_player.play_media` als Ansage).
+         * Das Ergebnis meldet HA zurück; ist die Option „Aktionen erlauben“ aus, kommt nichts.
+         */
+        private fun playOnSpeaker(entityId: String, url: String): CompletableDeferred<Boolean> {
+            val call = nextCall.getAndIncrement()
+            val done = CompletableDeferred<Boolean>()
+            pendingActions[call] = done
+            val absolute = HomeAssistant.absoluteUrl(url) ?: url
+            Log.i(Tag, "Antwort auf $entityId: $absolute")
+            send(EspMsg.HomeassistantActionRequest, EspCodec.action(
+                "media_player.play_media",
+                mapOf("entity_id" to entityId, "media_content_id" to absolute, "media_content_type" to "music", "announce" to "true"),
+                call,
+            ))
+            return done
+        }
+
+        /** Wartet auf die Bestätigung; `false` heißt: auf dem Tablet abspielen. */
+        private suspend fun confirmed(request: CompletableDeferred<Boolean>): Boolean {
+            val ok = withTimeoutOrNull(ActionTimeoutMs) { request.await() } ?: false
+            if (!ok) Log.w(Tag, "Lautsprecher nicht bestätigt, Tablet spielt. In HA beim Gerät „Aktionen erlauben“ einschalten?")
+            return ok
+        }
+
         /** Durchsage: abspielen, dann melden; mit `start_conversation` danach zuhören. */
         private fun announce(message: AnnounceMessage) {
             Log.i(Tag, "Durchsage: ${message.text.ifBlank { message.mediaId }}")
@@ -391,6 +476,14 @@ object HaSatellite {
         }
 
         private suspend fun playAnnouncement(message: AnnounceMessage) {
+            val speaker = HaSatellite.output
+            if (speaker != null && message.mediaId.isNotBlank()) {
+                // Der Lautsprecher kündigt selbst an (Musik leiser); der Vorton bleibt dort weg.
+                if (confirmed(playOnSpeaker(speaker, message.mediaId))) {
+                    delay(speakingMs(message.text.ifBlank { "Durchsage" }))
+                    return
+                }
+            }
             if (message.preannounceMediaId.isNotBlank()) playUrl(message.preannounceMediaId)
             if (message.mediaId.isNotBlank()) playUrl(message.mediaId)
         }
@@ -446,11 +539,20 @@ object HaSatellite {
                 var nextConversation = conversationId
                 var again = false
                 var problem: String? = null
+                // Ausgabe für diesen Lauf festhalten; wechselt sie mittendrin, gilt der nächste Lauf.
+                val speaker = HaSatellite.output
+                var remote: CompletableDeferred<Boolean>? = null
+                var streamUrl: String? = null
                 coroutineScope {
                     val mic = launch(Dispatchers.IO) { stream(feed, streaming) }
                     withTimeoutOrNull(RunLimitMs) {
                         for (event in r.events) {
                             when (event.type) {
+                                VoiceEvent.RunStart -> streamUrl = event.data["url"]
+                                // Die Antwort entsteht noch: Der Lautsprecher kann den Strom schon jetzt holen.
+                                VoiceEvent.IntentProgress -> if (speaker != null && remote == null && event.data["tts_start_streaming"] == "1") {
+                                    streamUrl?.let { remote = playOnSpeaker(speaker, it) }
+                                }
                                 VoiceEvent.SttVadStart -> ui.show(AssistantState.Listening(hearing = true))
                                 VoiceEvent.SttVadEnd -> stopStreaming(streaming)
                                 VoiceEvent.SttEnd -> {
@@ -463,7 +565,10 @@ object HaSatellite {
                                     nextConversation = event.data["conversation_id"] ?: nextConversation
                                     again = event.data["continue_conversation"] == "1"
                                 }
-                                VoiceEvent.TtsEnd -> url = event.data["url"]
+                                VoiceEvent.TtsEnd -> {
+                                    url = event.data["url"]
+                                    if (speaker != null && remote == null) url?.let { remote = playOnSpeaker(speaker, it) }
+                                }
                                 VoiceEvent.Error -> {
                                     stopStreaming(streaming)
                                     problem = errorText(event.data["code"].orEmpty(), event.data["message"].orEmpty())
@@ -483,7 +588,10 @@ object HaSatellite {
                 if (speech.isNotBlank()) ui.show(AssistantState.Done(transcript, speech, answer = true))
                 val answer = url
                 if (answer != null) {
-                    playUrl(answer)
+                    val onSpeaker = remote?.let { confirmed(it) } == true
+                    // Auf dem Lautsprecher: ungefähr abwarten, bis die Antwort gesprochen ist, sonst hörte eine
+                    // Rückfrage schon während der Ansage zu.
+                    if (onSpeaker) delay(speakingMs(speech)) else playUrl(answer)
                     send(EspMsg.VoiceAssistantAnnounceFinished, EspCodec.announceFinished(true))
                 }
                 return Turn(transcript, nextConversation, again)
