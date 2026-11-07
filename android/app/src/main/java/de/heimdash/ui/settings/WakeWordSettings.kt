@@ -46,7 +46,7 @@ import java.util.Locale
 
 /** Wakeword: Schalter, bei Bedarf Modellstatus; eingeschaltet Wort, Empfindlichkeit und Test mit Pegelanzeige. */
 @Composable
-internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks: Int) {
+internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks: Int, satellite: Boolean = false) {
     val scope = rememberCoroutineScope()
     val settings = wake.settings
     var downloading by remember { mutableStateOf<Float?>(null) }
@@ -85,6 +85,8 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
     RowSection(
         "Wakeword",
         footnote = when {
+            satellite && !on -> "Ausgeschaltet ist der Satellit stumm, wie ein ReSpeaker mit Stummschalter."
+            satellite -> "Das Tablet erkennt das Wort selbst. Erst danach geht Audio an Home Assistant. Das Wort lässt sich auch in Home Assistant beim Gerät umstellen."
             !on -> null
             micro -> "Das Tablet hört selbst zu, nichts verlässt das Gerät. Am zuverlässigsten ist „Okay Nabu“. Läuft der Fernseher, hilft „Streng“."
             local -> "Das Tablet hört selbst zu, nichts verlässt das Gerät. Läuft der Fernseher, hilft „Streng“."
@@ -132,8 +134,8 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
                     if (!micro || words[i] != settings.microWord) wake.update(settings.copy(engine = WakeEngine.Micro, microWord = words[i]))
                 }, icon = Sym.WakeWord)
             }
-            RowDivider()
-            PickerRow("Hört zu auf", listOf("Tablet", "Home Assistant"), if (ha) 1 else 0, onSelect = { i ->
+            if (!satellite) RowDivider()
+            if (!satellite) PickerRow("Hört zu auf", listOf("Tablet", "Home Assistant"), if (ha) 1 else 0, onSelect = { i ->
                 val engine = if (i == 1) WakeEngine.HomeAssistant else WakeEngine.Micro
                 if (engine != settings.engine && !(i == 0 && !ha)) wake.update(settings.copy(engine = engine))
             }, optionIcons = listOf(Sym.Tablet, Sym.HomeAssistant))

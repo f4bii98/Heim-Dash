@@ -186,6 +186,21 @@ object HaSatellite {
         }
     }
 
+    /** Ohne Wakeword zuhören, etwa nach dem Herunterziehen der Sprachblase. */
+    fun listen() {
+        val h = host ?: return
+        h.begin(null) {
+            val c = connection
+            if (c == null || !c.subscribed) {
+                show(AssistantState.Failed(null, "Home Assistant ist nicht mit dem Satelliten verbunden"))
+                delay(3_000)
+                return@begin
+            }
+            startTone()
+            c.converse(this, null, null, "")
+        }
+    }
+
     // region Server
 
     private fun acceptLoop(socket: ServerSocket) {

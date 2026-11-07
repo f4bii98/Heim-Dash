@@ -197,12 +197,22 @@ class AssistantCoordinator(
         fromWake = true
     }
 
+    /**
+     * Ersetzt das eigene Zuhören beim Öffnen der Blase, etwa im Satellitenmodus: Dann hört Home Assistant zu.
+     * `null` = HeimDash selbst.
+     */
+    var external: (() -> Unit)? = null
+
     fun start(micAllowed: Boolean) {
         if (fromWake && active) return
         if (!micAllowed) {
             cancel()
             identity = null
             state = AssistantState.NeedsPermission
+            return
+        }
+        external?.let {
+            it()
             return
         }
         begin(null, null)

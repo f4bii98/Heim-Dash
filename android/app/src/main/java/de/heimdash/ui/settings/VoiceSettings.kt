@@ -43,6 +43,7 @@ import de.heimdash.data.AssistPipeline
 import de.heimdash.data.HaStatus
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
+import de.heimdash.satellite.HaSatellite
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.launch
 
@@ -77,8 +78,13 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
 
     val mic = remember(checks) { micAllowed() }
 
+    // Als Satellit führt Home Assistant das Gespräch: Hier bleibt nur, was ein ESPHome-Satellit selbst einstellt
+    // (Wakeword, Empfindlichkeit, Stummschalten). Pipeline, Stimme und Sprechpausen wählt man in Home Assistant.
+    val satellite = HaSatellite.enabled
+    SatelliteSettings(wake, checks = checks)
+
     // 1. Dieses Tablet: Raum, und nur wenn etwas fehlt, das Mikrofon.
-    RowSection("Dieses Tablet", footnote = if (mic) null else "Ohne Mikrofon funktionieren weder Wakeword noch Spracherkennung.") {
+    if (!mic || !satellite) RowSection("Dieses Tablet", footnote = if (mic) null else "Ohne Mikrofon funktionieren weder Wakeword noch Spracherkennung.") {
         if (!mic) {
             ValueRow("Mikrofon", "Nicht erlaubt", error = true, icon = Sym.Mic) {
                 PillButton(null, "Erlauben", highlighted = true, onClick = {
@@ -94,28 +100,46 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
                     }
                 })
             }
-            RowDivider()
+            if (!satellite) RowDivider()
         }
-        var here by remember { mutableStateOf(VoicePrefs.hereRoom(context)) }
-        val rooms = home.rooms.filter { it.id != HomeAssistant.NO_ROOM }
-        PickerRow(
-            "Raum",
-            listOf("Keiner") + rooms.map { it.name },
-            selected = rooms.indexOfFirst { it.id == here } + 1,
-            onSelect = { i ->
-                here = rooms.getOrNull(i - 1)?.id
-                VoicePrefs.setHereRoom(context, here)
-            },
-            icon = Sym.Room,
-        )
+        if (!satellite) RoomRow(home)
     }
 
     // 2. Starten ohne Berühren.
-    WakeWordSettings(wake, micAllowed = mic, checks = checks)
+    WakeWordSettings(wake, micAllowed = mic, checks = checks, satellite = satellite)
+    if (satellite) return
 
-    // 2b. Sprachsatellit für Home Assistant, neben dem eigenen Assistenten.
-    SatelliteSettings(wakeOn = wake.settings.enabled, checks = checks)
+    VoiceAssistantSettings(assistant, speech, sherpa, voices, ::updateSpeech, onOpenBench)
+}
 
+@Composable
+private fun RoomRow(home: HomeState) {
+    val context = LocalContext.current
+    var here by remember { mutableStateOf(VoicePrefs.hereRoom(context)) }
+    val rooms = home.rooms.filter { it.id != HomeAssistant.NO_ROOM }
+    PickerRow(
+        "Raum",
+        listOf("Keiner") + rooms.map { it.name },
+        selected = rooms.indexOfFirst { it.id == here } + 1,
+        onSelect = { i ->
+            here = rooms.getOrNull(i - 1)?.id
+            VoicePrefs.setHereRoom(context, here)
+        },
+        icon = Sym.Room,
+    )
+}
+
+/** Der eigene Assistent: Erkennung, Rückmeldung, Stimme, Testlabor. Im Satellitenmodus ausgeblendet. */
+@Composable
+private fun VoiceAssistantSettings(
+    assistant: AssistantCoordinator,
+    speech: SpeechSettings,
+    sherpa: SherpaSpeechToText,
+    voices: List<String>?,
+    updateSpeech: (SpeechSettings) -> Unit,
+    onOpenBench: () -> Unit,
+) {
+    val context = LocalContext.current
     // 3. Zuhören: wer die Sprache in Text umwandelt, und ob ein Ton den Beginn anzeigt.
     RowSection(
         "Zuhören",
@@ -134,7 +158,7 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
         RowDivider()
         when (speech.engine) {
             SpeechEngine.OpenAi -> OpenAiSpeechRows()
-            SpeechEngine.HomeAssistant -> HaSpeechRows(speech, ::updateSpeech)
+            SpeechEngine.HomeAssistant -> HaSpeechRows(speech, updateSpeech)
             else -> SherpaModelRows(sherpa, speech.model)
         }
         RowDivider()

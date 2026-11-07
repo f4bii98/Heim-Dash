@@ -677,6 +677,8 @@ private fun HeimDashContent(homePresses: Int) {
     }
     // Sprachsatellit für Home Assistant (ESPHome-Protokoll): Gespräche und Durchsagen erscheinen in der Sprachblase.
     LaunchedEffect(Unit) { HaSatellite.init(appContext, de.heimdash.BuildConfig.VERSION_NAME) }
+    // Nur noch Satellit: Auch das Herunterziehen der Sprachblase hört über Home Assistant zu.
+    LaunchedEffect(assistant) { snapshotFlow { HaSatellite.enabled }.collect { on -> assistant.external = if (on) HaSatellite::listen else null } }
     HaSatellite.host = SatelliteHost { feed, block ->
         lastTouch = SystemClock.uptimeMillis()
         assistant.runExternal(feed, block)
