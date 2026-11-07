@@ -638,7 +638,7 @@ private fun HeimDashContent(homePresses: Int) {
             wake.setVisible(false)
         }
     }
-    LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active }.collect(wake::setAssistantBusy) }
+    LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active || HaSatellite.busy }.collect(wake::setAssistantBusy) }
     // Wakeword in Home Assistant: hört erst, sobald die Verbindung steht.
     LaunchedEffect(wake) { snapshotFlow { de.heimdash.data.HomeAssistant.status }.collect { wake.refresh() } }
     // Für /info im Entwickler-Log: die Einstellungen, nach denen man bei Fehlern als Erstes fragt.

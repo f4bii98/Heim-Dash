@@ -86,6 +86,10 @@ object HaSatellite {
 
     @Volatile var host: SatelliteHost? = null
 
+    /** Solange ein Gespräch läuft; dann ruht das Wakeword, sonst hörte es die Antwort mit. */
+    var busy by mutableStateOf(false)
+        private set
+
     /** Wakewords für die Auswahl in Home Assistant: (ID, Name), und welches aktiv ist. */
     @Volatile var wakeWords: () -> Pair<List<Pair<String, String>>, String?> = { emptyList<Pair<String, String>>() to null }
     /** Home Assistant hat ein anderes Wakeword gewählt. */
@@ -355,12 +359,14 @@ object HaSatellite {
                 return
             }
             h.begin(null) {
+                busy = true
                 try {
                     show(AssistantState.Done("", message.text.ifBlank { "Durchsage" }, answer = true))
                     playAnnouncement(message)
                 } finally {
                     // Auch bei Abbruch melden, sonst wartet Home Assistant bis zum Zeitlimit.
                     send(EspMsg.VoiceAssistantAnnounceFinished, EspCodec.announceFinished(true))
+                    busy = false
                 }
                 if (message.startConversation && subscribed) {
                     startTone()
@@ -379,14 +385,28 @@ object HaSatellite {
             var feed = firstFeed
             var wake = phrase
             var conversation = conversationId
-            for (round in 0 until MaxRounds) {
-                if (round > 0) ui.startTone()
-                val result = turn(ui, feed, wake, conversation)
-                feed?.closeAndAwait()
-                feed = null
-                wake = null
-                if (result == null || !result.continueConversation || !subscribed) return
-                conversation = result.conversationId
+            busy = true
+            try {
+                for (round in 0 until MaxRounds) {
+                    if (round > 0) ui.startTone()
+                    Log.d(Tag, "Lauf ${round + 1} startet" + if (feed != null) " mit Audio ab dem Wakeword" else "")
+                    val result = turn(ui, feed, wake, conversation)
+                    feed?.closeAndAwait()
+                    feed = null
+                    wake = null
+                    Log.d(Tag, "Lauf ${round + 1} fertig: " + when {
+                        result == null -> "Fehler"
+                        result.continueConversation -> "Home Assistant erwartet eine Antwort"
+                        else -> "Ende"
+                    })
+                    if (result == null || !result.continueConversation || !subscribed) return
+                    conversation = result.conversationId
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                Log.d(Tag, "Gespräch abgebrochen")
+                throw e
+            } finally {
+                busy = false
             }
         }
 

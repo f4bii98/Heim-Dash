@@ -187,7 +187,12 @@ class AssistantCoordinator(
             } finally {
                 output.end()
             }
-        }.also { job -> job.invokeOnCompletion { feed?.close() } })
+        }.also { job ->
+            job.invokeOnCompletion { cause ->
+                feed?.close()
+                if (cause != null) Log.d(TimingTag, "Externes Gespräch beendet: $cause")
+            }
+        })
         // Das sich öffnende Overlay startet dann keine eigene Aufnahme.
         fromWake = true
     }
