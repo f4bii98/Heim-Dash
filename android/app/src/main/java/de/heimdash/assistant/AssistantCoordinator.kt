@@ -44,6 +44,12 @@ import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Für [AssistantCoordinator.runExternal]: was die Blase zeigt, und der Startton vor erneutem Zuhören. */
+interface ExternalTurn {
+    fun show(state: AssistantState)
+    suspend fun startTone()
+}
+
 /** Was die Sprachblase gerade zeigt. */
 sealed interface AssistantState {
     data object Idle : AssistantState
@@ -158,6 +164,31 @@ class AssistantCoordinator(
     /** Wie oben mit dem Namen des Worts, etwa „Okay Nabu“ aus microWakeWord oder Home Assistant. */
     fun startFromWake(feed: WakeAudioFeed?, word: String) {
         begin(feed, word)
+        fromWake = true
+    }
+
+    /**
+     * Ein Gespräch, das jemand anderes führt, etwa Home Assistant, wenn das Tablet als Sprachsatellit läuft. Die
+     * Sprachblase zeigt nur an, was [block] meldet; Musik bleibt währenddessen leiser. Schließen der Blase oder ein
+     * neues Gespräch bricht [block] ab, wie bei einer eigenen Anfrage.
+     */
+    fun runExternal(feed: WakeAudioFeed?, block: suspend ExternalTurn.() -> Unit) {
+        cancel()
+        identity = null
+        val turn = object : ExternalTurn {
+            override fun show(state: AssistantState) { this@AssistantCoordinator.state = state }
+            override suspend fun startTone() = output.beginListening()
+        }
+        track(scope.launch {
+            try {
+                state = AssistantState.Listening()
+                output.beginQuietly()
+                turn.block()
+            } finally {
+                output.end()
+            }
+        }.also { job -> job.invokeOnCompletion { feed?.close() } })
+        // Das sich öffnende Overlay startet dann keine eigene Aufnahme.
         fromWake = true
     }
 

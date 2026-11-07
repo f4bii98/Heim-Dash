@@ -113,6 +113,9 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
     // 2. Starten ohne Berühren.
     WakeWordSettings(wake, micAllowed = mic, checks = checks)
 
+    // 2b. Sprachsatellit für Home Assistant, neben dem eigenen Assistenten.
+    SatelliteSettings(wakeOn = wake.settings.enabled, checks = checks)
+
     // 3. Zuhören: wer die Sprache in Text umwandelt, und ob ein Ton den Beginn anzeigt.
     RowSection(
         "Zuhören",

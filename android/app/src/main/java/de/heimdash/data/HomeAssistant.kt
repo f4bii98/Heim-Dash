@@ -394,6 +394,12 @@ object HomeAssistant : HomeRemote {
         }
     }
 
+    /** Ein Pfad aus Home Assistant („/api/tts_proxy/…“) als vollständige Adresse; volle Adressen bleiben, wie sie sind. */
+    fun absoluteUrl(path: String): String? {
+        if (path.startsWith("http://") || path.startsWith("https://")) return path
+        return credentials?.url?.toHttpUrlOrNull()?.resolve(path)?.toString()
+    }
+
     /** Gültiger Zugang; erneuert ihn bei Bedarf. Null, wenn die Anmeldung nicht mehr gilt. */
     private suspend fun freshCredentials(): HaCredentials? {
         val creds = credentials ?: return null

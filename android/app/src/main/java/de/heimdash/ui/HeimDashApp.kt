@@ -164,6 +164,10 @@ import de.heimdash.data.WeatherService
 import de.heimdash.ui.music.AssistantMusic
 import java.time.LocalDateTime
 import de.heimdash.assistant.wake.WakeWordEngine
+import de.heimdash.assistant.wake.MicroWakeWord
+import de.heimdash.assistant.wake.WakeEngine
+import de.heimdash.satellite.HaSatellite
+import de.heimdash.satellite.SatelliteHost
 import de.heimdash.identity.ConversationIdentity
 import de.heimdash.identity.FaceIdentity
 import de.heimdash.identity.Nearness
@@ -660,10 +664,37 @@ private fun HeimDashContent(homePresses: Int) {
     // Start ändert am laufenden Zuhören nichts.
     wake.onWake = { feed ->
         lastTouch = SystemClock.uptimeMillis()
-        assistant.startFromWake(feed, wake.lastPhrase)
+        if (HaSatellite.enabled) {
+            // Als Sprachsatellit führt Home Assistant das Gespräch; die Blase öffnet der Host unten.
+            HaSatellite.onWake(feed, wake.lastPhrase)
+        } else {
+            assistant.startFromWake(feed, wake.lastPhrase)
+            if (panelKind != TopPanel.Voice || panel.value < 0.999f) {
+                panelKind = TopPanel.Voice
+                panel.settle(1f)
+            }
+        }
+    }
+    // Sprachsatellit für Home Assistant (ESPHome-Protokoll): Gespräche und Durchsagen erscheinen in der Sprachblase.
+    LaunchedEffect(Unit) { HaSatellite.init(appContext, de.heimdash.BuildConfig.VERSION_NAME) }
+    HaSatellite.host = SatelliteHost { feed, block ->
+        lastTouch = SystemClock.uptimeMillis()
+        assistant.runExternal(feed, block)
         if (panelKind != TopPanel.Voice || panel.value < 0.999f) {
             panelKind = TopPanel.Voice
             panel.settle(1f)
+        }
+    }
+    LaunchedEffect(wake) {
+        HaSatellite.wakeWords = {
+            val s = wake.settings
+            if (s.engine == WakeEngine.Micro) MicroWakeWord.entries.map { it.satelliteId to it.label } to s.microWord.satelliteId
+            else listOf(s.word.name.lowercase() to s.label) to s.word.name.lowercase()
+        }
+        HaSatellite.onSelectWakeWord = { id ->
+            MicroWakeWord.entries.firstOrNull { it.satelliteId == id }?.let { word ->
+                scope.launch { if (wake.settings.microWord != word) wake.update(wake.settings.copy(engine = WakeEngine.Micro, microWord = word)) }
+            }
         }
     }
 
