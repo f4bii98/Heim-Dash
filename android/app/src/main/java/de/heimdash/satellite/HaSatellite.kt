@@ -243,6 +243,7 @@ object HaSatellite {
         private val input: InputStream = BufferedInputStream(socket.getInputStream())
         private val output: OutputStream = BufferedOutputStream(socket.getOutputStream())
         private val closed = AtomicBoolean(false)
+        private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "HeimDash-Satellit-Senden") }
         @Volatile var subscribed = false
         @Volatile private var run: Run? = null
         private val address = socket.inetAddress?.hostAddress
@@ -265,6 +266,7 @@ object HaSatellite {
         fun close() {
             if (!closed.compareAndSet(false, true)) return
             subscribed = false
+            writer.shutdown()
             runCatching { socket.close() }
             run?.accepted?.complete(false)
             run?.events?.close()
@@ -278,16 +280,23 @@ object HaSatellite {
             Log.i(Tag, "Verbindung zu $address geschlossen")
         }
 
+        /**
+         * Schreibt auf einem eigenen Thread, in Aufrufreihenfolge: Gesendet wird auch vom Hauptthread (Ende einer
+         * Durchsage), und Android verbietet dort Netzwerkzugriffe.
+         */
         private fun send(type: Int, payload: ByteArray) {
             if (closed.get()) return
-            try {
-                synchronized(output) {
-                    EspHomeFraming.write(output, type, payload)
-                    output.flush()
+            runCatching {
+                writer.execute {
+                    if (closed.get()) return@execute
+                    try {
+                        EspHomeFraming.write(output, type, payload)
+                        output.flush()
+                    } catch (e: Exception) {
+                        Log.w(Tag, "Senden fehlgeschlagen: $e")
+                        close()
+                    }
                 }
-            } catch (e: Exception) {
-                Log.w(Tag, "Senden fehlgeschlagen: ${e.message}")
-                close()
             }
         }
 
