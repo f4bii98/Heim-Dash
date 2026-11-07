@@ -452,6 +452,8 @@ private fun HeimDashContent(homePresses: Int) {
     val black = dimmed && DisplayRest.settings.isNight(restNow.toLocalTime())
 
     val launcherVisible by remember { derivedStateOf { launcher.value > 0.001f } }
+    // Ob das App-Raster gerade scrollt; nur in der Ebene des Startbildschirms gelesen, komponiert also nichts neu.
+    var gridScrolling by remember { mutableStateOf(false) }
     val onHomeScreen by remember { derivedStateOf { launcher.value > 0.999f && openApp == null } }
     val panelVisible by remember { derivedStateOf { panel.value > 0.001f } }
     // Steht die Antwort in der Sprachblase, gehören Berührungen außerhalb der Blase wieder der App darunter: lesen,
@@ -1179,8 +1181,11 @@ private fun HeimDashContent(homePresses: Int) {
                             // Als zwischengespeicherte Textur verschieben und überblenden statt jedes Frame neu zu zeichnen.
                             // Die Ebene bleibt auch in Ruhe bestehen: Sie bei jedem Anhalten ab- und beim nächsten Ziehen
                             // wieder aufzubauen, kostete jeweils einen schweren Frame, der als Nachruckeln auffiel.
-                            // Nur unter offenen Apps zeichnet der Startbildschirm direkt.
-                            compositingStrategy = if (openApp == null) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                            // Direkt zeichnet der Startbildschirm unter offenen Apps und solange das Raster scrollt: Dann
+                            // ändert sich ohnehin jedes Frame alles, und die Ebene kostete nur einen zusätzlichen
+                            // bildschirmgroßen Durchgang (erst hinein rendern, dann auf den Bildschirm), der das Scrollen
+                            // auf dem Tablet über 16 ms pro Frame hob. Nach dem Scrollen entsteht sie in Ruhe neu.
+                            compositingStrategy = if (openApp == null && !gridScrolling) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                         }
                         // Glas misst hier statt am Bildschirm: Das Einfahren verschiebt nur die fertige Ebene.
                         .glassFrame(launcherFrame)
@@ -1199,6 +1204,7 @@ private fun HeimDashContent(homePresses: Int) {
                                     home = home, onOpen = ::open, pull = launcherPull,
                                     nativeApps = nativeApps, widgets = widgets, onAddApps = { pickingApps = true },
                                     sharedScope = this@SharedTransitionLayout, animatedScope = this@AnimatedVisibility,
+                                    onScrolling = { gridScrolling = it },
                                     modifier = Modifier
                                         // Nur an oder aus, nie halb: Halbtransparenz kostete je Frame einen Zwischenpuffer.
                                         .graphicsLayer { alpha = if (appCovers || showGridShot) 0f else 1f }

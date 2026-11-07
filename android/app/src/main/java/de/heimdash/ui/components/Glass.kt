@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -149,9 +151,25 @@ fun Modifier.liquidRim(corner: Dp, width: Dp = 8.dp): Modifier {
         .drawWithCache {
             val key = RimKey(size, corner.toPx(), width.toPx(), origin.value, backdrop?.blurred)
             val image = rimCache?.takeIf { it.first == key }?.second ?: renderRim(key, backdrop).also { rimCache = key to it }
+            // Das Bild ist nur am Rand sichtbar: Innen bleibt es durchsichtig, kostete aber als Ganzes gezeichnet jedes Frame
+            // einen bildschirmgroßen Durchgang. Gezeichnet werden deshalb nur die vier Randbänder. Breit genug für den
+            // weichen Saum (bis ~3 × width nach innen) und die Rundung (ein Bogen reicht höchstens 0,3 × Radius in beide
+            // Richtungen hinein).
+            val band = (0.3f * key.corner + 4f * key.width).roundToInt() + 2
+            val iw = image.width
+            val ih = image.height
             onDrawWithContent {
                 drawContent()
-                drawImage(image)
+                if (band * 2 >= iw || band * 2 >= ih) {
+                    drawImage(image)
+                } else {
+                    fun part(x: Int, y: Int, w: Int, h: Int) =
+                        drawImage(image, IntOffset(x, y), IntSize(w, h), IntOffset(x, y), IntSize(w, h))
+                    part(0, 0, iw, band)
+                    part(0, ih - band, iw, band)
+                    part(0, band, band, ih - 2 * band)
+                    part(iw - band, band, band, ih - 2 * band)
+                }
             }
         }
 }
