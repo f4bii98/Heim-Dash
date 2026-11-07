@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -51,6 +52,14 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Paint
@@ -184,6 +193,7 @@ fun AppGrid(
     sharedScope: SharedTransitionScope,
     animatedScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
+    onScrolling: (Boolean) -> Unit = {},
 ) {
     val now by rememberNow()
     val playback = de.heimdash.ui.music.rememberDevicePlayback()
@@ -226,6 +236,14 @@ fun AppGrid(
             val inset = ((cellH - iconSize - labelH) / 2).coerceAtLeast(0.dp)
             val usedRows = (pages.size - 1) * rows + (pages.last().maxOfOrNull { it.y + it.span } ?: 0)
             val scroll = rememberScrollState()
+            // Meldet Anfang und Ende des Scrollens (samt Schwung und Zurückfedern) nach außen, ohne hier neu zu komponieren.
+            // Das Ende erst, wenn der Scrollbalken ausgeblendet ist (siehe ScrollBar): Bis dahin zeichnet sich ohnehin jedes Frame neu.
+            LaunchedEffect(scroll) {
+                snapshotFlow { scroll.isScrollInProgress }.collectLatest { scrolling ->
+                    if (!scrolling) delay(1_300)
+                    onScrolling(scrolling)
+                }
+            }
             // Während der Profilwahl tritt alles dahinter unscharf zurück. Erst im Layer gelesen: Die Animation
             // komponiert das Raster nicht neu, und geschlossen kostet sie keinen Blur.
             val fanBlur = animateDpAsState(if (choosingProfile) 28.dp else 0.dp, tween(320), label = "fanBlur")
@@ -237,7 +255,8 @@ fun AppGrid(
                         renderEffect = if (r > 0.5f) BlurEffect(r, r, TileMode.Clamp) else null
                         clip = true
                     }
-                    .softEdges(fadeStart = 10.dp, fadeEnd = padTop - 4.dp, bottom = padBottom, fill = panelFill)
+                    // Schmaler Saum dicht am Rand: Inhalt bleibt bis kurz davor scharf und läuft beim Scrollen trotzdem weich aus.
+                    .softEdges(fadeStart = 4.dp, fadeEnd = 22.dp, bottom = 16.dp, fill = panelFill)
                     .verticalScroll(scroll),
             ) {
                 // Begrüßung und Avatar gehören zur ersten Seite und scrollen mit nach oben weg.
@@ -300,9 +319,10 @@ fun AppGrid(
 /**
  * Blendet scrollenden Inhalt am Glasrand weich aus statt ihn hart abzuschneiden: oben zwischen [fadeStart]
  * und [fadeEnd], unten über [bottom]. In Ruhe ganz oben bleibt alles voll sichtbar.
- * Statt den ganzen Inhalt in einen eigenen Puffer zu zeichnen und zu maskieren, legt sich in den beiden
- * schmalen Randstreifen dasselbe Glas wie bei `glass()` darüber, zum Rand hin immer deckender. Das sieht
- * gleich aus und kostet nur zwei kleine Puffer. [fill] muss die Tönung des Glases darunter sein.
+ * In den beiden schmalen Randstreifen liegt dasselbe Glas wie bei `glass()` über dem Inhalt, zum Rand hin immer
+ * deckender. Jeder Streifen wird einmal fertig maskiert als kleines Bild gerendert und danach nur noch gezeichnet,
+ * bis sich Größe, Lage oder Hintergrund ändern: kein Zwischenpuffer pro Frame, der beim Scrollen jedes Mal den
+ * ganzen Bildschirm-Durchgang unterbrach. [fill] muss die Tönung des Glases darunter sein.
  */
 @Composable
 private fun Modifier.softEdges(fadeStart: Dp, fadeEnd: Dp, bottom: Dp, fill: Color): Modifier {
@@ -311,29 +331,36 @@ private fun Modifier.softEdges(fadeStart: Dp, fadeEnd: Dp, bottom: Dp, fill: Col
     val origin = remember { mutableStateOf(Offset.Zero) }
     return this
         .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.glassOrigin(frame) } else Modifier)
-        .drawWithContent {
-            drawContent()
+        .drawWithCache {
             val w = size.width
             val h = size.height
+            val o = origin.value
+            // Lesen, damit ein neuer Hintergrund die Streifen neu rendert.
+            backdrop?.blurred
             // Derselbe Glanz wie in glass(), über die ganze Höhe gespannt statt nur über den Streifen.
             val sheen = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f), Color.Transparent), startY = 0f, endY = h)
-            fun glassStrip(top: Float, bottom: Float, cover: Brush) {
-                if (bottom <= top) return
-                val canvas = drawContext.canvas
-                canvas.saveLayer(Rect(0f, top, w, bottom), Paint())
-                clipRect(0f, top, w, bottom) {
-                    if (backdrop != null) with(backdrop) { drawBlurredAt(origin.value.x, origin.value.y) }
-                    drawRect(fill)
-                    drawRect(sheen)
-                    drawRect(cover, blendMode = BlendMode.DstIn)
+            fun strip(top: Float, bottom: Float, cover: Brush): Pair<Float, ImageBitmap>? {
+                val y0 = top.toInt()
+                val stripH = (kotlin.math.ceil(bottom).toInt() - y0).coerceAtMost(h.toInt() - y0)
+                if (stripH <= 0 || w < 1f) return null
+                val image = ImageBitmap(w.toInt(), stripH)
+                CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(image), Size(w, stripH.toFloat())) {
+                    translate(top = -y0.toFloat()) {
+                        if (backdrop != null) with(backdrop) { drawBlurredAt(o.x, o.y) }
+                        drawRect(fill)
+                        drawRect(sheen)
+                        // Das Bild ist selbst die Ebene: DstIn maskiert hier ohne Zwischenpuffer.
+                        drawRect(cover, blendMode = BlendMode.DstIn)
+                    }
                 }
-                canvas.restore()
+                image.asAndroidBitmap().prepareToDraw()
+                return y0.toFloat() to image
             }
             val top0 = fadeStart.toPx().coerceIn(0f, h)
             val top1 = fadeEnd.toPx().coerceIn(top0, h)
             val bottom0 = (h - bottom.toPx()).coerceIn(top1, h)
             // Deckkraft des Glases = 1 − Sichtbarkeit des Inhalts im alten Verlauf.
-            if (top1 > 0f) glassStrip(
+            val upper = if (top1 > 0f) strip(
                 0f, top1,
                 Brush.verticalGradient(
                     0f to Color.Black,
@@ -342,8 +369,13 @@ private fun Modifier.softEdges(fadeStart: Dp, fadeEnd: Dp, bottom: Dp, fill: Col
                     1f to Color.Transparent,
                     startY = 0f, endY = top1,
                 ),
-            )
-            glassStrip(bottom0, h, Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = bottom0, endY = h))
+            ) else null
+            val lower = strip(bottom0, h, Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = bottom0, endY = h))
+            onDrawWithContent {
+                drawContent()
+                upper?.let { (y, img) -> drawImage(img, Offset(0f, y)) }
+                lower?.let { (y, img) -> drawImage(img, Offset(0f, y)) }
+            }
         }
 }
 
