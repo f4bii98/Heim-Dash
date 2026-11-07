@@ -1,10 +1,8 @@
 package de.heimdash.data.recipes
 
 import android.content.Context
-import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.Base64
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
@@ -15,22 +13,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-/** Wann HeimDash Symbolbilder erzeugt (kostet bei OpenAI etwa einen Cent pro Bild). */
-enum class ImageMode(val label: String) {
-    Off("Nie"),
-    Chosen("Für gewählte Rezepte"),
-    All("Auch für Ideen"),
-}
 
 /** Was es zu einem Gericht an Bildquellen gibt. */
 data class ImageRequest(
@@ -40,32 +30,26 @@ data class ImageRequest(
     val url: String? = null,
     /** Rezeptseite, deren `og:image` als Bild dienen kann. */
     val sourceUrl: String? = null,
-    val prompt: String? = null,
-    /** Darf ein Symbolbild erzeugt werden? */
-    val generate: Boolean = false,
 )
 
-/** Ein gefundenes Bild; [generated] heißt Symbolbild. */
-data class FoodImage(val bitmap: ImageBitmap, val file: String, val generated: Boolean)
+/** Ein gefundenes Bild und seine Datei im App-Speicher. */
+data class FoodImage(val bitmap: ImageBitmap, val file: String)
 
 /** Woher ein Bild kommen kann, in der Reihenfolge, in der [RecipeImages] sucht. */
-internal enum class ImageSource { Own, Bundled, Stored, Url, Page, Wiki, Generated }
+internal enum class ImageSource { Own, Stored, Url, Page, PhotoSearch }
 
 /**
- * Reihenfolge der Bildquellen für [request]. [bundled]: Die App bringt ein eigenes Bild mit (Beispielrezepte).
- * [lookupAllowed]: Die freien Quellen im Netz dürfen gerade gefragt werden. [canGenerate]: Ein Bildanbieter ist da
- * und die Wartezeit nach einem Fehler vorbei.
+ * Reihenfolge der Bildquellen für [request]. [lookupAllowed]: Das Netz darf gerade gefragt werden (nicht in der
+ * Wartezeit nach einem Fehlschlag). Ohne Treffer bleibt der Platzhalter; KI-Bilder gibt es nicht.
  */
-internal fun imagePlan(request: ImageRequest, bundled: Boolean, lookupAllowed: Boolean, canGenerate: Boolean): List<ImageSource> = buildList {
+internal fun imagePlan(request: ImageRequest, lookupAllowed: Boolean): List<ImageSource> = buildList {
     if (request.file != null) add(ImageSource.Own)
-    if (bundled) add(ImageSource.Bundled)
     add(ImageSource.Stored)
     if (lookupAllowed) {
         if (request.url != null) add(ImageSource.Url)
         if (request.sourceUrl != null) add(ImageSource.Page)
-        add(ImageSource.Wiki)
+        add(ImageSource.PhotoSearch)
     }
-    if (request.generate && canGenerate) add(ImageSource.Generated)
 }
 
 /**
@@ -88,85 +72,197 @@ internal class RetryGate(private val delays: List<Long>, private val now: () -> 
     }
 }
 
+/** Ein Treffer der Fotosuche, noch nicht geladen. */
+internal data class PhotoHit(val url: String, val width: Int, val height: Int, val title: String, val mime: String? = null)
+
+/** Eine Suchanfrage und die Wörter, von denen ein Treffer genug im Titel tragen muss. */
+internal data class PhotoQuery(val text: String, val words: List<String>)
+
 /**
- * Bilder für Rezepte, Reihenfolge siehe [imagePlan]: eigenes Foto, mitgeliefertes Bild, schon abgelegtes Bild, Bild aus
- * dem Netz, `og:image` der Quelle, Wikipedia, erzeugtes Symbolbild. Alles wird einmal heruntergeladen bzw. erzeugt und
- * als Datei abgelegt, Schlüssel ist der Titel; so bekommt das fertige Rezept dasselbe Bild wie seine Idee. Findet sich
- * nichts, wird es nach einer Wartezeit erneut versucht ([RetryGate]).
+ * Suchanfragen für ein echtes Foto des Gerichts, von genau zu grob: der ganze Titel, dann die Hauptwörter
+ * („Ofen-Lachs mit Zitronen-Kartoffeln“ → „Lachs Kartoffeln“), dann dieselben auf Englisch, weil die meisten
+ * Fotos englisch beschriftet sind („salmon potatoes“). Ein einzelnes Wort allein wird nie gesucht; das brächte
+ * zu „Lachs“ den lebenden Fisch.
+ */
+internal fun photoQueries(title: String): List<PhotoQuery> {
+    val clean = title.replace(Regex("[\"„“”'()]"), " ").replace(Regex("\\s+"), " ").trim()
+    if (clean.isEmpty()) return emptyList()
+    val parts = clean.split(Regex("\\s+(?:mit|und|an|auf|in|im|vom|von|nach|aus|dazu|&)\\s+", RegexOption.IGNORE_CASE))
+    val heads = parts.mapNotNull { part -> part.split(' ').lastOrNull()?.split('-')?.lastOrNull()?.takeIf { it.length >= 3 } }.distinct()
+    val out = LinkedHashMap<String, PhotoQuery>()
+    fun add(text: String) {
+        val words = significantWords(text)
+        if (words.isNotEmpty()) out.putIfAbsent(text.lowercase(), PhotoQuery(text, words))
+    }
+    add(clean)
+    if (heads.size >= 2) add(heads.joinToString(" "))
+    val english = heads.map { FoodWords[it.lowercase()] }
+    if (english.size >= 2 && english.all { it != null }) add(english.joinToString(" "))
+    // Gerichte mit nur einem Hauptwort („Gulasch“, „Rotes Gemüse-Curry“): ganzer Titel ohne Bindestriche, bzw. Englisch.
+    if (heads.size == 1) {
+        add(clean.replace('-', ' '))
+        val words = clean.replace('-', ' ').split(' ').mapNotNull { FoodWords[it.lowercase()] }
+        if (words.size >= 2) add(words.joinToString(" "))
+    }
+    return out.values.toList()
+}
+
+/** Wörter, die etwas über das Gericht sagen (ohne Bindewörter und sehr kurze Wörter), klein geschrieben. */
+internal fun significantWords(text: String): List<String> =
+    text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 && it !in StopWords }.distinct()
+
+/**
+ * Passt ein Treffer? Bild als JPEG/PNG/WebP, kürzere Seite mindestens 400 px, Seitenverhältnis zwischen 0,6 und 2,
+ * und der Titel trägt die Wörter der Anfrage: bei bis zu zwei Wörtern alle, sonst mindestens zwei Drittel.
+ * Wörter werden am Anfang verglichen, damit „potatoes“ zu „potato“ und „Kartoffeln“ zu „Kartoffelkruste“ passt.
+ */
+internal fun photoFits(hit: PhotoHit, query: PhotoQuery): Boolean {
+    if (!hit.url.startsWith("https://")) return false
+    if (hit.mime != null && hit.mime !in setOf("image/jpeg", "image/png", "image/webp")) return false
+    if (minOf(hit.width, hit.height) < 400) return false
+    val ratio = hit.width.toFloat() / hit.height
+    if (ratio < 0.6f || ratio > 2f) return false
+    val title = hit.title.lowercase()
+    val found = query.words.count { w -> title.contains(w.take(maxOf(4, w.length - 2))) }
+    val needed = if (query.words.size <= 2) query.words.size else (query.words.size * 2 + 2) / 3
+    return found >= needed
+}
+
+private val StopWords = setOf("mit", "und", "der", "die", "das", "dem", "den", "vom", "von", "nach", "aus", "auf", "dazu", "art", "with", "and", "the")
+
+/** Häufige Wörter aus Gerichtstiteln auf Englisch, für die Fotosuche. Nur Hauptwörter, die allein ein Gericht tragen. */
+internal val FoodWords = mapOf(
+    "lachs" to "salmon", "forelle" to "trout", "fisch" to "fish", "kabeljau" to "cod", "thunfisch" to "tuna", "garnelen" to "shrimp",
+    "hähnchen" to "chicken", "huhn" to "chicken", "hühnchen" to "chicken", "pute" to "turkey", "rind" to "beef", "schwein" to "pork",
+    "steak" to "steak", "hackfleisch" to "minced meat", "frikadellen" to "meatballs", "bratwurst" to "bratwurst", "schnitzel" to "schnitzel",
+    "kartoffeln" to "potatoes", "kartoffel" to "potato", "bratkartoffeln" to "fried potatoes", "pommes" to "fries", "püree" to "mashed potatoes",
+    "reis" to "rice", "nudeln" to "pasta", "pasta" to "pasta", "spaghetti" to "spaghetti", "spätzle" to "spaetzle", "knödel" to "dumplings",
+    "brot" to "bread", "salat" to "salad", "suppe" to "soup", "eintopf" to "stew", "curry" to "curry", "gemüse" to "vegetable",
+    "auflauf" to "casserole", "gratin" to "gratin", "pfanne" to "stir fry", "bowl" to "bowl", "risotto" to "risotto", "lasagne" to "lasagna",
+    "pizza" to "pizza", "quiche" to "quiche", "omelett" to "omelette", "pfannkuchen" to "pancakes", "linsen" to "lentils", "bohnen" to "beans",
+    "kichererbsen" to "chickpeas", "tofu" to "tofu", "spinat" to "spinach", "brokkoli" to "broccoli", "blumenkohl" to "cauliflower",
+    "kürbis" to "pumpkin", "pilze" to "mushrooms", "champignons" to "mushrooms", "tomaten" to "tomatoes", "zucchini" to "zucchini",
+    "paprika" to "bell pepper", "süßkartoffel" to "sweet potato", "süßkartoffeln" to "sweet potatoes", "spargel" to "asparagus",
+    "käse" to "cheese", "sauce" to "sauce", "soße" to "sauce", "kuchen" to "cake", "rotes" to "red", "grünes" to "green", "gelbes" to "yellow",
+)
+
+/**
+ * Bilder für Rezepte, Reihenfolge siehe [imagePlan]: eigenes Foto, schon abgelegtes Bild, Bild-URL, `og:image` der
+ * Quelle, Fotosuche im Netz (Wikimedia Commons, Openverse, Wikipedia-Artikelbild; alle ohne Schlüssel), sonst
+ * Platzhalter. Jedes Bild wird einmal geladen und als Datei abgelegt, Schlüssel ist der Titel; so bekommt das fertige
+ * Rezept dasselbe Bild wie seine Idee. Findet sich nichts, wird es nach einer Wartezeit erneut versucht ([RetryGate]).
  */
 object RecipeImages {
     private lateinit var dir: File
-    private var assets: AssetManager? = null
-    private var openAiKey: () -> String? = { null }
     /**
-     * Bild- und Seiten-URLs stammen von der KI oder aus Webseiten. Deshalb nur öffentliche Adressen, damit nichts
-     * ins Heimnetz geht (Home Assistant, Router). Die DNS-Prüfung greift bei Namen; IP-Adressen in der URL löst OkHttp
-     * aber ohne DNS auf. Darum prüft der Netzwerk-Interceptor zusätzlich die tatsächliche Gegenstelle jeder Verbindung,
-     * auch nach Weiterleitungen. Ohne Proxy, damit diese Gegenstelle wirklich der Zielserver ist.
+     * Bild- und Seiten-URLs stammen von der KI, aus Webseiten oder Suchtreffern. Deshalb nur öffentliche Adressen,
+     * damit nichts ins Heimnetz geht (Home Assistant, Router). Die DNS-Prüfung greift bei Namen; IP-Adressen in der URL
+     * löst OkHttp aber ohne DNS auf. Darum prüft der Netzwerk-Interceptor zusätzlich die tatsächliche Gegenstelle jeder
+     * Verbindung, auch nach Weiterleitungen. Ohne Proxy, damit diese Gegenstelle wirklich der Zielserver ist.
      */
     private val client = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS)
         .dns(PublicOnlyDns).proxy(java.net.Proxy.NO_PROXY).followSslRedirects(false)
         .addNetworkInterceptor(PublicOnlyDns.Guard).build()
-    private val imageClient = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build()
     private val memory = object : LruCache<String, ImageBitmap>(48 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.asAndroidBitmap().byteCount
     }
-    /** Pro Titel nur ein Ladevorgang zur Zeit; sonst erzeugen Karte und Vergleich dasselbe Bild doppelt. */
+    /** Pro Titel nur ein Ladevorgang zur Zeit; sonst suchen Karte und Vergleich dasselbe Bild doppelt. */
     private val locks = HashMap<String, Mutex>()
-    /** Freie Quellen ohne Treffer: nicht bei jedem Neuzeichnen erneut im Netz suchen, aber später wieder. */
+    /** Ohne Treffer oder bei Fehlern nicht bei jedem Neuzeichnen erneut im Netz suchen, aber später wieder. */
     private val lookups = RetryGate(listOf(10 * MINUTE, 60 * MINUTE, 6 * 60 * MINUTE))
-    /** Fehlgeschlagenes Erzeugen (Netz, Kontingent, abgelehnt): nach einer Wartezeit erneut, nicht für immer gesperrt. */
-    private val generation = RetryGate(listOf(5 * MINUTE, 30 * MINUTE, 2 * 60 * MINUTE, 12 * 60 * MINUTE))
 
-    fun init(context: Context, openAiKey: () -> String?) {
+    fun init(context: Context) {
         dir = File(context.filesDir, "recipe-images").apply { mkdirs() }
-        assets = context.assets
-        this.openAiKey = openAiKey
     }
 
     fun file(name: String): File = File(dir, name)
 
     fun cached(request: ImageRequest): ImageBitmap? =
-        (request.file ?: bundled(request.title) ?: keyFile(request.title).takeIf { File(dir, it).exists() })?.let { memory.get(it) }
-
-    /** Mitgeliefertes Bild zum Titel als Dateiname mit [AssetPrefix], sonst `null`. */
-    private fun bundled(title: String): String? = bundledImages[titleKey(title)]?.let { AssetPrefix + it }
-    private val bundledImages by lazy { SampleRecipes.images.mapKeys { titleKey(it.key) } }
-
-    /** Gibt es gerade einen Bildanbieter? Ohne Schlüssel gilt das nicht als Fehler; mit Schlüssel geht es sofort los. */
-    private fun canGenerate(): Boolean = !openAiKey().isNullOrBlank()
+        (request.file ?: keyFile(request.title).takeIf { File(dir, it).exists() })?.let { memory.get(it) }
 
     suspend fun load(request: ImageRequest): FoodImage? {
         if (!::dir.isInitialized) return null
-        request.file?.let { name -> decodeFile(name)?.let { return FoodImage(it, name, false) } }
-        bundled(request.title)?.let { name -> decodeFile(name)?.let { return FoodImage(it, name, false) } }
+        request.file?.let { name -> decodeFile(name)?.let { return FoodImage(it, name) } }
         val key = titleKey(request.title)
         val lock = synchronized(locks) { locks.getOrPut(key) { Mutex() } }
         return lock.withLock {
             val name = keyFile(request.title)
-            val generatedMark = File(dir, "$name.generated")
-            decodeFile(name)?.let { return@withLock FoodImage(it, name, generatedMark.exists()) }
-            val plan = imagePlan(request, bundled = false, lookupAllowed = lookups.allowed(key), canGenerate = canGenerate() && generation.allowed(key))
-            var bytes: ByteArray? = null
-            if (ImageSource.Wiki in plan) {
-                bytes = request.url?.let { download(it) }
-                    ?: request.sourceUrl?.let { pageImage(it) }?.let { download(it) }
-                    ?: wikiImage(request.title)?.let { download(it) }
-                if (bytes == null) lookups.failed(key) else lookups.succeeded(key)
-            }
-            var generated = false
-            if (bytes == null && ImageSource.Generated in plan) {
-                bytes = generate(request)
-                if (bytes == null) generation.failed(key) else generation.succeeded(key)
-                generated = bytes != null
-            }
-            val bitmap = bytes?.let { store(it, name) } ?: return@withLock null
-            if (generated) generatedMark.writeText("1")
-            FoodImage(bitmap, name, generated)
+            dropGenerated(name)
+            decodeFile(name)?.let { return@withLock FoodImage(it, name) }
+            val plan = imagePlan(request, lookupAllowed = lookups.allowed(key))
+            if (ImageSource.PhotoSearch !in plan) return@withLock null
+            val bytes = request.url?.let { download(it) }
+                ?: request.sourceUrl?.let { pageImage(it) }?.let { download(it) }
+                ?: webPhoto(request.title)
+            val bitmap = bytes?.let { store(it, name) }
+            if (bitmap == null) lookups.failed(key) else lookups.succeeded(key)
+            bitmap?.let { FoodImage(it, name) }
         }
     }
 
-    /** Eigenes Foto ablegen; liefert den Dateinamen. */
+    /** Früher erzeugte KI-Symbolbilder verwerfen, damit stattdessen ein echtes Foto gesucht wird. */
+    private suspend fun dropGenerated(name: String) = withContext(Dispatchers.IO) {
+        val mark = File(dir, "$name.generated")
+        if (mark.exists()) {
+            File(dir, name).delete()
+            mark.delete()
+            memory.remove(name)
+        }
+    }
+
+    /**
+     * Echtes Foto des fertigen Gerichts aus dem Netz: pro Anfrage aus [photoQueries] erst Wikimedia Commons, dann
+     * Openverse; zuletzt das Wikipedia-Artikelbild. Der erste Treffer, der [photoFits] erfüllt und sich als Bild mit
+     * mindestens 400 px laden lässt, gewinnt.
+     */
+    private suspend fun webPhoto(title: String): ByteArray? {
+        for (query in photoQueries(title)) {
+            for (search in listOf(::commonsSearch, ::openverseSearch)) {
+                val hits = search(query.text).filter { photoFits(it, query) }
+                for (hit in hits.take(3)) download(hit.url, minSide = 400)?.let { return it }
+            }
+        }
+        return wikiImage(title)?.let { download(it, minSide = 400) }
+    }
+
+    /** Dateisuche auf Wikimedia Commons (nur Rasterbilder), mit Vorschaubild in 1024 px Breite. */
+    private suspend fun commonsSearch(query: String): List<PhotoHit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val q = java.net.URLEncoder.encode("$query filetype:bitmap", "UTF-8")
+            val url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6" +
+                "&gsrsearch=$q&gsrlimit=8&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=1024"
+            val json = getJson(url)
+            val pages = json.optJSONObject("query")?.optJSONArray("pages") ?: return@runCatching emptyList()
+            (0 until pages.length()).mapNotNull { pages.optJSONObject(it) }.sortedBy { it.optInt("index") }.mapNotNull { page ->
+                val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: return@mapNotNull null
+                PhotoHit(
+                    url = info.optString("thumburl").ifEmpty { info.optString("url") },
+                    width = info.optInt("width"), height = info.optInt("height"),
+                    title = page.optString("title").removePrefix("File:").substringBeforeLast('.'),
+                    mime = info.optString("mime").ifEmpty { null },
+                )
+            }
+        }.onFailure { Log.w(Tag, "Commons-Suche „$query“: ${it.message}") }.getOrDefault(emptyList())
+    }
+
+    /** Bildsuche bei Openverse (offene Fotos u. a. von Flickr), ohne Schlüssel. */
+    private suspend fun openverseSearch(query: String): List<PhotoHit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val q = java.net.URLEncoder.encode(query, "UTF-8")
+            val json = getJson("https://api.openverse.org/v1/images/?q=$q&page_size=8&category=photograph&mature=false")
+            val results = json.optJSONArray("results") ?: return@runCatching emptyList()
+            (0 until results.length()).mapNotNull { results.optJSONObject(it) }.map { r ->
+                PhotoHit(r.optString("url"), r.optInt("width"), r.optInt("height"), r.optString("title"))
+            }
+        }.onFailure { Log.w(Tag, "Openverse-Suche „$query“: ${it.message}") }.getOrDefault(emptyList())
+    }
+
+    private fun getJson(url: String): JSONObject =
+        client.newCall(Request.Builder().url(url).header("User-Agent", WikiAgent).build()).execute().use { r ->
+            check(r.isSuccessful) { "HTTP ${r.code}" }
+            JSONObject(String(r.body.byteStream().upTo(512 * 1024)))
+        }
+
     suspend fun savePhoto(bitmap: Bitmap, title: String): String? = withContext(Dispatchers.IO) {
         val name = "photo-${sha(title + System.currentTimeMillis())}.jpg"
         runCatching {
@@ -182,11 +278,7 @@ object RecipeImages {
     private suspend fun decodeFile(name: String): ImageBitmap? {
         memory.get(name)?.let { return it }
         return withContext(Dispatchers.IO) {
-            val bytes = if (name.startsWith(AssetPrefix)) {
-                runCatching { assets?.open(name.removePrefix(AssetPrefix))?.use { it.readBytes() } }.getOrNull()
-            } else {
-                File(dir, name).takeIf { it.exists() }?.let { runCatching { it.readBytes() }.getOrNull() }
-            } ?: return@withContext null
+            val bytes = File(dir, name).takeIf { it.exists() }?.let { runCatching { it.readBytes() }.getOrNull() } ?: return@withContext null
             runCatching { decode(bytes, 1100) }.getOrNull()?.also { memory.put(name, it) }
         }
     }
@@ -216,15 +308,20 @@ object RecipeImages {
         return Bitmap.createScaledBitmap(bitmap, (bitmap.width * f).toInt(), (bitmap.height * f).toInt(), true)
     }
 
-    private suspend fun download(url: String): ByteArray? = withContext(Dispatchers.IO) {
+    /** Lädt ein Bild; `null`, wenn es keins ist oder die kürzere Seite unter [minSide] Pixeln liegt. */
+    private suspend fun download(url: String, minSide: Int = 0): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {
             require(url.startsWith("https://"))
-            client.newCall(Request.Builder().url(url).header("User-Agent", UserAgent).build()).execute().use { r ->
+            val bytes = client.newCall(Request.Builder().url(url).header("User-Agent", if ("wiki" in url) WikiAgent else UserAgent).build()).execute().use { r ->
                 check(r.isSuccessful)
                 val type = r.header("Content-Type").orEmpty()
                 check(type.isEmpty() || type.startsWith("image/"))
                 r.body.byteStream().bounded(6 * 1024 * 1024)
             }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            check(bounds.outWidth > 0 && minOf(bounds.outWidth, bounds.outHeight) >= minSide) { "kein passendes Bild" }
+            bytes
         }.getOrNull()
     }
 
@@ -242,7 +339,7 @@ object RecipeImages {
     }
 
     /**
-     * Bild aus dem Wikipedia-Artikel zum Gericht, kostenlos und echt. Nur wenn der Artikel wirklich das Gericht ist
+     * Bild aus dem Wikipedia-Artikel zum Gericht, kostenlos und echt; letzter Versuch der Fotosuche. Nur wenn der Artikel wirklich das Gericht ist
      * ([wikiMatches]); sonst käme zu „Ofen-Lachs mit Kartoffeln“ ein Foto von einem lebenden Lachs.
      */
     private suspend fun wikiImage(title: String): String? = withContext(Dispatchers.IO) {
@@ -263,35 +360,12 @@ object RecipeImages {
         }.getOrNull()
     }
 
-    /** Erzeugt ein Symbolbild über die OpenAI-Bild-API; `null` ohne Schlüssel oder bei Fehlern (die ins Log gehen). */
-    private suspend fun generate(request: ImageRequest): ByteArray? = withContext(Dispatchers.IO) {
-        val key = openAiKey()?.takeIf { it.isNotBlank() } ?: return@withContext null
-        val prompt = "Appetizing food photograph of the dish \"${request.title}\"" +
-            (request.prompt?.let { ": $it" } ?: "") +
-            ". Served on a plate, soft natural window light, shallow depth of field, home kitchen table, no text, no people."
-        runCatching {
-            val body = JSONObject().put("model", "gpt-image-1").put("prompt", prompt).put("size", "1024x1024").put("quality", "low").put("n", 1)
-            imageClient.newCall(
-                Request.Builder().url("https://api.openai.com/v1/images/generations").header("Authorization", "Bearer $key")
-                    .post(body.toString().toRequestBody("application/json".toMediaType())).build(),
-            ).execute().use { r ->
-                val text = r.body.string()
-                // Fehlermeldung von OpenAI (z. B. Organisation nicht verifiziert, Kontingent aufgebraucht) fürs Log.
-                check(r.isSuccessful) { "HTTP ${r.code}: ${runCatching { JSONObject(text).getJSONObject("error").optString("message") }.getOrDefault(text.take(200))}" }
-                val data = JSONObject(text).getJSONArray("data").getJSONObject(0)
-                Base64.decode(data.getString("b64_json"), Base64.DEFAULT)
-            }
-        }.onFailure { Log.w(Tag, "Symbolbild für „${request.title}“ fehlgeschlagen: ${it.message}") }.getOrNull()
-    }
-
     private fun sha(text: String): String = MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).take(10).joinToString("") { "%02x".format(it) }
 
-    /** Dateinamen mit diesem Präfix liegen in den App-Assets, nicht im App-Speicher. */
-    private const val AssetPrefix = "asset:"
     private const val MINUTE = 60_000L
     private const val Tag = "RecipeImages"
     private const val UserAgent = "Mozilla/5.0 (Linux; Android 15; Tablet) HeimDash"
-    /** Wikimedia möchte erkennbare Programme statt Browser-Kennungen. */
+    /** Wikimedia und Openverse möchten erkennbare Programme statt Browser-Kennungen. */
     private const val WikiAgent = "HeimDash/1.0 (Android-Tablet-App; https://github.com/f4bii98/Home-Dash)"
 }
 

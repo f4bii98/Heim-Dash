@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.data.recipes.FoodCategory
-import de.heimdash.data.recipes.ImageMode
 import de.heimdash.data.recipes.ImageRequest
 import de.heimdash.data.recipes.Pantry
 import de.heimdash.data.recipes.PantryItem
@@ -79,7 +78,7 @@ fun FinishPage() {
         Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 96.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             Column(Modifier.weight(0.45f)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(28.dp))) {
-                    FoodPicture(ImageRequest(recipe.title, photo ?: recipe.imageFile, recipe.imageUrl, recipe.source.url, generate = false), Modifier.fillMaxSize())
+                    FoodPicture(ImageRequest(recipe.title, photo ?: recipe.imageFile, recipe.imageUrl, recipe.source.url), Modifier.fillMaxSize())
                     PillButton(if (photo == null) "Foto vom Essen" else "Neues Foto", Modifier.align(Alignment.BottomEnd).padding(14.dp), icon = R.drawable.ic_photo_camera) { camera = true }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -284,12 +283,6 @@ fun RecipeSettings(onClose: () -> Unit) {
             Text("Standardportionen", fontSize = 18.sp, color = SoftWhite)
             Spacer(Modifier.height(8.dp))
             ServingsStepper(hub.prefs.servings, { hub.updatePrefs(hub.prefs.copy(servings = it)); hub.shownServings = it })
-            Spacer(Modifier.height(20.dp))
-            Text("Symbolbilder erzeugen (OpenAI, ca. 1 Cent pro Bild)", fontSize = 18.sp, color = SoftWhite)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ImageMode.entries.forEach { m -> SelectionChip(m.label, hub.prefs.imageMode == m) { hub.updatePrefs(hub.prefs.copy(imageMode = m)) } }
-            }
             Spacer(Modifier.height(20.dp))
             Text("Vorlieben und Abneigungen für HeimDash", fontSize = 18.sp, color = SoftWhite)
             Spacer(Modifier.height(8.dp))

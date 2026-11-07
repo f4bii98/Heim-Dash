@@ -81,14 +81,4 @@ object SampleRecipes {
     )
 
     val all = listOf(salmon, aglio, curry).map { it.copy(saved = true) }
-
-    /**
-     * Mitgelieferte Bilder (Titel → Pfad in `assets/`), eigene Illustrationen ohne fremde Rechte; Herkunft in
-     * `docs/RECIPES.md`. Über den Titel, damit auch schon gespeicherte Beispielrezepte sie bekommen.
-     */
-    val images = mapOf(
-        salmon.title to "recipes/sample_lachs.webp",
-        aglio.title to "recipes/sample_aglio.webp",
-        curry.title to "recipes/sample_curry.webp",
-    )
 }

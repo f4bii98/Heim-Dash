@@ -127,7 +127,7 @@ Bilder sind fürs Aussuchen das Wichtigste, aber die KI kann sie nicht einfach m
 
 1. **Eigenes Foto** aus dem Kochmodus, wenn vorhanden
 2. **Bild der Quelle** bei Rezepten aus dem Netz (`og:image` der Seite). Die App lädt es selbst und speichert es zwischen
-3. **Generiertes Bild** für erfundene Rezepte, z. B. über die OpenAI-Bild-API. Wird einmal erzeugt, gespeichert und als „Symbolbild“ markiert. Kostet ein paar Cent pro Bild und ist abschaltbar
+3. **Fotosuche im Netz** nach einem echten Foto des fertigen Gerichts (seit 07.11.2026, siehe 10c). KI-Bilder gibt es nicht
 4. **Platzhalter** im App-Design (Farbverlauf und Symbol der Küche) als Rückfall, wie `ArtworkPlaceholder` in der Musik-App
 
 ## 7. Datenmodell
@@ -235,7 +235,7 @@ Alle fünf Schritte sind gebaut, Unit-Tests grün, im Emulator angesehen. Mit ec
 | Datenmodell, Zeitplanung, Kochablauf, Vorrat | `data/recipes/` (`Recipe`, `CookingPlanner`, `CookingSession`, `Pantry`, `RecipeHub`) |
 | Sprachbefehle im Kochmodus (lokal) | `data/recipes/CookingVoice.kt`, `CookingReplies.kt`, Haken `local` im `AssistantCoordinator` |
 | KI-Werkzeuge | `assistant/ai/RecipeTools.kt`: `recipe_ideas`, `recipe_compare`, `recipe_show`, `recipe_save`, `cooking`, `pantry`; Einkaufsliste: `assistant/ai/ShoppingTools.kt` (`shopping_list`) |
-| Bilder | `data/recipes/RecipeImages.kt` (Foto → mitgeliefert → Netzbild → `og:image` → Wikipedia → `gpt-image-1` → Platzhalter), Beispielbilder in `assets/recipes/` |
+| Bilder | `data/recipes/RecipeImages.kt` (Foto → Bild-URL → `og:image` → Fotosuche: Commons, Openverse, Wikipedia → Platzhalter) |
 | Fotos lesen (Kassenbon, Kochbuch) | `data/recipes/VisionReader.kt` (OpenAI, sonst Anthropic) |
 | Oberfläche | `ui/recipes/` |
 
@@ -256,12 +256,13 @@ Nach dem ersten Ausprobieren:
 - **Favoriten und Verlauf:** Herz auf Kacheln und Detailseite; „Meine Rezepte“ hat „Alle · Favoriten · Gekocht“. Jeder Abschluss schreibt einen `CookLog` (Datum, Portionen, Bewertung, Foto; bei nicht gespeicherten Rezepten eine Kopie zum Wiederöffnen).
 - **Timer oben links:** neben dem Zifferblatt Symbol (Ofen, Topf, Pfanne, Kühlen, Ruhen; aus dem Rezeptschritt oder dem Namen) und Name samt Endzeit.
 
-## 10c. Bilder zuverlässiger (06.11.2026)
+## 10c. Bilder: echte Fotos statt KI-Bilder (06./07.11.2026)
 
-- **Warum Beispielrezepte nur den Platzhalter zeigten:** Symbolbilder erzeugt nur OpenAI (`gpt-image-1`). Ohne OpenAI-Schlüssel (etwa wenn die KI über Claude läuft) gibt es keinen Bildanbieter, und ein Fehler der Bild-API (z. B. nicht verifizierte Organisation, Kontingent) wurde still verschluckt. Wikipedia passt für Lachs und Curry nicht (`wikiMatches`), also blieb der Platzhalter.
-- **Jetzt:** Fehler beim Erzeugen gehen ins Log (`RecipeImages`, mit HTTP-Code und Meldung). Nach einem Fehlschlag sperrt eine wachsende Wartezeit (5 min, 30 min, 2 h, dann 12 h) statt bei jedem Neuzeichnen erneut anzufragen, aber nie für immer (`RetryGate`). Fehlender Schlüssel zählt nicht als Fehler: Sobald einer hinterlegt ist, bekommt jedes gespeicherte Rezept ohne Bild beim nächsten Anzeigen ein Symbolbild. Die freien Quellen (Bild-URL, `og:image`, Wikipedia) werden ohne Treffer nach 10 min, 1 h, dann alle 6 h erneut gefragt.
-- **Mitgelieferte Bilder:** Die drei Beispielrezepte haben eigene Bilder in `android/app/src/main/assets/recipes/` (WebP, 1024 × 768, je etwa 55 KB). Sie kommen direkt nach dem eigenen Foto, sind also ohne Netz und Schlüssel sofort da und ersetzen auch das Wikipedia-Foto bei Aglio e Olio. Zuordnung über den Titel (`SampleRecipes.images`), damit schon gespeicherte Beispielrezepte sie ebenfalls bekommen.
-- **Herkunft der Beispielbilder:** eigene Illustrationen, von Claude als SVG gezeichnet (`scripts/make_sample_recipe_images.py`), mit Chrome headless gerendert und mit Pillow nach WebP gewandelt. Kein Foto, keine KI-Bilddienste, keine fremden Vorlagen; frei nutzbar wie der übrige Code des Projekts, also auch für Screenshots im README.
+- **Warum die Beispielrezepte nur den Platzhalter zeigten:** Außer Bild-URL und `og:image` (fehlen bei eigenen Rezepten) gab es nur das Wikipedia-Artikelbild, das für Lachs und Curry absichtlich nicht greift (`wikiMatches`), und das KI-Symbolbild. Das brauchte einen OpenAI-Schlüssel, und Fehler der Bild-API wurden still verschluckt.
+- **Neue Kette:** eigenes Foto → schon geladenes Bild → Bild-URL → `og:image` der Quelle → Fotosuche → Platzhalter. Für alle Rezepte gleich, auch die Beispielrezepte. Keine KI-Bilder und keine mitgelieferten Bilder mehr; die Einstellung „Symbolbilder erzeugen“ und `image_prompt` sind entfernt. Früher erzeugte Symbolbilder auf dem Gerät werden beim nächsten Anzeigen verworfen und durch ein Foto ersetzt.
+- **Fotosuche** (`photoQueries`, `photoFits`): Anfragen von genau zu grob, z. B. „Ofen-Lachs mit Zitronen-Kartoffeln“ → „Lachs Kartoffeln“ → „salmon potatoes“ (kleines Wörterbuch `FoodWords`). Ein einzelnes Wort wie „Lachs“ wird nie gesucht. Pro Anfrage erst Wikimedia Commons (Dateisuche, Rasterbilder), dann Openverse (offene Fotos u. a. von Flickr), zuletzt das Wikipedia-Artikelbild. Alle drei ohne API-Schlüssel. Ein Treffer zählt nur, wenn sein Titel die Suchwörter trägt (bis zwei Wörter alle, sonst zwei Drittel), er JPEG/PNG/WebP ist, die kürzere Seite mindestens 400 px misst (nach dem Laden erneut geprüft) und das Seitenverhältnis zwischen 0,6 und 2 liegt. Es gelten weiter `PublicOnlyDns` und die Timeouts; das Bild wird einmal geladen und unter dem Titel abgelegt.
+- **Wiederholung:** Ohne Treffer oder bei Fehlern wird nach 10 min, 1 h, dann alle 6 h erneut gesucht (`RetryGate`), nie für immer gesperrt. Suchfehler gehen ins Log (`RecipeImages`).
+- **Ergebnis mit den Beispieltiteln** (lokal nachgestellt am 07.11.2026): Aglio e Olio → Commons „Spaghetti aglio e olio KB“; Ofen-Lachs → Commons „Graved Lachs Kartoffeln Senfsosse“ (Lachs mit Kartoffeln, aber gebeizt statt aus dem Ofen); Gemüse-Curry → Commons „Basmati-Reis mit einem Mango-Curry“.
 
 ## 11. Offene Entscheidungen
 

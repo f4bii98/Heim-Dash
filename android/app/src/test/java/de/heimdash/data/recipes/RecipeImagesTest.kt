@@ -1,43 +1,66 @@
 package de.heimdash.data.recipes
 
-import de.heimdash.data.recipes.ImageSource.Bundled
-import de.heimdash.data.recipes.ImageSource.Generated
 import de.heimdash.data.recipes.ImageSource.Own
 import de.heimdash.data.recipes.ImageSource.Page
+import de.heimdash.data.recipes.ImageSource.PhotoSearch
 import de.heimdash.data.recipes.ImageSource.Stored
 import de.heimdash.data.recipes.ImageSource.Url
-import de.heimdash.data.recipes.ImageSource.Wiki
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecipeImagesTest {
-    private val full = ImageRequest("Gericht", file = "photo.jpg", url = "https://a/b.jpg", sourceUrl = "https://a/rezept", generate = true)
-
     @Test fun planFollowsTheDocumentedOrder() {
-        assertEquals(listOf(Own, Bundled, Stored, Url, Page, Wiki, Generated), imagePlan(full, bundled = true, lookupAllowed = true, canGenerate = true))
+        val full = ImageRequest("Gericht", file = "photo.jpg", url = "https://a/b.jpg", sourceUrl = "https://a/rezept")
+        assertEquals(listOf(Own, Stored, Url, Page, PhotoSearch), imagePlan(full, lookupAllowed = true))
     }
 
-    @Test fun savedRecipeWithoutAnythingStillGetsWikiAndSymbol() {
-        val saved = ImageRequest("Rotes Gemüse-Curry mit Reis", generate = true)
-        assertEquals(listOf(Stored, Wiki, Generated), imagePlan(saved, bundled = false, lookupAllowed = true, canGenerate = true))
+    @Test fun savedRecipeWithoutAnythingSearchesForAPhoto() {
+        assertEquals(listOf(Stored, PhotoSearch), imagePlan(ImageRequest("Rotes Gemüse-Curry mit Reis"), lookupAllowed = true))
     }
 
-    @Test fun bundledImageComesBeforeStoredAndWiki() {
-        val plan = imagePlan(ImageRequest("Spaghetti Aglio e Olio", generate = true), bundled = true, lookupAllowed = true, canGenerate = true)
-        assertEquals(Bundled, plan.first())
-        assertTrue(plan.indexOf(Bundled) < plan.indexOf(Wiki))
+    @Test fun duringTheWaitOnlyLocalSources() {
+        assertEquals(listOf(Stored), imagePlan(ImageRequest("Gericht", url = "https://a/b.jpg"), lookupAllowed = false))
     }
 
-    @Test fun noProviderOrNoPermissionMeansNoSymbol() {
-        val request = ImageRequest("Gericht", generate = true)
-        assertFalse(Generated in imagePlan(request, bundled = false, lookupAllowed = true, canGenerate = false))
-        assertFalse(Generated in imagePlan(request.copy(generate = false), bundled = false, lookupAllowed = true, canGenerate = true))
+    @Test fun queriesForSalmonGoFromExactToEnglishButNeverJustSalmon() {
+        val q = photoQueries("Ofen-Lachs mit Zitronen-Kartoffeln").map { it.text }
+        assertEquals(listOf("Ofen-Lachs mit Zitronen-Kartoffeln", "Lachs Kartoffeln", "salmon potatoes"), q)
+        assertFalse("lachs" in q.map { it.lowercase() })
     }
 
-    @Test fun blockedLookupStillAllowsGenerating() {
-        assertEquals(listOf(Stored, Generated), imagePlan(full.copy(file = null), bundled = false, lookupAllowed = false, canGenerate = true))
+    @Test fun queriesForCurryUseAllWordsInEnglish() {
+        val q = photoQueries("Rotes Gemüse-Curry mit Reis").map { it.text }
+        assertEquals(listOf("Rotes Gemüse-Curry mit Reis", "Curry Reis", "curry rice"), q)
+    }
+
+    @Test fun queriesForASingleDishName() {
+        assertEquals(listOf("Spaghetti Aglio e Olio"), photoQueries("Spaghetti Aglio e Olio").map { it.text })
+        assertEquals(listOf("Rotes Gemüse-Curry", "Rotes Gemüse Curry", "red vegetable curry"), photoQueries("Rotes Gemüse-Curry").map { it.text })
+    }
+
+    private fun query(text: String) = PhotoQuery(text, significantWords(text))
+    private fun hit(title: String, w: Int = 1024, h: Int = 683, mime: String? = "image/jpeg", url: String = "https://upload.example/a.jpg") = PhotoHit(url, w, h, title, mime)
+
+    @Test fun fittingDishPhotoIsAccepted() {
+        assertTrue(photoFits(hit("Salmon served with mashed potatoes"), query("salmon potatoes")))
+        assertTrue(photoFits(hit("Lachs mit Kartoffelkruste 3"), query("Lachs Kartoffeln")))
+        assertTrue(photoFits(hit("Spaghetti aglio e olio KB"), query("Spaghetti Aglio e Olio")))
+    }
+
+    @Test fun offTopicTitlesAreRejected() {
+        assertFalse(photoFits(hit("Atlantic salmon jumping"), query("salmon potatoes")))
+        assertFalse(photoFits(hit("Einkauf auf dem Osnabrücker Samstagsmarkt"), query("Lachs Kartoffeln")))
+    }
+
+    @Test fun badImagesAreRejected() {
+        val q = query("curry rice")
+        assertFalse("zu klein", photoFits(hit("Vegetable curry rice", w = 335, h = 364), q))
+        assertFalse("zu schmal", photoFits(hit("Vegetable curry rice", w = 400, h = 1600), q))
+        assertFalse("kein Foto", photoFits(hit("Vegetable curry rice", mime = "image/svg+xml"), q))
+        assertFalse("kein https", photoFits(hit("Vegetable curry rice", url = "http://a/b.jpg"), q))
+        assertTrue("Mime unbekannt ist ok", photoFits(hit("Vegetable curry rice", mime = null), q))
     }
 
     @Test fun retryGateBlocksOnlyForTheWaitingTime() {
@@ -79,9 +102,5 @@ class RecipeImagesTest {
         gate.failed("a")
         now = 200
         assertTrue(gate.allowed("a"))
-    }
-
-    @Test fun everySampleRecipeHasABundledImage() {
-        SampleRecipes.all.forEach { assertTrue(it.title, SampleRecipes.images.containsKey(it.title)) }
     }
 }

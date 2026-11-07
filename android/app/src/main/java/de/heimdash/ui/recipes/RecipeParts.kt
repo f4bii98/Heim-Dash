@@ -53,11 +53,11 @@ val StoveBlue = Color(0xFF64D2FF)
 val SoftWhite = Color.White.copy(alpha = 0.62f)
 
 /**
- * Bild eines Gerichts mit weichem Einblenden. Ohne Bild ein warmer Verlauf mit Besteck; erzeugte Bilder tragen
- * unten links „Symbolbild“. [onLoaded] meldet den Dateinamen, damit Karte und Rezept das Bild behalten.
+ * Bild eines Gerichts mit weichem Einblenden. Ohne Bild ein warmer Verlauf mit Besteck. [onLoaded] meldet den
+ * Dateinamen, damit Karte und Rezept das Bild behalten.
  */
 @Composable
-fun FoodPicture(request: ImageRequest, modifier: Modifier = Modifier, badge: Boolean = true, onLoaded: (FoodImage) -> Unit = {}) {
+fun FoodPicture(request: ImageRequest, modifier: Modifier = Modifier, onLoaded: (FoodImage) -> Unit = {}) {
     var image by remember(request.title, request.file) { mutableStateOf<FoodImage?>(null) }
     val cached = remember(request.title, request.file) { RecipeImages.cached(request) }
     LaunchedEffect(request) {
@@ -71,13 +71,6 @@ fun FoodPicture(request: ImageRequest, modifier: Modifier = Modifier, badge: Boo
         Crossfade(bitmap, animationSpec = tween(260), label = "food") { b ->
             if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else FoodPlaceholder(request.title, Modifier.fillMaxSize())
-        }
-        if (badge && image?.generated == true) {
-            Text(
-                "Symbolbild", Modifier.align(Alignment.BottomStart).padding(10.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f),
-            )
         }
     }
 }
