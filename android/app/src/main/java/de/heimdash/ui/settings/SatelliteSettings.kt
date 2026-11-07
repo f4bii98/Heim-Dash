@@ -60,7 +60,7 @@ internal fun SatelliteSettings(wake: WakeWordEngine, home: HomeState, checks: In
             )
             if (HaSatellite.output != null) {
                 RowDivider()
-                val levels = listOf(0, 30, 45, 60, 75)
+                val levels = listOf(0, 30, 40, 50, 60, 70)
                 SegmentedRow(
                     "Lautstärke",
                     levels.map { if (it == 0) "Wie eingestellt" else "$it %" },

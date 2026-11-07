@@ -24,8 +24,8 @@ object SatellitePrefs {
     fun setSpeakers(context: Context, list: List<SatelliteSpeaker>) =
         prefs(context).edit { putString(KeySpeakers, list.joinToString("\n") { "${it.name}\t${it.entityId}" }) }
 
-    /** Lautstärke der Antworten auf dem Lautsprecher in Prozent; 0 = so laut, wie er gerade eingestellt ist. */
-    fun volume(context: Context): Int = prefs(context).getInt(KeyVolume, 0)
+    /** Lautstärke der Antworten auf dem Lautsprecher in Prozent, Standard 50; 0 = so laut, wie er gerade eingestellt ist. */
+    fun volume(context: Context): Int = prefs(context).getInt(KeyVolume, 50)
     fun setVolume(context: Context, percent: Int) = prefs(context).edit { putInt(KeyVolume, percent) }
 
     /** Gewählte Ausgabe: Entität eines Lautsprechers, `null` = das Tablet selbst. */
