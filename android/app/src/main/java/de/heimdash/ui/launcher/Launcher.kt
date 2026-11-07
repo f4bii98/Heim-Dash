@@ -62,9 +62,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -345,12 +343,15 @@ private fun Modifier.softEdges(fadeStart: Dp, fadeEnd: Dp, bottom: Dp, fill: Col
                 if (stripH <= 0 || w < 1f) return null
                 val image = ImageBitmap(w.toInt(), stripH)
                 CanvasDrawScope().draw(this, layoutDirection, androidx.compose.ui.graphics.Canvas(image), Size(w, stripH.toFloat())) {
+                    // In Koordinaten der ganzen Fläche zeichnen; das Bild zeigt davon nur den Streifen.
+                    val at = Offset(0f, y0.toFloat())
+                    val area = Size(w, stripH.toFloat())
                     translate(top = -y0.toFloat()) {
                         if (backdrop != null) with(backdrop) { drawBlurredAt(o.x, o.y) }
-                        drawRect(fill)
-                        drawRect(sheen)
+                        drawRect(fill, at, area)
+                        drawRect(sheen, at, area)
                         // Das Bild ist selbst die Ebene: DstIn maskiert hier ohne Zwischenpuffer.
-                        drawRect(cover, blendMode = BlendMode.DstIn)
+                        drawRect(cover, at, area, blendMode = BlendMode.DstIn)
                     }
                 }
                 image.asAndroidBitmap().prepareToDraw()
