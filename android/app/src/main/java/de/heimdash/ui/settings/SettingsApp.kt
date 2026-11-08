@@ -323,7 +323,7 @@ private fun sidebarStatus(page: SettingsPage, context: Context): String? = when 
         else -> "Claude · ${AiPrefs.model(context).label}"
     }
     SettingsPage.Photos -> if (PhotoDrop.enabled) "Empfang an" else null
-    SettingsPage.Wallpaper -> de.heimdash.ui.components.WallpaperChoice.kind.label
+    SettingsPage.Wallpaper -> de.heimdash.ui.components.WallpaperChoice.let { if (it.auto) "Hell und dunkel" else it.kind.label }
     SettingsPage.Screen -> if (Kiosk.available) (if (Kiosk.enabled) "Kiosk-Modus an" else "Kiosk-Modus aus") else null
     else -> null
 }

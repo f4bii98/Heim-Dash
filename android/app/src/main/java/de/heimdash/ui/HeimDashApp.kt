@@ -323,7 +323,13 @@ private fun HeimDashContent(homePresses: Int) {
     val backdrop = rememberBackdrop()
     // Gewählter Hintergrund aus den Einstellungen; ein Wechsel rechnet Hintergrund und Unschärfe neu (BackdropHost).
     remember { WallpaperChoice.load(appContext) }
-    LaunchedEffect(WallpaperChoice.kind) { backdrop.kind = WallpaperChoice.kind }
+    // Hell und dunkel: Nacht nach Sonnenauf- und -untergang aus dem Wetter, jede Minute geprüft.
+    val wallClock by rememberNow()
+    LaunchedEffect(wallClock) { WallpaperChoice.isNight = WeatherService.current(wallClock).night }
+    LaunchedEffect(WallpaperChoice.kind, WallpaperChoice.dimmed) {
+        backdrop.kind = WallpaperChoice.kind
+        backdrop.dimmed = WallpaperChoice.dimmed
+    }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     // Die KI öffnet Apps über diesen Wunsch; ausgeführt weiter unten, wo `open` bekannt ist.

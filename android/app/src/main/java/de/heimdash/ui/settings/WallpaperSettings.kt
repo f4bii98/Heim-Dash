@@ -1,5 +1,10 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.ui.components.SegmentedControl
+import de.heimdash.ui.components.WallpaperPick
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import de.heimdash.data.WallpaperPhotos
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,8 +69,40 @@ internal fun WallpaperSettings() {
             previews[kind] = withContext(Dispatchers.Default) { WallpaperRenderer.render(kind, 480, 300).asImageBitmap() }
         }
     }
+    // Mit „Hell und dunkel“ gelten die Kacheln darunter für den gewählten Abschnitt, Tag oder Nacht.
+    var editNight by rememberSaveable { mutableStateOf(false) }
+    val night = WallpaperChoice.auto && editNight
+    val slot: WallpaperPick? = if (night) WallpaperChoice.nightPick else WallpaperChoice.day
     RowSection(
-        "Hintergrund",
+        "Hell und dunkel",
+        footnote = "Wechselt bei Sonnenauf- und -untergang (aus dem Wetter). Ohne eigenen Hintergrund für die Nacht wird der vom Tag abgedunkelt.",
+    ) {
+        ToggleRow(
+            "Automatisch wechseln",
+            WallpaperChoice.auto,
+            { WallpaperChoice.setAuto(context, it) },
+            value = if (WallpaperChoice.auto) (if (WallpaperChoice.isNight) "Gerade Nacht" else "Gerade Tag") else null,
+        )
+        if (WallpaperChoice.auto) {
+            RowDivider()
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.Center) {
+                SegmentedControl(listOf("Tag", "Nacht"), if (editNight) 1 else 0, { editNight = it == 1 })
+            }
+            if (editNight) {
+                RowDivider()
+                ToggleRow(
+                    "Tageshintergrund abdunkeln",
+                    WallpaperChoice.nightPick == null,
+                    { on ->
+                        if (on) WallpaperChoice.clearNight(context)
+                        else WallpaperChoice.day.let { WallpaperChoice.select(context, it.kind, it.photo, night = true) }
+                    },
+                )
+            }
+        }
+    }
+    RowSection(
+        if (WallpaperChoice.auto) (if (editNight) "Hintergrund nachts" else "Hintergrund tagsüber") else "Hintergrund",
         footnote = "„Foto“ wechselt durch alle eigenen Bilder, ohne eigene zeigt es das eingebaute Foto. Die anderen Hintergründe sind gezeichnet.",
     ) {
         val kinds = WallpaperKind.entries
@@ -73,9 +110,9 @@ internal fun WallpaperSettings() {
             kinds.chunked(4).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     row.forEach { kind ->
-                        val selected = kind == WallpaperChoice.kind && (kind != WallpaperKind.Glass || WallpaperChoice.photo == null)
+                        val selected = slot != null && slot.kind == kind && (kind != WallpaperKind.Glass || slot.photo == null)
                         WallpaperTile(kind, previews[kind], selected, Modifier.weight(1f)) {
-                            WallpaperChoice.select(context, kind)
+                            WallpaperChoice.select(context, kind, night = night)
                         }
                     }
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -84,7 +121,7 @@ internal fun WallpaperSettings() {
         }
     }
 
-    OwnWallpapers()
+    OwnWallpapers(slot, night)
 }
 
 @Composable
@@ -118,7 +155,7 @@ private fun WallpaperTile(kind: WallpaperKind, preview: ImageBitmap?, selected: 
  * Antippen setzt ein Bild fest als Hintergrund, das Kreuz löscht es vom Tablet.
  */
 @Composable
-private fun OwnWallpapers() {
+private fun OwnWallpapers(slot: WallpaperPick?, night: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val files = WallpaperPhotos.files
@@ -135,7 +172,7 @@ private fun OwnWallpapers() {
         scope.launch {
             val added = withContext(Dispatchers.IO) { uris.mapIndexedNotNull { i, uri -> copyIn(context, uri, i) } }
             WallpaperPhotos.refresh(context)
-            added.lastOrNull()?.let { WallpaperChoice.select(context, WallpaperKind.Glass, it) }
+            added.lastOrNull()?.let { WallpaperChoice.select(context, WallpaperKind.Glass, it, night = night) }
         }
     }
     RowSection(
@@ -153,14 +190,14 @@ private fun OwnWallpapers() {
                                 pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             }
                         } else {
-                            val selected = WallpaperChoice.kind == WallpaperKind.Glass && WallpaperChoice.photo == name
+                            val selected = slot?.kind == WallpaperKind.Glass && slot.photo == name
                             OwnWallpaperTile(
                                 thumbs[name], selected, Modifier.weight(1f),
-                                onClick = { WallpaperChoice.select(context, WallpaperKind.Glass, name) },
+                                onClick = { WallpaperChoice.select(context, WallpaperKind.Glass, name, night = night) },
                                 onDelete = {
                                     scope.launch {
                                         withContext(Dispatchers.IO) { java.io.File(WallpaperPhotos.dir(context), name).delete() }
-                                        if (WallpaperChoice.photo == name) WallpaperChoice.select(context, WallpaperKind.Glass)
+                                        WallpaperChoice.forget(context, name)
                                         WallpaperPhotos.refresh(context)
                                     }
                                 },
