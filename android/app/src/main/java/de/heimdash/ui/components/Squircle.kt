@@ -29,13 +29,14 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Abgerundetes Rechteck mit durchgehend gekrümmten Ecken wie Apples `RoundedCornerStyle.continuous` (Squircle):
- * Die Krümmung setzt weich an der Kante ein, statt wie beim Kreisbogen abrupt. Eine Ecke mit Radius r ist eine
- * Superellipse |x|⁴ + |y|⁴ = E⁴, die mit E = 1,528 · r etwas weiter in die Kanten reicht als ein Kreisbogen und dafür
- * an der Spitze ähnlich viel wegnimmt. Wird r so groß wie die halbe kurze Seite, geht sie in eine Kapsel über.
+ * Abgerundetes Rechteck mit durchgehend gekrümmten Ecken wie SwiftUIs `RoundedRectangle(style: .continuous)` (Squircle):
+ * Die Krümmung setzt weich an der Kante ein, statt wie beim Kreisbogen abrupt. Gezeichnet wird genau Apples Eckkurve
+ * (drei Bézier-Stücke je Ecke, die 1,528 · r weit in die Kanten reichen). Wird r so groß, dass das nicht mehr passt,
+ * geht die Ecke stufenlos in eine Kapsel über.
  *
- * Dieselbe Formel steckt im Glas-Shader von Vitro (`corner()` in `GlassShaders.kt`); beide müssen gleich bleiben,
- * sonst passt die Glaskante nicht zum Zuschnitt des Inhalts.
+ * Der Glas-Shader von Vitro (`corner()` in `GlassShaders.kt`) braucht eine Formel statt Bézier-Kurven. Er nutzt die
+ * Superellipse aus [squircleCorner], die Apples Kurve auf 0,3 % des Radius trifft (unter einem Pixel). Beide müssen
+ * zusammenpassen, sonst sitzt die Glaskante neben dem Zuschnitt des Inhalts.
  */
 class SquircleShape(
     topStart: CornerSize,
@@ -77,46 +78,85 @@ fun SquircleShape(radius: Dp) = CornerSize(radius).let { SquircleShape(it, it, i
 fun SquircleShape(topStart: Dp, topEnd: Dp, bottomEnd: Dp, bottomStart: Dp) =
     SquircleShape(CornerSize(topStart), CornerSize(topEnd), CornerSize(bottomEnd), CornerSize(bottomStart))
 
-/** Wie weit eine Ecke mit Radius [r] in die Kanten reicht (E) und ihr Exponent (n); siehe [SquircleShape]. */
+/**
+ * Superellipse |x|ⁿ + |y|ⁿ = Eⁿ für eine Ecke mit Radius [r]: (E, n). Mit E = 1,22 · r und n = 2,56 folgt sie Apples
+ * Eckkurve (siehe [AppleCorner]) auf 0,3 % von r genau; gegen eine Kapsel (r nahe [halfMin]) wird sie zum Kreis.
+ */
 internal fun squircleCorner(r: Float, halfMin: Float): Pair<Float, Float> {
-    val k = if (r > 0f) ((halfMin - r) / (0.528f * r)).coerceIn(0f, 1f) else 0f
-    return r * (1f + 0.528f * k) to 2f + 2f * k
+    val k = if (r > 0f) ((halfMin - r) / (0.22f * r)).coerceIn(0f, 1f) else 0f
+    return r * (1f + 0.22f * k) to 2f + 0.56f * k
 }
+
+/** Wie weit Apples Eckkurve in die Kanten reicht, in Vielfachen von r. */
+internal const val AppleCornerExtent = 1.52866483f
+
+/**
+ * Apples kontinuierliche Ecke (UIBezierPath/SwiftUI `.continuous`) oben rechts, von der oberen Kante zur rechten.
+ * Je Punkt: Abstand von der rechten Kante, Abstand von der oberen Kante, in Vielfachen von r. Je Stück drei Punkte
+ * (zwei Kontrollpunkte, Endpunkt) einer kubischen Bézier-Kurve.
+ */
+internal val AppleCorner = arrayOf(
+    floatArrayOf(1.08849323f, 0f, 0.86840689f, 0f, 0.66993427f, 0.06549600f),
+    floatArrayOf(0.66993427f, 0.06549600f, 0.63149399f, 0.07491100f, 0.63149399f, 0.07491100f),
+    floatArrayOf(0.37282392f, 0.16905899f, 0.16906013f, 0.37282401f, 0.07491176f, 0.63149399f),
+    floatArrayOf(0.07491176f, 0.63149399f, 0.06549600f, 0.66993427f, 0.06549600f, 0.66993427f),
+    floatArrayOf(0f, 0.86840701f, 0f, 1.08849299f, 0f, AppleCornerExtent),
+)
 
 private const val Steps = 20
 
 private fun Size.toRect() = androidx.compose.ui.geometry.Rect(0f, 0f, width, height)
 
-/** Umriss aus vier Superellipsen-Ecken (Radien im Uhrzeigersinn ab oben links, in Pixeln). */
+/** Umriss mit vier kontinuierlichen Ecken (Radien im Uhrzeigersinn ab oben links, in Pixeln). */
 fun squirclePath(size: Size, tl: Float, tr: Float, br: Float, bl: Float): Path {
     val w = size.width
     val h = size.height
     val halfMin = min(w, h) / 2f
     val path = Path()
-    // Ecke um den Punkt (cx, cy), der um E von der Bildecke nach innen liegt; sx/sy zeigen zur Bildecke hin.
-    fun corner(r: Float, cx: Float, cy: Float, sx: Float, sy: Float, first: Boolean) {
-        val (e, n) = squircleCorner(r.coerceIn(0f, halfMin), halfMin)
-        val x0 = cx + sx * e
-        val y0 = cy + sy * e
-        if (e <= 0f) {
-            if (first) path.moveTo(x0, y0) else path.lineTo(x0, y0)
+    var started = false
+    fun to(x: Float, y: Float) {
+        if (started) path.lineTo(x, y) else path.moveTo(x, y)
+        started = true
+    }
+    // Ecke an der Bildecke (cx, cy); sx/sy zeigen von innen zur Bildecke hin. Im Uhrzeigersinn gezeichnet.
+    fun corner(radius: Float, cx: Float, cy: Float, sx: Float, sy: Float) {
+        val r = radius.coerceIn(0f, halfMin)
+        // Von der waagrechten zur senkrechten Kante (oben rechts, unten links) oder umgekehrt.
+        val fromTop = sx * sy < 0f
+        if (r <= 0f) return to(cx, cy)
+        if (r * AppleCornerExtent <= halfMin) {
+            // Genau Apples Kurve. Punkte (a = Abstand von der senkrechten Kante, b = von der waagrechten) in Pixel.
+            fun px(a: Float) = cx - sx * a * r
+            fun py(b: Float) = cy - sy * b * r
+            if (fromTop) {
+                to(px(AppleCornerExtent), py(0f))
+                for (c in AppleCorner) path.cubicTo(px(c[0]), py(c[1]), px(c[2]), py(c[3]), px(c[4]), py(c[5]))
+            } else {
+                to(px(0f), py(AppleCornerExtent))
+                // Rückwärts: Stücke in umgekehrter Folge, Kontrollpunkte getauscht, Ziel ist der vorige Endpunkt.
+                for (i in AppleCorner.indices.reversed()) {
+                    val c = AppleCorner[i]
+                    val end = if (i > 0) AppleCorner[i - 1].let { it[4] to it[5] } else AppleCornerExtent to 0f
+                    path.cubicTo(px(c[2]), py(c[3]), px(c[0]), py(c[1]), px(end.first), py(end.second))
+                }
+            }
             return
         }
-        // Von der einen Kante zur anderen, im Uhrzeigersinn.
-        val clockwiseFromX = sx * sy > 0f
+        // Zu groß für Apples Kurve: Superellipse bis hin zur Kapsel, wie im Shader.
+        val (e, n) = squircleCorner(r, halfMin)
+        val ox = cx - sx * e
+        val oy = cy - sy * e
         for (i in 0..Steps) {
             val t = (i.toFloat() / Steps) * (PI / 2).toFloat()
-            val a = if (clockwiseFromX) t else (PI / 2).toFloat() - t
-            val px = cx + sx * e * abs(cos(a)).pow(2f / n)
-            val py = cy + sy * e * abs(sin(a)).pow(2f / n)
-            if (i == 0 && first) path.moveTo(px, py) else path.lineTo(px, py)
+            val a = if (fromTop) t else (PI / 2).toFloat() - t
+            // a = 0: auf der waagrechten Kante, a = π/2: auf der senkrechten.
+            to(ox + sx * e * abs(sin(a)).pow(2f / n), oy + sy * e * abs(cos(a)).pow(2f / n))
         }
     }
-    fun e(r: Float) = squircleCorner(r.coerceIn(0f, halfMin), halfMin).first
-    corner(tl, e(tl), e(tl), -1f, -1f, first = true)
-    corner(tr, w - e(tr), e(tr), 1f, -1f, first = false)
-    corner(br, w - e(br), h - e(br), 1f, 1f, first = false)
-    corner(bl, e(bl), h - e(bl), -1f, 1f, first = false)
+    corner(tl, 0f, 0f, -1f, -1f)
+    corner(tr, w, 0f, 1f, -1f)
+    corner(br, w, h, 1f, 1f)
+    corner(bl, 0f, h, -1f, 1f)
     path.close()
     return path
 }

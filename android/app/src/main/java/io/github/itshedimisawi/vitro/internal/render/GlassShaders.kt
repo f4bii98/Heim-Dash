@@ -87,14 +87,15 @@ float radiusAt(float2 p, float4 radii) {
     return p.y < 0.0 ? side.x : side.y;
 }
 
-// HeimDash: continuous corners like Apple's RoundedCornerStyle.continuous instead of circular
-// arcs. A corner of radius r becomes a superellipse |x|^n + |y|^n = E^n reaching E = 1.528 r along
-// each side, with n = 4. Towards a capsule (r near half the short side) it eases back to a circle
-// (n = 2, E = half the short side). Must match SquircleShape in de.heimdash.ui.components.
+// HeimDash: continuous corners like SwiftUI's RoundedRectangle(style: .continuous) instead of
+// circular arcs. A corner of radius r becomes a superellipse |x|^n + |y|^n = E^n with E = 1.22 r and
+// n = 2.56, which follows Apple's corner curve to within 0.3 % of r. Towards a capsule (r near half
+// the short side) it eases back to a circle (n = 2). Must match squircleCorner() in
+// de.heimdash.ui.components.Squircle.kt.
 float2 corner(float r, float2 halfSize) {
     float halfMin = min(halfSize.x, halfSize.y);
-    float k = r > 0.0 ? clamp((halfMin - r) / (0.528 * r), 0.0, 1.0) : 0.0;
-    return float2(r * (1.0 + 0.528 * k), 2.0 + 2.0 * k);
+    float k = r > 0.0 ? clamp((halfMin - r) / (0.22 * r), 0.0, 1.0) : 0.0;
+    return float2(r * (1.0 + 0.22 * k), 2.0 + 0.56 * k);
 }
 
 float signedDistance(float2 p, float2 halfSize, float4 radii) {

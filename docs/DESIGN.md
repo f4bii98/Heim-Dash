@@ -97,9 +97,10 @@ Zwei Regeln von Apple, übers ganze Home-Layout:
 
 **Squircles** (`RoundedCornerStyle.continuous`). Ecken sind keine Kreisbögen, sondern Superellipsen: Die Krümmung beginnt weich an der Kante. `SquircleShape` in `ui/components/Squircle.kt` ersetzt `RoundedCornerShape` auf den Faces, im App-Raster, bei Icons, Widgets, Kacheln, Schatten (`softShadow`) und App-Fenstern.
 
-- Eine Ecke mit Radius r ist |x|⁴ + |y|⁴ = E⁴ mit E = 1,528 · r. Sie reicht etwas weiter in die Kanten als ein Kreisbogen und nimmt an der Spitze ähnlich viel weg.
-- Nähert sich r der halben kurzen Seite, geht sie stufenlos in eine Kapsel über (Exponent 2, E = halbe Seite), wie bei Apple.
-- Dieselbe Formel steht im Vitro-Shader (`corner()` in `GlassShaders.kt`). Beide müssen gleich bleiben, sonst passt die Glaskante nicht zum Zuschnitt. Getestet in `SquircleTest`.
+- Gezeichnet wird genau Apples Eckkurve (`UIBezierPath` bzw. SwiftUI `.continuous`): drei Bézier-Stücke je Ecke, die 1,528 · r weit in die Kanten reichen. An der Spitze nimmt sie so viel weg wie ein Kreisbogen mit Radius r, setzt aber weich an der Kante an.
+- Passt die Kurve nicht mehr (r größer als etwa ⅓ der kurzen Seite), geht die Ecke stufenlos in eine Kapsel über.
+- Der Vitro-Shader braucht eine Formel statt Bézier-Kurven: eine Superellipse |x|ⁿ + |y|ⁿ = Eⁿ mit E = 1,22 · r und n = 2,56 (`corner()` in `GlassShaders.kt`, `squircleCorner()` in Kotlin). Sie trifft Apples Kurve auf 0,3 % von r, also unter einem Pixel. `SquircleTest` prüft das.
+- Erster Versuch war eine Superellipse mit n = 4: an der Spitze 6 % von r zu eckig, das sah kantig aus.
 - Unter Android 13 zeichnet Vitros Annäherung die Glaskante noch mit Kreisbögen.
 
 **Konzentrische Ecken** (`ConcentricRectangle`). Liegt eine Fläche in einer anderen, läuft ihre Rundung parallel zur äußeren: innerer Radius = äußerer Radius − Abstand, mindestens ein Mindestradius.
