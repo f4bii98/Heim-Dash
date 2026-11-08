@@ -11,6 +11,7 @@ camerax = "1.6.2"
 mlkitFaceDetection = "16.1.7"
 mlkitSelfieSegmentation = "16.0.0-beta6"
 zxing = "3.5.3"
+vitro = "0.1.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -35,6 +36,8 @@ mlkit-face-detection = { group = "com.google.mlkit", name = "face-detection", ve
 mlkit-selfie-segmentation = { group = "com.google.mlkit", name = "segmentation-selfie", version.ref = "mlkitSelfieSegmentation" }
 # QR-Code für „Fotos senden“: Das Handy scannt ihn und öffnet die Upload-Seite des Tablets.
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+# Liquid Glass (AGSL-Shader ab Android 13, Annäherung darunter) für die Widgets im App-Raster.
+vitro = { group = "io.github.itshedimisawi", name = "vitro", version.ref = "vitro" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

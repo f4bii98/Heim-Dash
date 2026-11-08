@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -110,6 +111,12 @@ import de.heimdash.ui.components.LocalGlassFrame
 import de.heimdash.ui.components.glassOrigin
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.liquidRim
+import io.github.itshedimisawi.vitro.Glass
+import io.github.itshedimisawi.vitro.GlassAppearance
+import io.github.itshedimisawi.vitro.GlassBackdrop
+import io.github.itshedimisawi.vitro.glassBackdrop
+import io.github.itshedimisawi.vitro.glassEffect
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.rememberNow
 import de.heimdash.ui.theme.HdColors
@@ -209,15 +216,19 @@ fun AppGrid(
     // Begrüßung und Avatar teilen sich eine Zeile.
     val headerH = padTop + avatarSize + 26.dp
     val panelFill = Color.White.copy(alpha = 0.07f)
+    // Was die Widgets durch ihr Glas zeigen: die Scheibe des Startbildschirms selbst. Sie liegt mit ihnen in
+    // derselben Ebene, beim Einfahren bleibt die Lage der Widgets darauf also gleich.
+    val widgetGlass = rememberGlassBackdrop()
     Box(modifier.fillMaxSize().padding(inset)) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .glass(panel, panelFill, edge = false)
+                .clip(panel)
                 // Schmale, helle Glaskante wie beim Home-Bildschirm von Apple statt eines flachen Farbrands.
                 .liquidRim(corner)
                 .nestedScroll(pull),
         ) {
+            Box(Modifier.matchParentSize().glassBackdrop(widgetGlass).glass(panel, panelFill, edge = false))
             val gapX = 24.dp
             val gapY = 24.dp
             val labelH = 31.dp
@@ -290,13 +301,13 @@ fun AppGrid(
                                     is GridItem.Native -> NativeAppIcon(item.app, iconSize, onClick = { nativeApps.launch(item.app) })
                                     GridItem.Add -> AddIcon(iconSize, onAddApps)
                                     is GridItem.Hosted -> HostedWidgetFrame(widgets, item.id, w, h)
-                                    GridItem.Weather -> WidgetFrame("Wetter", w, h, onClick = { onOpen(AppId.Weather) }) { WeatherWidget(it) }
+                                    GridItem.Weather -> WidgetFrame("Wetter", w, h, widgetGlass, WeatherTint, onClick = { onOpen(AppId.Weather) }) { WeatherWidget(it) }
                                     GridItem.NowPlaying -> WidgetFrame(
                                         "Musik", w, h,
                                         onClick = { onOpen(AppId.Music) },
                                     ) { NowPlayingWidget(it) }
-                                    GridItem.Events -> WidgetFrame("Kalender", w, h, onClick = { onOpen(AppId.Calendar) }) { EventsWidget(it) }
-                                    GridItem.HomeSummary -> WidgetFrame("Home", w, h, onClick = { onOpen(AppId.Home) }) { HomeSummaryWidget(home, it) }
+                                    GridItem.Events -> WidgetFrame("Kalender", w, h, widgetGlass, onClick = { onOpen(AppId.Calendar) }) { EventsWidget(it) }
+                                    GridItem.HomeSummary -> WidgetFrame("Home", w, h, widgetGlass, HomeTint, onClick = { onOpen(AppId.Home) }) { HomeSummaryWidget(home, it) }
                                 }
                             }
                         }
@@ -666,13 +677,53 @@ private fun HostedWidget(widgets: HostedWidgets, id: Int, width: Dp, height: Dp,
     )
 }
 
+/**
+ * Liquid Glass der Widgets: dunkles Material, damit weiße Schrift auch über hellen Hintergründen lesbar bleibt, und
+ * ein etwas breiterer brechender Rand als bei Knöpfen, passend zur Größe der Fläche. Licht wie bei [liquidRim] von
+ * oben links.
+ */
+private val WidgetGlassStyle = Glass.Regular.copy(
+    appearance = GlassAppearance.Dark,
+    blurRadius = 4.dp,
+    refractionHeight = 22.dp,
+    refractionAmount = 36.dp,
+    shadowRadius = 26.dp,
+    shadowOpacity = 0.22f,
+).interactive()
+
+private val WeatherTint = Color(0xFF2F74D6).copy(alpha = 0.55f)
+private val HomeTint = Color(0xFFF2892A).copy(alpha = 0.55f)
+
+/**
+ * Rahmen eines eigenen Widgets mit Beschriftung darunter. Mit [glass] ist die Fläche Liquid Glass über der Scheibe
+ * des Startbildschirms, leicht in [tint] gefärbt; beim Drücken wölbt sie sich unter dem Finger. Ohne [glass] (Musik
+ * mit eigenem Cover) bleibt es bei Schatten und runden Ecken.
+ */
 @Composable
-private fun WidgetFrame(label: String, width: Dp, height: Dp, onClick: (() -> Unit)? = null, content: @Composable (Modifier) -> Unit) {
+private fun WidgetFrame(
+    label: String,
+    width: Dp,
+    height: Dp,
+    glass: GlassBackdrop? = null,
+    tint: Color = Color.Unspecified,
+    onClick: (() -> Unit)? = null,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(34.dp)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier,
+        // Das Glas federt selbst unter dem Finger; die ganze Kachel zu verkleinern käme doppelt.
+        modifier = if (onClick != null) Modifier.pressable(pressedScale = if (glass != null) 1f else 0.95f, interactionSource = source, onClick = onClick) else Modifier,
     ) {
-        content(Modifier.width(width).height(height).softShadow(corner = 34.dp, blur = 14.dp, alpha = 0.3f).clip(RoundedCornerShape(34.dp)))
+        val frame = Modifier.width(width).height(height)
+        content(
+            if (glass != null) {
+                frame.glassEffect(glass, WidgetGlassStyle.tint(tint), shape, interactionSource = source).clip(shape)
+            } else {
+                frame.softShadow(corner = 34.dp, blur = 14.dp, alpha = 0.3f).clip(shape)
+            },
+        )
         Spacer(Modifier.height(7.dp))
         Text(label, style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
@@ -682,11 +733,7 @@ private fun WidgetFrame(label: String, width: Dp, height: Dp, onClick: (() -> Un
 private fun WeatherWidget(modifier: Modifier) {
     val now by rememberNow()
     val weather = WeatherService.current(now)
-    Column(
-        modifier
-            .background(Brush.verticalGradient(listOf(Color(0xFF1F57AE), Color(0xFF3D82D6))))
-            .padding(22.dp),
-    ) {
+    Column(modifier.padding(22.dp)) {
         Text(weather.location, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Text("${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Light, fontSize = 76.sp, lineHeight = 80.sp)
         Spacer(Modifier.weight(1f))
@@ -699,23 +746,23 @@ private fun WeatherWidget(modifier: Modifier) {
 
 private val eventTime = DateTimeFormatter.ofPattern("HH:mm")
 
-/** Die nächsten Termine auf weißem Grund, wie das Kalender-Widget bei Apple. */
+/** Die nächsten Termine auf Glas, wie das Kalender-Widget bei Apple im Modus „Klar“. */
 @Composable
 private fun EventsWidget(modifier: Modifier) {
     val now by rememberNow()
     val events = Calendars.upcoming(now, 3)
-    Column(modifier.background(Color.White).padding(20.dp)) {
+    Column(modifier.padding(20.dp)) {
         Text(now.dayOfWeek.getDisplayName(DateTextStyle.FULL, Locale.GERMAN).uppercase(Locale.GERMAN), color = HdColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        Text("${now.dayOfMonth}", color = Color(0xFF1D1D21), fontFamily = InterDisplay, fontSize = 44.sp, fontWeight = FontWeight.SemiBold, lineHeight = 46.sp)
+        Text("${now.dayOfMonth}", fontFamily = InterDisplay, fontSize = 44.sp, fontWeight = FontWeight.SemiBold, lineHeight = 46.sp)
         Spacer(Modifier.height(6.dp))
         events.forEach { e ->
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(e.calendar.color))
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text(e.title, color = Color(0xFF1D1D21), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(e.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val day = if (e.date == now.toLocalDate()) "" else e.date.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.GERMAN) + " "
-                    Text(day + (e.start?.format(eventTime) ?: "ganztägig"), color = Color(0xFF8A8A92), fontSize = 13.sp)
+                    Text(day + (e.start?.format(eventTime) ?: "ganztägig"), color = Color.White.copy(alpha = 0.65f), fontSize = 13.sp)
                 }
             }
         }
@@ -728,7 +775,7 @@ private fun HomeSummaryWidget(home: HomeState, modifier: Modifier) {
     val thermostat = home.devices.firstOrNull { it.kind == DeviceKind.Climate && it.favorite }
     val lights = home.devices.filter { it.kind == DeviceKind.Light && it.isOn }
     val door = home.devices.firstOrNull { it.kind == DeviceKind.Lock }
-    Column(modifier.background(Brush.verticalGradient(listOf(Color(0xFFFFB347), Color(0xFFF07B1E)))).padding(20.dp)) {
+    Column(modifier.padding(20.dp)) {
         Text("Zuhause", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         thermostat?.let { Text(formatTemp(it.target), fontFamily = InterDisplay, fontSize = 56.sp, fontWeight = FontWeight.SemiBold, lineHeight = 58.sp) }
         Spacer(Modifier.weight(1f))

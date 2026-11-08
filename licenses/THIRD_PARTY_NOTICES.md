@@ -20,6 +20,7 @@
 | Piper-Stimme „Thorsten“ | `vits-piper-de_DE-thorsten-high` (Commit `d0d70c9`) und `-medium` (Commit `da8bed7`), Export von sherpa-onnx. **Nicht im Repository oder in der APK**, wird auf Wunsch geladen | Datensatz CC0 (Thorsten-Voice); siehe [docs/LEGAL.md](../docs/LEGAL.md) | https://github.com/thorstenMueller/Thorsten-Voice, https://huggingface.co/rhasspy/piper-voices |
 | espeak-ng-Sprachdaten | Deutsche Ausspracheregeln für Piper, mit der Stimme geladen. **Nicht im Repository oder in der APK** | GPL-3.0 | https://github.com/espeak-ng/espeak-ng |
 | Silero VAD | `silero_vad.onnx` (v4) aus dem sherpa-onnx-Release `asr-models`; Sprachaktivität für die lokale Spracherkennung. **Nicht im Repository oder in der APK** | MIT License | https://github.com/snakers4/silero-vad |
+| Vitro | `0.1.0` von Maven Central, Liquid Glass der Widgets im App-Raster (`ui/launcher/Launcher.kt`) | Apache License 2.0 – Text in [licenses/Apache-2.0.txt](Apache-2.0.txt) | https://github.com/itshedimisawi/vitro |
 | HouseView | Hintergrund-Geometrie und Farben (`ui/components/Backdrop.kt`), nach Kotlin portiert | MIT License, Copyright (c) 2026 dandoingdev – Text in [licenses/HouseView-MIT.txt](licenses/HouseView-MIT.txt) | https://github.com/dandoingdev/HouseView |
 
 ## Direkte YouTube-Music-Anbindung
