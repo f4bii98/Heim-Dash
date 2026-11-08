@@ -2,76 +2,58 @@ package de.heimdash.ui.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import de.heimdash.assistant.wake.WakeEngine
-import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.data.HomeState
 import de.heimdash.satellite.HaSatellite
 import de.heimdash.satellite.SatelliteSpeaker
 import de.heimdash.satellite.SatelliteStatus
 
 /**
- * Sprachsatellit für Home Assistant. Eingeschaltet ist HeimDash nur noch Satellit: Wakeword und Herunterziehen
- * starten ein Gespräch in Home Assistant, der eigene Assistent ruht, und die Spracheinstellungen zeigen nur noch,
- * was ein ESPHome-Satellit selbst einstellt.
+ * Modus „Home-Assistant-Satellit“: Verbindung und wohin die Antworten gehen. Wakeword und Herunterziehen starten ein
+ * Gespräch in Home Assistant; Pipeline, Stimme und Sprechpausen stellt man dort beim Gerät ein.
  */
 @Composable
-internal fun SatelliteSettings(wake: WakeWordEngine, home: HomeState, checks: Int) {
-    val context = LocalContext.current
-    val on = HaSatellite.enabled
-    val address = remember(checks, on) { HaSatellite.localAddress() }
+internal fun SatelliteSettings(home: HomeState, checks: Int) {
+    val address = remember(checks) { HaSatellite.localAddress() }
+    val connected = HaSatellite.status == SatelliteStatus.Connected
     RowSection(
-        "Home Assistant Satellit",
-        footnote = if (!on) {
-            "Das Tablet wird zum ESPHome-Sprachsatelliten, wie ein ReSpeaker. Home Assistant versteht und antwortet dann, " +
-                "HeimDashs eigener Assistent ist aus."
-        } else {
-            "Pipeline, Stimme und Sprechpausen-Erkennung stellst du in Home Assistant beim Gerät ein. Wird das Tablet nicht " +
-                "gefunden, dort „ESPHome“ hinzufügen mit Host ${address ?: "(IP des Tablets)"} und Port ${HaSatellite.Port}."
-        },
+        "Verbindung",
+        footnote = if (connected) "Pipeline, Stimme und Sprechpausen-Erkennung stellst du in Home Assistant beim Gerät ein."
+        else "Home Assistant findet das Tablet meist von selbst. Sonst dort „ESPHome“ hinzufügen mit Host " +
+            "${address ?: "(IP des Tablets)"} und Port ${HaSatellite.Port}.",
     ) {
-        ToggleRow("Nur als Satellit nutzen", on, { enable ->
-            HaSatellite.setEnabled(context, enable)
-            // Die Wakewords des Satelliten sind die von microWakeWord; Home Assistant wählt aus ihnen.
-            if (enable && wake.settings.engine != WakeEngine.Micro) wake.update(wake.settings.copy(engine = WakeEngine.Micro))
-        }, icon = Sym.HomeAssistant)
-        if (on) {
+        val (text, error) = when {
+            HaSatellite.lastProblem != null -> HaSatellite.lastProblem!! to true
+            connected -> "Verbunden mit ${HaSatellite.peer ?: "Home Assistant"}" to false
+            HaSatellite.status == SatelliteStatus.Waiting -> "Wartet auf Home Assistant" to true
+            else -> "Aus" to true
+        }
+        ValueRow("Status", text, error = error, icon = Sym.HomeAssistant) {
+            if (connected) CheckBadge(size = 24.dp)
+        }
+        RowDivider()
+        val speakers = HaSatellite.speakers
+        val options = listOf("Tablet") + speakers.map { it.name }
+        PickerRow(
+            "Antworten über",
+            options,
+            selected = speakers.indexOfFirst { it.entityId == HaSatellite.output } + 1,
+            onSelect = { i -> HaSatellite.selectOutput(speakers.getOrNull(i - 1)?.entityId) },
+            icon = Sym.Speaker,
+        )
+        if (HaSatellite.output != null) {
             RowDivider()
-            val connected = HaSatellite.status == SatelliteStatus.Connected
-            val (text, error) = when {
-                HaSatellite.lastProblem != null -> HaSatellite.lastProblem!! to true
-                connected -> "Verbunden mit ${HaSatellite.peer ?: "Home Assistant"}" to false
-                HaSatellite.status == SatelliteStatus.Waiting -> "Wartet auf Home Assistant" to true
-                else -> "Aus" to true
-            }
-            ValueRow("Status", text, error = error, icon = Sym.HomeAssistant) {
-                if (connected) CheckBadge(size = 24.dp)
-            }
-            RowDivider()
-            val speakers = HaSatellite.speakers
-            val options = listOf("Tablet") + speakers.map { it.name }
+            val levels = listOf(0) + (10..100 step 10)
             PickerRow(
-                "Antworten über",
-                options,
-                selected = speakers.indexOfFirst { it.entityId == HaSatellite.output } + 1,
-                onSelect = { i -> HaSatellite.selectOutput(speakers.getOrNull(i - 1)?.entityId) },
+                "Lautstärke",
+                levels.map { if (it == 0) "Wie eingestellt" else "$it %" },
+                levels.indexOf(HaSatellite.volume).coerceAtLeast(0),
+                onSelect = { HaSatellite.changeVolume(levels[it]) },
                 icon = Sym.Speaker,
             )
-            if (HaSatellite.output != null) {
-                RowDivider()
-                val levels = listOf(0) + (10..100 step 10)
-                PickerRow(
-                    "Lautstärke",
-                    levels.map { if (it == 0) "Wie eingestellt" else "$it %" },
-                    levels.indexOf(HaSatellite.volume).coerceAtLeast(0),
-                    onSelect = { HaSatellite.changeVolume(levels[it]) },
-                    icon = Sym.Speaker,
-                )
-            }
         }
     }
-    if (on) SpeakerList(home)
+    SpeakerList(home)
 }
 
 /**

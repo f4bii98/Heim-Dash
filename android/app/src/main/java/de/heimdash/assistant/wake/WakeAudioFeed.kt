@@ -12,7 +12,6 @@ import java.io.OutputStream
  * während Overlay und Erkenner starten, und es bleibt bei genau einem Recorder. Format: 16 kHz, Mono, PCM 16 Bit LE.
  */
 class WakeAudioFeed(
-    val word: WakeWord,
     /** [android.os.SystemClock.uptimeMillis] des Treffers, für die Zeitmessung. */
     val detectedAt: Long,
     /** So viel Audio von vor dem Treffer steht am Anfang; es gehört fast ganz zum Wakeword. */
@@ -22,7 +21,7 @@ class WakeAudioFeed(
     /** Für den Erkenner; der Aufrufer behält die Verantwortung und schließt sie mit [close]. */
     val readSide: ParcelFileDescriptor = pipe[0]
     private val output: OutputStream = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
-    private val bytes = ByteArray(WakeFeatures.FrameSamples * 2)
+    private val bytes = ByteArray(WakeAudio.FrameSamples * 2)
     private val finished = CompletableDeferred<Unit>()
 
     @Volatile var open = true
@@ -93,9 +92,6 @@ fun ringTail(ring: ShortArray, head: Int, count: Int, out: ShortArray) {
  * „he Jarvis mach …“, „Jervis mach …“ → „mach das Licht an“. Gesucht wird das letzte Wort des Wakewords unter den
  * ersten Wörtern; davor darf höchstens so viel stehen, wie das Wakeword Wörter hat.
  */
-fun stripWakeWord(text: String, word: WakeWord): String = stripWakeWord(text, word.label)
-
-/** Wie oben, für ein Wort aus beliebiger Erkennung („Okay Nabu“ aus microWakeWord oder Home Assistant). */
 fun stripWakeWord(text: String, label: String): String {
     val wakeTokens = label.lowercase().split(' ')
     val key = wakeTokens.last()

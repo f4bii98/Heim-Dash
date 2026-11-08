@@ -1,5 +1,7 @@
 # Wakeword: openWakeWord auf dem Tablet
 
+> Stand 08.11.2026: Auf dem Tablet hört nur noch microWakeWord zu. openWakeWord und das Wakeword über Home Assistant sind entfernt, siehe [VOICE-MODES.md](VOICE-MODES.md). Der Text unten beschreibt die frühere Umsetzung.
+
 Stand 28.10.2026. Umsetzung von Schritt 3 aus dem [KI- und Sprachplan](AI-VOICE-IDENTITY-PLAN.md), zunächst ohne VAD und Folgefragefenster.
 
 ## Verhalten

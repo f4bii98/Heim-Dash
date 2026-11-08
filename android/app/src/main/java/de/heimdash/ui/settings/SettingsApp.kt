@@ -319,7 +319,7 @@ private fun sidebarStatus(page: SettingsPage, context: Context): String? = when 
     SettingsPage.Calendar -> if (Calendars.live) "${Calendars.sources.size} Kalender" else "Demo-Daten"
     SettingsPage.System -> if (AppUpdate.state is UpdateState.Available) "Update verfügbar" else null
     SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { "Nicht verbunden" }
-    SettingsPage.Voice -> if (HaSatellite.enabled) "Home Assistant Satellit" else null
+    SettingsPage.Voice -> de.heimdash.assistant.VoicePrefs.mode(context).label
     SettingsPage.Assistant -> when {
         !AiPrefs.hasKey(context) -> "Nicht verbunden"
         AiPrefs.model(context).isLocal -> "Ollama · " + if (AiPrefs.enabled(context)) AiPrefs.ollamaModel(context).orEmpty() else "Aus"

@@ -69,9 +69,8 @@ class MicroFrontendTest {
         }
     }
 
-    @Test fun labelFollowsEngine() {
-        assertEquals("Okay Nabu", WakeSettings(engine = WakeEngine.Micro, microWord = MicroWakeWord.OkayNabu).label)
-        assertEquals("Alexa", WakeSettings(engine = WakeEngine.Tablet, word = WakeWord.Alexa).label)
+    @Test fun labelIsTheChosenWord() {
+        assertEquals("Okay Nabu", WakeSettings(microWord = MicroWakeWord.OkayNabu).label)
         assertEquals("mach das Licht an", stripWakeWord("Okay Nabu, mach das Licht an", "Okay Nabu"))
     }
 

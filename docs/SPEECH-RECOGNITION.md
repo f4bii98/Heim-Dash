@@ -1,5 +1,7 @@
 # Spracherkennung: Android oder HeimDash (offline)
 
+> Stand 08.11.2026: Erkannt wird nur noch mit Kroko (sherpa-onnx). Die Wahl zwischen Engines ist entfernt, siehe [VOICE-MODES.md](VOICE-MODES.md).
+
 Stand: 31.10.2026. Ergänzt [VOICE-PHASE1.md](VOICE-PHASE1.md#3-spracherkennung-lokal) um die zweite lokale Engine. Androids eigene Erkennung bleibt Standard. Unter **Einstellungen → Sprache → Spracherkennung** lässt sich auf **HeimDash (offline)** umstellen. Beide laufen nur auf dem Gerät, Audio verlässt das Tablet nie. Fehlt der gewählten Engine etwas, meldet die Sprachblase das. Gewechselt wird nie von allein, in eine Cloud-Erkennung schon gar nicht.
 
 ## Modelle

@@ -59,17 +59,7 @@ private fun repo(quality: String) = "csukuangfj/vits-piper-de_DE-thorsten-$quali
 
 private fun thorsten(quality: String, commit: String, name: String, sha256: String, bytes: Long) = hf(repo(quality), commit, name, sha256, bytes)
 
-/** Stimmen von OpenAI (`gpt-4o-mini-tts`); alle sprechen Deutsch, die Namen sind die von OpenAI. */
-enum class OpenAiVoice(val id: String, val label: String) {
-    Marin("marin", "Marin · warm"),
-    Cedar("cedar", "Cedar · ruhig"),
-    Coral("coral", "Coral · freundlich"),
-    Sage("sage", "Sage · sachlich"),
-    Ash("ash", "Ash · tief"),
-    Nova("nova", "Nova · hell"),
-}
-
-/** Sprechtempo für alle Stimmen; [charsPerSecond] schätzt, wie schnell der Text dabei vorankommt. */
+/** Sprechtempo der Stimme; [charsPerSecond] schätzt, wie schnell der Text dabei vorankommt. */
 enum class SpeechTempo(val label: String, val factor: Float) {
     Calm("Ruhig", 1.0f),
     Normal("Normal", 1.15f),
@@ -77,48 +67,30 @@ enum class SpeechTempo(val label: String, val factor: Float) {
     Fast("Schnell", 1.5f),
     ;
 
-    /** Gemessen: OpenAI und Piper sprechen bei 1,0 etwa 13,5 Zeichen pro Sekunde. */
+    /** Gemessen: Piper spricht bei 1,0 etwa 13,5 Zeichen pro Sekunde. */
     val charsPerSecond get() = 13.5 * factor
 }
 
-/** Wer spricht. */
-enum class VoiceEngine(val label: String) {
-    /** Androids Sprachausgabe mit deutscher Offline-Stimme. */
-    Android("Android"),
-    /** Piper-Stimme über sherpa-onnx, auf dem Gerät. */
-    HeimDash("HeimDash"),
-    /** OpenAI; der Antworttext geht dafür an OpenAI. */
-    OpenAi("OpenAI"),
-}
-
-/** Wahl der Stimme. HeimDash mit Thorsten, bis jemand umstellt; fehlt die Stimme noch, spricht Android. */
+/** Wahl der Stimme: Piper auf dem Gerät, Thorsten bis jemand umstellt. Fehlt die Stimme noch, spricht Android. */
 data class TtsSettings(
-    val engine: VoiceEngine = VoiceEngine.HeimDash,
     val piper: PiperVoice = PiperVoice.ThorstenMedium,
-    val openAi: OpenAiVoice = OpenAiVoice.Marin,
     val tempo: SpeechTempo = SpeechTempo.Brisk,
 ) {
     /** Schreibt als Text-Paare; so bleibt das unabhängig von SharedPreferences testbar. */
     fun save(put: (key: String, value: String) -> Unit) {
-        put(KeyEngine, engine.name)
         put(KeyPiper, piper.name)
-        put(KeyOpenAi, openAi.name)
         put(KeyTempo, tempo.name)
     }
 
     companion object {
-        private const val KeyEngine = "tts_engine"
         private const val KeyPiper = "tts_piper"
-        private const val KeyOpenAi = "tts_openai"
         private const val KeyTempo = "tts_tempo"
 
         /** Unbekannte Werte fallen auf den Standard zurück. */
         fun load(get: (key: String) -> String?): TtsSettings {
             val default = TtsSettings()
             return TtsSettings(
-                engine = get(KeyEngine)?.let { name -> VoiceEngine.entries.firstOrNull { it.name == name } } ?: default.engine,
                 piper = get(KeyPiper)?.let { name -> PiperVoice.entries.firstOrNull { it.name == name } } ?: default.piper,
-                openAi = get(KeyOpenAi)?.let { name -> OpenAiVoice.entries.firstOrNull { it.name == name } } ?: default.openAi,
                 tempo = get(KeyTempo)?.let { name -> SpeechTempo.entries.firstOrNull { it.name == name } } ?: default.tempo,
             )
         }

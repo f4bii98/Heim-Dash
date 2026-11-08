@@ -1,15 +1,52 @@
 package de.heimdash.assistant
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import de.heimdash.satellite.SatellitePrefs
 import de.heimdash.assistant.stt.SpeechSettings
 import de.heimdash.assistant.tts.TtsSettings
 import de.heimdash.assistant.wake.WakeSettings
 
+/** Wie das Tablet zuhört; die eine Grundentscheidung der Sprachsteuerung. */
+enum class VoiceMode(val label: String) {
+    /** Keine Sprachsteuerung: Das Mikrofon bleibt zu, Herunterziehen öffnet das Kontrollzentrum. */
+    Off("Aus"),
+    /** ESPHome-Sprachsatellit: Das Tablet hört und spricht, Home Assistant versteht und antwortet. */
+    Satellite("Home-Assistant-Satellit"),
+    /** Alles auf dem Tablet: microWakeWord, Kroko, eigene Befehle mit KI als Rückfall, Piper-Stimme. */
+    Local("Auf dem Tablet"),
+    ;
+
+    companion object {
+        /**
+         * Ohne gespeicherten Modus (vor dieser Einstellung): War der Satellit an, bleibt er es; sonst lief der eigene
+         * Assistent über das Herunterziehen, also „Auf dem Tablet“.
+         */
+        fun migrate(stored: String?, satelliteOn: Boolean): VoiceMode =
+            stored?.let { name -> entries.firstOrNull { it.name == name } } ?: if (satelliteOn) Satellite else Local
+    }
+}
+
 /** Einstellungen der Sprachsteuerung. */
 object VoicePrefs {
     private const val KEY_ROOM = "here_room"
+    private const val KEY_MODE = "mode"
     private fun prefs(context: Context) = context.getSharedPreferences("voice", Context.MODE_PRIVATE)
+
+    /** Zwischengespeichert und beobachtbar: Oberfläche und Wakeword reagieren sofort auf einen Wechsel. */
+    private var cachedMode by mutableStateOf<VoiceMode?>(null)
+
+    fun mode(context: Context): VoiceMode = cachedMode
+        ?: VoiceMode.migrate(prefs(context).getString(KEY_MODE, null), SatellitePrefs.enabled(context)).also { cachedMode = it }
+
+    /** Speichert nur; Satellit, Wakeword und Modelle schaltet der Aufrufer um. */
+    fun setMode(context: Context, mode: VoiceMode) {
+        prefs(context).edit { putString(KEY_MODE, mode.name) }
+        cachedMode = mode
+    }
 
     /** Raum, in dem dieses Tablet hängt; Ziel von „Licht an“ ohne Ortsangabe. */
     fun hereRoom(context: Context): String? = prefs(context).getString(KEY_ROOM, null)
@@ -33,7 +70,7 @@ object VoicePrefs {
     fun speech(context: Context): SpeechSettings = prefs(context).let { p -> SpeechSettings.load { p.getString(it, null) } }
     fun setSpeech(context: Context, settings: SpeechSettings) = prefs(context).edit { settings.save { key, value -> putString(key, value) } }
 
-    /** Welche Stimme spricht: Android, Piper auf dem Gerät oder OpenAI. */
+    /** Piper-Stimme und Tempo. */
     fun tts(context: Context): TtsSettings = prefs(context).let { p -> TtsSettings.load { p.getString(it, null) } }
     fun setTts(context: Context, settings: TtsSettings) = prefs(context).edit { settings.save { key, value -> putString(key, value) } }
 

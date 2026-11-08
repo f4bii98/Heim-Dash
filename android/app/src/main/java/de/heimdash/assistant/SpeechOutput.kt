@@ -186,7 +186,6 @@ class AndroidVoiceOutput(
     }
 
     override suspend fun beginQuietly() {
-        natural?.warmUp()
         if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
     }
 
@@ -210,10 +209,6 @@ class AndroidVoiceOutput(
     override fun speaksAnswers() = Reaction.of(mode(), Cue.Answer).speak
 
     override val charsPerSecond get() = tempo().charsPerSecond
-
-    override fun prepareAnswer(text: String) {
-        if (Reaction.of(mode(), Cue.Answer).speak) natural?.prepare(spokenText(text))
-    }
 
     override fun end() {
         tts.stop()

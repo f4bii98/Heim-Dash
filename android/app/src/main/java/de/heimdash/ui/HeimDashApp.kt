@@ -149,15 +149,10 @@ import de.heimdash.ui.panels.ControlCenter
 import de.heimdash.ui.panels.VoiceOverlay
 import de.heimdash.assistant.AssistantState
 import de.heimdash.ui.panels.VoiceCapsuleArea
-import de.heimdash.assistant.AndroidSpeechToText
-import de.heimdash.assistant.stt.SelectedSpeechToText
 import de.heimdash.assistant.stt.SherpaSpeechToText
-import de.heimdash.assistant.stt.SpeechEngine
 import de.heimdash.assistant.AndroidVoiceOutput
 import de.heimdash.assistant.tts.NaturalVoice
-import de.heimdash.assistant.tts.OpenAiTts
 import de.heimdash.assistant.tts.PiperTts
-import de.heimdash.assistant.tts.VoiceEngine
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.VoicePrefs
 import de.heimdash.assistant.ai.AiAssistant
@@ -169,7 +164,7 @@ import de.heimdash.ui.music.AssistantMusic
 import java.time.LocalDateTime
 import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.assistant.wake.MicroWakeWord
-import de.heimdash.assistant.wake.WakeEngine
+import de.heimdash.assistant.VoiceMode
 import de.heimdash.satellite.HaSatellite
 import de.heimdash.satellite.SatelliteHost
 import de.heimdash.identity.ConversationIdentity
@@ -357,13 +352,13 @@ private fun HeimDashContent(homePresses: Int) {
         AssistantMusic.init(appContext)
         AssistantCoordinator(
             home,
-            SelectedSpeechToText(AndroidSpeechToText(appContext), SherpaSpeechToText.of(appContext), engine = { VoicePrefs.speech(appContext).engine }, cloud = de.heimdash.assistant.stt.OpenAiSpeechToText { AiPrefs.openAiKey(appContext) }, homeAssistant = de.heimdash.assistant.stt.HaSpeechToText { VoicePrefs.speech(appContext).haPipeline }),
+            SherpaSpeechToText.of(appContext),
             scope,
             hereRoomId = { VoicePrefs.hereRoom(appContext) },
             output = AndroidVoiceOutput(
                 appContext, mode = { VoicePrefs.feedback(appContext) }, voiceName = { VoicePrefs.voice(appContext) }, startTone = { VoicePrefs.startTone(appContext) },
                 natural = { attributes ->
-                    NaturalVoice({ VoicePrefs.tts(appContext) }, PiperTts.of(appContext), OpenAiTts { AiPrefs.openAiKey(appContext) }, attributes)
+                    NaturalVoice({ VoicePrefs.tts(appContext) }, PiperTts.of(appContext), attributes)
                 },
                 tempo = { VoicePrefs.tts(appContext).tempo },
             ),
@@ -456,8 +451,10 @@ private fun HeimDashContent(homePresses: Int) {
     var rootHeight by remember { mutableFloatStateOf(1f) }
     val controlsCornerPx = with(LocalDensity.current) { ControlsCorner.toPx() }
     // Aus der rechten oberen Ecke kommt das Kontrollzentrum, sonst die Sprachsteuerung.
+    // Ist die Sprachsteuerung aus, kommt von oben immer das Kontrollzentrum.
     fun topPanelAt(start: Offset) =
-        if (start.x > rootWidth * 0.66f && start.y < controlsCornerPx) TopPanel.Controls else TopPanel.Voice
+        if (VoicePrefs.mode(appContext) == VoiceMode.Off || (start.x > rootWidth * 0.66f && start.y < controlsCornerPx)) TopPanel.Controls
+        else TopPanel.Voice
 
     // Vollbild-Regler (Halten auf Licht oder Rollladen) und Türklingel
     var levelId by remember { mutableStateOf<String?>(null) }
@@ -661,17 +658,22 @@ private fun HeimDashContent(homePresses: Int) {
             val w = wake.settings
             val speech = VoicePrefs.speech(appContext)
             mapOf(
-                "wakeword" to if (w.enabled) "${w.label} · ${w.sensitivity.label} · ${w.engine.label}" else "aus",
+                "wakeword" to if (w.enabled) "${w.label} · ${w.sensitivity.label}" else "aus",
                 "wakeListening" to wake.listening.toString(),
-                "speech" to speech.engine.label,
-                "tts" to VoicePrefs.tts(appContext).engine.name,
+                "voiceMode" to VoicePrefs.mode(appContext).name,
+                "speech" to speech.model.label,
+                "tts" to VoicePrefs.tts(appContext).piper.name,
                 "homeAssistant" to de.heimdash.data.HomeAssistant.status.name,
             )
         }
     }
     // HeimDash-Erkennung: Modell schon beim Start laden, damit das erste Wakeword nicht darauf wartet.
-    LaunchedEffect(Unit) { if (VoicePrefs.speech(appContext).engine == SpeechEngine.HeimDash) SherpaSpeechToText.of(appContext).prepare() }
-    LaunchedEffect(Unit) { if (VoicePrefs.tts(appContext).engine != VoiceEngine.Android) PiperTts.of(appContext).prepare() }
+    LaunchedEffect(Unit) {
+        if (VoicePrefs.mode(appContext) == VoiceMode.Local) {
+            SherpaSpeechToText.of(appContext).prepare()
+            PiperTts.of(appContext).prepare()
+        }
+    }
     // Sprechererkennung: bekommt die Wakeword-Äußerung aus dem Ringpuffer, kein eigener Recorder.
     LaunchedEffect(wake) { wake.onWakeAudio = SpeakerIdentity.of(appContext)::onWakeAudio }
     // Erkanntes Wort: sofort zuhören, mit dem Audio ab dem Treffer, und parallel das Overlay öffnen. Dessen eigener
@@ -703,13 +705,11 @@ private fun HeimDashContent(homePresses: Int) {
     }
     LaunchedEffect(wake) {
         HaSatellite.wakeWords = {
-            val s = wake.settings
-            if (s.engine == WakeEngine.Micro) MicroWakeWord.entries.map { it.satelliteId to it.label } to s.microWord.satelliteId
-            else listOf(s.word.name.lowercase() to s.label) to s.word.name.lowercase()
+            MicroWakeWord.entries.map { it.satelliteId to it.label } to wake.settings.microWord.satelliteId
         }
         HaSatellite.onSelectWakeWord = { id ->
             MicroWakeWord.entries.firstOrNull { it.satelliteId == id }?.let { word ->
-                scope.launch { if (wake.settings.microWord != word) wake.update(wake.settings.copy(engine = WakeEngine.Micro, microWord = word)) }
+                scope.launch { if (wake.settings.microWord != word) wake.update(wake.settings.copy(microWord = word)) }
             }
         }
     }

@@ -35,20 +35,20 @@ class WakeHandOverTest {
         assertEquals(9.toByte(), out[0])
     }
 
-    private fun strip(text: String, word: WakeWord = WakeWord.HeyJarvis) = stripWakeWord(text, word)
+    private fun strip(text: String, word: String = "Hey Jarvis") = stripWakeWord(text, word)
 
     @Test fun wakeWordIsRemovedFromTheTranscript() {
         assertEquals("mach das Licht im Wohnzimmer an", strip("Hey Jarvis, mach das Licht im Wohnzimmer an"))
         assertEquals("mach das Licht an", strip("hey jarvis mach das Licht an"))
         assertEquals("Timer 5 Minuten", strip("Jarvis Timer 5 Minuten"))
-        assertEquals("wie spät ist es", strip("Alexa, wie spät ist es?".removeSuffix("?"), WakeWord.Alexa))
+        assertEquals("wie spät ist es", strip("Alexa, wie spät ist es?".removeSuffix("?"), "Alexa"))
     }
 
     @Test fun slightlyMisheardWakeWordIsRemovedToo() {
         assertEquals("Licht aus", strip("He Jervis Licht aus"))
         assertEquals("Licht aus", strip("hey Javis, Licht aus"))
         assertEquals("Licht aus", strip("Hi Travis Licht aus"))
-        assertEquals("Licht aus", strip("Hey Mike Roft Licht aus".replace("Mike Roft", "Mycroft"), WakeWord.HeyMycroft))
+        assertEquals("Licht aus", strip("Hey Mike Roft Licht aus".replace("Mike Roft", "Mycroft"), "Hey Mycroft"))
     }
 
     @Test fun onlyTheWakeWordLeavesNothing() {

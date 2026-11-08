@@ -20,13 +20,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import de.heimdash.assistant.VoiceMode
 import de.heimdash.assistant.VoicePrefs
-import de.heimdash.data.AssistRun
-import de.heimdash.data.HaStatus
-import de.heimdash.data.HomeAssistant
-import org.json.JSONObject
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Hört in Bereitschaft auf das Wakeword. Besitzt dafür als Einziges das Mikrofon: Läuft der Assistent (Aufnahme,
@@ -37,8 +32,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * Aufnahme und Inferenz laufen auf einem eigenen Thread.
  */
 class WakeWordEngine(private val context: Context) {
-    val store = WakeModelStore(context)
-
     var settings by mutableStateOf(VoicePrefs.wake(context))
         private set
 
@@ -101,8 +94,6 @@ class WakeWordEngine(private val context: Context) {
     private var listener: Listener? = null
     /** Zuletzt gestarteter Thread, auch wenn er schon beendet werden soll; der nächste wartet auf ihn. */
     private var lastThread: Listener? = null
-    /** Nur von Listener-Threads benutzt, die nacheinander laufen (jeder wartet auf seinen Vorgänger). */
-    private var models: Pair<WakeWord, WakeModels>? = null
 
     fun update(settings: WakeSettings) {
         this.settings = settings
@@ -160,17 +151,6 @@ class WakeWordEngine(private val context: Context) {
     var lastPhrase = settings.label
         private set
 
-    /** Letzter Fehler der Erkennung in Home Assistant (etwa „Pipeline ohne Wakeword“), sonst null. */
-    var haProblem by mutableStateOf<String?>(null)
-        private set
-
-    /** Bereit zum Zuhören: auf dem Tablet die Modelle, in Home Assistant die Verbindung. */
-    fun ready(s: WakeSettings = settings) = when (s.engine) {
-        WakeEngine.Micro -> true
-        WakeEngine.Tablet -> store.isReady(s.word)
-        WakeEngine.HomeAssistant -> HomeAssistant.status == HaStatus.Connected
-    }
-
     /** Prüft alle Bedingungen und startet oder stoppt den Zuhörer. Auch nach geänderter Mikrofonfreigabe aufrufen. */
     fun refresh() {
         main.removeCallbacks(recheck)
@@ -178,7 +158,7 @@ class WakeWordEngine(private val context: Context) {
         val s = settings
         val capture = captureSink
         val should = !paused && WakeGate.shouldListen(
-            enabled = s.enabled, testing = testing, micAllowed = micAllowed(), modelsReady = ready(s),
+            enabled = s.enabled && VoicePrefs.mode(context) != VoiceMode.Off, testing = testing, micAllowed = micAllowed(), modelsReady = true,
             visible = visible, assistantBusy = assistantBusy, nowMs = now, holdUntilMs = holdUntil,
         ) || (capture != null && micAllowed() && visible && !assistantBusy)
         if (should) {
@@ -201,13 +181,6 @@ class WakeWordEngine(private val context: Context) {
         visible = false
         stopListener()
         listening = false
-        // Modelle erst schließen, wenn der letzte Zuhörer fertig ist.
-        val last = lastThread
-        Thread {
-            last?.join()
-            models?.second?.close()
-            models = null
-        }.start()
     }
 
     private fun hold(ms: Long) {
@@ -255,24 +228,16 @@ class WakeWordEngine(private val context: Context) {
         refresh()
     }
 
-    private fun onHaProblem(from: Listener, problem: String?) {
-        if (listener === from) haProblem = problem
-    }
-
     private inner class Listener(
         val settings: WakeSettings,
         val testing: Boolean,
         private val capture: ((ShortArray, Int) -> Unit)?,
         private var previous: Listener?,
     ) : Thread("HeimDash-Wakeword") {
-        private val word = settings.word
-        private val threshold = settings.sensitivity.threshold
-        private val remote = capture == null && settings.engine == WakeEngine.HomeAssistant
-        private val useMicro = capture == null && settings.engine == WakeEngine.Micro
-        /** Erkanntes Wort; Home Assistant meldet es mit. */
-        @Volatile var phrase: String = settings.label
+        private val useMicro = capture == null
+        /** Erkanntes Wort, zum Entfernen aus dem Transkript. */
+        val phrase: String = settings.label
         @Volatile var active = true
-        private val trigger = WakeTrigger(threshold, settings.sensitivity.patience)
         /** Höchster Wert seit der letzten Log-Zeile, für die Abstimmung vor dem Fernseher. */
         private var peak = 0f
         private var peakSince = 0L
@@ -305,25 +270,15 @@ class WakeWordEngine(private val context: Context) {
                 main.post { onFailed(this) }
                 return
             }
-            // Beim Einlernen der Stimme, mit microWakeWord und mit Home Assistant braucht es kein openWakeWord-Modell.
-            val features = if (capture != null || remote || useMicro) null else try {
-                WakeFeatures(loadModels())
-            } catch (e: Exception) {
-                Log.w(Tag, "Wakeword-Modell lässt sich nicht laden", e)
-                main.post { onFailed(this) }
-                return
-            }
-            if (features != null) Log.d(Tag, "Modelle bereit nach ${SystemClock.uptimeMillis() - loadStart} ms · ${word.label}, Schwelle $threshold, ${settings.sensitivity.patience} Frames in Folge")
-            val ha = if (remote) HaWake(this) else null
             Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
             // Kurzer RAM-Ringpuffer: Vorlauf für die Spracherkennung und Wakeword-Äußerung für die Sprechererkennung.
             val ring = ShortArray(RingSamples)
             var head = 0
-            val minBuffer = AudioRecord.getMinBufferSize(WakeFeatures.SampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+            val minBuffer = AudioRecord.getMinBufferSize(WakeAudio.SampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val recorder = try {
                 AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION, WakeFeatures.SampleRate, AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer, WakeFeatures.FrameSamples * 2 * 4),
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION, WakeAudio.SampleRate, AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer, WakeAudio.FrameSamples * 2 * 4),
                 )
             } catch (e: SecurityException) {
                 main.post { onFailed(this) }
@@ -337,7 +292,7 @@ class WakeWordEngine(private val context: Context) {
             var detected = false
             var failed = false
             var feed: WakeAudioFeed? = null
-            val buffer = ShortArray(WakeFeatures.FrameSamples)
+            val buffer = ShortArray(WakeAudio.FrameSamples)
             try {
                 recorder.startRecording()
                 main.post { onRunning(this) }
@@ -358,22 +313,6 @@ class WakeWordEngine(private val context: Context) {
                             i += m
                         }
                     }
-                    if (ha != null) {
-                        if (testing) {
-                            lastLevel = audioLevel(buffer, n)
-                            main.post(publish)
-                        }
-                        ha.offer(buffer, n)
-                        if (ha.fatal) { failed = true; break }
-                        if (!ha.detected.getAndSet(false)) continue
-                        Log.i(Tag, "Wakeword von Home Assistant erkannt" + if (testing) " (Test)" else "")
-                        detected = true
-                        if (!testing) {
-                            sink?.invoke(ring, head)
-                            feed = handOver(ring, head)
-                        }
-                        break
-                    }
                     if (micro != null) {
                         val hit = micro.accept(buffer, n)
                         if (testing) {
@@ -384,22 +323,6 @@ class WakeWordEngine(private val context: Context) {
                         logScore(micro.score, micro.cutoff)
                         if (!hit) continue
                         Log.i(Tag, "Wakeword erkannt (microWakeWord): ${"%.3f".format(micro.score)} (Schwelle ${micro.cutoff})" + if (testing) " (Test)" else "")
-                        detected = true
-                        if (!testing) {
-                            sink?.invoke(ring, head)
-                            feed = handOver(ring, head)
-                        }
-                        break
-                    }
-                    val s = features!!.accept(buffer, n)
-                    if (testing) {
-                        lastLevel = audioLevel(buffer, n)
-                        if (s != WakeFeatures.NoScore) lastScore = s
-                        main.post(publish)
-                    }
-                    if (s != WakeFeatures.NoScore) logScore(s, threshold)
-                    if (s != WakeFeatures.NoScore && trigger.offer(s, SystemClock.uptimeMillis())) {
-                        Log.i(Tag, "Wakeword erkannt: ${"%.2f".format(s)} (Schwelle $threshold, ${settings.sensitivity.patience} Frames)" + if (testing) " (Test)" else "")
                         detected = true
                         if (!testing) {
                             sink?.invoke(ring, head)
@@ -422,7 +345,6 @@ class WakeWordEngine(private val context: Context) {
                 Log.w(Tag, "Wakeword-Aufnahme abgebrochen", e)
                 failed = true
             } finally {
-                ha?.stop()
                 micro?.close()
                 // Recorder freigeben, bevor ein anderer startet: kein zweiter Recorder.
                 runCatching { recorder.stop() }
@@ -444,7 +366,7 @@ class WakeWordEngine(private val context: Context) {
             val now = SystemClock.uptimeMillis()
             if (s > peak) peak = s
             if (now - peakSince < 1_000) return
-            if (peak >= threshold * 0.6f) Log.d(Tag, "Kandidat ${"%.3f".format(peak)} (Schwelle $threshold" + if (useMicro) ")" else ", in Folge ${trigger.streak}/${settings.sensitivity.patience})")
+            if (peak >= threshold * 0.6f) Log.d(Tag, "Kandidat ${"%.3f".format(peak)} (Schwelle $threshold)")
             peak = 0f
             peakSince = now
         }
@@ -453,7 +375,7 @@ class WakeWordEngine(private val context: Context) {
         private fun handOver(ring: ShortArray, head: Int): WakeAudioFeed? {
             if (Build.VERSION.SDK_INT < 33) return null
             return try {
-                val f = WakeAudioFeed(word, SystemClock.uptimeMillis(), preRollMs = PreRollSamples / 16)
+                val f = WakeAudioFeed(SystemClock.uptimeMillis(), preRollMs = PreRollSamples / 16)
                 val pre = ShortArray(PreRollSamples)
                 ringTail(ring, head, PreRollSamples, pre)
                 f.write(pre, 0, pre.size)
@@ -464,119 +386,10 @@ class WakeWordEngine(private val context: Context) {
                 null
             }
         }
-
-        private fun loadModels(): WakeModels {
-            models?.let { (w, m) -> if (w == word) return m else m.close() }
-            models = null
-            return OnnxWakeModels(store.dir, word).also { models = word to it }
-        }
-    }
-
-    /**
-     * Wakeword in Home Assistant: Jeder Frame geht als Audio an einen Lauf der Assist-Pipeline mit der Stufe
-     * „wake_word“. Meldet sie das Wort, wird es hier wie ein eigener Treffer behandelt; danach startet ein neuer Lauf.
-     * Läufe starten auf dem Hauptthread, Audio geht vom Aufnahme-Thread raus.
-     */
-    private inner class HaWake(private val owner: Listener) {
-        val detected = AtomicBoolean(false)
-        /** Die Pipeline kann kein Wakeword; weiter zu versuchen hilft nicht. */
-        @Volatile var fatal = false
-        @Volatile private var run: AssistRun? = null
-        private val handler = AtomicInteger(-1)
-        @Volatile private var running = false
-        @Volatile private var restartAt = 0L
-        private val bytes = ByteArray(WakeFeatures.FrameSamples * 2)
-
-        fun offer(samples: ShortArray, count: Int) {
-            val r = run
-            if (r == null || !running) {
-                if (!running && SystemClock.uptimeMillis() >= restartAt) {
-                    running = true
-                    main.post { start() }
-                }
-                return
-            }
-            if (!r.ready) handler.get().takeIf { it >= 0 }?.let { r.handler = it }
-            if (!r.ready) return
-            pcmBytes(samples, 0, count, bytes)
-            r.audio(bytes, count * 2)
-        }
-
-        private fun start() {
-            if (!owner.active) return
-            handler.set(-1)
-            val message = JSONObject()
-                .put("type", "assist_pipeline/run")
-                .put("start_stage", "wake_word")
-                .put("end_stage", "wake_word")
-                // Ohne Zeitlimit auf das Wort warten; endet der Lauf trotzdem, startet ein neuer.
-                .put("input", JSONObject().put("sample_rate", WakeFeatures.SampleRate).put("timeout", HaWakeTimeoutSec))
-                .put("timeout", HaWakeTimeoutSec)
-            owner.settings.haPipeline?.let { message.put("pipeline", it) }
-            val started = HomeAssistant.assistRun(message, ::onEvent)
-            if (started == null) {
-                ended(retryMs = 5_000)
-                onHaProblem(owner, "Home Assistant nicht verbunden")
-                return
-            }
-            run = started
-        }
-
-        private fun onEvent(event: JSONObject) {
-            val data = event.optJSONObject("data") ?: JSONObject()
-            when (event.optString("type")) {
-                "run-start" -> {
-                    AssistRun.handlerOf(event)?.let { handler.set(it) }
-                    onHaProblem(owner, null)
-                    Log.d(Tag, "Home Assistant hört auf das Wakeword")
-                }
-                "wake_word-end" -> {
-                    val output = data.optJSONObject("wake_word_output")
-                    if (output != null && output.length() > 0) {
-                        val said = output.optString("wake_word_phrase").ifBlank { output.optString("wake_word_id").replace('_', ' ') }
-                        Log.d(Tag, "Home Assistant: $said")
-                        if (said.isNotBlank()) owner.phrase = said
-                        detected.set(true)
-                    }
-                    ended(retryMs = 0)
-                }
-                "error" -> {
-                    val code = data.optString("code")
-                    Log.w(Tag, "Home Assistant: $code ${data.optString("message")}")
-                    when (code) {
-                        "wake-engine-missing", "wake-provider-missing", "pipeline-not-found", "wake-word-not-supported" -> {
-                            fatal = true
-                            onHaProblem(owner, "Die Pipeline hat keine Wakeword-Erkennung")
-                        }
-                        // Zeitlimit: einfach weiter.
-                        "wake-word-timeout" -> Unit
-                        else -> onHaProblem(owner, data.optString("message").ifBlank { code })
-                    }
-                    ended(retryMs = if (code == "wake-word-timeout") 0 else 3_000)
-                }
-                "run-end" -> ended(retryMs = 0)
-            }
-        }
-
-        private fun ended(retryMs: Long) {
-            run?.close()
-            run = null
-            restartAt = SystemClock.uptimeMillis() + retryMs
-            running = false
-        }
-
-        fun stop() {
-            val r = run ?: return
-            run = null
-            r.end()
-            r.close()
-        }
     }
 
     private companion object {
         const val Tag = "WakeWord"
-        /** Höchstdauer eines Laufs in Home Assistant; danach startet nahtlos ein neuer. */
-        const val HaWakeTimeoutSec = 3_600
         /** Zeit für Overlay und Spracherkennung, das Mikrofon zu übernehmen. */
         const val HandOverMs = 4_000L
         /** Nach dem Assistenten kurz warten, damit der Nachklang der Antwort nicht auslöst. */

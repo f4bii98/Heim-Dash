@@ -24,7 +24,6 @@ import de.heimdash.assistant.intent.VoiceCommands
 import de.heimdash.data.HomeState
 import android.util.Log
 import de.heimdash.assistant.wake.WakeAudioFeed
-import de.heimdash.assistant.wake.WakeWord
 import de.heimdash.assistant.wake.stripWakeWord
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -157,11 +156,8 @@ class AssistantCoordinator(
 
     /**
      * Start durch das Wakeword: sofort zuhören, mit dem lückenlos weitergereichten Audio ab dem Treffer, ohne Startton
-     * (er würde mit aufgenommen). Das Wakeword wird aus dem Transkript entfernt.
+     * (er würde mit aufgenommen). Das Wakeword [word], etwa „Okay Nabu“, wird aus dem Transkript entfernt.
      */
-    fun startFromWake(feed: WakeAudioFeed?, word: WakeWord) = startFromWake(feed, word.label)
-
-    /** Wie oben mit dem Namen des Worts, etwa „Okay Nabu“ aus microWakeWord oder Home Assistant. */
     fun startFromWake(feed: WakeAudioFeed?, word: String) {
         begin(feed, word)
         fromWake = true
@@ -225,18 +221,6 @@ class AssistantCoordinator(
             // Startton sofort beim Herunterziehen, nicht erst nach der Prüfung der Spracherkennung (die dauert spürbar).
             val tone = if (feed == null) async { output.beginListening() } else null
             val availability = speech.availability()
-            if (availability == SpeechAvailability.MissingCloudKey) {
-                tone?.await()
-                output.end()
-                state = AssistantState.Failed(null, "Für Cloud-Erkennung fehlt der OpenAI-Schlüssel in den Spracheinstellungen")
-                return@launch
-            }
-            if (availability == SpeechAvailability.HomeAssistantOffline) {
-                tone?.await()
-                output.end()
-                state = AssistantState.Failed(null, "Home Assistant ist nicht verbunden. Die Spracherkennung läuft dort")
-                return@launch
-            }
             if (availability == SpeechAvailability.Unsupported || availability == SpeechAvailability.NeedsDownload) {
                 // Der Ton läuft schon und hat die Musik abgesenkt: ausklingen lassen, dann wieder laut.
                 tone?.await()
@@ -287,11 +271,6 @@ class AssistantCoordinator(
         HearingError.LanguageMissing -> AssistantState.Unavailable(canDownload = false)
         HearingError.NoPermission -> AssistantState.NeedsPermission
         HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
-        HearingError.CloudKeyMissing -> AssistantState.Failed(null, "Der OpenAI-Schlüssel fehlt")
-        HearingError.CloudFailed -> AssistantState.Failed(null, "Cloud-Erkennung nicht verfügbar. Internet und OpenAI-Schlüssel prüfen")
-        HearingError.CloudQuota -> AssistantState.Failed(null, "Beim OpenAI-Konto ist das Guthaben aufgebraucht")
-        HearingError.CloudKeyRejected -> AssistantState.Failed(null, "OpenAI hat den Schlüssel abgelehnt. Bitte in den Spracheinstellungen prüfen")
-        HearingError.HomeAssistantFailed -> AssistantState.Failed(null, "Die Spracherkennung in Home Assistant hat nicht geantwortet")
         HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
     }
 

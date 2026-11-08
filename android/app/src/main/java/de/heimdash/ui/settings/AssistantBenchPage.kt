@@ -64,11 +64,9 @@ import de.heimdash.assistant.bench.BenchResult
 import de.heimdash.assistant.bench.BenchSentences
 import de.heimdash.assistant.stt.SherpaModel
 import de.heimdash.assistant.stt.SherpaSpeechToText
-import de.heimdash.assistant.stt.SpeechEngine
 import de.heimdash.assistant.stt.WordMark
 import de.heimdash.assistant.stt.WordScore
 import de.heimdash.assistant.tts.NaturalVoice
-import de.heimdash.assistant.tts.OpenAiTts
 import de.heimdash.assistant.tts.PiperTts
 import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.data.HomeState
@@ -98,15 +96,8 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
 
     var speech by remember { mutableStateOf(VoicePrefs.speech(context)) }
 
-    val openAiKey = !AiPrefs.openAiKey(context).isNullOrBlank()
-
     // Erkennung und Stimme sind Einzelstücke mit großem Modell; sie folgen den Einstellungen, die hier umgestellt werden.
-    fun sttLabel(engine: SpeechEngine, model: SherpaModel) = when (engine) {
-        SpeechEngine.Android -> "Android"
-        SpeechEngine.HeimDash -> model.label
-        SpeechEngine.OpenAi -> "OpenAI"
-        SpeechEngine.HomeAssistant -> "Home Assistant"
-    }
+    fun sttLabel(model: SherpaModel) = model.label
 
     val bench = remember {
         AssistantBench(
@@ -116,7 +107,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
             scope = scope,
             config = {
                 val s = VoicePrefs.speech(context)
-                BenchConfig(stt = sttLabel(s.engine, s.model), ai = null, tts = "stumm", mode = BenchMode.SpeechOnly, live = false, speak = false)
+                BenchConfig(stt = sttLabel(s.model), ai = null, tts = "stumm", mode = BenchMode.SpeechOnly, live = false, speak = false)
             },
             identify = { PersonIdentity.resolve(context) },
             ai = { null },
@@ -125,7 +116,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
             makeOutput = { onAudio ->
                 AndroidVoiceOutput(
                     context, mode = { FeedbackMode.Speech }, voiceName = { VoicePrefs.voice(context) }, startTone = { false },
-                    natural = { attributes -> NaturalVoice({ VoicePrefs.tts(context) }, piper, OpenAiTts { AiPrefs.openAiKey(context) }, attributes, onAudio) },
+                    natural = { attributes -> NaturalVoice({ VoicePrefs.tts(context) }, piper, attributes, onAudio) },
                     onAudioStart = onAudio,
                     tempo = { VoicePrefs.tts(context).tempo },
                 )
@@ -137,12 +128,12 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
         onDispose { bench.detach() }
     }
     val micAllowed = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-    val wakeOn = wake.settings.enabled && micAllowed && wake.ready()
+    val wakeOn = wake.settings.enabled && micAllowed
     val busy = bench.phase != BenchPhase.Idle
     val total = BenchSentences.All.size
 
     // Welche Sätze mit der gewählten Kombination schon gesprochen wurden (in dieser Sitzung).
-    val combo = sttLabel(speech.engine, speech.model)
+    val combo = sttLabel(speech.model)
     val done = bench.results.filter { it.config.stt == combo && it.heard.isNotBlank() }
         .mapNotNull { it.sentence?.id }.toSet()
     // Neue Kombination: Runde beginnt wieder beim ersten Satz.
@@ -152,15 +143,14 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
     fun Options() {
         val missing = mutableListOf<String>()
         BenchGroup("Spracherkennung", buildList {
-            SherpaModel.entries.forEach { if (sherpa.store.isReady(it)) add(SpeechEngine.HeimDash to it) else missing += "${it.label} (nicht geladen)" }
-            if (openAiKey) add(SpeechEngine.OpenAi to speech.model) else missing += "OpenAI-Erkennung (Schlüssel fehlt)"
-        }.map { (engine, model) ->
-            val label = sttLabel(engine, model)
+            SherpaModel.entries.forEach { if (sherpa.store.isReady(it)) add(it) else missing += "${it.label} (nicht geladen)" }
+        }.map { model ->
+            val label = sttLabel(model)
             Choice(label, label == combo) {
-                val next = speech.copy(engine = engine, model = if (engine == SpeechEngine.HeimDash) model else speech.model)
+                val next = speech.copy(model = model)
                 speech = next
                 VoicePrefs.setSpeech(context, next)
-                if (engine == SpeechEngine.HeimDash) sherpa.prepare() else sherpa.release()
+                sherpa.prepare()
                 switched()
             }
         }, enabled = !busy)

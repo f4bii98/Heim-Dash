@@ -8,7 +8,6 @@ import de.heimdash.assistant.VoicePrefs
 import de.heimdash.assistant.stt.SherpaModel
 import de.heimdash.assistant.stt.SherpaSpeechToText
 import de.heimdash.assistant.wake.WakeAudioFeed
-import de.heimdash.assistant.wake.WakeWord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -42,7 +41,7 @@ class SpeechFileCheck : Instrumentation() {
             runBlocking {
                 for (wav in dir.listFiles { f -> f.name.endsWith(".wav") }.orEmpty().sortedBy { it.name }) {
                     val samples = readWav(wav)
-                    val feed = WakeAudioFeed(WakeWord.HeyJarvis, SystemClock.uptimeMillis())
+                    val feed = WakeAudioFeed(SystemClock.uptimeMillis())
                     // Schreiber wie der Wakeword-Thread: in Echtzeit-Häppchen, danach Stille bis die Erkennung schließt.
                     val writer = launch(Dispatchers.IO) {
                         val frame = 1_280

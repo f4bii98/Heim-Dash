@@ -49,46 +49,23 @@ enum class SherpaModel(
 private fun kroko(name: String, sha256: String, bytes: Long) =
     hf("csukuangfj/sherpa-onnx-streaming-zipformer-de-kroko-2025-08-06", "887db3d083240198c2d2b99fb66cfcfe6948ced8", name, sha256, bytes)
 
-/** Welche Erkennung zuhört; Cloud nur nach ausdrücklicher Auswahl. */
-enum class SpeechEngine(val label: String) {
-    /**
-     * Androids eingebaute Erkennung. Nicht mehr wählbar: Sie beendete die Aufnahme im Test fast nie von selbst und
-     * verlor Satzanfänge. Ein gespeichertes „Android“ wird beim Laden zu [HeimDash].
-     */
-    Android("Android"),
-    /** sherpa-onnx mit einem geladenen Modell. */
-    HeimDash("HeimDash (offline)"),
-    OpenAi("OpenAI (Cloud)"),
-    /** Assist-Pipeline von Home Assistant, etwa Whisper auf dem Rechner im Heimnetz. */
-    HomeAssistant("Home Assistant"),
-}
-
-/** Wahl der Spracherkennung. HeimDash mit Kroko, bis jemand auf Cloud umstellt. */
+/** Wahl der Spracherkennung: immer sherpa-onnx auf dem Gerät, mit Kroko. */
 data class SpeechSettings(
-    val engine: SpeechEngine = SpeechEngine.HeimDash,
     val model: SherpaModel = SherpaModel.Kroko,
-    /** Pipeline für [SpeechEngine.HomeAssistant]; `null` = die bevorzugte in Home Assistant. */
-    val haPipeline: String? = null,
 ) {
     /** Schreibt als Text-Paare; so bleibt das unabhängig von SharedPreferences testbar. */
     fun save(put: (key: String, value: String) -> Unit) {
-        put(KeyEngine, engine.name)
         put(KeyModel, model.name)
-        put(KeyPipeline, haPipeline.orEmpty())
     }
 
     companion object {
-        private const val KeyEngine = "stt_engine"
         private const val KeyModel = "stt_model"
-        private const val KeyPipeline = "stt_ha_pipeline"
 
-        /** Unbekannte oder nicht mehr wählbare Werte (FastConformer, Android) fallen auf den Standard zurück. */
+        /** Unbekannte oder nicht mehr wählbare Werte (etwa FastConformer) fallen auf den Standard zurück. */
         fun load(get: (key: String) -> String?): SpeechSettings {
             val default = SpeechSettings()
             return SpeechSettings(
-                engine = get(KeyEngine)?.let { name -> SpeechEngine.entries.firstOrNull { it.name == name && it != SpeechEngine.Android } } ?: default.engine,
                 model = get(KeyModel)?.let { name -> SherpaModel.entries.firstOrNull { it.name == name } } ?: default.model,
-                haPipeline = get(KeyPipeline)?.takeIf { it.isNotEmpty() },
             )
         }
     }

@@ -1,13 +1,12 @@
 package de.heimdash.ui.settings
 
 import de.heimdash.R
-import de.heimdash.assistant.stt.SpeechEngine
-import de.heimdash.assistant.tts.VoiceEngine
 
 /** Symbole der Einstellungszeilen an einer Stelle, damit dieselbe Sache überall gleich aussieht. */
 internal object Sym {
     // Sprache
     val Mic = RowIcon(R.drawable.ic_mic, Tint.Red)
+    val MicOff = RowIcon(R.drawable.ic_mic_off, Tint.Gray)
     val Room = RowIcon(R.drawable.ic_home, Tint.Orange)
     val WakeOn = RowIcon(R.drawable.ic_hearing, Tint.Purple)
     val WakeWord = RowIcon(R.drawable.ic_record_voice_over, Tint.Purple)
@@ -82,17 +81,4 @@ internal object Sym {
     val OnDevice = RowIcon(R.drawable.ic_graphic_eq, Tint.Purple)
     val OpenMeteo = RowIcon(R.drawable.ic_wb_sunny, Tint.Orange)
     val Auto = RowIcon(R.drawable.ic_sync, Tint.Gray)
-
-    fun of(engine: SpeechEngine) = when (engine) {
-        SpeechEngine.HeimDash -> OnDevice
-        SpeechEngine.HomeAssistant -> HomeAssistant
-        SpeechEngine.OpenAi -> OpenAi
-        SpeechEngine.Android -> Android
-    }
-
-    fun of(engine: VoiceEngine) = when (engine) {
-        VoiceEngine.HeimDash -> OnDevice
-        VoiceEngine.OpenAi -> OpenAi
-        VoiceEngine.Android -> Android
-    }
 }
