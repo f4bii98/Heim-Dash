@@ -689,10 +689,12 @@ private val WidgetGlassStyle = Glass.Regular.copy(
     refractionAmount = 36.dp,
     shadowRadius = 26.dp,
     shadowOpacity = 0.22f,
+    // Hinter den Widgets liegt schon weiches Glas ohne Kanten, die Brechung allein fiele kaum auf: Der Lichtrand trägt mehr.
+    highlightIntensity = 1.8f,
 ).interactive()
 
-private val WeatherTint = Color(0xFF2F74D6).copy(alpha = 0.55f)
-private val HomeTint = Color(0xFFF2892A).copy(alpha = 0.55f)
+private val WeatherTint = Color(0xFF2F74D6).copy(alpha = 0.3f)
+private val HomeTint = Color(0xFFF2892A).copy(alpha = 0.32f)
 
 /**
  * Rahmen eines eigenen Widgets mit Beschriftung darunter. Mit [glass] ist die Fläche Liquid Glass über der Scheibe
