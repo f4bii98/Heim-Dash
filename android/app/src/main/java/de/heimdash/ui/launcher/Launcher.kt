@@ -121,6 +121,7 @@ import de.heimdash.ui.weather.WeatherGlyph
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
+import de.heimdash.ui.theme.Inter
 
 /**
  * Apps im Startbildschirm. [art] ist das gerenderte Icon (Verlauf mit plastischem Symbol);
@@ -484,7 +485,7 @@ private fun AppIcon(
         Spacer(Modifier.height(7.dp))
         Text(
             app.label,
-            style = TextStyle(shadow = labelShadow),
+            style = TextStyle(fontFamily = Inter, shadow = labelShadow),
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
@@ -595,7 +596,7 @@ private fun NativeAppIcon(app: NativeApp, size: Dp, onClick: () -> Unit) {
         Spacer(Modifier.height(7.dp))
         Text(
             app.label,
-            style = TextStyle(shadow = labelShadow),
+            style = TextStyle(fontFamily = Inter, shadow = labelShadow),
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
@@ -640,7 +641,7 @@ private fun AddIcon(size: Dp, onClick: () -> Unit) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(size * 0.42f))
         }
         Spacer(Modifier.height(7.dp))
-        Text("Hinzufügen", style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f))
+        Text("Hinzufügen", style = TextStyle(fontFamily = Inter, shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f))
     }
 }
 
@@ -653,7 +654,7 @@ private fun HostedWidgetFrame(widgets: HostedWidgets, id: Int, width: Dp, height
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         HostedWidget(widgets, id, width, height, Modifier.width(width).height(height))
         Spacer(Modifier.height(7.dp))
-        Text(widgets.appLabel(id), style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(widgets.appLabel(id), style = TextStyle(fontFamily = Inter, shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -680,7 +681,7 @@ private fun WidgetFrame(label: String, width: Dp, height: Dp, onClick: (() -> Un
     ) {
         content(Modifier.width(width).height(height).softShadow(corner = 34.dp, blur = 14.dp, alpha = 0.3f).squircleClip(SquircleShape(34.dp)))
         Spacer(Modifier.height(7.dp))
-        Text(label, style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(label, style = TextStyle(fontFamily = Inter, shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 

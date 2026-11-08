@@ -64,6 +64,7 @@ import de.heimdash.ui.faces.TimerOrange
 import de.heimdash.ui.theme.HeimDashTheme
 import de.heimdash.ui.theme.InterDisplay
 import java.time.Duration
+import de.heimdash.ui.theme.Inter
 
 private val StopGray = Color(0xFF3A3A3C)
 
@@ -126,7 +127,7 @@ private fun TimerSetup(timers: Timers, onStarted: (TimerEntry) -> Unit, modifier
                 if (name.isEmpty()) Text("Name (optional)", fontSize = 18.sp, color = Color.White.copy(alpha = 0.45f))
                 BasicTextField(
                     name, { name = it.take(24) }, singleLine = true,
-                    textStyle = TextStyle(fontSize = 18.sp, color = Color.White), cursorBrush = SolidColor(TimerOrange),
+                    textStyle = TextStyle(fontFamily = Inter, fontSize = 18.sp, color = Color.White), cursorBrush = SolidColor(TimerOrange),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }), modifier = Modifier.fillMaxWidth(),
                 )

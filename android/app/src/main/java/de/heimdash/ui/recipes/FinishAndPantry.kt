@@ -56,6 +56,7 @@ import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import de.heimdash.ui.theme.Inter
 
 // region Abschluss
 
@@ -98,7 +99,7 @@ fun FinishPage() {
                 SectionHeading("Notiz fürs nächste Mal")
                 Box(Modifier.fillMaxWidth().height(110.dp).glass(RoundedCornerShape(20.dp)).padding(16.dp)) {
                     if (notes.isEmpty()) Text("z. B. weniger Salz, 5 Minuten länger im Ofen", fontSize = 17.sp, color = Color.White.copy(alpha = 0.4f))
-                    BasicTextField(notes, { notes = it.take(300) }, textStyle = TextStyle(fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxSize())
+                    BasicTextField(notes, { notes = it.take(300) }, textStyle = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxSize())
                 }
                 Spacer(Modifier.height(18.dp))
                 if (!known) ToggleRow("In „Meine Rezepte“ speichern", keep) { keep = it }
@@ -178,7 +179,7 @@ fun PantryPage(padding: PaddingValues) {
                 Spacer(Modifier.height(10.dp))
                 Box(Modifier.fillMaxWidth().clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(horizontal = 18.dp, vertical = 12.dp)) {
                     if (adding.isEmpty()) Text("z. B. Zucchini", fontSize = 17.sp, color = Color.White.copy(alpha = 0.4f))
-                    BasicTextField(adding, { adding = it.take(40) }, singleLine = true, textStyle = TextStyle(fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxWidth())
+                    BasicTextField(adding, { adding = it.take(40) }, singleLine = true, textStyle = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxWidth())
                 }
                 Spacer(Modifier.height(10.dp))
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -288,7 +289,7 @@ fun RecipeSettings(onClose: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.08f)).padding(16.dp)) {
                 if (likes.isEmpty()) Text("z. B. keine Pilze, unter der Woche vegetarisch, gern scharf", fontSize = 17.sp, color = Color.White.copy(alpha = 0.4f))
-                BasicTextField(likes, { likes = it.take(300) }, textStyle = TextStyle(fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxSize())
+                BasicTextField(likes, { likes = it.take(300) }, textStyle = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxSize())
             }
             Spacer(Modifier.height(20.dp))
             PillButton("Fertig", Modifier.align(Alignment.End), color = CookGreen) {

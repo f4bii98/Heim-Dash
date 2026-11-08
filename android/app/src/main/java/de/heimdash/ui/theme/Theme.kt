@@ -26,9 +26,10 @@ private fun inter(weight: FontWeight, opticalSize: Float) = Font(
     ),
 )
 
+// Alle neun Stärken der variablen Schrift, sonst fällt z. B. Black auf Bold zurück.
 private val weights = listOf(
-    FontWeight.Thin, FontWeight.Light, FontWeight.Normal,
-    FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold,
+    FontWeight.Thin, FontWeight.ExtraLight, FontWeight.Light, FontWeight.Normal, FontWeight.Medium,
+    FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold, FontWeight.Black,
 )
 
 /** Inter für Fließtext (optische Größe 14). */

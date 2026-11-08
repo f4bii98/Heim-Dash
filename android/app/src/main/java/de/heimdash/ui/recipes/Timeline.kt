@@ -25,6 +25,7 @@ import de.heimdash.data.recipes.Recipe
 import de.heimdash.data.recipes.Resource
 import de.heimdash.data.recipes.StepProgress
 import java.time.LocalTime
+import de.heimdash.ui.theme.Inter
 
 private enum class Lane(val label: String, val color: Color) {
     Hands("Du", Color(0xFFFF7A6B)),
@@ -87,7 +88,7 @@ fun Timeline(
         fun x(minute: Float) = labelW + minute / total * w
         lanes.forEachIndexed { i, lane ->
             val y = i * lh
-            drawText(measurer, lane.label, Offset(0f, y + lh / 2 - 10.sp.toPx()), TextStyle(fontSize = 14.sp, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.SemiBold))
+            drawText(measurer, lane.label, Offset(0f, y + lh / 2 - 10.sp.toPx()), TextStyle(fontFamily = Inter, fontSize = 14.sp, color = Color.White.copy(alpha = 0.7f), fontWeight = FontWeight.SemiBold))
             drawRoundRect(Color.White.copy(alpha = 0.05f), Offset(labelW, y + 5.dp.toPx()), Size(w, lh - 10.dp.toPx()), CornerRadius(8.dp.toPx()))
             blocks.filter { it.lane == lane }.forEach { b ->
                 val done = progress[b.stepId] is StepProgress.Done
@@ -102,7 +103,7 @@ fun Timeline(
                 if (b.stepId == current) drawRoundRect(Color.White, Offset(left, y + 5.dp.toPx()), Size(right - left - 1.dp.toPx(), lh - 10.dp.toPx()), CornerRadius(8.dp.toPx()),
                     style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
                 val n = recipe.steps.indexOfFirst { it.id == b.stepId } + 1
-                if (right - left > 22.dp.toPx()) drawText(measurer, "$n", Offset(left + 7.dp.toPx(), y + lh / 2 - 9.sp.toPx()), TextStyle(fontSize = 13.sp, color = Color.Black.copy(alpha = 0.75f), fontWeight = FontWeight.Bold))
+                if (right - left > 22.dp.toPx()) drawText(measurer, "$n", Offset(left + 7.dp.toPx(), y + lh / 2 - 9.sp.toPx()), TextStyle(fontFamily = Inter, fontSize = 13.sp, color = Color.Black.copy(alpha = 0.75f), fontWeight = FontWeight.Bold))
             }
         }
         // Zeitachse
@@ -111,7 +112,7 @@ fun Timeline(
         var m = 0
         while (m <= total) {
             val label = startClock?.plusMinutes(m.toLong())?.format(de.heimdash.data.recipes.RecipeHub.TimeFormat) ?: if (m == 0) "Start" else "+$m"
-            drawText(measurer, label, Offset(x(m.toFloat()) - 12.dp.toPx(), axisY), TextStyle(fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f)))
+            drawText(measurer, label, Offset(x(m.toFloat()) - 12.dp.toPx(), axisY), TextStyle(fontFamily = Inter, fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f)))
             m += step
         }
         nowMinute?.let { now ->

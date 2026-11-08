@@ -105,6 +105,8 @@ import de.heimdash.R
 import de.heimdash.data.MaxFaceCameras
 import de.heimdash.data.RoomLightSummary
 import de.heimdash.data.WeatherService
+import de.heimdash.data.formatHumidity
+import de.heimdash.data.formatRoomTemp
 import de.heimdash.data.faceLayout
 import de.heimdash.data.roomLightSummary
 import de.heimdash.data.roomEntry
@@ -128,6 +130,7 @@ import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import de.heimdash.ui.theme.Inter
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val longDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
@@ -171,7 +174,7 @@ fun ModularFace(
     val allowed = remember(home) { { id: String -> home.allows(id) } }
     val showThermostat = FaceTile.Thermostat !in hiddenTiles
     val layout by remember(home, custom, selection, showThermostat) {
-        derivedStateOf { faceLayout(home.devices, home.rooms, home.scenes, custom, selection, showThermostat, allowed) }
+        derivedStateOf { faceLayout(home.devices, home.rooms, home.scenes, custom, selection, showThermostat, allowed, home.climateSensors) }
     }
     val climates by remember(home) { derivedStateOf { home.devices.filter { it.kind == DeviceKind.Climate }.mapTo(HashSet()) { it.id } } }
     val cameras = faceCameras(cameraIds)
@@ -273,6 +276,7 @@ private fun SlotContent(
         s.key.startsWith(SlotKeys.CameraPrefix) -> cameras[s.key]?.let { cam -> CameraTile(cam, home, modifier, onClick = { onOpenCamera(cam.id) }) }
         type == SlotType.Thermostat && s.w >= 2 && s.h >= 2 -> FaceThermostat(home, s.key, modifier)
         type == SlotType.Room -> FaceItemTile(FaceItem.RoomLights(s.key.removePrefix(RoomEntryPrefix)), home, allowed, modifier, wide, onOpenLevel)
+        type == SlotType.Climate -> RoomClimateTile(s.key, home, wide, modifier)
         type == SlotType.Scene -> FaceItemTile(FaceItem.SceneItem(s.key), home, allowed, modifier, wide, onOpenLevel)
         else -> FaceItemTile(FaceItem.Single(s.key), home, allowed, modifier, wide, onOpenLevel)
     }
@@ -283,7 +287,7 @@ private fun slotName(key: String, home: HomeState, cameras: Map<String, Camera>)
     SlotKeys.tile(key) != null -> SlotKeys.tile(key)!!.label
     key.startsWith(SlotKeys.CameraPrefix) -> cameras[key]?.name ?: "Kamera"
     key.startsWith(RoomEntryPrefix) -> "Raum: " + home.roomName(key.removePrefix(RoomEntryPrefix))
-    else -> home.device(key)?.name ?: home.scenes.firstOrNull { it.id == key }?.name ?: key
+    else -> home.device(key)?.name ?: home.climate(key)?.let { "Klima: " + home.roomName(it.roomId) } ?: home.scenes.firstOrNull { it.id == key }?.name ?: key
 }
 
 /** Zeigt auf dem Face, dass Kacheln nicht mehr passen, statt sie still wegzulassen. */
@@ -466,7 +470,7 @@ private fun FaceHeader(width: Dp, height: Dp, onOpenApp: (AppId) -> Unit) {
             now.format(timeFormat),
             Modifier.pressable(pressedScale = 0.95f) { onOpenApp(AppId.WorldClock) },
             fontFamily = InterDisplay, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, lineHeight = 34.sp,
-            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+            style = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
         )
     }
 }
@@ -537,6 +541,7 @@ private fun FaceItemTile(
             ) { tint, size -> RoomGlyph(roomIcon, tint, size, if (summary.anyOn) HdColors.TileOn else HdColors.GlassFill) }
             else RoomLightsTile(home.roomName(item.roomId), roomIcon, summary, toggle, open, modifier)
         }
+        is FaceItem.Climate -> RoomClimateTile(item.id, home, wide, modifier)
         is FaceItem.SceneItem -> {
             val scene by remember(home, item.id) { derivedStateOf { home.scenes.firstOrNull { it.id == item.id } } }
             val s = scene ?: return
@@ -641,6 +646,55 @@ private fun lightTint(c: LightColor): Color = when (c) {
     is LightColor.White -> DeviceKind.Light.color
 }
 
+/**
+ * Raumklima wie die Sensor-Kacheln in Apples Home: oben der Raum, darunter groß die Temperatur, klein die
+ * Luftfeuchtigkeit, wenn der Sensor eine hat. Nur Anzeige, kein Schalter. Breit (2×1) steht die Luftfeuchtigkeit
+ * rechts neben der Temperatur. Liest nur den eigenen Sensor; die Schrift richtet sich nach der Kachelhöhe.
+ */
+@Composable
+private fun RoomClimateTile(id: String, home: HomeState, wide: Boolean, modifier: Modifier) {
+    val sensor by remember(home, id) { derivedStateOf { home.climate(id) } }
+    val s = sensor ?: return
+    val room = home.roomName(s.roomId).ifEmpty { s.name }
+    BoxWithConstraints(modifier.liquidGlass(LocalDimens.current.tileRadius).padding(horizontal = 18.dp, vertical = 16.dp)) {
+        val unit = maxHeight.value / 128f
+        // „22,9°“ ist in Inter Display Light etwa 2,4 em breit; so passt auch „-12,5°“ ohne abgeschnittenes Gradzeichen.
+        val temp = minOf(52f * unit, maxWidth.value / if (wide) 5.4f else 2.9f).sp
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(room, fontSize = (17 * unit).sp, lineHeight = (22 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(
+                        formatRoomTemp(s.temperature), fontFamily = InterDisplay, fontWeight = FontWeight.Light,
+                        fontSize = temp, lineHeight = temp, letterSpacing = (-0.02).em, maxLines = 1,
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = Inter,
+                            fontFeatureSettings = "tnum",
+                            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                        ),
+                    )
+                    if (!wide) HumidityLabel(s.humidity, unit, Modifier.padding(top = (6 * unit).dp))
+                }
+                if (wide) {
+                    Spacer(Modifier.weight(1f))
+                    HumidityLabel(s.humidity, unit, Modifier.padding(bottom = (4 * unit).dp))
+                }
+            }
+        }
+    }
+}
+
+/** Kleine Luftfeuchtigkeit mit Tropfen; ohne Messwert nichts. */
+@Composable
+private fun HumidityLabel(humidity: Float?, unit: Float, modifier: Modifier) {
+    val h = humidity ?: return
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_water_drop), contentDescription = "Luftfeuchtigkeit", tint = HdColors.TextSecondary, modifier = Modifier.size((15 * unit).dp))
+        Spacer(Modifier.width((3 * unit).dp))
+        Text(formatHumidity(h), fontSize = (15 * unit).sp, lineHeight = (18 * unit).sp, color = HdColors.TextSecondary, maxLines = 1)
+    }
+}
+
 @Composable
 private fun SceneTile(name: String, icon: Int, modifier: Modifier, onClick: () -> Unit) {
     BoxWithConstraints(
@@ -676,7 +730,7 @@ private fun ClockTile(modifier: Modifier, onClick: () -> Unit) {
                     Text(
                         now.format(timeFormat), fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         fontSize = (h * 0.3f).sp, lineHeight = (h * 0.32f).sp,
-                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                        style = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
                     )
                     Text(
                         now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN) + ", ${now.dayOfMonth}.",
@@ -744,6 +798,7 @@ private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) 
                         "${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Light, fontSize = temp, lineHeight = temp,
                         letterSpacing = (-0.02).em, maxLines = 1,
                         style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = Inter,
                             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
                         ),
                     )

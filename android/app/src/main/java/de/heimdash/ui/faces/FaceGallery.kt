@@ -461,7 +461,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
 /** Aus der Automatik in die eigene Auswahl mit genau dem, was die Automatik gerade zeigt. */
 private fun FaceConfig.toCustom(home: HomeState): FaceConfig =
     if (customDevices) this
-    else copy(customDevices = true, devices = automaticSelection(home.devices, home.rooms) { home.remote == null || EntityAccess.isAllowed(it) })
+    else copy(customDevices = true, devices = automaticSelection(home.devices, home.rooms, { home.remote == null || EntityAccess.isAllowed(it) }, home.climateSensors))
 
 /** Hinweise unter der Vorschau im Reiter „Anordnen“ und „+“ für ausgeblendete feste Kacheln. */
 @Composable

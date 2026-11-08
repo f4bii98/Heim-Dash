@@ -78,6 +78,7 @@ import kotlinx.coroutines.delay
 import java.time.format.DateTimeFormatter
 import kotlin.math.PI
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 enum class CameraScene { Porch, Driveway, Garden, Terrace }
 
@@ -167,7 +168,7 @@ fun CameraFeed(camera: Camera, home: HomeState, modifier: Modifier = Modifier, s
                 now.format(stamp),
                 Modifier.align(Alignment.BottomEnd).padding(14.dp),
                 fontSize = 13.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.8f),
-                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                style = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
             )
         }
     }

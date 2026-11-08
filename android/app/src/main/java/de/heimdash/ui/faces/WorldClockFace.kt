@@ -35,6 +35,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import de.heimdash.ui.theme.Inter
 
 private val Yellow = Color(0xFFFFD60A)
 private val RowFill = Color(0xFF1C1C1E)
@@ -121,7 +122,7 @@ private fun CityRow(name: String, zone: ZoneId, now: LocalDateTime, here: ZoneId
         }
         Text(
             there.format(time),
-            style = TextStyle(fontFeatureSettings = "tnum"),
+            style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
             fontFamily = InterDisplay,
             fontWeight = FontWeight.Light,
             fontSize = 54.sp,

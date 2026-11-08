@@ -76,6 +76,7 @@ import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.drawCover
 import de.heimdash.ui.theme.HeimDashTheme
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 /**
  * Musik-App: links das Cover groß, rechts Titel, Fortschritt zum Spulen, Steuerung und Lautstärke.
@@ -176,9 +177,9 @@ private fun Seekbar(music: NowPlaying) {
         DragBar(shown, { music.seek((it * length).toInt()) }, Modifier.fillMaxWidth(), height = 8.dp)
         Spacer(Modifier.height(8.dp))
         Row {
-            Text(clock(music.elapsed), fontSize = 15.sp, color = Color.White.copy(alpha = 0.7f), style = TextStyle(fontFeatureSettings = "tnum"))
+            Text(clock(music.elapsed), fontSize = 15.sp, color = Color.White.copy(alpha = 0.7f), style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"))
             Spacer(Modifier.weight(1f))
-            Text("-" + clock(length - music.elapsed), fontSize = 15.sp, color = Color.White.copy(alpha = 0.7f), style = TextStyle(fontFeatureSettings = "tnum"))
+            Text("-" + clock(length - music.elapsed), fontSize = 15.sp, color = Color.White.copy(alpha = 0.7f), style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"))
         }
     }
 }

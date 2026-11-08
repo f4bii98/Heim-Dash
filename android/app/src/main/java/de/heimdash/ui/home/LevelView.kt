@@ -110,6 +110,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 private val Pale = Color(0xFFDCE3EB)
 private val Warm = Color(0xFFFFB46B)
@@ -337,7 +338,7 @@ private fun LevelView(
             Spacer(Modifier.height(8.dp))
             Text(
                 if (level == 0) "Aus" else "$level %",
-                style = TextStyle(fontFeatureSettings = "tnum"),
+                style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
                 fontFamily = InterDisplay,
                 fontWeight = FontWeight.Bold,
                 fontSize = 120.sp,
@@ -498,7 +499,7 @@ private fun LightChip(d: Device, open: Boolean, modifier: Modifier) {
         Spacer(Modifier.width(10.dp))
         Column {
             Text(d.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Ink.copy(alpha = if (on) 1f else 0.55f))
-            Text(status, fontSize = 13.sp, maxLines = 1, color = Ink.copy(alpha = if (on) 0.6f else 0.4f), style = TextStyle(fontFeatureSettings = "tnum"))
+            Text(status, fontSize = 13.sp, maxLines = 1, color = Ink.copy(alpha = if (on) 0.6f else 0.4f), style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"))
         }
     }
 }
@@ -617,7 +618,7 @@ private fun LightCard(d: Device, palette: List<LightColor>, light: LightControls
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(d.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (d.isOn) "${d.level} %" else "Aus", fontSize = 15.sp, color = Ink.copy(alpha = 0.55f), style = TextStyle(fontFeatureSettings = "tnum"))
+                Text(if (d.isOn) "${d.level} %" else "Aus", fontSize = 15.sp, color = Ink.copy(alpha = 0.55f), style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"))
             }
             Spacer(Modifier.width(12.dp))
             Toggle(d.isOn, onToggle)
@@ -708,7 +709,7 @@ private fun BrightnessBar(level: Int, color: Color, onChange: (Int) -> Unit, onD
         Text(
             if (shown.roundToInt() == 0) "Aus" else "${shown.roundToInt()} %",
             Modifier.padding(start = 16.dp),
-            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink, style = TextStyle(fontFeatureSettings = "tnum"),
+            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink, style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
         )
     }
 }

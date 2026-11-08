@@ -37,6 +37,7 @@ import java.time.Instant
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 internal val TimerOrange = Color(0xFFFF9F0A)
 private val TickDim = Color(0xFF2C2C2E)
@@ -146,7 +147,7 @@ fun TimerDial(entry: TimerEntry, clock: State<Long>, modifier: Modifier = Modifi
         )
         val label = if (compact) null else measurer.measure(
             caption,
-            TextStyle(fontSize = (side * 0.042f).toSp(), fontWeight = FontWeight.SemiBold, letterSpacing = 0.12.em, color = TimerOrange),
+            TextStyle(fontFamily = Inter, fontSize = (side * 0.042f).toSp(), fontWeight = FontWeight.SemiBold, letterSpacing = 0.12.em, color = TimerOrange),
             maxLines = 1,
         )
         val top = (size.height - time.size.height - (label?.size?.height ?: 0)) / 2f

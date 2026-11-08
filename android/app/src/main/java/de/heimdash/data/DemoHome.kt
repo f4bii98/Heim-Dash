@@ -139,7 +139,14 @@ class HomeState {
         Device("l9", "Gartenlicht", "outside", DeviceKind.Light, isOn = false, level = 70),
     )
 
+    /** Temperatursensoren für die Raumklima-Kacheln (siehe [ClimateSensor]). */
+    val climateSensors = mutableStateListOf(
+        ClimateSensor("sensor.wohnzimmer_temperatur", "Wohnzimmer Temperatur", "living", 22.4f, 48f),
+        ClimateSensor("sensor.schlafzimmer_temperatur", "Schlafzimmer Temperatur", "bedroom", 19.6f, 55f),
+    )
+
     private val demoRooms = rooms.toList()
+    private val demoClimate = climateSensors.toList()
     private val demoScenes = scenes.toList()
     private val demoDevices = devices.toList()
 
@@ -151,12 +158,20 @@ class HomeState {
         private set
 
     /** Ersetzt die Demo durch das echte Zuhause. Leere Räume werden ausgeblendet. */
-    fun replaceWith(remote: HomeRemote, rooms: List<Room>, devices: List<Device>, scenes: List<Scene>) {
+    fun replaceWith(remote: HomeRemote, rooms: List<Room>, devices: List<Device>, scenes: List<Scene>, climate: List<ClimateSensor> = emptyList()) {
         this.remote = remote
-        this.rooms.setAll(rooms.filter { r -> devices.any { it.roomId == r.id } })
+        this.rooms.setAll(rooms.filter { r -> devices.any { it.roomId == r.id } || climate.any { it.roomId == r.id } })
         this.devices.setAll(devices)
         this.scenes.setAll(scenes)
+        updateClimate(climate)
     }
+
+    /** Neue Messwerte der Temperatursensoren; ändert die Liste nur, wenn sich etwas geändert hat. */
+    fun updateClimate(climate: List<ClimateSensor>) {
+        if (climateSensors.toList() != climate) climateSensors.setAll(climate)
+    }
+
+    fun climate(id: String) = climateSensors.firstOrNull { it.id == id }
 
     /** Neuer Zustand eines einzelnen Geräts, z. B. weil jemand am Schalter gedrückt hat. */
     fun updateDevice(device: Device) {
@@ -173,6 +188,7 @@ class HomeState {
         rooms.setAll(demoRooms)
         devices.setAll(demoDevices)
         scenes.setAll(demoScenes)
+        climateSensors.setAll(demoClimate)
     }
 
     val timers = Timers()

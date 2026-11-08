@@ -72,6 +72,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 private val greetingShadow = Shadow(Color.Black.copy(alpha = 0.3f), Offset(0f, 1f), 8f)
 
@@ -87,6 +88,7 @@ fun greeting(now: LocalDateTime): String = when (now.hour) {
 @Composable
 fun Greeting(now: LocalDateTime, profile: Profile, modifier: Modifier = Modifier) {
     val style = TextStyle(
+        fontFamily = Inter,
         shadow = greetingShadow, fontSize = 26.sp, lineHeight = 30.sp,
         fontWeight = FontWeight.SemiBold, letterSpacing = 0.03.em, color = Color.White.copy(alpha = 0.9f),
     )
@@ -134,7 +136,7 @@ fun ProfileAvatar(profile: Profile, size: Dp, modifier: Modifier = Modifier) {
                 fontSize = (size.value * (if (profile.initials.length > 1) 0.34f else 0.42f)).sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
-                style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.2f), Offset(0f, 2f), 6f)),
+                style = TextStyle(fontFamily = Inter, shadow = Shadow(Color.Black.copy(alpha = 0.2f), Offset(0f, 2f), 6f)),
             )
         }
     }
@@ -217,7 +219,7 @@ fun BoxScope.ProfileFan(
             Text(
                 profile.displayName, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(shadow = greetingShadow),
+                style = TextStyle(fontFamily = Inter, shadow = greetingShadow),
             )
         }
     }

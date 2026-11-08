@@ -66,6 +66,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 private val DefaultAccent = Color(0xFFFFD60A)
 private val hm = DateTimeFormatter.ofPattern("HH:mm")
@@ -294,7 +295,7 @@ private fun TimerWidget(home: HomeState, accent: Color, h: Float) {
         } else {
             Text(
                 timer.remaining(now.atZone(ZoneId.systemDefault()).toInstant()).clockText(), fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold,
-                fontSize = (h * 0.36f).sp, style = TextStyle(fontFeatureSettings = "tnum"), color = Color(0xFFFF9F0A),
+                fontSize = (h * 0.36f).sp, style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"), color = Color(0xFFFF9F0A),
             )
             when (timer.phase) {
                 TimerPhase.Paused -> Text("Pausiert", fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))

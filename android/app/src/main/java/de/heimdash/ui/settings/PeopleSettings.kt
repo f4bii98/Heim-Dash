@@ -78,6 +78,7 @@ import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
+import de.heimdash.ui.theme.Inter
 
 /**
  * Personen: oben die Liste des Haushalts, darunter die Schalter für Gesichts- und Stimmerkennung und eingeklappt die
@@ -459,7 +460,7 @@ private fun PeopleTextRow(title: String, value: String, placeholder: String, onV
             value = value,
             onValueChange = onValue,
             singleLine = true,
-            textStyle = TextStyle(color = Color.White, fontSize = 18.sp, textAlign = TextAlign.End),
+            textStyle = TextStyle(fontFamily = Inter, color = Color.White, fontSize = 18.sp, textAlign = TextAlign.End),
             cursorBrush = SolidColor(Color.White),
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
             modifier = Modifier.weight(2f),
