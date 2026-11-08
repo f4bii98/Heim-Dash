@@ -43,7 +43,13 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.runtime.staticCompositionLocalOf
 import de.heimdash.ui.theme.HdColors
+import io.github.itshedimisawi.vitro.Glass
+import io.github.itshedimisawi.vitro.GlassAppearance
+import io.github.itshedimisawi.vitro.GlassBackdrop
+import io.github.itshedimisawi.vitro.glassEffect
 import kotlin.math.roundToInt
 
 /**
@@ -243,4 +249,42 @@ private fun DrawScope.drawRim(key: RimKey, backdrop: Backdrop?) {
         ),
         style = Stroke(edge),
     )
+}
+
+/**
+ * Liquid Glass über dem scharfen Hintergrund der Faces (Vitro). Gesetzt von der Faces-Ebene, die den Hintergrund
+ * dafür als `glassBackdrop` markiert; außerhalb davon `null`, dann fällt [liquidGlass] auf [glass] zurück.
+ */
+val LocalLiquidBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
+
+/**
+ * Glas der Kacheln: weicher als bei Knöpfen, damit Schrift über dem Foto ruhig bleibt; Licht von oben links. Immer das
+ * dunkle Material, denn Text und Symbole auf den Kacheln sind weiß; das helle wählte Vitro über hellen Hintergründen.
+ */
+val TileGlass = Glass.Regular.copy(
+    appearance = GlassAppearance.Dark,
+    blurRadius = 10.dp,
+    refractionHeight = 18.dp,
+    refractionAmount = 30.dp,
+    highlightIntensity = 1.5f,
+    shadowRadius = 24.dp,
+    shadowOpacity = 0.18f,
+)
+
+/**
+ * Kachel aus Liquid Glass: bricht den Hintergrund am Rand, mit Glanzlicht und Schatten. [fill] wie bei [glass]; ist
+ * sie heller als [HdColors.GlassFill] (eingeschaltete Geräte), legt sie sich deckend aufs Glas, sodass die Kachel
+ * beim Einschalten weich hell wird. Ohne [LocalLiquidBackdrop] bleibt es beim bisherigen Milchglas.
+ */
+@Composable
+fun Modifier.liquidGlass(shape: CornerBasedShape, fill: Color = HdColors.GlassFill): Modifier {
+    val liquid = LocalLiquidBackdrop.current ?: return glass(shape, fill)
+    val base = HdColors.GlassFill.alpha
+    return this
+        .glassEffect(liquid, TileGlass, shape)
+        .clip(shape)
+        .drawBehind {
+            val on = ((fill.alpha - base) / (1f - base)).coerceIn(0f, 1f)
+            if (on > 0f) drawRect(fill.copy(alpha = on * fill.alpha))
+        }
 }

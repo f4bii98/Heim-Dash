@@ -56,6 +56,7 @@ import de.heimdash.data.DeviceKind
 import de.heimdash.data.formatTemp
 import de.heimdash.data.statusText
 import de.heimdash.ui.components.glass
+import de.heimdash.ui.components.liquidGlass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.theme.HdColors
 import de.heimdash.ui.theme.InterDisplay
@@ -85,7 +86,7 @@ fun DeviceTile(
         modifier
             .aspectRatio(1f)
             .pressable(onLongClick = onOpenDetail, onClick = onToggle)
-            .glass(shape, fill),
+            .liquidGlass(shape, fill),
         contentAlignment = Alignment.Center,
     ) {
         val unit = maxWidth.value / 160f
@@ -123,7 +124,7 @@ fun ThermostatTile(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
-        modifier.glass(RoundedCornerShape(LocalDimens.current.tileRadius + 4.dp)),
+        modifier.liquidGlass(RoundedCornerShape(LocalDimens.current.tileRadius + 4.dp)),
     ) {
         val unit = maxWidth.value / 330f
         AnimatedContent(

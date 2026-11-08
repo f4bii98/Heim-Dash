@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import de.heimdash.data.TimerAlarm
 import de.heimdash.ui.components.GlassFrame
+import de.heimdash.ui.components.LocalLiquidBackdrop
+import io.github.itshedimisawi.vitro.glassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import de.heimdash.ui.components.LocalGlassFrame
 import de.heimdash.ui.components.LocalReducedMotion
 import de.heimdash.ui.components.glassFrame
@@ -398,6 +401,7 @@ private fun HeimDashContent(homePresses: Int) {
     // Nur eine Verschiebung der fertigen Ebene, kein neues Anordnen.
     val appEnter = remember { Animatable(0f) }
     val launcherFrame = remember { GlassFrame() }
+    val faceGlass = rememberGlassBackdrop()
     // Ist eine App ganz geöffnet und liegt still, verdeckt sie Faces und Startbildschirm vollständig. Die bleiben dann
     // mit Deckkraft 0 im Baum: Der Grafikchip überspringt sie, ihre fertig aufgezeichneten Ebenen bleiben aber erhalten.
     // Gar nicht zu zeichnen verwarf diese Ebenen; beim Wegziehen der App war dahinter dann erst einmal alles schwarz.
@@ -1037,10 +1041,8 @@ private fun HeimDashContent(homePresses: Int) {
                     .drawWithContent {
                         val p = if (appFromFace && openApp != null) 0f else launcher.value
                         // Ganz geöffnet verdeckt der Startbildschirm die Faces samt scharfem Hintergrund: dann gar nicht erst zeichnen.
-                        if (p < 0.999f) {
-                            backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) }
-                            drawContent()
-                        }
+                        // Der scharfe Hintergrund liegt im Inhalt (siehe faceGlass), damit die Kacheln ihn brechen können.
+                        if (p < 0.999f) drawContent()
                         if (p > 0f) {
                             backdrop.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = p.coerceAtMost(1f)) }
                             // Nicht abgedunkelt: Um die Glasscheibe des Startbildschirms bleibt der Hintergrund hell wie bei Apple.
@@ -1070,6 +1072,14 @@ private fun HeimDashContent(homePresses: Int) {
                         editingFaces = true
                     },
             ) {
+                // Was die Kacheln der Faces durch ihr Liquid Glass zeigen: der scharfe Hintergrund.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .glassBackdrop(faceGlass)
+                        .drawBehind { backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
+                )
+                CompositionLocalProvider(LocalLiquidBackdrop provides faceGlass) {
                 HorizontalPager(
                     state = pager,
                     userScrollEnabled = !launcherVisible,
@@ -1127,6 +1137,7 @@ private fun HeimDashContent(homePresses: Int) {
                             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { editingFaces = false } })
                         }
                     }
+                }
                 }
                 val now by rememberNow()
                 val current = faces.getOrNull(pager.currentPage)
