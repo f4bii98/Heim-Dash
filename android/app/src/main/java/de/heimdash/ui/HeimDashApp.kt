@@ -1,5 +1,6 @@
 package de.heimdash.ui
 
+import de.heimdash.ui.components.WallpaperChoice
 import de.heimdash.ui.components.SquircleShape
 import androidx.activity.compose.BackHandler
 import android.os.SystemClock
@@ -320,6 +321,9 @@ private fun HeimDashContent(homePresses: Int) {
     }
     val reducedMotion = LocalReducedMotion.current
     val backdrop = rememberBackdrop()
+    // Gewählter Hintergrund aus den Einstellungen; ein Wechsel rechnet Hintergrund und Unschärfe neu (BackdropHost).
+    remember { WallpaperChoice.load(appContext) }
+    LaunchedEffect(WallpaperChoice.kind) { backdrop.kind = WallpaperChoice.kind }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     // Die KI öffnet Apps über diesen Wunsch; ausgeführt weiter unten, wo `open` bekannt ist.

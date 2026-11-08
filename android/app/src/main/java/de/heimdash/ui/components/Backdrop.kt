@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
  * siehe THIRD_PARTY_NOTICES.md.
  */
 enum class WallpaperKind(val label: String) {
-    Glass("Glas"), Teal("Petrol"), Dusk("Abend"), Slate("Schiefer"), Sage("Salbei"), Silver("Silber"), Champagne("Champagner"), Blush("Rosé"),
+    Glass("Foto"), Teal("Petrol"), Dusk("Abend"), Slate("Schiefer"), Sage("Salbei"), Silver("Silber"), Champagne("Champagner"), Blush("Rosé"),
 }
 
 private class RibbonColors(val ground: IntArray, val dark: Int, val mid: Int, val light: Int)
@@ -313,6 +313,25 @@ class Backdrop(kind: WallpaperKind) {
             dstSize = this@Backdrop.size,
             filterQuality = FilterQuality.Low,
         )
+    }
+}
+
+/** Gewählter Hintergrund, unter Einstellungen → Hintergrund. Bleibt über Neustarts erhalten. */
+object WallpaperChoice {
+    private const val Prefs = "wallpaper"
+    private const val Key = "kind"
+
+    var kind by mutableStateOf(WallpaperKind.Glass)
+        private set
+
+    fun load(context: android.content.Context) {
+        val name = context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE).getString(Key, null)
+        kind = WallpaperKind.entries.firstOrNull { it.name == name } ?: WallpaperKind.Glass
+    }
+
+    fun select(context: android.content.Context, choice: WallpaperKind) {
+        kind = choice
+        context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE).edit().putString(Key, choice.name).apply()
     }
 }
 

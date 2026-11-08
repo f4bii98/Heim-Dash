@@ -3,7 +3,7 @@
 | Komponente | Verwendung | Lizenz | Quelle |
 | --- | --- | --- | --- |
 | Inter | Schrift (`android/app/src/main/res/font/inter.ttf`) | SIL Open Font License 1.1 – Text in [licenses/Inter-OFL.txt](Inter-OFL.txt) | https://github.com/rsms/inter |
-| Material Symbols Rounded | Icons (`android/app/src/main/res/drawable/ic_*.xml`) | Apache License 2.0 | https://github.com/google/material-design-icons |
+| Material Symbols Rounded | Icons (`android/app/src/main/res/drawable/ic_*.xml`, u. a. `ic_wallpaper.xml`) | Apache License 2.0 | https://github.com/google/material-design-icons |
 | AndroidX / Jetpack Compose | App-Framework | Apache License 2.0 | https://developer.android.com/jetpack/androidx |
 | ONNX Runtime | `1.31.1`, Inferenz für Wakeword (`assistant/wake/`), Gesichts- und Stimmmerkmale (`identity/`) | MIT License | https://github.com/microsoft/onnxruntime |
 | microWakeWord-Modelle (ESPHome) | `okay_nabu`, `hey_jarvis`, `alexa`, `hey_mycroft` aus `esphome/micro-wake-word-models`, Commit `40ff33f`, in der APK unter `assets/microwakeword/` (mit NOTICE). Die Audio-Vorverarbeitung ist eigener Kotlin-Code nach dem TensorFlow-Lite-Micro-Frontend und KISS FFT | Apache License 2.0 (Modelle), Apache 2.0 (TFLM-Frontend), BSD-3 (KISS FFT) | https://github.com/esphome/micro-wake-word-models, https://github.com/kahrendt/microWakeWord |
