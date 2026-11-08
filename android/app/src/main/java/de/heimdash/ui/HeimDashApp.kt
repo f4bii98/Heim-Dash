@@ -1203,7 +1203,7 @@ private fun HeimDashContent(homePresses: Int) {
                         // Tippen auf leere Flächen nicht an die Faces darunter durchreichen.
                         .pointerInput(Unit) { detectTapGestures { } },
                 ) {
-                    SharedTransitionLayout { CompositionLocalProvider(LocalGlassFrame provides launcherFrame) {
+                    SharedTransitionLayout { CompositionLocalProvider(LocalGlassFrame provides launcherFrame, LocalLiquidBackdrop provides faceGlass) {
                         Box(Modifier.fillMaxSize()) {
                             // Die tatsächliche Herkunft bleibt unter dem Fenster sichtbar, statt erst beim Schließen einzublenden.
                             AnimatedVisibility(

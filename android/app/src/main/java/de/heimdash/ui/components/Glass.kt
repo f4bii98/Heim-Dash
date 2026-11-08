@@ -272,6 +272,19 @@ val TileGlass = Glass.Regular.copy(
 )
 
 /**
+ * Die große Scheibe des Startbildschirms: stark weichgezeichnet wie bei Apple, mit breitem brechenden Rand und kaum
+ * Schatten, weil sie fast den ganzen Bildschirm füllt.
+ */
+val PanelGlass = Glass.Regular.copy(
+    appearance = GlassAppearance.Dark,
+    blurRadius = 28.dp,
+    refractionHeight = 24.dp,
+    refractionAmount = 40.dp,
+    highlightIntensity = 1.6f,
+    shadowOpacity = 0f,
+)
+
+/**
  * Kachel aus Liquid Glass: bricht den Hintergrund am Rand, mit Glanzlicht und Schatten. [fill] wie bei [glass]; ist
  * sie heller als [HdColors.GlassFill] (eingeschaltete Geräte), legt sie sich deckend aufs Glas, sodass die Kachel
  * beim Einschalten weich hell wird. Ohne [LocalLiquidBackdrop] bleibt es beim bisherigen Milchglas.
