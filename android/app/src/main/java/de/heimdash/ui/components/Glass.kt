@@ -301,3 +301,13 @@ fun Modifier.liquidGlass(shape: CornerBasedShape, fill: Color = HdColors.GlassFi
             if (on > 0f) drawRect(fill.copy(alpha = on * fill.alpha))
         }
 }
+
+/**
+ * [liquidGlass] als Squircle, dessen Ecken konzentrisch zum umgebenden [ConcentricContainer] laufen (wie Apples
+ * `ConcentricRectangle`), mindestens aber [minimum] rund sind.
+ */
+@Composable
+fun Modifier.liquidGlass(minimum: Dp, fill: Color = HdColors.GlassFill): Modifier {
+    val concentric = rememberConcentricShape(minimum)
+    return this.then(concentric.measure).liquidGlass(concentric.shape, fill)
+}

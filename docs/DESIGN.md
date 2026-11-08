@@ -72,12 +72,42 @@ HomeView hat ein fast quadratisches 7″-Display. Android-Tablets sind meist 16:
 
 ## Visuelle Sprache
 
-- **Glas-Look:** Der Hintergrund wird einmal gerendert und einmal in 1/8 Auflösung weichgezeichnet. Jede Glasfläche zeigt den passenden Ausschnitt dieser Kopie, darüber eine helle Tönung und eine feine Kante. Kein Live-Blur pro Frame.
+- **Glas-Look:** Zwei Arten Glas, siehe [Liquid Glass](#liquid-glass). Wo kein Liquid Glass liegt, wird der Hintergrund einmal gerendert und einmal in 1/8 Auflösung weichgezeichnet; jede Glasfläche zeigt den passenden Ausschnitt dieser Kopie, darüber eine helle Tönung und eine feine Kante.
+- **Ecken:** Squircles und konzentrische Ecken wie bei Apple, siehe [Ecken](#ecken).
 - **Hintergründe:** Petrol-Falten und Bänder in sechs Farben, portiert aus [HouseView](https://github.com/dandoingdev/HouseView) (MIT)
 - **Kacheln:** quadratisch, Icon oben, Name und Raum/Zustand darunter, zentriert; aus = Glas, an = fast weiß mit farbigem Icon. Thermostat als 2×2-Kachel mit großer Zahl und Pfeilen
 - **Schrift:** **Inter** (SIL Open Font License). Sie ist der SF-Schrift von Apple sehr ähnlich und darf frei mitgeliefert werden. Ziffern mit `tnum` (gleich breit) für Uhr und Werte
 - **Icons:** **Material Symbols Rounded** (Apache 2.0) als Basis, gefüllt und abgerundet; eigene Icons im gleichen Stil, wo nötig. Keine SF Symbols
 - **Dunkel als Standard**, nachts automatisch noch gedimmter
+
+## Liquid Glass
+
+Der Hauptbildschirm und die hochziehbare Scheibe des App-Rasters sind Liquid Glass im Stil von iOS 26: Das Glas bricht den Hintergrund am Rand, hat ein Glanzlicht von oben links, einen weichen Schatten und färbt das, was durchscheint, leicht ein.
+
+- **Grundlage:** [Vitro](https://github.com/itshedimisawi/vitro) (Apache 2.0), AGSL-Shader ab Android 13, darunter eine Annäherung. Der Quellcode liegt im Projekt unter `android/app/src/main/java/io/github/itshedimisawi/vitro/` (Stand Commit `3384d04`), weil der Shader für [Squircles](#ecken) angepasst ist. Änderungen sind dort mit „HeimDash:“ markiert.
+- **Woher das Glas sein Bild hat:** Die Faces-Ebene (`HeimDashApp.kt`) markiert den scharfen Hintergrund als `glassBackdrop` und gibt ihn über `LocalLiquidBackdrop` weiter. Kacheln und Scheibe nutzen ihn mit `glassEffect`.
+- **Kacheln:** `Modifier.liquidGlass(minimum)` in `ui/components/Glass.kt`, Material `TileGlass`. Immer das dunkle Material, weil Text und Symbole auf den Kacheln weiß sind; Vitro wählte sonst über hellen Hintergründen das helle. Eingeschaltete Geräte legen ihre helle Farbe deckend aufs Glas.
+- **Scheibe des App-Rasters:** Material `PanelGlass`, stark weichgezeichnet, ohne Schatten. Scrollender Inhalt blendet am Rand selbst aus (`fadeEdges`), statt wie früher Glasstreifen darüberzulegen, die den Lichtrand verdecken würden.
+- **Wo nicht:** Widgets im App-Raster, Apps und Einstellungen behalten das vorberechnete Milchglas (`Modifier.glass`). Ohne `LocalLiquidBackdrop` fällt auch `liquidGlass` darauf zurück.
+- **Kosten:** Die Scheibe ist ein Shader über fast den ganzen Bildschirm. Beim Hochziehen ist das 95. Perzentil der Frame-Zeit auf dem Honor-Tablet von etwa 61 auf 97 ms gestiegen, im Mittel unverändert. Wird es zu viel, zuerst `PanelGlass.blurRadius` senken.
+
+## Ecken
+
+Zwei Regeln von Apple, übers ganze Home-Layout:
+
+**Squircles** (`RoundedCornerStyle.continuous`). Ecken sind keine Kreisbögen, sondern Superellipsen: Die Krümmung beginnt weich an der Kante. `SquircleShape` in `ui/components/Squircle.kt` ersetzt `RoundedCornerShape` auf den Faces, im App-Raster, bei Icons, Widgets, Kacheln, Schatten (`softShadow`) und App-Fenstern.
+
+- Eine Ecke mit Radius r ist |x|⁴ + |y|⁴ = E⁴ mit E = 1,528 · r. Sie reicht etwas weiter in die Kanten als ein Kreisbogen und nimmt an der Spitze ähnlich viel weg.
+- Nähert sich r der halben kurzen Seite, geht sie stufenlos in eine Kapsel über (Exponent 2, E = halbe Seite), wie bei Apple.
+- Dieselbe Formel steht im Vitro-Shader (`corner()` in `GlassShaders.kt`). Beide müssen gleich bleiben, sonst passt die Glaskante nicht zum Zuschnitt. Getestet in `SquircleTest`.
+- Unter Android 13 zeichnet Vitros Annäherung die Glaskante noch mit Kreisbögen.
+
+**Konzentrische Ecken** (`ConcentricRectangle`). Liegt eine Fläche in einer anderen, läuft ihre Rundung parallel zur äußeren: innerer Radius = äußerer Radius − Abstand, mindestens ein Mindestradius.
+
+- `ConcentricContainer` mit `Modifier.concentricContainer()` und `LocalConcentricContainer` markiert die äußere Fläche, `rememberConcentricShape(minimum)` rechnet jede Ecke eines Elements einzeln aus seinem Abstand zur nächsten Behälterecke.
+- **Display → Scheibe:** Die Scheibe des App-Rasters sitzt 6 dp im Display und hat dessen Radius minus 6 dp (mindestens 12 dp). Den Displayradius liefert `displayCornerRadius()`; das Honor-Tablet meldet keinen, dort gelten 18 dp.
+- **Display → Kacheln:** Jedes Face ist Behälter mit dem Displayradius, die Kacheln nutzen `liquidGlass(tileRadius)`. Weil der Rand der Faces breiter ist als der Displayradius, bekommen sie heute überall den Mindestradius; auf Geräten mit stärker gerundetem Display werden die Eckkacheln außen runder.
+- **Platz → Inhalt im Editor:** Inhalte in den Platzrahmen der Faces nutzen `SlotRadius − SlotInset`.
 
 ## Animationen und Flüssigkeit
 

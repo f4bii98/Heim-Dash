@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -161,7 +161,7 @@ fun WeatherFace(modifier: Modifier = Modifier) {
                 .align(Alignment.BottomCenter)
                 .padding(28.dp)
                 .fillMaxWidth()
-                .glass(RoundedCornerShape(32.dp), Color.Black.copy(alpha = 0.16f), useBackdrop = false)
+                .glass(SquircleShape(32.dp), Color.Black.copy(alpha = 0.16f), useBackdrop = false)
                 .padding(vertical = 22.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {

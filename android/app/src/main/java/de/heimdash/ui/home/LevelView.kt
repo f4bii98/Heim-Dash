@@ -1,5 +1,6 @@
 package de.heimdash.ui.home
 
+import de.heimdash.ui.components.SquircleShape
 import de.heimdash.data.RoomIcons
 import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
@@ -88,7 +89,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowColumn
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.draw.shadow
@@ -469,7 +469,7 @@ private fun LevelView(
 }
 
 private val Ink = Color(0xFF1D1D21)
-private val CardShape = RoundedCornerShape(30.dp)
+private val CardShape = SquircleShape(30.dp)
 
 /** Ein Licht des Raums: leuchtender Punkt in seiner Farbe, Name, Helligkeit und Farbname; aus ist es blass. */
 @Composable
@@ -682,7 +682,7 @@ private fun BrightnessBar(level: Int, color: Color, onChange: (Int) -> Unit, onD
         Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(SquircleShape(16.dp))
             .background(Color(0xFFEDEEF1))
             .pointerInput(Unit) {
                 fun at(x: Float) = (x / size.width * 100f).coerceIn(0f, 100f)

@@ -1,5 +1,11 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.runtime.CompositionLocalProvider
+import de.heimdash.ui.components.displayCornerRadius
+import de.heimdash.ui.components.concentricContainer
+import de.heimdash.ui.components.LocalConcentricContainer
+import de.heimdash.ui.components.ConcentricContainer
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -59,7 +65,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -165,7 +170,10 @@ fun ModularFace(
     val cameras = faceCameras(cameraIds)
     val camerasByKey = cameras.associateBy { SlotKeys.camera(it.id) }
 
-    Box(modifier.fillMaxSize()) {
+    // Die Kacheln runden ihre Ecken konzentrisch zum Display (siehe docs/DESIGN.md, „Ecken“).
+    val corners = remember { ConcentricContainer(0.dp) }
+    corners.radius = displayCornerRadius()
+    Box(modifier.fillMaxSize().concentricContainer(corners)) { CompositionLocalProvider(LocalConcentricContainer provides corners) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(dimens.gutter), contentAlignment = Alignment.Center) {
             val gap = dimens.gap
             val rows = FaceRows
@@ -219,7 +227,7 @@ fun ModularFace(
                 )
             }
         }
-    }
+    } }
 }
 
 /** Was eine Kachel zeigt, nach ihrem Schlüssel und ihrer Größe. */
@@ -270,7 +278,7 @@ private fun OverflowBadge(count: Int, modifier: Modifier) {
 private fun OverflowBanner(names: List<String>, onShrink: () -> Unit, modifier: Modifier) {
     Row(
         modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(SquircleShape(22.dp))
             .background(Color(0xF0302A12))
             .padding(start = 22.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -534,7 +542,7 @@ private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, o
         modifier
             .aspectRatio(1f)
             .pressable(onLongClick = onOpen, onClick = onToggle)
-            .liquidGlass(RoundedCornerShape(LocalDimens.current.tileRadius), fill),
+            .liquidGlass(LocalDimens.current.tileRadius, fill),
         contentAlignment = Alignment.Center,
     ) {
         val unit = maxWidth.value / 160f
@@ -583,7 +591,7 @@ private fun WideTile(
     BoxWithConstraints(
         modifier
             .pressable(pressedScale = 0.96f, onLongClick = onLongClick, onClick = onClick)
-            .liquidGlass(RoundedCornerShape(LocalDimens.current.tileRadius), fill),
+            .liquidGlass(LocalDimens.current.tileRadius, fill),
     ) {
         val unit = maxHeight.value / 160f
         Row(Modifier.fillMaxSize().padding(horizontal = (22 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
@@ -617,7 +625,7 @@ private fun SceneTile(name: String, icon: Int, modifier: Modifier, onClick: () -
         modifier
             .aspectRatio(1f)
             .pressable(pressedScale = 0.92f, onClick = onClick)
-            .liquidGlass(RoundedCornerShape(LocalDimens.current.tileRadius)),
+            .liquidGlass(LocalDimens.current.tileRadius),
         contentAlignment = Alignment.Center,
     ) {
         val unit = maxWidth.value / 160f
@@ -634,7 +642,7 @@ private fun SceneTile(name: String, icon: Int, modifier: Modifier, onClick: () -
 private fun ClockTile(modifier: Modifier, onClick: () -> Unit) {
     val now by rememberNow()
     BoxWithConstraints(
-        modifier.pressable(pressedScale = 0.95f, onClick = onClick).liquidGlass(RoundedCornerShape(LocalDimens.current.tileRadius)),
+        modifier.pressable(pressedScale = 0.95f, onClick = onClick).liquidGlass(LocalDimens.current.tileRadius),
         contentAlignment = Alignment.Center,
     ) {
         if (maxWidth > maxHeight * 1.5f) {
@@ -676,7 +684,7 @@ private fun faceCameras(ids: List<String>?): List<Camera> {
 /** Bild einer Kamera; Antippen öffnet die Vollansicht mit Kurzbefehlen. */
 @Composable
 private fun CameraTile(camera: Camera, home: HomeState, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.pressable(pressedScale = 0.96f, onClick = onClick).clip(RoundedCornerShape(LocalDimens.current.tileRadius))) {
+    Box(modifier.pressable(pressedScale = 0.96f, onClick = onClick).clip(SquircleShape(LocalDimens.current.tileRadius))) {
         CameraFeed(camera, home, Modifier.fillMaxSize(), showStamp = false)
         Text(
             camera.name,
@@ -703,7 +711,7 @@ private fun CameraTile(camera: Camera, home: HomeState, modifier: Modifier, onCl
 private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val now by rememberNow()
     val weather = WeatherService.current(now)
-    BoxWithConstraints(modifier.pressable(pressedScale = 0.96f, onClick = onClick).liquidGlass(RoundedCornerShape(LocalDimens.current.tileRadius)).padding(20.dp)) {
+    BoxWithConstraints(modifier.pressable(pressedScale = 0.96f, onClick = onClick).liquidGlass(LocalDimens.current.tileRadius).padding(20.dp)) {
         // Platz für den Ortsnamen (~24 dp), die zwei Zeilen unten (~44 dp) und mindestens 8 dp Luft dazwischen.
         val temp = minOf(if (maxHeight > 300.dp) 110f else if (wide) 64f else 48f, (maxHeight.value - 24f - 44f - 8f) * 0.95f, maxWidth.value * 0.5f).coerceAtLeast(20f).sp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -732,7 +740,7 @@ private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) 
 private fun DateTile(modifier: Modifier, onClick: () -> Unit) {
     val now by rememberNow()
     Column(
-        modifier.pressable(pressedScale = 0.95f, onClick = onClick).liquidGlass(RoundedCornerShape(LocalDimens.current.tileRadius)),
+        modifier.pressable(pressedScale = 0.95f, onClick = onClick).liquidGlass(LocalDimens.current.tileRadius),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

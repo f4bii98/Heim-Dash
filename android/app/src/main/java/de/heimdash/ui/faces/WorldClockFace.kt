@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.EdgeBackground
 import de.heimdash.ui.components.AppScaffold
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,7 +105,7 @@ private fun CityRow(name: String, zone: ZoneId, now: LocalDateTime, here: ZoneId
     Row(
         modifier
             .fillMaxWidth()
-            .background(RowFill, RoundedCornerShape(22.dp))
+            .background(RowFill, SquircleShape(22.dp))
             .padding(horizontal = 26.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

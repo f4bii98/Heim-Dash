@@ -1,5 +1,6 @@
 package de.heimdash.ui
 
+import de.heimdash.ui.components.SquircleShape
 import androidx.activity.compose.BackHandler
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
@@ -71,7 +72,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1098,7 +1098,7 @@ private fun HeimDashContent(homePresses: Int) {
                     },
                 ) { page ->
                     Box(Modifier.fillMaxSize()) {
-                        val shape = RoundedCornerShape(44.dp)
+                        val shape = SquircleShape(44.dp)
                         // Beim Bearbeiten rücken die Nachbarn heran und schauen links und rechts hervor.
                         fun Modifier.carousel() = graphicsLayer {
                             val s = 1f - 0.34f * edit
@@ -1263,7 +1263,7 @@ private fun HeimDashContent(homePresses: Int) {
                                                 transformOrigin = TransformOrigin(0.5f, 1f)
                                                 translationY = -d * size.height * DismissTravel + appEnter.value * size.height
                                                 clip = d > 0f
-                                                shape = RoundedCornerShape(48.dp * d.coerceAtMost(1f))
+                                                shape = SquircleShape(48.dp * d.coerceAtMost(1f))
                                             }
                                             .glassFrame(appFrame)
                                             .appPullDown(
@@ -1668,7 +1668,7 @@ private fun NewFaceCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
             .background(Color.White.copy(alpha = 0.06f))
-            .border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(44.dp))
+            .border(2.dp, Color.White.copy(alpha = 0.35f), SquircleShape(44.dp))
             .pressable(pressedScale = 0.96f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1689,7 +1689,7 @@ private fun PageDots(count: Int, current: Int, color: Color, modifier: Modifier 
             Box(
                 Modifier
                     .size(width = if (i == current) 20.dp else 7.dp, height = 7.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(SquircleShape(4.dp))
                     .background(color.copy(alpha = if (i == current) 0.95f else 0.4f)),
             )
         }

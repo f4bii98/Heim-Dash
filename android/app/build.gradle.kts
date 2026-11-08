@@ -89,7 +89,6 @@ dependencies {
     implementation(libs.mlkit.face.detection)
     implementation(libs.mlkit.selfie.segmentation)
     implementation(libs.zxing.core)
-    implementation(libs.vitro)
     implementation("com.github.MetrolistGroup.innertubex:innertubex:v0.11.0")
     implementation("io.ktor:ktor-client-okhttp:3.6.0")
     implementation("io.ktor:ktor-client-content-negotiation:3.6.0")

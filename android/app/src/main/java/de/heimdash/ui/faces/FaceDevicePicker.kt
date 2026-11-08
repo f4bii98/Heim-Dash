@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.SquircleShape
 import de.heimdash.data.RoomIcon
 import de.heimdash.data.RoomIcons
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -28,7 +29,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -328,7 +328,7 @@ private fun IconChip(@DrawableRes icon: Int, label: String, active: Boolean, onC
 /** Abgerundete Ecken nur oben am ersten und unten am letzten Eintrag, damit Zeilen wie eine Gruppe aussehen. */
 private fun groupShape(index: Int, last: Int): Shape {
     val r = 24.dp
-    return RoundedCornerShape(
+    return SquircleShape(
         topStart = if (index == 0) r else 0.dp, topEnd = if (index == 0) r else 0.dp,
         bottomStart = if (index == last) r else 0.dp, bottomEnd = if (index == last) r else 0.dp,
     )
@@ -363,7 +363,7 @@ private fun PickRow(entry: PickEntry, shape: Shape, trailing: @Composable () -> 
         Modifier.fillMaxWidth().clip(shape).background(Color.White.copy(alpha = 0.09f)).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(SquircleShape(11.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
             val icon = entry.icon ?: entry.kind?.icon
             if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = entry.kind?.color ?: Color.White, modifier = Modifier.size(22.dp))
         }

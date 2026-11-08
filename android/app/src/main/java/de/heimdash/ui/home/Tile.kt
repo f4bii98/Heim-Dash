@@ -1,5 +1,6 @@
 package de.heimdash.ui.home
 
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,7 +76,7 @@ fun DeviceTile(
     modifier: Modifier = Modifier,
     subtitle: String = device.statusText(),
 ) {
-    val shape = RoundedCornerShape(LocalDimens.current.tileRadius)
+    val shape = SquircleShape(LocalDimens.current.tileRadius)
     val fill by animateColorAsState(if (device.isOn) HdColors.TileOn else HdColors.GlassFill, colorSpec, label = "fill")
     val title by animateColorAsState(if (device.isOn) HdColors.TextOnLight else HdColors.TextPrimary, colorSpec, label = "title")
     val sub by animateColorAsState(if (device.isOn) HdColors.TextOnLightSecondary else HdColors.TextSecondary, colorSpec, label = "sub")
@@ -86,7 +86,7 @@ fun DeviceTile(
         modifier
             .aspectRatio(1f)
             .pressable(onLongClick = onOpenDetail, onClick = onToggle)
-            .liquidGlass(shape, fill),
+            .liquidGlass(LocalDimens.current.tileRadius, fill),
         contentAlignment = Alignment.Center,
     ) {
         val unit = maxWidth.value / 160f
@@ -124,7 +124,7 @@ fun ThermostatTile(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(
-        modifier.liquidGlass(RoundedCornerShape(LocalDimens.current.tileRadius + 4.dp)),
+        modifier.liquidGlass(LocalDimens.current.tileRadius + 4.dp),
     ) {
         val unit = maxWidth.value / 330f
         AnimatedContent(
@@ -245,7 +245,7 @@ fun LevelSlider(value: Int, color: Color, onChange: (Int) -> Unit, modifier: Mod
         modifier
             .width(150.dp)
             .height(360.dp)
-            .glass(RoundedCornerShape(48.dp), HdColors.GlassFillStrong)
+            .glass(SquircleShape(48.dp), HdColors.GlassFillStrong)
             .onSizeChanged { heightPx = it.height }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
@@ -286,7 +286,7 @@ fun SceneChip(name: String, icon: Int, onClick: () -> Unit, modifier: Modifier =
         modifier
             .height(52.dp)
             .pressable(onClick = onClick)
-            .glass(RoundedCornerShape(26.dp))
+            .glass(SquircleShape(26.dp))
             .padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -115,7 +115,7 @@ fun DemoMusicFace(music: NowPlaying, modifier: Modifier = Modifier) {
             },
             label = "cover",
         ) { track ->
-            Box(Modifier.size(side).clip(RoundedCornerShape(side * 0.06f))) {
+            Box(Modifier.size(side).clip(SquircleShape(side * 0.06f))) {
                 Canvas(Modifier.fillMaxSize()) { drawCover(track) }
                 Column(
                     Modifier
@@ -268,7 +268,7 @@ private fun OwnPhotoFace(files: List<File>, modifier: Modifier, style: Int, colo
             Canvas(
                 Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(if (depth) 0.dp else 36.dp))
+                    .clip(SquircleShape(if (depth) 0.dp else 36.dp))
                     .graphicsLayer {
                         val p = drift.value
                         val s = 1.02f + 0.06f * p
@@ -346,7 +346,7 @@ private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, fon
             Canvas(
                 Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(if (depth) 0.dp else 36.dp))
+                    .clip(SquircleShape(if (depth) 0.dp else 36.dp))
                     .graphicsLayer {
                         // Nur das aktuelle Foto bewegt sich; das ausblendende bleibt stehen.
                         val p = if (i == index) drift.value else 1f
