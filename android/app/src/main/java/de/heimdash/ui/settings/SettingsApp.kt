@@ -1,5 +1,6 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.satellite.HaSatellite
 import de.heimdash.ui.components.softEdges
 import androidx.compose.ui.platform.LocalDensity
 import android.app.Activity
@@ -276,7 +277,9 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             val context = LocalContext.current
-            SettingsGroups.forEach { (title, group) ->
+            SettingsGroups.forEach { (title, all) ->
+                // Nur als Satellit gibt es keinen eigenen Assistenten und damit keine KI-Anbieter.
+                val group = if (HaSatellite.enabled) all - SettingsPage.Assistant else all
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(title.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, modifier = Modifier.padding(start = 6.dp))
                     InsetGroup {
@@ -316,6 +319,7 @@ private fun sidebarStatus(page: SettingsPage, context: Context): String? = when 
     SettingsPage.Calendar -> if (Calendars.live) "${Calendars.sources.size} Kalender" else "Demo-Daten"
     SettingsPage.System -> if (AppUpdate.state is UpdateState.Available) "Update verfügbar" else null
     SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { "Nicht verbunden" }
+    SettingsPage.Voice -> if (HaSatellite.enabled) "Home Assistant Satellit" else null
     SettingsPage.Assistant -> when {
         !AiPrefs.hasKey(context) -> "Nicht verbunden"
         AiPrefs.model(context).isLocal -> "Ollama · " + if (AiPrefs.enabled(context)) AiPrefs.ollamaModel(context).orEmpty() else "Aus"
