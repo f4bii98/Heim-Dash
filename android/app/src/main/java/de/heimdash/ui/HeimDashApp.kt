@@ -1074,13 +1074,13 @@ private fun HeimDashContent(homePresses: Int) {
                         editingFaces = true
                     },
             ) {
-                // Was Kacheln und Scheibe durch ihr Liquid Glass zeigen: der vorab weichgezeichnete Hintergrund, nur für
-                // das Glas aufgenommen, nicht gezeichnet. So zeichnet das Glas nicht in jedem Frame selbst weich.
+                // Was Liquid Glass hier durchscheinen lässt: der scharfe Hintergrund, nur für das Glas aufgenommen, nicht
+                // ein zweites Mal gezeichnet. Faces und Startbildschirm haben eigene, die mit ihnen mitwandern.
                 Box(
                     Modifier
                         .matchParentSize()
                         .hiddenGlassBackdrop(faceGlass)
-                        .drawBehind { backdrop.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
+                        .drawBehind { backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
                 )
                 CompositionLocalProvider(LocalLiquidBackdrop provides faceGlass) {
                 HorizontalPager(

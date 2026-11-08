@@ -181,7 +181,7 @@ fun ModularFace(
     corners.radius = displayCornerRadius()
     // Eigener, unsichtbarer Hintergrund fürs Glas der Kacheln, der mit dem Face mitwandert: Beim Wischen zwischen
     // den Faces bleibt das Glas so unverändert und muss nicht in jedem Frame neu gerechnet werden. Der Unterschied
-    // zum stehenden Hintergrund fällt im weichgezeichneten Bild nicht auf.
+    // zum stehenden Hintergrund fällt hinter dem weichen Glas kaum auf; im Stillstand stimmt er genau.
     val liquid = LocalLiquidBackdrop.current
     val wall = LocalBackdrop.current
     val pageGlass = rememberGlassBackdrop()
@@ -191,7 +191,7 @@ fun ModularFace(
                 Modifier
                     .matchParentSize()
                     .hiddenGlassBackdrop(pageGlass)
-                    .drawBehind { wall?.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
+                    .drawBehind { wall?.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
             )
         }
         CompositionLocalProvider(LocalConcentricContainer provides corners, LocalLiquidBackdrop provides liquid?.let { pageGlass }) {

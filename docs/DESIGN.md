@@ -93,17 +93,17 @@ Der Hauptbildschirm und die hochziehbare Scheibe des App-Rasters sind Liquid Gla
 
   | | main ohne Liquid Glass | erste Fassung | jetzt |
   | --- | --- | --- | --- |
-  | Ruhe auf dem Face | 29 ms | 89 ms | 25 ms |
-  | Wischen zwischen Faces | 20 / 36 ms | 40 / 97 ms | 20 / 31 ms |
-  | Raster hoch- und runterziehen | 15 / 38 ms | 29 / 300 ms | 13 / 48 ms |
+  | Ruhe auf dem Face | 29 ms | 89 ms | 20 ms |
+  | Wischen zwischen Faces | 20 / 36 ms | 40 / 97 ms | 21 / 34 ms |
+  | Raster hoch- und runterziehen | 15 / 38 ms | 29 / 300 ms | 17 / 53 ms |
 
   Was es gebracht hat:
-  - **Kein Live-Blur:** Das Glas sieht den schon vorab weichgezeichneten Hintergrund (`hiddenGlassBackdrop`, nur aufgenommen, nicht gezeichnet) und hat `blurRadius = 0`.
+  - **Rechnen nur bei Änderung:** Das Glas zeichnet den scharfen Hintergrund live weich (Kacheln 10 dp, Scheibe 28 dp), aber das Ergebnis liegt in einer zwischengespeicherten Ebene. Im Stillstand kostet es nichts. Ein Versuch mit vorab weichgezeichnetem Hintergrund war kaum schneller, sah aber deutlich weniger nach Glas aus.
   - **Glas wandert mit:** Jedes Face und der Startbildschirm haben einen eigenen unsichtbaren Backdrop, der mit ihnen verschoben wird, und Vitro misst die Lage gegen den Backdrop statt gegen den Bildschirm. Beim Wischen und Hochziehen rechnet das Glas deshalb nicht neu; die fertige Ebene wird nur verschoben.
   - **Material nur bei Änderung neu:** Vitro nahm das Material bei jedem Zeichnen neu auf (etwa jede Sekunde wegen des Zeigers der Uhr). Jetzt nur, wenn sich Lage, Größe, Form oder Glas ändern.
-  - **Schatten als Bild:** Vitros Schatten ist ein Shader, der in jedem Frame läuft, und kostete allein rund 25 ms GPU pro Frame. Die Kacheln nutzen stattdessen das zwischengespeicherte `softShadow`.
+  - **Kein Schatten unter den Kacheln:** Vitros Schatten ist ein Shader, der in jedem Frame läuft, und kostete allein rund 25 ms GPU pro Frame. Beim dunklen Glas ist er ohnehin kaum sichtbar. Ein Ersatz durch `softShadow` wirkte zu schwer.
 
-  Bei jeder Änderung am Glas erneut messen. Leistung geht vor: lieber etwas weniger Effekt.
+  Bei jeder Änderung am Glas erneut messen. Wichtig ist, dass es im Stillstand gut aussieht; während Animationen darf das Glas ungenauer sein (es wandert mit statt neu zu rechnen). Leistung geht vor.
 
 ## Ecken
 

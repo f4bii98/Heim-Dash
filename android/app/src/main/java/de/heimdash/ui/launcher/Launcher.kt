@@ -227,7 +227,7 @@ fun AppGrid(
             Modifier
                 .fillMaxSize()
                 .hiddenGlassBackdrop(liquid)
-                .drawBehind { wall?.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
+                .drawBehind { wall?.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
         )
     }
     Box(modifier.fillMaxSize().padding(inset)) {
