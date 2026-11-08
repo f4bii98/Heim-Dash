@@ -1474,7 +1474,10 @@ private fun HeimDashContent(homePresses: Int) {
             }
         }
         // Eigene Hintergrundbilder aus „Fotos senden“ wechseln als Diashow; ohne sie bleibt der eingebaute Hintergrund.
-        val wallpaper by rememberSlideshow(WallpaperPhotos.files, WallpaperPhotos, PhotoDrop.interval(DropTarget.Wallpaper) * 1_000L)
+        // Ein in den Einstellungen gewähltes eigenes Bild bleibt stehen; sonst wechseln alle eigenen ab.
+        val fixed = WallpaperChoice.photo?.let { name -> WallpaperPhotos.files.firstOrNull { it.name == name } }
+        val shown = remember(fixed, WallpaperPhotos.files) { fixed?.let(::listOf) ?: WallpaperPhotos.files }
+        val wallpaper by rememberSlideshow(shown, WallpaperPhotos, PhotoDrop.interval(DropTarget.Wallpaper) * 1_000L)
         LaunchedEffect(wallpaper) { WallpaperRenderer.showCustom(wallpaper?.photo?.asAndroidBitmap()) }
         val nearness = Proximity.state.nearness
         val phase = when {

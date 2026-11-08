@@ -74,7 +74,7 @@ HomeView hat ein fast quadratisches 7″-Display. Android-Tablets sind meist 16:
 
 - **Glas-Look:** Zwei Arten Glas, siehe [Liquid Glass](#liquid-glass). Wo kein Liquid Glass liegt, wird der Hintergrund einmal gerendert und einmal in 1/8 Auflösung weichgezeichnet; jede Glasfläche zeigt den passenden Ausschnitt dieser Kopie, darüber eine helle Tönung und eine feine Kante.
 - **Ecken:** Squircles und konzentrische Ecken wie bei Apple, siehe [Ecken](#ecken).
-- **Hintergründe:** Petrol-Falten und Bänder in sechs Farben, portiert aus [HouseView](https://github.com/dandoingdev/HouseView) (MIT); dazu „Foto“ (eingebautes Foto oder eigene aus „Fotos senden“). Gewählt unter *Einstellungen → Hintergrund* (`WallpaperChoice`), bleibt über Neustarts erhalten
+- **Hintergründe:** Petrol-Falten und Bänder in sechs Farben, portiert aus [HouseView](https://github.com/dandoingdev/HouseView) (MIT); dazu „Foto“ (eingebautes Foto oder eigene aus „Fotos senden“). Gewählt unter *Einstellungen → Hintergrund* (`WallpaperChoice`), bleibt über Neustarts erhalten. Dort lassen sich auch eigene Bilder vom Tablet hinzufügen (Bildauswahl des Systems, im Kiosk freigegeben), fest wählen oder löschen
 - **Kacheln:** quadratisch, Icon oben, Name und Raum/Zustand darunter, zentriert; aus = Glas, an = fast weiß mit farbigem Icon. Thermostat als 2×2-Kachel mit großer Zahl und Pfeilen
 - **Schrift:** **Inter** (SIL Open Font License). Sie ist der SF-Schrift von Apple sehr ähnlich und darf frei mitgeliefert werden. Ziffern mit `tnum` (gleich breit) für Uhr und Werte
 - **Icons:** **Material Symbols Rounded** (Apache 2.0) als Basis, gefüllt und abgerundet; eigene Icons im gleichen Stil, wo nötig. Keine SF Symbols

@@ -321,17 +321,28 @@ object WallpaperChoice {
     private const val Prefs = "wallpaper"
     private const val Key = "kind"
 
+    private const val PhotoKey = "photo"
+
     var kind by mutableStateOf(WallpaperKind.Glass)
         private set
 
+    /** Bei [WallpaperKind.Glass]: Dateiname eines eigenen Bilds, das fest stehen bleibt; `null` wechselt alle ab. */
+    var photo by mutableStateOf<String?>(null)
+        private set
+
     fun load(context: android.content.Context) {
-        val name = context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE).getString(Key, null)
+        val prefs = context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE)
+        val name = prefs.getString(Key, null)
         kind = WallpaperKind.entries.firstOrNull { it.name == name } ?: WallpaperKind.Glass
+        photo = prefs.getString(PhotoKey, null)
     }
 
-    fun select(context: android.content.Context, choice: WallpaperKind) {
+    /** Wählt [choice]; mit [photo] ein bestimmtes eigenes Bild (nur bei [WallpaperKind.Glass]). */
+    fun select(context: android.content.Context, choice: WallpaperKind, photo: String? = null) {
         kind = choice
-        context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE).edit().putString(Key, choice.name).apply()
+        this.photo = photo.takeIf { choice == WallpaperKind.Glass }
+        context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE).edit()
+            .putString(Key, choice.name).putString(PhotoKey, this.photo).apply()
     }
 }
 

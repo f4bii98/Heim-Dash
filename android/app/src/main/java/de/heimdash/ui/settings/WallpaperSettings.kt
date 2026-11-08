@@ -1,5 +1,14 @@
 package de.heimdash.ui.settings
 
+import kotlinx.coroutines.launch
+import de.heimdash.data.WallpaperPhotos
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import android.net.Uri
+import android.graphics.ImageDecoder
+import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,15 +66,15 @@ internal fun WallpaperSettings() {
     }
     RowSection(
         "Hintergrund",
-        footnote = "„Foto“ zeigt die Bilder, die du unter „Fotos senden“ mit dem Ziel „Hintergrund“ schickst, sonst das eingebaute Foto. " +
-            "Die anderen Hintergründe sind gezeichnet.",
+        footnote = "„Foto“ wechselt durch alle eigenen Bilder, ohne eigene zeigt es das eingebaute Foto. Die anderen Hintergründe sind gezeichnet.",
     ) {
         val kinds = WallpaperKind.entries
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             kinds.chunked(4).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     row.forEach { kind ->
-                        WallpaperTile(kind, previews[kind], kind == WallpaperChoice.kind, Modifier.weight(1f)) {
+                        val selected = kind == WallpaperChoice.kind && (kind != WallpaperKind.Glass || WallpaperChoice.photo == null)
+                        WallpaperTile(kind, previews[kind], selected, Modifier.weight(1f)) {
                             WallpaperChoice.select(context, kind)
                         }
                     }
@@ -74,6 +83,8 @@ internal fun WallpaperSettings() {
             }
         }
     }
+
+    OwnWallpapers()
 }
 
 @Composable
@@ -101,3 +112,138 @@ private fun WallpaperTile(kind: WallpaperKind, preview: ImageBitmap?, selected: 
         Text(kind.label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) Color.White else HdColors.TextSecondary)
     }
 }
+
+/**
+ * Eigene Hintergrundbilder: vom Tablet über die Bildauswahl des Systems hinzufügen oder vom Handy über „Fotos senden“.
+ * Antippen setzt ein Bild fest als Hintergrund, das Kreuz löscht es vom Tablet.
+ */
+@Composable
+private fun OwnWallpapers() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val files = WallpaperPhotos.files
+    val thumbs = remember { mutableStateMapOf<String, ImageBitmap>() }
+    LaunchedEffect(Unit) { WallpaperPhotos.refresh(context) }
+    LaunchedEffect(files) {
+        for (file in files) {
+            if (file.name in thumbs) continue
+            withContext(Dispatchers.IO) { thumbnail(file) }?.let { thumbs[file.name] = it }
+        }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val added = withContext(Dispatchers.IO) { uris.mapIndexedNotNull { i, uri -> copyIn(context, uri, i) } }
+            WallpaperPhotos.refresh(context)
+            added.lastOrNull()?.let { WallpaperChoice.select(context, WallpaperKind.Glass, it) }
+        }
+    }
+    RowSection(
+        "Eigene Bilder",
+        footnote = "Hinzufügen öffnet die Fotos auf dem Tablet. Vom Handy geht es über „Fotos senden“ mit dem Ziel „Hintergrund“. " +
+            "Ein gewähltes Bild bleibt stehen; „Foto“ oben wechselt durch alle.",
+    ) {
+        val items = files.map { it.name } + AddTile
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            items.chunked(4).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    row.forEach { name ->
+                        if (name == AddTile) {
+                            AddWallpaperTile(Modifier.weight(1f)) {
+                                pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            }
+                        } else {
+                            val selected = WallpaperChoice.kind == WallpaperKind.Glass && WallpaperChoice.photo == name
+                            OwnWallpaperTile(
+                                thumbs[name], selected, Modifier.weight(1f),
+                                onClick = { WallpaperChoice.select(context, WallpaperKind.Glass, name) },
+                                onDelete = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { java.io.File(WallpaperPhotos.dir(context), name).delete() }
+                                        if (WallpaperChoice.photo == name) WallpaperChoice.select(context, WallpaperKind.Glass)
+                                        WallpaperPhotos.refresh(context)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+private const val AddTile = "\u0000add"
+
+@Composable
+private fun OwnWallpaperTile(preview: ImageBitmap?, selected: Boolean, modifier: Modifier, onClick: () -> Unit, onDelete: () -> Unit) {
+    val shape = SquircleShape(18.dp)
+    Box(
+        modifier
+            .aspectRatio(1.6f)
+            .pressable(pressedScale = 0.95f, onClick = onClick)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(if (selected) 3.dp else 1.dp, if (selected) HdColors.Accent else Color.White.copy(alpha = 0.25f), shape),
+    ) {
+        if (preview != null) Image(preview, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(
+            Modifier.align(Alignment.TopStart).padding(6.dp).size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                .pressable(pressedScale = 0.85f, onClick = onDelete),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = "Löschen", tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        if (selected) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).background(HdColors.Accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_check), contentDescription = "Gewählt", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddWallpaperTile(modifier: Modifier, onClick: () -> Unit) {
+    val shape = SquircleShape(18.dp)
+    Column(
+        modifier
+            .aspectRatio(1.6f)
+            .pressable(pressedScale = 0.95f, onClick = onClick)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.1f))
+            .border(1.5.dp, Color.White.copy(alpha = 0.35f), shape),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.height(4.dp))
+        Text("Hinzufügen", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/** Kleines Vorschaubild, gedreht nach EXIF; `null`, wenn die Datei nicht lesbar ist. */
+private fun thumbnail(file: java.io.File): ImageBitmap? = runCatching {
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+        val s = 480f / maxOf(info.size.width, info.size.height)
+        if (s < 1f) decoder.setTargetSize((info.size.width * s).toInt().coerceAtLeast(1), (info.size.height * s).toInt().coerceAtLeast(1))
+    }.asImageBitmap()
+}.getOrNull()
+
+/** Kopiert ein ausgewähltes Bild in den Ordner der eigenen Hintergründe; liefert den Dateinamen. */
+private fun copyIn(context: Context, uri: Uri, index: Int): String? = runCatching {
+    val type = context.contentResolver.getType(uri).orEmpty()
+    val ext = when {
+        type.endsWith("png") -> "png"
+        type.endsWith("webp") -> "webp"
+        type.endsWith("heic") || type.endsWith("heif") -> "heic"
+        else -> "jpg"
+    }
+    val name = "tablet-${System.currentTimeMillis()}-$index.$ext"
+    val target = java.io.File(WallpaperPhotos.dir(context).apply { mkdirs() }, name)
+    context.contentResolver.openInputStream(uri)!!.use { input -> target.outputStream().use { input.copyTo(it) } }
+    name
+}.getOrNull()
