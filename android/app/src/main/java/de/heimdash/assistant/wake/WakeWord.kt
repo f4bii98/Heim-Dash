@@ -60,6 +60,9 @@ enum class MicroWakeWord(val label: String, val asset: String, val cutoff: Float
     HeyMycroft("Hey Mycroft", "hey_mycroft.tflite", 0.95f),
     ;
 
+    /** Kennung wie bei ESPHome („okay_nabu“); so heißt das Wort in der Auswahl des Satelliten in Home Assistant. */
+    val satelliteId get() = asset.removeSuffix(".tflite")
+
     /**
      * Schwelle und Fenster nach Empfindlichkeit: „Normal“ ist der Wert aus dem Manifest, strenger verlangt eine höhere
      * Sicherheit über ein längeres Fenster.

@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.squirclePath
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,12 +66,13 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 private val DefaultAccent = Color(0xFFFFD60A)
 private val hm = DateTimeFormatter.ofPattern("HH:mm")
 private val SlotRadius = 34.dp
 private val SlotInset = 16.dp
-private val SlotShape = RoundedCornerShape(SlotRadius)
+private val SlotShape = SquircleShape(SlotRadius)
 
 /**
  * Face aus sechs Plätzen im 3×2-Raster, ohne Kästen: die Widgets stehen frei auf dem Hintergrundbild,
@@ -150,9 +152,10 @@ private val WidgetKind.app get() = when (this) {
 
 /** Gestrichelter Rahmen für leere Plätze im Editor. */
 private fun Modifier.dashed(color: Color) = drawBehind {
-    drawRoundRect(
+    val r = SlotRadius.toPx()
+    drawPath(
+        squirclePath(size, r, r, r, r),
         color,
-        cornerRadius = CornerRadius(SlotRadius.toPx()),
         style = Stroke(width = 3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(16.dp.toPx(), 10.dp.toPx()))),
     )
 }
@@ -216,7 +219,7 @@ private fun NumberedClock(modifier: Modifier, accent: Color) {
  */
 @Composable
 private fun MusicWidget(h: Float, editing: Boolean) {
-    val shape = if (editing) RoundedCornerShape(SlotRadius - SlotInset) else SlotShape
+    val shape = if (editing) SquircleShape(SlotRadius - SlotInset) else SlotShape
     de.heimdash.ui.music.NowPlayingCard(Modifier.fillMaxSize().clip(shape), scale = (h / 300f).coerceIn(0.85f, 1.35f))
 }
 
@@ -244,7 +247,7 @@ private fun EventsWidget(accent: Color, h: Float) {
         Text("Termine", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
         events.forEach { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(6.dp).height((h * 0.18f).dp).clip(RoundedCornerShape(3.dp)).background(e.calendar.color))
+                Box(Modifier.width(6.dp).height((h * 0.18f).dp).clip(SquircleShape(3.dp)).background(e.calendar.color))
                 Spacer(Modifier.width(14.dp))
                 Column {
                     Text(e.title, fontSize = (h * 0.09f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -292,7 +295,7 @@ private fun TimerWidget(home: HomeState, accent: Color, h: Float) {
         } else {
             Text(
                 timer.remaining(now.atZone(ZoneId.systemDefault()).toInstant()).clockText(), fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold,
-                fontSize = (h * 0.36f).sp, style = TextStyle(fontFeatureSettings = "tnum"), color = Color(0xFFFF9F0A),
+                fontSize = (h * 0.36f).sp, style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"), color = Color(0xFFFF9F0A),
             )
             when (timer.phase) {
                 TimerPhase.Paused -> Text("Pausiert", fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))

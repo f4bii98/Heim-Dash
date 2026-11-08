@@ -49,6 +49,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import de.heimdash.ui.components.pressable
 import kotlin.math.abs
+import de.heimdash.ui.theme.Inter
 
 /** So oft wiederholt sich die Skala; genug, dass niemand ans Ende dreht. */
 private const val Loops = 400
@@ -136,7 +137,7 @@ fun WheelPicker(
                 ) {
                     Text(
                         "${index.mod(count)}",
-                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
                         fontFamily = InterDisplay,
                         fontSize = (rowHeight.value * 0.72f).sp,
                         fontWeight = FontWeight.Medium,

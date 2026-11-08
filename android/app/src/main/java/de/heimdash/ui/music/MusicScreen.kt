@@ -85,6 +85,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import de.heimdash.ui.theme.Inter
 
 internal enum class MusicTab(val label: String) { NowPlaying("Jetzt läuft"), Discover("Entdecken"), Library("Bibliothek"), Search("Suche") }
 private enum class SidePanel { Cover, Queue, Output }
@@ -312,7 +313,7 @@ private fun clock(ms: Long): String {
 private fun TimeLabels(source: MusicSource) {
     val second by remember(source) { derivedStateOf { source.position / 1000 } }
     val total = source.duration
-    val style = TextStyle(fontFeatureSettings = "tnum")
+    val style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum")
     Row(Modifier.fillMaxWidth()) {
         Text(clock(second * 1000), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = InkSoft, style = style)
         Spacer(Modifier.weight(1f))
@@ -736,7 +737,7 @@ private fun Search(
                 if (query.isEmpty()) Text("Titel, Künstler, Alben, Playlists", fontSize = 19.sp, color = InkSoft)
                 BasicTextField(
                     query, { onQuery(it.take(200)) }, Modifier.fillMaxWidth(), singleLine = true,
-                    textStyle = TextStyle(fontSize = 19.sp, color = Ink), cursorBrush = SolidColor(source.service.accent),
+                    textStyle = TextStyle(fontFamily = Inter, fontSize = 19.sp, color = Ink), cursorBrush = SolidColor(source.service.accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { submit() }),
                 )
             }

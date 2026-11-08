@@ -1,5 +1,9 @@
 package de.heimdash.ui.launcher
 
+import de.heimdash.ui.components.squircleClip
+import androidx.compose.ui.unit.IntSize
+import de.heimdash.ui.components.displayCornerRadius
+import de.heimdash.ui.components.SquircleShape
 import android.appwidget.AppWidgetHostView
 import android.os.Bundle
 import android.util.SizeF
@@ -34,7 +38,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,6 +121,7 @@ import de.heimdash.ui.weather.WeatherGlyph
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
+import de.heimdash.ui.theme.Inter
 
 /**
  * Apps im Startbildschirm. [art] ist das gerenderte Icon (Verlauf mit plastischem Symbol);
@@ -198,10 +202,11 @@ fun AppGrid(
     val context = LocalContext.current
     val profiles = remember { ProfileStore.of(context) }
     var choosingProfile by remember { mutableStateOf(false) }
-    // Die Scheibe sitzt knapp im Display und folgt dessen Rundung, etwas weicher als streng konzentrisch.
+    // Die Scheibe sitzt knapp im Display und läuft konzentrisch zu dessen Rundung (Radius des Displays minus Abstand),
+    // wie Apples ConcentricRectangle; siehe docs/DESIGN.md, „Ecken“.
     val inset = 6.dp
-    val corner = screenCornerRadius() + 4.dp
-    val panel = RoundedCornerShape(corner)
+    val corner = (displayCornerRadius() - inset).coerceAtLeast(PanelMinCorner)
+    val panel = SquircleShape(corner)
     val padX = 48.dp
     val padTop = 40.dp
     val padBottom = 28.dp
@@ -213,6 +218,8 @@ fun AppGrid(
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                // Vorberechnetes Milchglas statt Liquid Glass: Die bildschirmgroße Scheibe neu zu rechnen, kostete bei jedem
+                // Hochziehen sichtbare Hänger (siehe docs/DESIGN.md, „Liquid Glass“).
                 .glass(panel, panelFill, edge = false)
                 // Schmale, helle Glaskante wie beim Home-Bildschirm von Apple statt eines flachen Farbrands.
                 .liquidRim(corner)
@@ -457,7 +464,7 @@ private fun AppIcon(
     sharedScope: SharedTransitionScope,
     animatedScope: AnimatedVisibilityScope,
 ) {
-    val shape = RoundedCornerShape(size * 0.25f)
+    val shape = SquircleShape(size * 0.25f)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.9f, onClick = { onOpen(app) })) {
         with(sharedScope) {
             Box(
@@ -469,7 +476,7 @@ private fun AppIcon(
                         boundsTransform = appBoundsTransform,
                     )
                     .softShadow(corner = size * 0.25f, blur = 10.dp, alpha = 0.42f)
-                    .clip(shape),
+                    .squircleClip(shape),
                 contentAlignment = Alignment.Center,
             ) {
                 AppArtwork(app, size)
@@ -478,7 +485,7 @@ private fun AppIcon(
         Spacer(Modifier.height(7.dp))
         Text(
             app.label,
-            style = TextStyle(shadow = labelShadow),
+            style = TextStyle(fontFamily = Inter, shadow = labelShadow),
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
@@ -491,7 +498,7 @@ private fun AppIcon(
 /** Das gerenderte Icon füllt die Fläche; ohne Bild entsteht es aus Verlauf und plastischem Symbol. */
 @Composable
 fun AppArtwork(app: AppId, size: Dp) {
-    val shape = RoundedCornerShape(size * 0.25f)
+    val shape = SquircleShape(size * 0.25f)
     if (app.art != null) {
         // Die Bilder haben schon abgerundete Ecken; leicht vergrößert, damit kein heller Saum bleibt.
         Image(
@@ -583,13 +590,13 @@ private fun PlasticGlyph(@DrawableRes icon: Int, size: Dp) {
 /** Icon einer Android-App, in derselben Form und Größe wie die eigenen. */
 @Composable
 private fun NativeAppIcon(app: NativeApp, size: Dp, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(size * 0.25f)
+    val shape = SquircleShape(size * 0.25f)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.9f, onClick = onClick)) {
         NativeAppImage(app, size, shape)
         Spacer(Modifier.height(7.dp))
         Text(
             app.label,
-            style = TextStyle(shadow = labelShadow),
+            style = TextStyle(fontFamily = Inter, shadow = labelShadow),
             fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
@@ -601,12 +608,12 @@ private fun NativeAppIcon(app: NativeApp, size: Dp, onClick: () -> Unit) {
 
 /** Rund-eckiges App-Bild; ältere Icons ohne eigenen Hintergrund liegen auf einer weißen Fläche. */
 @Composable
-fun NativeAppImage(app: NativeApp, size: Dp, shape: Shape = RoundedCornerShape(size * 0.25f)) {
+fun NativeAppImage(app: NativeApp, size: Dp, shape: Shape = SquircleShape(size * 0.25f)) {
     Box(
         Modifier
             .size(size)
             .softShadow(corner = size * 0.25f, blur = 10.dp, alpha = 0.42f)
-            .clip(shape)
+            .squircleClip(shape)
             .background(Color.White),
         contentAlignment = Alignment.Center,
     ) {
@@ -621,12 +628,12 @@ fun NativeAppImage(app: NativeApp, size: Dp, shape: Shape = RoundedCornerShape(s
 /** Plus am Ende des Rasters: Android-Apps hinzufügen. */
 @Composable
 private fun AddIcon(size: Dp, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(size * 0.25f)
+    val shape = SquircleShape(size * 0.25f)
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.9f, onClick = onClick)) {
         Box(
             Modifier
                 .size(size)
-                .clip(shape)
+                .squircleClip(shape)
                 .background(Color.White.copy(alpha = 0.12f))
                 .border(1.5.dp, Color.White.copy(alpha = 0.35f), shape),
             contentAlignment = Alignment.Center,
@@ -634,7 +641,7 @@ private fun AddIcon(size: Dp, onClick: () -> Unit) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(size * 0.42f))
         }
         Spacer(Modifier.height(7.dp))
-        Text("Hinzufügen", style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f))
+        Text("Hinzufügen", style = TextStyle(fontFamily = Inter, shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f))
     }
 }
 
@@ -647,7 +654,7 @@ private fun HostedWidgetFrame(widgets: HostedWidgets, id: Int, width: Dp, height
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         HostedWidget(widgets, id, width, height, Modifier.width(width).height(height))
         Spacer(Modifier.height(7.dp))
-        Text(widgets.appLabel(id), style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(widgets.appLabel(id), style = TextStyle(fontFamily = Inter, shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -672,9 +679,9 @@ private fun WidgetFrame(label: String, width: Dp, height: Dp, onClick: (() -> Un
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier,
     ) {
-        content(Modifier.width(width).height(height).softShadow(corner = 34.dp, blur = 14.dp, alpha = 0.3f).clip(RoundedCornerShape(34.dp)))
+        content(Modifier.width(width).height(height).softShadow(corner = 34.dp, blur = 14.dp, alpha = 0.3f).squircleClip(SquircleShape(34.dp)))
         Spacer(Modifier.height(7.dp))
-        Text(label, style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Text(label, style = TextStyle(fontFamily = Inter, shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -710,7 +717,7 @@ private fun EventsWidget(modifier: Modifier) {
         Spacer(Modifier.height(6.dp))
         events.forEach { e ->
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(4.dp).height(34.dp).clip(RoundedCornerShape(2.dp)).background(e.calendar.color))
+                Box(Modifier.width(4.dp).height(34.dp).clip(SquircleShape(2.dp)).background(e.calendar.color))
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(e.title, color = Color(0xFF1D1D21), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -775,23 +782,12 @@ fun ComingSoon(app: AppId, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(96.dp).clip(RoundedCornerShape(24.dp))) { AppArtwork(app, 96.dp) }
+        Box(Modifier.size(96.dp).clip(SquircleShape(24.dp))) { AppArtwork(app, 96.dp) }
         Spacer(Modifier.height(16.dp))
         Text(app.label, fontSize = 34.sp, fontWeight = FontWeight.Bold)
         Text("Kommt in einem der nächsten Schritte.", fontSize = 17.sp, color = Color.White.copy(alpha = 0.6f))
     }
 }
 
-/**
- * Eckenradius des Displays. Android meldet ihn über die Insets; manche Tablets (Honor) melden 0, obwohl das Glas
- * gerundet ist. Dann gilt der dort gemessene Wert.
- */
-@Composable
-private fun screenCornerRadius(): Dp {
-    val view = LocalView.current
-    val density = LocalDensity.current
-    val reported = view.rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
-    return if (reported > 0) with(density) { reported.toDp() } else ScreenCornerFallback
-}
-
-private val ScreenCornerFallback = 18.dp
+/** Mindestrundung der Scheibe, falls das Display kaum gerundet ist. */
+private val PanelMinCorner = 12.dp

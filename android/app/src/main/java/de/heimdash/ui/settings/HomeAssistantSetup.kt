@@ -70,6 +70,7 @@ import de.heimdash.data.normalizeHaUrl
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.launch
+import de.heimdash.ui.theme.Inter
 
 /**
  * Verbindung zu Home Assistant: Server im WLAN antippen oder Adresse eingeben, dann mit
@@ -226,7 +227,7 @@ internal fun Field(
         value = value,
         onValueChange = onValue,
         singleLine = true,
-        textStyle = TextStyle(color = Color.White, fontSize = 19.sp),
+        textStyle = TextStyle(fontFamily = Inter, color = Color.White, fontSize = 19.sp),
         cursorBrush = SolidColor(Color.White),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(

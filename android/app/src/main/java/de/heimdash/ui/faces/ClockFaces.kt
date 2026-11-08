@@ -34,6 +34,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 private val Blush = Color(0xFFE0BCB9)
 private val Pink = Color(0xFFEE4EB9)
@@ -47,7 +48,7 @@ fun SculptedFace(modifier: Modifier = Modifier, color: FaceColor? = null) {
     val base = color?.base ?: Blush
     val deep = color?.ink ?: Color(0xFF4A2B2A)
     val ink = lerp(base, deep, 0.12f)
-    val emboss = TextStyle(shadow = Shadow(Color(0x40000000), Offset(3f, 4f), 6f))
+    val emboss = TextStyle(fontFamily = Inter, shadow = Shadow(Color(0x40000000), Offset(3f, 4f), 6f))
     Box(modifier.fillMaxSize().background(base), contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.padding(vertical = 28.dp).fillMaxHeight().aspectRatio(1f), contentAlignment = Alignment.Center) {
             val radius = maxWidth / 2 * 0.8f

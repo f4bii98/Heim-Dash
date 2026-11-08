@@ -1,5 +1,7 @@
 package de.heimdash.ui
 
+import de.heimdash.ui.components.WallpaperChoice
+import de.heimdash.ui.components.SquircleShape
 import androidx.activity.compose.BackHandler
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
@@ -20,6 +22,9 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import de.heimdash.data.TimerAlarm
 import de.heimdash.ui.components.GlassFrame
+import de.heimdash.ui.components.LocalLiquidBackdrop
+import io.github.itshedimisawi.vitro.hiddenGlassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import de.heimdash.ui.components.LocalGlassFrame
 import de.heimdash.ui.components.LocalReducedMotion
 import de.heimdash.ui.components.glassFrame
@@ -68,7 +73,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -164,6 +168,10 @@ import de.heimdash.data.WeatherService
 import de.heimdash.ui.music.AssistantMusic
 import java.time.LocalDateTime
 import de.heimdash.assistant.wake.WakeWordEngine
+import de.heimdash.assistant.wake.MicroWakeWord
+import de.heimdash.assistant.wake.WakeEngine
+import de.heimdash.satellite.HaSatellite
+import de.heimdash.satellite.SatelliteHost
 import de.heimdash.identity.ConversationIdentity
 import de.heimdash.identity.FaceIdentity
 import de.heimdash.identity.Nearness
@@ -317,6 +325,15 @@ private fun HeimDashContent(homePresses: Int) {
     }
     val reducedMotion = LocalReducedMotion.current
     val backdrop = rememberBackdrop()
+    // Gewählter Hintergrund aus den Einstellungen; ein Wechsel rechnet Hintergrund und Unschärfe neu (BackdropHost).
+    remember { WallpaperChoice.load(appContext) }
+    // Hell und dunkel: Nacht nach Sonnenauf- und -untergang aus dem Wetter, jede Minute geprüft.
+    val wallClock by rememberNow()
+    LaunchedEffect(wallClock) { WallpaperChoice.isNight = WeatherService.current(wallClock).night }
+    LaunchedEffect(WallpaperChoice.kind, WallpaperChoice.dimmed) {
+        backdrop.kind = WallpaperChoice.kind
+        backdrop.dimmed = WallpaperChoice.dimmed
+    }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     // Die KI öffnet Apps über diesen Wunsch; ausgeführt weiter unten, wo `open` bekannt ist.
@@ -398,6 +415,7 @@ private fun HeimDashContent(homePresses: Int) {
     // Nur eine Verschiebung der fertigen Ebene, kein neues Anordnen.
     val appEnter = remember { Animatable(0f) }
     val launcherFrame = remember { GlassFrame() }
+    val faceGlass = rememberGlassBackdrop()
     // Ist eine App ganz geöffnet und liegt still, verdeckt sie Faces und Startbildschirm vollständig. Die bleiben dann
     // mit Deckkraft 0 im Baum: Der Grafikchip überspringt sie, ihre fertig aufgezeichneten Ebenen bleiben aber erhalten.
     // Gar nicht zu zeichnen verwarf diese Ebenen; beim Wegziehen der App war dahinter dann erst einmal alles schwarz.
@@ -634,7 +652,7 @@ private fun HeimDashContent(homePresses: Int) {
             wake.setVisible(false)
         }
     }
-    LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active }.collect(wake::setAssistantBusy) }
+    LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active || HaSatellite.busy }.collect(wake::setAssistantBusy) }
     // Wakeword in Home Assistant: hört erst, sobald die Verbindung steht.
     LaunchedEffect(wake) { snapshotFlow { de.heimdash.data.HomeAssistant.status }.collect { wake.refresh() } }
     // Für /info im Entwickler-Log: die Einstellungen, nach denen man bei Fehlern als Erstes fragt.
@@ -660,10 +678,39 @@ private fun HeimDashContent(homePresses: Int) {
     // Start ändert am laufenden Zuhören nichts.
     wake.onWake = { feed ->
         lastTouch = SystemClock.uptimeMillis()
-        assistant.startFromWake(feed, wake.lastPhrase)
+        if (HaSatellite.enabled) {
+            // Als Sprachsatellit führt Home Assistant das Gespräch; die Blase öffnet der Host unten.
+            HaSatellite.onWake(feed, wake.lastPhrase)
+        } else {
+            assistant.startFromWake(feed, wake.lastPhrase)
+            if (panelKind != TopPanel.Voice || panel.value < 0.999f) {
+                panelKind = TopPanel.Voice
+                panel.settle(1f)
+            }
+        }
+    }
+    // Sprachsatellit für Home Assistant (ESPHome-Protokoll): Gespräche und Durchsagen erscheinen in der Sprachblase.
+    LaunchedEffect(Unit) { HaSatellite.init(appContext, de.heimdash.BuildConfig.VERSION_NAME) }
+    // Nur noch Satellit: Auch das Herunterziehen der Sprachblase hört über Home Assistant zu.
+    LaunchedEffect(assistant) { snapshotFlow { HaSatellite.enabled }.collect { on -> assistant.external = if (on) HaSatellite::listen else null } }
+    HaSatellite.host = SatelliteHost { feed, block ->
+        lastTouch = SystemClock.uptimeMillis()
+        assistant.runExternal(feed, block)
         if (panelKind != TopPanel.Voice || panel.value < 0.999f) {
             panelKind = TopPanel.Voice
             panel.settle(1f)
+        }
+    }
+    LaunchedEffect(wake) {
+        HaSatellite.wakeWords = {
+            val s = wake.settings
+            if (s.engine == WakeEngine.Micro) MicroWakeWord.entries.map { it.satelliteId to it.label } to s.microWord.satelliteId
+            else listOf(s.word.name.lowercase() to s.label) to s.word.name.lowercase()
+        }
+        HaSatellite.onSelectWakeWord = { id ->
+            MicroWakeWord.entries.firstOrNull { it.satelliteId == id }?.let { word ->
+                scope.launch { if (wake.settings.microWord != word) wake.update(wake.settings.copy(engine = WakeEngine.Micro, microWord = word)) }
+            }
         }
     }
 
@@ -1070,6 +1117,15 @@ private fun HeimDashContent(homePresses: Int) {
                         editingFaces = true
                     },
             ) {
+                // Was Liquid Glass hier durchscheinen lässt: der scharfe Hintergrund, nur für das Glas aufgenommen, nicht
+                // ein zweites Mal gezeichnet. Faces und Startbildschirm haben eigene, die mit ihnen mitwandern.
+                Box(
+                    Modifier
+                        .matchParentSize()
+                        .hiddenGlassBackdrop(faceGlass)
+                        .drawBehind { backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
+                )
+                CompositionLocalProvider(LocalLiquidBackdrop provides faceGlass) {
                 HorizontalPager(
                     state = pager,
                     userScrollEnabled = !launcherVisible,
@@ -1088,7 +1144,7 @@ private fun HeimDashContent(homePresses: Int) {
                     },
                 ) { page ->
                     Box(Modifier.fillMaxSize()) {
-                        val shape = RoundedCornerShape(44.dp)
+                        val shape = SquircleShape(44.dp)
                         // Beim Bearbeiten rücken die Nachbarn heran und schauen links und rechts hervor.
                         fun Modifier.carousel() = graphicsLayer {
                             val s = 1f - 0.34f * edit
@@ -1127,6 +1183,7 @@ private fun HeimDashContent(homePresses: Int) {
                             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { editingFaces = false } })
                         }
                     }
+                }
                 }
                 val now by rememberNow()
                 val current = faces.getOrNull(pager.currentPage)
@@ -1252,7 +1309,7 @@ private fun HeimDashContent(homePresses: Int) {
                                                 transformOrigin = TransformOrigin(0.5f, 1f)
                                                 translationY = -d * size.height * DismissTravel + appEnter.value * size.height
                                                 clip = d > 0f
-                                                shape = RoundedCornerShape(48.dp * d.coerceAtMost(1f))
+                                                shape = SquircleShape(48.dp * d.coerceAtMost(1f))
                                             }
                                             .glassFrame(appFrame)
                                             .appPullDown(
@@ -1456,7 +1513,10 @@ private fun HeimDashContent(homePresses: Int) {
             }
         }
         // Eigene Hintergrundbilder aus „Fotos senden“ wechseln als Diashow; ohne sie bleibt der eingebaute Hintergrund.
-        val wallpaper by rememberSlideshow(WallpaperPhotos.files, WallpaperPhotos, PhotoDrop.interval(DropTarget.Wallpaper) * 1_000L)
+        // Ein in den Einstellungen gewähltes eigenes Bild bleibt stehen; sonst wechseln alle eigenen ab.
+        val fixed = WallpaperChoice.photo?.let { name -> WallpaperPhotos.files.firstOrNull { it.name == name } }
+        val shown = remember(fixed, WallpaperPhotos.files) { fixed?.let(::listOf) ?: WallpaperPhotos.files }
+        val wallpaper by rememberSlideshow(shown, WallpaperPhotos, PhotoDrop.interval(DropTarget.Wallpaper) * 1_000L)
         LaunchedEffect(wallpaper) { WallpaperRenderer.showCustom(wallpaper?.photo?.asAndroidBitmap()) }
         val nearness = Proximity.state.nearness
         val phase = when {
@@ -1657,7 +1717,7 @@ private fun NewFaceCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
             .background(Color.White.copy(alpha = 0.06f))
-            .border(2.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(44.dp))
+            .border(2.dp, Color.White.copy(alpha = 0.35f), SquircleShape(44.dp))
             .pressable(pressedScale = 0.96f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -1678,7 +1738,7 @@ private fun PageDots(count: Int, current: Int, color: Color, modifier: Modifier 
             Box(
                 Modifier
                     .size(width = if (i == current) 20.dp else 7.dp, height = 7.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(SquircleShape(4.dp))
                     .background(color.copy(alpha = if (i == current) 0.95f else 0.4f)),
             )
         }

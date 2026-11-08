@@ -72,12 +72,62 @@ HomeView hat ein fast quadratisches 7″-Display. Android-Tablets sind meist 16:
 
 ## Visuelle Sprache
 
-- **Glas-Look:** Der Hintergrund wird einmal gerendert und einmal in 1/8 Auflösung weichgezeichnet. Jede Glasfläche zeigt den passenden Ausschnitt dieser Kopie, darüber eine helle Tönung und eine feine Kante. Kein Live-Blur pro Frame.
-- **Hintergründe:** Petrol-Falten und Bänder in sechs Farben, portiert aus [HouseView](https://github.com/dandoingdev/HouseView) (MIT)
+- **Glas-Look:** Zwei Arten Glas, siehe [Liquid Glass](#liquid-glass). Wo kein Liquid Glass liegt, wird der Hintergrund einmal gerendert und einmal in 1/8 Auflösung weichgezeichnet; jede Glasfläche zeigt den passenden Ausschnitt dieser Kopie, darüber eine helle Tönung und eine feine Kante.
+- **Ecken:** Squircles und konzentrische Ecken wie bei Apple, siehe [Ecken](#ecken).
+- **Hintergründe:** Petrol-Falten und Bänder in sechs Farben, portiert aus [HouseView](https://github.com/dandoingdev/HouseView) (MIT); dazu „Foto“ (eingebautes Foto oder eigene aus „Fotos senden“). Gewählt unter *Einstellungen → Erscheinungsbild* (`WallpaperChoice`), bleibt über Neustarts erhalten. Oben steht das Erscheinungsbild *Automatisch / Hell / Dunkel* (`Appearance`); *Automatisch* wechselt bei Sonnenauf- und -untergang (aus dem Wetter). Darunter je ein Platz für den hellen und den dunklen Hintergrund: Antippen wählt, für welchen Platz die vorgefertigten und eigenen Bilder darunter gelten, das „+“ holt ein Bild aus der Mediathek (Bildauswahl des Systems, im Kiosk freigegeben). Ohne eigenen dunklen Hintergrund wird der helle abgedunkelt („Abgedunkelt“). Die App selbst bleibt dunkel; das Erscheinungsbild steuert nur den Hintergrund.
 - **Kacheln:** quadratisch, Icon oben, Name und Raum/Zustand darunter, zentriert; aus = Glas, an = fast weiß mit farbigem Icon. Thermostat als 2×2-Kachel mit großer Zahl und Pfeilen
+- **Raumklima:** wie die Sensor-Kacheln in Apples Home, links ausgerichtet: oben der Raum, darunter groß die Temperatur (eine Nachkommastelle), klein mit Tropfen die Luftfeuchtigkeit, wenn es eine gibt; breit (2×1) steht sie rechts. Quelle sind `sensor.*` mit `device_class` temperature in einem Raum; die Luftfeuchtigkeit kommt vom selben Gerät oder vom einzigen Feuchtigkeitssensor im Raum (`ClimateSensors.kt`). „Automatisch“ zeigt je Raum einen Sensor mit Luftfeuchtigkeit am selben Gerät (etwa Aqara), damit Drucker-Düsen und Ähnliches draußen bleiben; alle anderen lassen sich in der Auswahl unter „Klima“ wählen
 - **Schrift:** **Inter** (SIL Open Font License). Sie ist der SF-Schrift von Apple sehr ähnlich und darf frei mitgeliefert werden. Ziffern mit `tnum` (gleich breit) für Uhr und Werte
 - **Icons:** **Material Symbols Rounded** (Apache 2.0) als Basis, gefüllt und abgerundet; eigene Icons im gleichen Stil, wo nötig. Keine SF Symbols
 - **Dunkel als Standard**, nachts automatisch noch gedimmter
+
+## Liquid Glass
+
+Die Kacheln auf dem Hauptbildschirm sind Liquid Glass im Stil von iOS 26: Das Glas bricht den Hintergrund am Rand, hat ein Glanzlicht von oben links und färbt das, was durchscheint, leicht ein. Unter dem Finger wölbt, dehnt und erhellt es sich (Vitros `interactive`); die Kachel federt dabei nicht zusätzlich ein (`liquidPressScale`).
+
+- **Grundlage:** [Vitro](https://github.com/itshedimisawi/vitro) (Apache 2.0), AGSL-Shader ab Android 13, darunter eine Annäherung. Der Quellcode liegt im Projekt unter `android/app/src/main/java/io/github/itshedimisawi/vitro/` (Stand Commit `3384d04`), weil der Shader für [Squircles](#ecken) angepasst ist. Änderungen sind dort mit „HeimDash:“ markiert.
+- **Woher das Glas sein Bild hat:** Die Faces-Ebene (`HeimDashApp.kt`) schaltet Liquid Glass über `LocalLiquidBackdrop` ein. Jedes Face legt darunter einen eigenen, unsichtbaren Backdrop mit dem scharfen Hintergrund an (`hiddenGlassBackdrop`), den seine Kacheln mit `glassEffect` nutzen.
+- **Kacheln:** `Modifier.liquidGlass(minimum)` in `ui/components/Glass.kt`, Material `TileGlass`. Immer das dunkle Material, weil Text und Symbole auf den Kacheln weiß sind; Vitro wählte sonst über hellen Hintergründen das helle. Eingeschaltete Geräte legen ihre helle Farbe deckend aufs Glas.
+- **Scheibe des App-Rasters:** bewusst kein Liquid Glass, sondern das vorberechnete Milchglas mit `liquidRim` (als Squircle). Die bildschirmgroße Scheibe mit Vitro neu zu rechnen, gab bei jedem Hochziehen sichtbare Hänger.
+- **Wo nicht:** Scheibe und Widgets im App-Raster, Apps und Einstellungen behalten das vorberechnete Milchglas (`Modifier.glass`). Ohne `LocalLiquidBackdrop` fällt auch `liquidGlass` darauf zurück.
+- **Leistung:** Liquid Glass darf nicht ruckeln. Gemessen auf dem Honor-Tablet mit `dumpsys gfxinfo` (Median / 90. Perzentil der Frame-Zeit), Stand nach der Optimierung:
+
+  | | main ohne Liquid Glass | erste Fassung | jetzt |
+  | --- | --- | --- | --- |
+  | Ruhe auf dem Face | 29 ms | 89 ms | 20 ms |
+  | Wischen zwischen Faces | 20 / 36 ms | 40 / 97 ms | 21 / 34 ms |
+  | Raster hoch- und runterziehen | 15 / 38 ms | 29 / 300 ms | 17 / 53 ms |
+
+  Was es gebracht hat:
+  - **Rechnen nur bei Änderung:** Das Glas zeichnet den scharfen Hintergrund live weich (10 dp), aber das Ergebnis liegt in einer zwischengespeicherten Ebene. Im Stillstand kostet es nichts. Ein Versuch mit vorab weichgezeichnetem Hintergrund war kaum schneller, sah aber deutlich weniger nach Glas aus.
+  - **Glas wandert mit:** Jedes Face und der Startbildschirm haben einen eigenen unsichtbaren Backdrop, der mit ihnen verschoben wird, und Vitro misst die Lage gegen den Backdrop statt gegen den Bildschirm. Beim Wischen und Hochziehen rechnet das Glas deshalb nicht neu; die fertige Ebene wird nur verschoben.
+  - **Material nur bei Änderung neu:** Vitro nahm das Material bei jedem Zeichnen neu auf (etwa jede Sekunde wegen des Zeigers der Uhr). Jetzt nur, wenn sich Lage, Größe, Form oder Glas ändern.
+  - **Kein Schatten unter den Kacheln:** Vitros Schatten ist ein Shader, der in jedem Frame läuft, und kostete allein rund 25 ms GPU pro Frame. Beim dunklen Glas ist er ohnehin kaum sichtbar. Ein Ersatz durch `softShadow` wirkte zu schwer.
+  - **Squircles schneiden in eigener Ebene zu:** Ein Squircle ist ein Pfad, ihn als Maske für jedes Icon in jedem Frame anzuwenden kostete beim Scrollen spürbar GPU. Icons und Widgets im Raster nutzen `squircleClip`, das einmal zuschneidet und dann nur das Bild verschiebt.
+  - **Shader nicht neu übersetzen:** Der Startbildschirm entsteht bei jedem Hochziehen neu, und damit auch Vitros Shader. Vitro hebt sie jetzt auf und nutzt sie wieder.
+
+  Der Startbildschirm war schon ohne Liquid Glass das Langsamste auf dem Tablet (gemessen mit langsamem Fingerzug: Hochziehen 34 / 69 ms, Scrollen 42 / 53 ms auf main). Mit Liquid Glass auf der Scheibe waren es beim Hochziehen 34 / 150 ms; deshalb hat sie wieder das Milchglas. Jetzt: Hochziehen 28 / 69 ms, Scrollen 48 / 57 ms.
+
+  Bei jeder Änderung am Glas erneut messen. Wichtig ist, dass es im Stillstand gut aussieht; während Animationen darf das Glas ungenauer sein (es wandert mit statt neu zu rechnen). Leistung geht vor.
+
+## Ecken
+
+Zwei Regeln von Apple, übers ganze Home-Layout:
+
+**Squircles** (`RoundedCornerStyle.continuous`). Ecken sind keine Kreisbögen, sondern Superellipsen: Die Krümmung beginnt weich an der Kante. `SquircleShape` in `ui/components/Squircle.kt` ersetzt `RoundedCornerShape` auf den Faces, im App-Raster, bei Icons, Widgets, Kacheln, Schatten (`softShadow`) und App-Fenstern.
+
+- Gezeichnet wird genau Apples Eckkurve (`UIBezierPath` bzw. SwiftUI `.continuous`): drei Bézier-Stücke je Ecke, die 1,528 · r weit in die Kanten reichen. An der Spitze nimmt sie so viel weg wie ein Kreisbogen mit Radius r, setzt aber weich an der Kante an.
+- Passt die Kurve nicht mehr (r größer als etwa ⅓ der kurzen Seite), geht die Ecke stufenlos in eine Kapsel über.
+- Der Vitro-Shader braucht eine Formel statt Bézier-Kurven: eine Superellipse |x|ⁿ + |y|ⁿ = Eⁿ mit E = 1,22 · r und n = 2,56 (`corner()` in `GlassShaders.kt`, `squircleCorner()` in Kotlin). Sie trifft Apples Kurve auf 0,3 % von r, also unter einem Pixel. `SquircleTest` prüft das.
+- Erster Versuch war eine Superellipse mit n = 4: an der Spitze 6 % von r zu eckig, das sah kantig aus.
+- Unter Android 13 zeichnet Vitros Annäherung die Glaskante noch mit Kreisbögen.
+
+**Konzentrische Ecken** (`ConcentricRectangle`). Liegt eine Fläche in einer anderen, läuft ihre Rundung parallel zur äußeren: innerer Radius = äußerer Radius − Abstand, mindestens ein Mindestradius.
+
+- `ConcentricContainer` mit `Modifier.concentricContainer()` und `LocalConcentricContainer` markiert die äußere Fläche, `rememberConcentricShape(minimum)` rechnet jede Ecke eines Elements einzeln aus seinem Abstand zur nächsten Behälterecke.
+- **Display → Scheibe:** Die Scheibe des App-Rasters sitzt 6 dp im Display und hat dessen Radius minus 6 dp (mindestens 12 dp). Den Displayradius liefert `displayCornerRadius()`; das Honor-Tablet meldet keinen, dort gelten 18 dp.
+- **Display → Kacheln:** Jedes Face ist Behälter mit dem Displayradius, die Kacheln nutzen `liquidGlass(tileRadius)`. Weil der Rand der Faces breiter ist als der Displayradius, bekommen sie heute überall den Mindestradius; auf Geräten mit stärker gerundetem Display werden die Eckkacheln außen runder.
+- **Platz → Inhalt im Editor:** Inhalte in den Platzrahmen der Faces nutzen `SlotRadius − SlotInset`.
 
 ## Animationen und Flüssigkeit
 

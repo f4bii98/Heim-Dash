@@ -18,6 +18,7 @@ enum class SlotType(val sizes: List<GridSize>, val default: GridSize = sizes.fir
     Device(listOf(S1, Wide)),
     Room(listOf(S1, Wide)),
     Scene(listOf(S1, Wide)),
+    Climate(listOf(S1, Wide)),
     Camera(listOf(S1, Wide, Big, GridSize(3, 2))),
     ;
 
@@ -219,6 +220,7 @@ fun faceSlotSpecs(layout: FaceLayout, cameraIds: List<String>, hidden: Set<FaceT
             when (item) {
                 is FaceItem.RoomLights -> SlotSpec(item.key, SlotType.Room)
                 is FaceItem.SceneItem -> SlotSpec(item.key, SlotType.Scene)
+                is FaceItem.Climate -> SlotSpec(item.key, SlotType.Climate)
                 is FaceItem.Single -> SlotSpec(item.key, if (item.id in climates) SlotType.Thermostat else SlotType.Device, S1)
             },
         )

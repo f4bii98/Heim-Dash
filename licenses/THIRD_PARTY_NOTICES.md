@@ -3,7 +3,7 @@
 | Komponente | Verwendung | Lizenz | Quelle |
 | --- | --- | --- | --- |
 | Inter | Schrift (`android/app/src/main/res/font/inter.ttf`) | SIL Open Font License 1.1 – Text in [licenses/Inter-OFL.txt](Inter-OFL.txt) | https://github.com/rsms/inter |
-| Material Symbols Rounded | Icons (`android/app/src/main/res/drawable/ic_*.xml`) | Apache License 2.0 | https://github.com/google/material-design-icons |
+| Material Symbols Rounded | Icons (`android/app/src/main/res/drawable/ic_*.xml`, u. a. `ic_wallpaper.xml`) | Apache License 2.0 | https://github.com/google/material-design-icons |
 | AndroidX / Jetpack Compose | App-Framework | Apache License 2.0 | https://developer.android.com/jetpack/androidx |
 | ONNX Runtime | `1.31.1`, Inferenz für Wakeword (`assistant/wake/`), Gesichts- und Stimmmerkmale (`identity/`) | MIT License | https://github.com/microsoft/onnxruntime |
 | microWakeWord-Modelle (ESPHome) | `okay_nabu`, `hey_jarvis`, `alexa`, `hey_mycroft` aus `esphome/micro-wake-word-models`, Commit `40ff33f`, in der APK unter `assets/microwakeword/` (mit NOTICE). Die Audio-Vorverarbeitung ist eigener Kotlin-Code nach dem TensorFlow-Lite-Micro-Frontend und KISS FFT | Apache License 2.0 (Modelle), Apache 2.0 (TFLM-Frontend), BSD-3 (KISS FFT) | https://github.com/esphome/micro-wake-word-models, https://github.com/kahrendt/microWakeWord |
@@ -20,6 +20,7 @@
 | Piper-Stimme „Thorsten“ | `vits-piper-de_DE-thorsten-high` (Commit `d0d70c9`) und `-medium` (Commit `da8bed7`), Export von sherpa-onnx. **Nicht im Repository oder in der APK**, wird auf Wunsch geladen | Datensatz CC0 (Thorsten-Voice); siehe [docs/LEGAL.md](../docs/LEGAL.md) | https://github.com/thorstenMueller/Thorsten-Voice, https://huggingface.co/rhasspy/piper-voices |
 | espeak-ng-Sprachdaten | Deutsche Ausspracheregeln für Piper, mit der Stimme geladen. **Nicht im Repository oder in der APK** | GPL-3.0 | https://github.com/espeak-ng/espeak-ng |
 | Silero VAD | `silero_vad.onnx` (v4) aus dem sherpa-onnx-Release `asr-models`; Sprachaktivität für die lokale Spracherkennung. **Nicht im Repository oder in der APK** | MIT License | https://github.com/snakers4/silero-vad |
+| Vitro | Commit `3384d04`, Quellcode in `android/app/src/main/java/io/github/itshedimisawi/vitro/`, Glas-Shader für Squircle-Ecken angepasst (siehe `NOTICE-HeimDash.md` dort); Liquid Glass der Kacheln auf dem Hauptbildschirm und der Scheibe des App-Rasters | Apache License 2.0 – Text in [licenses/Apache-2.0.txt](Apache-2.0.txt) | https://github.com/itshedimisawi/vitro |
 | HouseView | Hintergrund-Geometrie und Farben (`ui/components/Backdrop.kt`), nach Kotlin portiert | MIT License, Copyright (c) 2026 dandoingdev – Text in [licenses/HouseView-MIT.txt](licenses/HouseView-MIT.txt) | https://github.com/dandoingdev/HouseView |
 
 ## Direkte YouTube-Music-Anbindung

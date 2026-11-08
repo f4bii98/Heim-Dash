@@ -1,5 +1,6 @@
 package de.heimdash.ui.music
 
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.tween
@@ -11,7 +12,6 @@ import de.heimdash.ui.components.AppHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -60,7 +60,7 @@ internal val MusicService.logo get() = when (this) {
 /** Icon-Kachel eines Musikdienstes im Stil eines App-Icons. */
 @Composable
 fun MusicServiceIcon(service: MusicService, size: Dp, modifier: Modifier = Modifier, round: Boolean = false) {
-    Box(modifier.size(size).clip(if (round) CircleShape else RoundedCornerShape(size * 0.27f)).background(service.logoBackground), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(if (round) CircleShape else SquircleShape(size * 0.27f)).background(service.logoBackground), contentAlignment = Alignment.Center) {
         Icon(painterResource(service.logo), service.label, tint = service.logoColor, modifier = Modifier.size(size * 0.7f))
     }
 }
@@ -201,7 +201,7 @@ private fun NotConnected(service: MusicService, trailing: @Composable RowScope.(
     Box(modifier.fillMaxSize().background(Brush.linearGradient(listOf(lerp(light, Color.Black, 0.55f), lerp(dark, Color.Black, 0.75f))))) {
         AppHeader(title = null, actions = trailing)
         Column(Modifier.align(Alignment.Center).widthIn(max = 560.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            MusicServiceIcon(service, 96.dp, Modifier.shadow(24.dp, RoundedCornerShape(26.dp)))
+            MusicServiceIcon(service, 96.dp, Modifier.shadow(24.dp, SquircleShape(26.dp)))
             Spacer(Modifier.height(24.dp))
             Text("${service.label} ist noch nicht verbunden", fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(10.dp))
@@ -233,7 +233,7 @@ private fun MusicWelcome(onConnect: (MusicService) -> Unit, modifier: Modifier) 
             Spacer(Modifier.height(10.dp))
             Text("Verbinde einen Musikdienst. Suche, Playlists und Steuerung bleiben in HeimDash.", fontSize = 18.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
             Spacer(Modifier.height(32.dp))
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.08f))) {
+            Column(Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(Color.White.copy(alpha = 0.08f))) {
                 MusicService.entries.forEachIndexed { i, service ->
                     if (i > 0) Box(Modifier.padding(start = 84.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.1f)))
                     Row(Modifier.fillMaxWidth().pressable(pressedScale = 0.98f, onClick = { onConnect(service) }).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {

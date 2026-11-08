@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.EdgeBackground
 import de.heimdash.ui.components.AppScaffold
 import androidx.compose.foundation.layout.ColumnScope
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +35,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import de.heimdash.ui.theme.Inter
 
 private val Yellow = Color(0xFFFFD60A)
 private val RowFill = Color(0xFF1C1C1E)
@@ -105,7 +106,7 @@ private fun CityRow(name: String, zone: ZoneId, now: LocalDateTime, here: ZoneId
     Row(
         modifier
             .fillMaxWidth()
-            .background(RowFill, RoundedCornerShape(22.dp))
+            .background(RowFill, SquircleShape(22.dp))
             .padding(horizontal = 26.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -121,7 +122,7 @@ private fun CityRow(name: String, zone: ZoneId, now: LocalDateTime, here: ZoneId
         }
         Text(
             there.format(time),
-            style = TextStyle(fontFeatureSettings = "tnum"),
+            style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
             fontFamily = InterDisplay,
             fontWeight = FontWeight.Light,
             fontSize = 54.sp,

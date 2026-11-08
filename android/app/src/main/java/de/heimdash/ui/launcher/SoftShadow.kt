@@ -1,5 +1,7 @@
 package de.heimdash.ui.launcher
 
+import de.heimdash.ui.components.squirclePath
+import androidx.compose.ui.graphics.asAndroidPath
 import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
@@ -41,7 +43,10 @@ private fun shadowImage(w: Int, h: Int, corner: Float, radius: Float, pad: Int, 
         color = android.graphics.Color.argb((alpha * 255).roundToInt(), 0, 0, 0)
         if (radius > 0f) maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
     }
-    Canvas(bitmap).drawRoundRect(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat(), corner, corner, paint)
+    // Squircle wie die Icons und Widgets darüber, sonst lugte der Kreisbogen-Schatten an den Ecken hervor.
+    val outline = squirclePath(androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()), corner, corner, corner, corner).asAndroidPath()
+    outline.offset(pad.toFloat(), pad.toFloat())
+    Canvas(bitmap).drawPath(outline, paint)
     bitmap.prepareToDraw()
     return bitmap.asImageBitmap().also { shadows[key] = it }
 }

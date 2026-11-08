@@ -1,5 +1,18 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.liquidPressScale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.IntSize
+import io.github.itshedimisawi.vitro.hiddenGlassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
+import de.heimdash.ui.components.LocalBackdrop
+import de.heimdash.ui.components.LocalLiquidBackdrop
+import androidx.compose.runtime.CompositionLocalProvider
+import de.heimdash.ui.components.displayCornerRadius
+import de.heimdash.ui.components.concentricContainer
+import de.heimdash.ui.components.LocalConcentricContainer
+import de.heimdash.ui.components.ConcentricContainer
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -59,7 +72,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,6 +105,8 @@ import de.heimdash.R
 import de.heimdash.data.MaxFaceCameras
 import de.heimdash.data.RoomLightSummary
 import de.heimdash.data.WeatherService
+import de.heimdash.data.formatHumidity
+import de.heimdash.data.formatRoomTemp
 import de.heimdash.data.faceLayout
 import de.heimdash.data.roomLightSummary
 import de.heimdash.data.roomEntry
@@ -100,7 +114,7 @@ import de.heimdash.ui.cameras.Camera
 import de.heimdash.ui.cameras.CameraFeed
 import de.heimdash.ui.cameras.cameraList
 import de.heimdash.ui.components.BackdropHost
-import de.heimdash.ui.components.glass
+import de.heimdash.ui.components.liquidGlass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.components.rememberBackdrop
 import de.heimdash.ui.home.DeviceTile
@@ -116,6 +130,7 @@ import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import de.heimdash.ui.theme.Inter
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val longDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
@@ -159,13 +174,31 @@ fun ModularFace(
     val allowed = remember(home) { { id: String -> home.allows(id) } }
     val showThermostat = FaceTile.Thermostat !in hiddenTiles
     val layout by remember(home, custom, selection, showThermostat) {
-        derivedStateOf { faceLayout(home.devices, home.rooms, home.scenes, custom, selection, showThermostat, allowed) }
+        derivedStateOf { faceLayout(home.devices, home.rooms, home.scenes, custom, selection, showThermostat, allowed, home.climateSensors) }
     }
     val climates by remember(home) { derivedStateOf { home.devices.filter { it.kind == DeviceKind.Climate }.mapTo(HashSet()) { it.id } } }
     val cameras = faceCameras(cameraIds)
     val camerasByKey = cameras.associateBy { SlotKeys.camera(it.id) }
 
-    Box(modifier.fillMaxSize()) {
+    // Die Kacheln runden ihre Ecken konzentrisch zum Display (siehe docs/DESIGN.md, „Ecken“).
+    val corners = remember { ConcentricContainer(0.dp) }
+    corners.radius = displayCornerRadius()
+    // Eigener, unsichtbarer Hintergrund fürs Glas der Kacheln, der mit dem Face mitwandert: Beim Wischen zwischen
+    // den Faces bleibt das Glas so unverändert und muss nicht in jedem Frame neu gerechnet werden. Der Unterschied
+    // zum stehenden Hintergrund fällt hinter dem weichen Glas kaum auf; im Stillstand stimmt er genau.
+    val liquid = LocalLiquidBackdrop.current
+    val wall = LocalBackdrop.current
+    val pageGlass = rememberGlassBackdrop()
+    Box(modifier.fillMaxSize().concentricContainer(corners)) {
+        if (liquid != null) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .hiddenGlassBackdrop(pageGlass)
+                    .drawBehind { wall?.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
+            )
+        }
+        CompositionLocalProvider(LocalConcentricContainer provides corners, LocalLiquidBackdrop provides liquid?.let { pageGlass }) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(dimens.gutter), contentAlignment = Alignment.Center) {
             val gap = dimens.gap
             val rows = FaceRows
@@ -219,7 +252,7 @@ fun ModularFace(
                 )
             }
         }
-    }
+    } }
 }
 
 /** Was eine Kachel zeigt, nach ihrem Schlüssel und ihrer Größe. */
@@ -243,6 +276,7 @@ private fun SlotContent(
         s.key.startsWith(SlotKeys.CameraPrefix) -> cameras[s.key]?.let { cam -> CameraTile(cam, home, modifier, onClick = { onOpenCamera(cam.id) }) }
         type == SlotType.Thermostat && s.w >= 2 && s.h >= 2 -> FaceThermostat(home, s.key, modifier)
         type == SlotType.Room -> FaceItemTile(FaceItem.RoomLights(s.key.removePrefix(RoomEntryPrefix)), home, allowed, modifier, wide, onOpenLevel)
+        type == SlotType.Climate -> RoomClimateTile(s.key, home, wide, modifier)
         type == SlotType.Scene -> FaceItemTile(FaceItem.SceneItem(s.key), home, allowed, modifier, wide, onOpenLevel)
         else -> FaceItemTile(FaceItem.Single(s.key), home, allowed, modifier, wide, onOpenLevel)
     }
@@ -253,7 +287,7 @@ private fun slotName(key: String, home: HomeState, cameras: Map<String, Camera>)
     SlotKeys.tile(key) != null -> SlotKeys.tile(key)!!.label
     key.startsWith(SlotKeys.CameraPrefix) -> cameras[key]?.name ?: "Kamera"
     key.startsWith(RoomEntryPrefix) -> "Raum: " + home.roomName(key.removePrefix(RoomEntryPrefix))
-    else -> home.device(key)?.name ?: home.scenes.firstOrNull { it.id == key }?.name ?: key
+    else -> home.device(key)?.name ?: home.climate(key)?.let { "Klima: " + home.roomName(it.roomId) } ?: home.scenes.firstOrNull { it.id == key }?.name ?: key
 }
 
 /** Zeigt auf dem Face, dass Kacheln nicht mehr passen, statt sie still wegzulassen. */
@@ -270,7 +304,7 @@ private fun OverflowBadge(count: Int, modifier: Modifier) {
 private fun OverflowBanner(names: List<String>, onShrink: () -> Unit, modifier: Modifier) {
     Row(
         modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(SquircleShape(22.dp))
             .background(Color(0xF0302A12))
             .padding(start = 22.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -436,7 +470,7 @@ private fun FaceHeader(width: Dp, height: Dp, onOpenApp: (AppId) -> Unit) {
             now.format(timeFormat),
             Modifier.pressable(pressedScale = 0.95f) { onOpenApp(AppId.WorldClock) },
             fontFamily = InterDisplay, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, lineHeight = 34.sp,
-            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+            style = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
         )
     }
 }
@@ -507,6 +541,7 @@ private fun FaceItemTile(
             ) { tint, size -> RoomGlyph(roomIcon, tint, size, if (summary.anyOn) HdColors.TileOn else HdColors.GlassFill) }
             else RoomLightsTile(home.roomName(item.roomId), roomIcon, summary, toggle, open, modifier)
         }
+        is FaceItem.Climate -> RoomClimateTile(item.id, home, wide, modifier)
         is FaceItem.SceneItem -> {
             val scene by remember(home, item.id) { derivedStateOf { home.scenes.firstOrNull { it.id == item.id } } }
             val s = scene ?: return
@@ -533,8 +568,8 @@ private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, o
     BoxWithConstraints(
         modifier
             .aspectRatio(1f)
-            .pressable(onLongClick = onOpen, onClick = onToggle)
-            .glass(RoundedCornerShape(LocalDimens.current.tileRadius), fill),
+            .pressable(pressedScale = liquidPressScale(0.95f), onLongClick = onOpen, onClick = onToggle)
+            .liquidGlass(LocalDimens.current.tileRadius, fill),
         contentAlignment = Alignment.Center,
     ) {
         val unit = maxWidth.value / 160f
@@ -582,8 +617,8 @@ private fun WideTile(
     val tint by animateColorAsState(if (on) accent else Color.White, tween(220), label = "icon")
     BoxWithConstraints(
         modifier
-            .pressable(pressedScale = 0.96f, onLongClick = onLongClick, onClick = onClick)
-            .glass(RoundedCornerShape(LocalDimens.current.tileRadius), fill),
+            .pressable(pressedScale = liquidPressScale(0.96f), onLongClick = onLongClick, onClick = onClick)
+            .liquidGlass(LocalDimens.current.tileRadius, fill),
     ) {
         val unit = maxHeight.value / 160f
         Row(Modifier.fillMaxSize().padding(horizontal = (22 * unit).dp), verticalAlignment = Alignment.CenterVertically) {
@@ -611,13 +646,62 @@ private fun lightTint(c: LightColor): Color = when (c) {
     is LightColor.White -> DeviceKind.Light.color
 }
 
+/**
+ * Raumklima wie die Sensor-Kacheln in Apples Home: oben der Raum, darunter groß die Temperatur, klein die
+ * Luftfeuchtigkeit, wenn der Sensor eine hat. Nur Anzeige, kein Schalter. Breit (2×1) steht die Luftfeuchtigkeit
+ * rechts neben der Temperatur. Liest nur den eigenen Sensor; die Schrift richtet sich nach der Kachelhöhe.
+ */
+@Composable
+private fun RoomClimateTile(id: String, home: HomeState, wide: Boolean, modifier: Modifier) {
+    val sensor by remember(home, id) { derivedStateOf { home.climate(id) } }
+    val s = sensor ?: return
+    val room = home.roomName(s.roomId).ifEmpty { s.name }
+    BoxWithConstraints(modifier.liquidGlass(LocalDimens.current.tileRadius).padding(horizontal = 18.dp, vertical = 16.dp)) {
+        val unit = maxHeight.value / 128f
+        // „22,9°“ ist in Inter Display Light etwa 2,4 em breit; so passt auch „-12,5°“ ohne abgeschnittenes Gradzeichen.
+        val temp = minOf(52f * unit, maxWidth.value / if (wide) 5.4f else 2.9f).sp
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+            Text(room, fontSize = (17 * unit).sp, lineHeight = (22 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f, fill = false)) {
+                    Text(
+                        formatRoomTemp(s.temperature), fontFamily = InterDisplay, fontWeight = FontWeight.Light,
+                        fontSize = temp, lineHeight = temp, letterSpacing = (-0.02).em, maxLines = 1,
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = Inter,
+                            fontFeatureSettings = "tnum",
+                            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+                        ),
+                    )
+                    if (!wide) HumidityLabel(s.humidity, unit, Modifier.padding(top = (6 * unit).dp))
+                }
+                if (wide) {
+                    Spacer(Modifier.weight(1f))
+                    HumidityLabel(s.humidity, unit, Modifier.padding(bottom = (4 * unit).dp))
+                }
+            }
+        }
+    }
+}
+
+/** Kleine Luftfeuchtigkeit mit Tropfen; ohne Messwert nichts. */
+@Composable
+private fun HumidityLabel(humidity: Float?, unit: Float, modifier: Modifier) {
+    val h = humidity ?: return
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_water_drop), contentDescription = "Luftfeuchtigkeit", tint = HdColors.TextSecondary, modifier = Modifier.size((15 * unit).dp))
+        Spacer(Modifier.width((3 * unit).dp))
+        Text(formatHumidity(h), fontSize = (15 * unit).sp, lineHeight = (18 * unit).sp, color = HdColors.TextSecondary, maxLines = 1)
+    }
+}
+
 @Composable
 private fun SceneTile(name: String, icon: Int, modifier: Modifier, onClick: () -> Unit) {
     BoxWithConstraints(
         modifier
             .aspectRatio(1f)
-            .pressable(pressedScale = 0.92f, onClick = onClick)
-            .glass(RoundedCornerShape(LocalDimens.current.tileRadius)),
+            .pressable(pressedScale = liquidPressScale(0.92f), onClick = onClick)
+            .liquidGlass(LocalDimens.current.tileRadius),
         contentAlignment = Alignment.Center,
     ) {
         val unit = maxWidth.value / 160f
@@ -634,7 +718,7 @@ private fun SceneTile(name: String, icon: Int, modifier: Modifier, onClick: () -
 private fun ClockTile(modifier: Modifier, onClick: () -> Unit) {
     val now by rememberNow()
     BoxWithConstraints(
-        modifier.pressable(pressedScale = 0.95f, onClick = onClick).glass(RoundedCornerShape(LocalDimens.current.tileRadius)),
+        modifier.pressable(pressedScale = liquidPressScale(0.95f), onClick = onClick).liquidGlass(LocalDimens.current.tileRadius),
         contentAlignment = Alignment.Center,
     ) {
         if (maxWidth > maxHeight * 1.5f) {
@@ -646,7 +730,7 @@ private fun ClockTile(modifier: Modifier, onClick: () -> Unit) {
                     Text(
                         now.format(timeFormat), fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         fontSize = (h * 0.3f).sp, lineHeight = (h * 0.32f).sp,
-                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                        style = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
                     )
                     Text(
                         now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN) + ", ${now.dayOfMonth}.",
@@ -676,7 +760,7 @@ private fun faceCameras(ids: List<String>?): List<Camera> {
 /** Bild einer Kamera; Antippen öffnet die Vollansicht mit Kurzbefehlen. */
 @Composable
 private fun CameraTile(camera: Camera, home: HomeState, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.pressable(pressedScale = 0.96f, onClick = onClick).clip(RoundedCornerShape(LocalDimens.current.tileRadius))) {
+    Box(modifier.pressable(pressedScale = 0.96f, onClick = onClick).clip(SquircleShape(LocalDimens.current.tileRadius))) {
         CameraFeed(camera, home, Modifier.fillMaxSize(), showStamp = false)
         Text(
             camera.name,
@@ -703,7 +787,7 @@ private fun CameraTile(camera: Camera, home: HomeState, modifier: Modifier, onCl
 private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val now by rememberNow()
     val weather = WeatherService.current(now)
-    BoxWithConstraints(modifier.pressable(pressedScale = 0.96f, onClick = onClick).glass(RoundedCornerShape(LocalDimens.current.tileRadius)).padding(20.dp)) {
+    BoxWithConstraints(modifier.pressable(pressedScale = liquidPressScale(0.96f), onClick = onClick).liquidGlass(LocalDimens.current.tileRadius).padding(20.dp)) {
         // Platz für den Ortsnamen (~24 dp), die zwei Zeilen unten (~44 dp) und mindestens 8 dp Luft dazwischen.
         val temp = minOf(if (maxHeight > 300.dp) 110f else if (wide) 64f else 48f, (maxHeight.value - 24f - 44f - 8f) * 0.95f, maxWidth.value * 0.5f).coerceAtLeast(20f).sp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -714,6 +798,7 @@ private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) 
                         "${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Light, fontSize = temp, lineHeight = temp,
                         letterSpacing = (-0.02).em, maxLines = 1,
                         style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = Inter,
                             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
                         ),
                     )
@@ -732,7 +817,7 @@ private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) 
 private fun DateTile(modifier: Modifier, onClick: () -> Unit) {
     val now by rememberNow()
     Column(
-        modifier.pressable(pressedScale = 0.95f, onClick = onClick).glass(RoundedCornerShape(LocalDimens.current.tileRadius)),
+        modifier.pressable(pressedScale = liquidPressScale(0.95f), onClick = onClick).liquidGlass(LocalDimens.current.tileRadius),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
  * siehe THIRD_PARTY_NOTICES.md.
  */
 enum class WallpaperKind(val label: String) {
-    Glass("Glas"), Teal("Petrol"), Dusk("Abend"), Slate("Schiefer"), Sage("Salbei"), Silver("Silber"), Champagne("Champagner"), Blush("Rosé"),
+    Glass("Foto"), Teal("Petrol"), Dusk("Abend"), Slate("Schiefer"), Sage("Salbei"), Silver("Silber"), Champagne("Champagner"), Blush("Rosé"),
 }
 
 private class RibbonColors(val ground: IntArray, val dark: Int, val mid: Int, val light: Int)
@@ -94,7 +94,7 @@ object WallpaperRenderer {
         version++
     }
 
-    fun render(kind: WallpaperKind, width: Int, height: Int): Bitmap {
+    fun render(kind: WallpaperKind, width: Int, height: Int, dimmed: Boolean = false): Bitmap {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         when (kind) {
@@ -102,6 +102,8 @@ object WallpaperRenderer {
             WallpaperKind.Teal -> drawFolds(canvas, width, height)
             else -> drawRibbons(canvas, width, height, ribbons.getValue(kind))
         }
+        // Nachts ohne eigenen Nacht-Hintergrund: dunkler und etwas kühler, wie die dunkle Darstellung bei Apple.
+        if (dimmed) canvas.drawColor(0x8C050A14.toInt())
         return bitmap
     }
 
@@ -278,6 +280,8 @@ object WallpaperRenderer {
 @Stable
 class Backdrop(kind: WallpaperKind) {
     var kind by mutableStateOf(kind)
+    /** Abgedunkelt für die Nacht, siehe [WallpaperChoice.dimmed]. */
+    var dimmed by mutableStateOf(false)
     var size by mutableStateOf(IntSize.Zero)
         internal set
     var sharp by mutableStateOf<ImageBitmap?>(null)
@@ -287,7 +291,7 @@ class Backdrop(kind: WallpaperKind) {
 
     internal fun renderNow() {
         if (size.width <= 0 || size.height <= 0) return
-        val bitmap = WallpaperRenderer.render(kind, size.width, size.height)
+        val bitmap = WallpaperRenderer.render(kind, size.width, size.height, dimmed)
         sharp = bitmap.asImageBitmap()
         blurred = WallpaperRenderer.blurred(bitmap).asImageBitmap()
     }
@@ -295,7 +299,7 @@ class Backdrop(kind: WallpaperKind) {
     internal suspend fun render() {
         if (size.width <= 0 || size.height <= 0) return
         val (s, b) = withContext(Dispatchers.Default) {
-            val bitmap = WallpaperRenderer.render(kind, size.width, size.height)
+            val bitmap = WallpaperRenderer.render(kind, size.width, size.height, dimmed)
             bitmap.asImageBitmap() to WallpaperRenderer.blurred(bitmap).asImageBitmap()
         }
         sharp = s
@@ -313,6 +317,91 @@ class Backdrop(kind: WallpaperKind) {
             dstSize = this@Backdrop.size,
             filterQuality = FilterQuality.Low,
         )
+    }
+}
+
+/** Ein gewählter Hintergrund: eingebaut oder, bei [WallpaperKind.Glass] mit [photo], ein bestimmtes eigenes Bild. */
+data class WallpaperPick(val kind: WallpaperKind, val photo: String? = null)
+
+/** Erscheinungsbild wie bei Apple: fest hell, fest dunkel oder automatisch nach Sonnenauf- und -untergang. */
+enum class Appearance(val label: String) { Auto("Automatisch"), Light("Hell"), Dark("Dunkel") }
+
+/**
+ * Erscheinungsbild und Hintergründe, unter Einstellungen → Hintergrund. Bleibt über Neustarts erhalten. Hell zeigt
+ * [day], dunkel [nightPick]; ohne eigene Wahl für dunkel wird der helle Hintergrund abgedunkelt.
+ */
+object WallpaperChoice {
+    private const val Prefs = "wallpaper"
+
+    var day by mutableStateOf(WallpaperPick(WallpaperKind.Glass))
+        private set
+    var nightPick by mutableStateOf<WallpaperPick?>(null)
+        private set
+    var appearance by mutableStateOf(Appearance.Auto)
+        private set
+
+    /** Ob gerade Nacht ist; setzt die App jede Minute aus dem Wetter (Sonnenauf- und -untergang). */
+    var isNight by mutableStateOf(false)
+
+    /** Ob gerade das dunkle Erscheinungsbild gilt. */
+    val isDark: Boolean get() = when (appearance) {
+        Appearance.Light -> false
+        Appearance.Dark -> true
+        Appearance.Auto -> isNight
+    }
+
+    /** Was gerade zu sehen ist. */
+    val current: WallpaperPick get() = if (isDark) nightPick ?: day else day
+    val kind: WallpaperKind get() = current.kind
+    val photo: String? get() = current.photo?.takeIf { current.kind == WallpaperKind.Glass }
+
+    /** Dunkel ohne eigene Wahl: der helle Hintergrund, abgedunkelt. */
+    val dimmed: Boolean get() = isDark && nightPick == null
+
+    fun load(context: android.content.Context) {
+        val p = context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE)
+        fun pick(prefix: String): WallpaperPick? {
+            val kind = WallpaperKind.entries.firstOrNull { it.name == p.getString(prefix + "kind", null) } ?: return null
+            return WallpaperPick(kind, p.getString(prefix + "photo", null))
+        }
+        day = pick("") ?: WallpaperPick(WallpaperKind.Glass)
+        nightPick = pick("night_")
+        // Ältere Versionen kannten nur „Automatisch wechseln“ an oder aus; aus hieß immer der helle Hintergrund.
+        appearance = Appearance.entries.firstOrNull { it.name == p.getString("appearance", null) }
+            ?: if (!p.contains("auto") || p.getBoolean("auto", false)) Appearance.Auto else Appearance.Light
+    }
+
+    /** Wählt den Hintergrund für hell; mit [night] den für dunkel. */
+    fun select(context: android.content.Context, choice: WallpaperKind, photo: String? = null, night: Boolean = false) {
+        val pick = WallpaperPick(choice, photo.takeIf { choice == WallpaperKind.Glass })
+        if (night) nightPick = pick else day = pick
+        save(context)
+    }
+
+    /** Dunkel wieder den abgedunkelten hellen Hintergrund zeigen. */
+    fun clearNight(context: android.content.Context) {
+        nightPick = null
+        save(context)
+    }
+
+    fun setAppearance(context: android.content.Context, value: Appearance) {
+        appearance = value
+        save(context)
+    }
+
+    /** Ein gelöschtes eigenes Bild aus hell und dunkel entfernen. */
+    fun forget(context: android.content.Context, photo: String) {
+        if (day.photo == photo) day = WallpaperPick(WallpaperKind.Glass)
+        if (nightPick?.photo == photo) nightPick = null
+        save(context)
+    }
+
+    private fun save(context: android.content.Context) {
+        context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE).edit()
+            .putString("kind", day.kind.name).putString("photo", day.photo)
+            .putString("night_kind", nightPick?.kind?.name).putString("night_photo", nightPick?.photo)
+            .putString("appearance", appearance.name)
+            .apply()
     }
 }
 
@@ -346,7 +435,7 @@ fun LayoutCoordinates.glassOrigin(frame: GlassFrame?): Offset {
 @Composable
 fun BackdropHost(backdrop: Backdrop, modifier: Modifier = Modifier, drawSharp: Boolean = true, content: @Composable () -> Unit) {
     val inspection = LocalInspectionMode.current
-    LaunchedEffect(backdrop.size, backdrop.kind, WallpaperRenderer.version) { if (!inspection) backdrop.render() }
+    LaunchedEffect(backdrop.size, backdrop.kind, backdrop.dimmed, WallpaperRenderer.version) { if (!inspection) backdrop.render() }
     Box(
         modifier
             .onSizeChanged {

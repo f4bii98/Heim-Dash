@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.animateColorAsState
@@ -34,7 +35,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -155,7 +155,7 @@ fun FaceThumbnail(
     arrange: FaceArrange? = null,
 ) {
     val scale = minOf(size.width / screen.width, size.height / screen.height)
-    Box(modifier.size(size).clip(RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(SquircleShape(22.dp)), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .requiredSize(screen)
@@ -248,7 +248,7 @@ private fun GalleryPill(label: String, onClick: () -> Unit, danger: Boolean = fa
         Modifier
             .height(60.dp)
             .pressable(pressedScale = 0.93f, onClick = onClick)
-            .glass(RoundedCornerShape(30.dp), if (danger) Color(0x55FF453A) else HdColors.GlassFillStrong, useBackdrop = false)
+            .glass(SquircleShape(30.dp), if (danger) Color(0x55FF453A) else HdColors.GlassFillStrong, useBackdrop = false)
             .padding(horizontal = 34.dp, vertical = 16.dp),
         fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (danger) Color(0xFFFFD6D3) else Color.White,
     )
@@ -269,7 +269,7 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(20.dp)
-                .glass(RoundedCornerShape(40.dp), Color(0xE61C1F26), useBackdrop = false)
+                .glass(SquircleShape(40.dp), Color(0xE61C1F26), useBackdrop = false)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(vertical = 26.dp),
         ) {
@@ -280,7 +280,7 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
             LazyRow(contentPadding = PaddingValues(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 items(FaceKind.entries) { kind ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.95f) { onPick(kind) }) {
-                        FaceThumbnail(FaceConfig(-1, kind), home, screen, card, Modifier.border(1.5.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(22.dp)))
+                        FaceThumbnail(FaceConfig(-1, kind), home, screen, card, Modifier.border(1.5.dp, Color.White.copy(alpha = 0.3f), SquircleShape(22.dp)))
                         Spacer(Modifier.height(10.dp))
                         Text(kind.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -370,7 +370,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                 Modifier
                     .align(if (devicesTab) Alignment.CenterStart else Alignment.Center)
                     .padding(end = if (devicesTab || arrangeTab) 0.dp else 90.dp, bottom = if (arrangeTab) 40.dp else 0.dp)
-                    .border(3.dp, Color.White, RoundedCornerShape(30.dp))
+                    .border(3.dp, Color.White, SquircleShape(30.dp))
                     .padding(6.dp),
             ) {
                 FaceThumbnail(
@@ -441,8 +441,8 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                         .padding(bottom = 18.dp)
                         .height(60.dp)
                         .pressable(pressedScale = 0.94f) { draft = draft.copy(color = if (auto) ColorOriginal else ColorAuto) }
-                        .border(2.dp, ring, RoundedCornerShape(30.dp))
-                        .background(if (auto) Color.White.copy(alpha = 0.14f) else Color.Transparent, RoundedCornerShape(30.dp))
+                        .border(2.dp, ring, SquircleShape(30.dp))
+                        .background(if (auto) Color.White.copy(alpha = 0.14f) else Color.Transparent, SquircleShape(30.dp))
                         .padding(horizontal = 26.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -461,7 +461,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
 /** Aus der Automatik in die eigene Auswahl mit genau dem, was die Automatik gerade zeigt. */
 private fun FaceConfig.toCustom(home: HomeState): FaceConfig =
     if (customDevices) this
-    else copy(customDevices = true, devices = automaticSelection(home.devices, home.rooms) { home.remote == null || EntityAccess.isAllowed(it) })
+    else copy(customDevices = true, devices = automaticSelection(home.devices, home.rooms, { home.remote == null || EntityAccess.isAllowed(it) }, home.climateSensors))
 
 /** Hinweise unter der Vorschau im Reiter „Anordnen“ und „+“ für ausgeblendete feste Kacheln. */
 @Composable
@@ -507,7 +507,7 @@ internal fun OptionPill(label: String, selected: Boolean, sample: FaceFont? = nu
         Modifier
             .width(190.dp)
             .height(56.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .clip(SquircleShape(28.dp))
             .background(fill)
             .pressable(pressedScale = 0.94f, onClick = onClick)
             .padding(horizontal = 20.dp),

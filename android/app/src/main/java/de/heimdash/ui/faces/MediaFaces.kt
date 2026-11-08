@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,6 +77,7 @@ import java.io.File
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 // ---------------------------------------------------------------- Musik
 
@@ -115,7 +116,7 @@ fun DemoMusicFace(music: NowPlaying, modifier: Modifier = Modifier) {
             },
             label = "cover",
         ) { track ->
-            Box(Modifier.size(side).clip(RoundedCornerShape(side * 0.06f))) {
+            Box(Modifier.size(side).clip(SquircleShape(side * 0.06f))) {
                 Canvas(Modifier.fillMaxSize()) { drawCover(track) }
                 Column(
                     Modifier
@@ -268,7 +269,7 @@ private fun OwnPhotoFace(files: List<File>, modifier: Modifier, style: Int, colo
             Canvas(
                 Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(if (depth) 0.dp else 36.dp))
+                    .clip(SquircleShape(if (depth) 0.dp else 36.dp))
                     .graphicsLayer {
                         val p = drift.value
                         val s = 1.02f + 0.06f * p
@@ -293,7 +294,7 @@ private fun OwnPhotoFace(files: List<File>, modifier: Modifier, style: Int, colo
                 )
                 val date = measurer.measure(
                     now.format(photoDate).uppercase(Locale.GERMAN),
-                    androidx.compose.ui.text.TextStyle(fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
+                    androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
                 )
                 val textTop = Offset((size.width - text.size.width) / 2, size.height * 0.08f)
                 drawText(date, topLeft = Offset((size.width - date.size.width) / 2, size.height * 0.05f))
@@ -346,7 +347,7 @@ private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, fon
             Canvas(
                 Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(if (depth) 0.dp else 36.dp))
+                    .clip(SquircleShape(if (depth) 0.dp else 36.dp))
                     .graphicsLayer {
                         // Nur das aktuelle Foto bewegt sich; das ausblendende bleibt stehen.
                         val p = if (i == index) drift.value else 1f
@@ -375,7 +376,7 @@ private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, fon
                 )
                 val date = measurer.measure(
                     now.format(photoDate).uppercase(Locale.GERMAN),
-                    androidx.compose.ui.text.TextStyle(fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
+                    androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
                 )
                 drawText(date, topLeft = Offset((size.width - date.size.width) / 2, size.height * 0.05f))
                 drawText(text, topLeft = Offset((size.width - text.size.width) / 2, size.height * 0.08f))

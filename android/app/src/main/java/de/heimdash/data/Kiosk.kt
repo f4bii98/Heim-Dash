@@ -107,7 +107,11 @@ object Kiosk {
             .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.activityInfo.packageName }
         val widgets = AppWidgetManager.getInstance(app).installedProviders.map { it.provider.packageName }
-        dpm.setLockTaskPackages(admin, (listOf(app.packageName) + launchable + widgets).distinct().toTypedArray())
+        // Die Bildauswahl des Systems, etwa für eigene Hintergründe (Einstellungen → Hintergrund).
+        val pickers = listOf(Intent(android.provider.MediaStore.ACTION_PICK_IMAGES), Intent(Intent.ACTION_GET_CONTENT).setType("image/*"))
+            .flatMap { app.packageManager.queryIntentActivities(it, 0) }
+            .map { it.activityInfo.packageName }
+        dpm.setLockTaskPackages(admin, (listOf(app.packageName) + launchable + widgets + pickers).distinct().toTypedArray())
         // Nur der Ein/Aus-Dialog bleibt zum Neustarten. Ohne Home sperrt Android auch die Wischgesten; sonst öffnet
         // die Honor-Oberfläche beim Wischen von unten ihre App-Übersicht, aus der man nur mit „Zurück“ herauskommt.
         // Aus anderen Apps geht es mit „Zurück“ wieder zu HeimDash.

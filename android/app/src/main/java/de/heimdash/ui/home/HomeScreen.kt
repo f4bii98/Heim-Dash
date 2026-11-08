@@ -1,5 +1,6 @@
 package de.heimdash.ui.home
 
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -26,7 +27,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -174,7 +174,7 @@ private fun RoomEntry(name: String, selected: Boolean, onClick: () -> Unit) {
         color = if (selected) HdColors.TextPrimary else HdColors.TextSecondary,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(SquircleShape(14.dp))
             .background(bg)
             .pressable(pressedScale = 0.97f, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -200,7 +200,7 @@ private fun Tab(name: String, selected: Boolean, onClick: () -> Unit) {
         style = MaterialTheme.typography.labelLarge,
         color = if (selected) HdColors.TextOnLight else HdColors.TextPrimary,
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(SquircleShape(20.dp))
             .background(bg)
             .pressable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp),
