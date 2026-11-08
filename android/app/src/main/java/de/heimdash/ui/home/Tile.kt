@@ -1,5 +1,6 @@
 package de.heimdash.ui.home
 
+import de.heimdash.ui.components.liquidPressScale
 import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -85,7 +86,7 @@ fun DeviceTile(
     BoxWithConstraints(
         modifier
             .aspectRatio(1f)
-            .pressable(onLongClick = onOpenDetail, onClick = onToggle)
+            .pressable(pressedScale = liquidPressScale(0.95f), onLongClick = onOpenDetail, onClick = onToggle)
             .liquidGlass(LocalDimens.current.tileRadius, fill),
         contentAlignment = Alignment.Center,
     ) {

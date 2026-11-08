@@ -196,9 +196,11 @@ private fun DrawScope.drawRim(key: RimKey, backdrop: Backdrop?) {
     val canvas = drawContext.canvas.nativeCanvas
     val w = key.width
     val r = key.corner
-    val outer = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r))) }
-    fun inset(by: Float) = android.graphics.Path().apply {
-        addRoundRect(by, by, size.width - by, size.height - by, (r - by).coerceAtLeast(0f), (r - by).coerceAtLeast(0f), android.graphics.Path.Direction.CW)
+    // Squircles wie die Scheibe selbst (SquircleShape), nach innen konzentrisch kleiner.
+    val outer = squirclePath(size, r, r, r, r)
+    fun inset(by: Float): android.graphics.Path {
+        val ri = (r - by).coerceAtLeast(0f)
+        return squirclePath(Size(size.width - 2 * by, size.height - 2 * by), ri, ri, ri, ri).asAndroidPath().apply { offset(by, by) }
     }
     // Licht fällt von oben links: Dort und gegenüber unten rechts glänzt das Glas, an den Seiten kaum.
     fun light(vararg alphas: Float) = android.graphics.LinearGradient(
@@ -236,7 +238,7 @@ private fun DrawScope.drawRim(key: RimKey, backdrop: Backdrop?) {
 
     // Lichtkante außen: hell oben links, kaum sichtbar an den Seiten, schwächer unten rechts.
     val edge = 1.2.dp.toPx()
-    val lit = Path().apply { addRoundRect(RoundRect(edge / 2, edge / 2, size.width - edge / 2, size.height - edge / 2, CornerRadius(r - edge / 2))) }
+    val lit = squirclePath(Size(size.width - edge, size.height - edge), r - edge / 2, r - edge / 2, r - edge / 2, r - edge / 2).apply { translate(Offset(edge / 2, edge / 2)) }
     drawPath(
         lit,
         Brush.linearGradient(
@@ -263,8 +265,8 @@ val LocalLiquidBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
  */
 val TileGlass = Glass.Regular.copy(
     appearance = GlassAppearance.Dark,
-    // Live weichgezeichnet wie bei Apple, aber nur, wenn das Glas neu rechnet (Lage oder Größe ändern sich); im
-    // Stillstand liegt das Ergebnis zwischengespeichert vor.
+    // Live weichgezeichnet wie bei Apple, aber nur, wenn das Glas neu rechnet (Lage, Größe oder Druck ändern sich);
+    // im Stillstand liegt das Ergebnis zwischengespeichert vor.
     blurRadius = 10.dp,
     refractionHeight = 18.dp,
     refractionAmount = 30.dp,
@@ -272,22 +274,14 @@ val TileGlass = Glass.Regular.copy(
     // Kein Schatten: Vitros Schatten ist ein Shader, der in jedem Frame neu läuft (auf dem Tablet ~25 ms GPU pro
     // Frame für sechs Kacheln), und beim dunklen Glas ohnehin kaum zu sehen.
     shadowOpacity = 0f,
-)
+).interactive()
 
 /**
- * Die große Scheibe des Startbildschirms: stark weichgezeichnet wie bei Apple, mit breitem brechenden Rand und kaum
- * Schatten, weil sie fast den ganzen Bildschirm füllt.
+ * Wie weit eine Kachel beim Drücken einfedert: Auf Liquid Glass gar nicht, dort wölbt und dehnt sich das Glas selbst
+ * unter dem Finger (Vitros `interactive`); doppelt wirkte es zu viel. Sonst [scale].
  */
-val PanelGlass = Glass.Regular.copy(
-    appearance = GlassAppearance.Dark,
-    // Das Glas sieht den schon vorab weichgezeichneten Hintergrund (siehe AppGrid). Live weichzuzeichnen kostete
-    // bei dieser Größe beim Öffnen einen bildschirmgroßen Blur, ohne sichtbaren Unterschied.
-    blurRadius = 0.dp,
-    refractionHeight = 24.dp,
-    refractionAmount = 40.dp,
-    highlightIntensity = 1.6f,
-    shadowOpacity = 0f,
-)
+@Composable
+fun liquidPressScale(scale: Float): Float = if (LocalLiquidBackdrop.current != null) 1f else scale
 
 /**
  * Kachel aus Liquid Glass: bricht den Hintergrund am Rand, mit Glanzlicht und Schatten. [fill] wie bei [glass]; ist

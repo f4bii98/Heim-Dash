@@ -82,13 +82,13 @@ HomeView hat ein fast quadratisches 7″-Display. Android-Tablets sind meist 16:
 
 ## Liquid Glass
 
-Der Hauptbildschirm und die hochziehbare Scheibe des App-Rasters sind Liquid Glass im Stil von iOS 26: Das Glas bricht den Hintergrund am Rand, hat ein Glanzlicht von oben links, einen weichen Schatten und färbt das, was durchscheint, leicht ein.
+Die Kacheln auf dem Hauptbildschirm sind Liquid Glass im Stil von iOS 26: Das Glas bricht den Hintergrund am Rand, hat ein Glanzlicht von oben links und färbt das, was durchscheint, leicht ein. Unter dem Finger wölbt, dehnt und erhellt es sich (Vitros `interactive`); die Kachel federt dabei nicht zusätzlich ein (`liquidPressScale`).
 
 - **Grundlage:** [Vitro](https://github.com/itshedimisawi/vitro) (Apache 2.0), AGSL-Shader ab Android 13, darunter eine Annäherung. Der Quellcode liegt im Projekt unter `android/app/src/main/java/io/github/itshedimisawi/vitro/` (Stand Commit `3384d04`), weil der Shader für [Squircles](#ecken) angepasst ist. Änderungen sind dort mit „HeimDash:“ markiert.
 - **Woher das Glas sein Bild hat:** Die Faces-Ebene (`HeimDashApp.kt`) markiert den scharfen Hintergrund als `glassBackdrop` und gibt ihn über `LocalLiquidBackdrop` weiter. Kacheln und Scheibe nutzen ihn mit `glassEffect`.
 - **Kacheln:** `Modifier.liquidGlass(minimum)` in `ui/components/Glass.kt`, Material `TileGlass`. Immer das dunkle Material, weil Text und Symbole auf den Kacheln weiß sind; Vitro wählte sonst über hellen Hintergründen das helle. Eingeschaltete Geräte legen ihre helle Farbe deckend aufs Glas.
-- **Scheibe des App-Rasters:** Material `PanelGlass`, stark weichgezeichnet, ohne Schatten. Scrollender Inhalt blendet am Rand selbst aus (`fadeEdges`), statt wie früher Glasstreifen darüberzulegen, die den Lichtrand verdecken würden.
-- **Wo nicht:** Widgets im App-Raster, Apps und Einstellungen behalten das vorberechnete Milchglas (`Modifier.glass`). Ohne `LocalLiquidBackdrop` fällt auch `liquidGlass` darauf zurück.
+- **Scheibe des App-Rasters:** bewusst kein Liquid Glass, sondern das vorberechnete Milchglas mit `liquidRim` (als Squircle). Die bildschirmgroße Scheibe mit Vitro neu zu rechnen, gab bei jedem Hochziehen sichtbare Hänger.
+- **Wo nicht:** Scheibe und Widgets im App-Raster, Apps und Einstellungen behalten das vorberechnete Milchglas (`Modifier.glass`). Ohne `LocalLiquidBackdrop` fällt auch `liquidGlass` darauf zurück.
 - **Leistung:** Liquid Glass darf nicht ruckeln. Gemessen auf dem Honor-Tablet mit `dumpsys gfxinfo` (Median / 90. Perzentil der Frame-Zeit), Stand nach der Optimierung:
 
   | | main ohne Liquid Glass | erste Fassung | jetzt |
@@ -104,9 +104,8 @@ Der Hauptbildschirm und die hochziehbare Scheibe des App-Rasters sind Liquid Gla
   - **Kein Schatten unter den Kacheln:** Vitros Schatten ist ein Shader, der in jedem Frame läuft, und kostete allein rund 25 ms GPU pro Frame. Beim dunklen Glas ist er ohnehin kaum sichtbar. Ein Ersatz durch `softShadow` wirkte zu schwer.
   - **Squircles schneiden in eigener Ebene zu:** Ein Squircle ist ein Pfad, ihn als Maske für jedes Icon in jedem Frame anzuwenden kostete beim Scrollen spürbar GPU. Icons und Widgets im Raster nutzen `squircleClip`, das einmal zuschneidet und dann nur das Bild verschiebt.
   - **Shader nicht neu übersetzen:** Der Startbildschirm entsteht bei jedem Hochziehen neu, und damit auch Vitros Shader. Vitro hebt sie jetzt auf und nutzt sie wieder.
-  - **Scheibe mit vorab weichem Hintergrund:** Bei der großen, stark unscharfen Scheibe sieht das gleich aus wie live weichgezeichnet und spart einen bildschirmgroßen Blur.
 
-  Der Startbildschirm war schon ohne Liquid Glass das Langsamste auf dem Tablet (gemessen mit langsamem Fingerzug: Hochziehen 34 / 69 ms, Scrollen 42 / 53 ms auf main). Mit Liquid Glass: Hochziehen 34 / 150 ms, Scrollen 48 / 61 ms. Die Ausreißer beim Hochziehen kommen vom ersten Rechnen der Glasscheibe bei jedem Öffnen.
+  Der Startbildschirm war schon ohne Liquid Glass das Langsamste auf dem Tablet (gemessen mit langsamem Fingerzug: Hochziehen 34 / 69 ms, Scrollen 42 / 53 ms auf main). Mit Liquid Glass auf der Scheibe waren es beim Hochziehen 34 / 150 ms; deshalb hat sie wieder das Milchglas. Jetzt: Hochziehen 28 / 69 ms, Scrollen 48 / 57 ms.
 
   Bei jeder Änderung am Glas erneut messen. Wichtig ist, dass es im Stillstand gut aussieht; während Animationen darf das Glas ungenauer sein (es wandert mit statt neu zu rechnen). Leistung geht vor.
 

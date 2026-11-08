@@ -2,8 +2,6 @@ package de.heimdash.ui.launcher
 
 import de.heimdash.ui.components.squircleClip
 import androidx.compose.ui.unit.IntSize
-import io.github.itshedimisawi.vitro.hiddenGlassBackdrop
-import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import de.heimdash.ui.components.displayCornerRadius
 import de.heimdash.ui.components.SquircleShape
 import android.appwidget.AppWidgetHostView
@@ -115,9 +113,6 @@ import de.heimdash.ui.components.LocalGlassFrame
 import de.heimdash.ui.components.glassOrigin
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.liquidRim
-import de.heimdash.ui.components.LocalLiquidBackdrop
-import de.heimdash.ui.components.PanelGlass
-import io.github.itshedimisawi.vitro.glassEffect
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.rememberNow
 import de.heimdash.ui.theme.HdColors
@@ -218,35 +213,15 @@ fun AppGrid(
     // Begrüßung und Avatar teilen sich eine Zeile.
     val headerH = padTop + avatarSize + 26.dp
     val panelFill = Color.White.copy(alpha = 0.07f)
-    // Liquid Glass (Vitro) über dem Hintergrund der Faces, sonst das vorberechnete Milchglas mit eigenem Lichtrand.
-    // Eigener, unsichtbarer Hintergrund fürs Glas der Scheibe, der mit dem Startbildschirm mitfährt: Beim Hochziehen
-    // bleibt das Glas so unverändert, die fertige Ebene wird nur verschoben statt in jedem Frame neu gerechnet.
-    val liquid = LocalLiquidBackdrop.current?.let { rememberGlassBackdrop() }
-    val wall = LocalBackdrop.current
-    if (liquid != null) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .hiddenGlassBackdrop(liquid)
-                // Schon weichgezeichnet: Bei der großen, stark unscharfen Scheibe sieht das gleich aus wie live
-                // weichgezeichnet, spart aber den bildschirmgroßen Blur beim Öffnen.
-                .drawBehind { wall?.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
-        )
-    }
     Box(modifier.fillMaxSize().padding(inset)) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .then(
-                    if (liquid != null) {
-                        Modifier.glassEffect(liquid, PanelGlass, panel).clip(panel)
-                    } else {
-                        Modifier
-                            .glass(panel, panelFill, edge = false)
-                            // Schmale, helle Glaskante wie beim Home-Bildschirm von Apple statt eines flachen Farbrands.
-                            .liquidRim(corner)
-                    },
-                )
+                // Vorberechnetes Milchglas statt Liquid Glass: Die bildschirmgroße Scheibe neu zu rechnen, kostete bei jedem
+                // Hochziehen sichtbare Hänger (siehe docs/DESIGN.md, „Liquid Glass“).
+                .glass(panel, panelFill, edge = false)
+                // Schmale, helle Glaskante wie beim Home-Bildschirm von Apple statt eines flachen Farbrands.
+                .liquidRim(corner)
                 .nestedScroll(pull),
         ) {
             val gapX = 24.dp
@@ -283,17 +258,9 @@ fun AppGrid(
                         val r = fanBlur.value.toPx()
                         renderEffect = if (r > 0.5f) BlurEffect(r, r, TileMode.Clamp) else null
                         clip = true
-                        // Auf Liquid Glass blendet der Inhalt selbst aus (siehe fadeEdges); das braucht eine eigene Ebene.
-                        if (liquid != null) compositingStrategy = CompositingStrategy.Offscreen
                     }
                     // Schmaler Saum dicht am Rand: Inhalt bleibt bis kurz davor scharf und läuft beim Scrollen trotzdem weich aus.
-                    .then(
-                        if (liquid != null) {
-                            Modifier.fadeEdges(scroll, fadeStart = 4.dp, fadeEnd = 22.dp, bottom = 16.dp)
-                        } else {
-                            Modifier.softEdges(fadeStart = 4.dp, fadeEnd = 22.dp, bottom = 16.dp, fill = panelFill)
-                        },
-                    )
+                    .softEdges(fadeStart = 4.dp, fadeEnd = 22.dp, bottom = 16.dp, fill = panelFill)
                     .verticalScroll(scroll),
             ) {
                 // Begrüßung und Avatar gehören zur ersten Seite und scrollen mit nach oben weg.
@@ -350,25 +317,6 @@ fun AppGrid(
                 anchorEnd = padX - 8.dp + avatarSize / 2, anchorTop = { padTop + avatarSize / 2 - with(density) { scroll.value.toDp() } }, avatarSize = avatarSize,
             )
         }
-    }
-}
-
-/**
- * Wie [softEdges], aber für Liquid Glass: Statt Glas über den Inhalt zu malen (das den Lichtrand verdeckte und nicht zum
- * Shader-Glas passte), wird der Inhalt selbst zum Rand hin durchsichtig. Oben erst, sobald gescrollt ist. Braucht eine
- * Offscreen-Ebene darüber.
- */
-private fun Modifier.fadeEdges(scroll: ScrollState, fadeStart: Dp, fadeEnd: Dp, bottom: Dp): Modifier = drawWithContent {
-    drawContent()
-    val h = size.height
-    if (scroll.value > 0) {
-        val s = fadeStart.toPx()
-        val e = fadeEnd.toPx()
-        drawRect(Brush.verticalGradient(0f to Color.Black, s / h to Color.Black, e / h to Color.Transparent, endY = h), blendMode = BlendMode.DstOut)
-    }
-    if (scroll.value < scroll.maxValue) {
-        val b = bottom.toPx()
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = h - b, endY = h), topLeft = Offset(0f, h - b), blendMode = BlendMode.DstOut)
     }
 }
 

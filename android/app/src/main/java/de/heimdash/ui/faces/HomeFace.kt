@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.components.liquidPressScale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.IntSize
 import io.github.itshedimisawi.vitro.hiddenGlassBackdrop
@@ -562,7 +563,7 @@ private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, o
     BoxWithConstraints(
         modifier
             .aspectRatio(1f)
-            .pressable(onLongClick = onOpen, onClick = onToggle)
+            .pressable(pressedScale = liquidPressScale(0.95f), onLongClick = onOpen, onClick = onToggle)
             .liquidGlass(LocalDimens.current.tileRadius, fill),
         contentAlignment = Alignment.Center,
     ) {
@@ -611,7 +612,7 @@ private fun WideTile(
     val tint by animateColorAsState(if (on) accent else Color.White, tween(220), label = "icon")
     BoxWithConstraints(
         modifier
-            .pressable(pressedScale = 0.96f, onLongClick = onLongClick, onClick = onClick)
+            .pressable(pressedScale = liquidPressScale(0.96f), onLongClick = onLongClick, onClick = onClick)
             .liquidGlass(LocalDimens.current.tileRadius, fill),
     ) {
         val unit = maxHeight.value / 160f
@@ -645,7 +646,7 @@ private fun SceneTile(name: String, icon: Int, modifier: Modifier, onClick: () -
     BoxWithConstraints(
         modifier
             .aspectRatio(1f)
-            .pressable(pressedScale = 0.92f, onClick = onClick)
+            .pressable(pressedScale = liquidPressScale(0.92f), onClick = onClick)
             .liquidGlass(LocalDimens.current.tileRadius),
         contentAlignment = Alignment.Center,
     ) {
@@ -663,7 +664,7 @@ private fun SceneTile(name: String, icon: Int, modifier: Modifier, onClick: () -
 private fun ClockTile(modifier: Modifier, onClick: () -> Unit) {
     val now by rememberNow()
     BoxWithConstraints(
-        modifier.pressable(pressedScale = 0.95f, onClick = onClick).liquidGlass(LocalDimens.current.tileRadius),
+        modifier.pressable(pressedScale = liquidPressScale(0.95f), onClick = onClick).liquidGlass(LocalDimens.current.tileRadius),
         contentAlignment = Alignment.Center,
     ) {
         if (maxWidth > maxHeight * 1.5f) {
@@ -732,7 +733,7 @@ private fun CameraTile(camera: Camera, home: HomeState, modifier: Modifier, onCl
 private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val now by rememberNow()
     val weather = WeatherService.current(now)
-    BoxWithConstraints(modifier.pressable(pressedScale = 0.96f, onClick = onClick).liquidGlass(LocalDimens.current.tileRadius).padding(20.dp)) {
+    BoxWithConstraints(modifier.pressable(pressedScale = liquidPressScale(0.96f), onClick = onClick).liquidGlass(LocalDimens.current.tileRadius).padding(20.dp)) {
         // Platz für den Ortsnamen (~24 dp), die zwei Zeilen unten (~44 dp) und mindestens 8 dp Luft dazwischen.
         val temp = minOf(if (maxHeight > 300.dp) 110f else if (wide) 64f else 48f, (maxHeight.value - 24f - 44f - 8f) * 0.95f, maxWidth.value * 0.5f).coerceAtLeast(20f).sp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
@@ -761,7 +762,7 @@ private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) 
 private fun DateTile(modifier: Modifier, onClick: () -> Unit) {
     val now by rememberNow()
     Column(
-        modifier.pressable(pressedScale = 0.95f, onClick = onClick).liquidGlass(LocalDimens.current.tileRadius),
+        modifier.pressable(pressedScale = liquidPressScale(0.95f), onClick = onClick).liquidGlass(LocalDimens.current.tileRadius),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
