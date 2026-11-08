@@ -55,7 +55,13 @@ fun climateSensors(readings: List<SensorReading>, roomOrder: List<String>): List
         .map { t ->
             val sameDevice = t.deviceId?.let { byDevice[it]?.firstOrNull() }
             val humidity = sameDevice ?: byRoom[t.roomId]?.singleOrNull()
-            ClimateSensor(t.id, t.name, t.roomId!!, t.value, humidity?.value, paired = sameDevice != null)
+            // Gerundet wie angezeigt: Sensoren melden oft Hundertstel, die Kachel soll nur bei sichtbarer Änderung neu zeichnen.
+            ClimateSensor(
+                t.id, t.name, t.roomId!!,
+                t.value?.let { (it * 10f).roundToInt() / 10f },
+                humidity?.value?.let { it.roundToInt().toFloat() },
+                paired = sameDevice != null,
+            )
         }
         .sortedWith(compareBy({ order[it.roomId] ?: Int.MAX_VALUE }, { it.name }))
 }

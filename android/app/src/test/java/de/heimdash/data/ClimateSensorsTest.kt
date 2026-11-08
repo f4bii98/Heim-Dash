@@ -21,11 +21,11 @@ class ClimateSensorsTest {
         val sensors = climateSensors(readings, listOf("schlafzimmer", "wohnzimmer"))
         assertEquals(listOf("sensor.sz_temp", "sensor.wz_temp", "sensor.duese"), sensors.map { it.id })
         val wz = sensors.first { it.id == "sensor.wz_temp" }
-        assertEquals(49.8f, wz.humidity)
+        assertEquals(50f, wz.humidity)
         assertTrue(wz.paired)
         // Anderes Gerät, aber einziger Feuchtigkeitssensor im Raum: wird angezeigt, zählt aber nicht als Raumklimasensor.
         val sz = sensors.first { it.id == "sensor.sz_temp" }
-        assertEquals(52.5f, sz.humidity)
+        assertEquals(53f, sz.humidity)
         assertFalse(sz.paired)
     }
 
