@@ -1,0 +1,114 @@
+package de.heimdash.data
+
+import java.util.Locale
+
+/** Was der Saugroboter gerade tut, nach dem Zustand von `vacuum.*` in Home Assistant. */
+enum class VacuumActivity(val label: String) {
+    Cleaning("Reinigt"),
+    Paused("Pausiert"),
+    Returning("Fährt zur Ladestation"),
+    Docked("An der Ladestation"),
+    Idle("Bereit"),
+    Error("Störung"),
+    Unavailable("Nicht erreichbar");
+
+    companion object {
+        fun of(state: String): VacuumActivity = when (state) {
+            "cleaning" -> Cleaning
+            "paused" -> Paused
+            "returning" -> Returning
+            "docked" -> Docked
+            "idle" -> Idle
+            "error" -> Error
+            else -> Unavailable
+        }
+    }
+}
+
+/** Wie der Sauger einzelne Räume reinigt: über eigene Kartensegmente oder über Bereiche aus Home Assistant. */
+enum class VacuumRoomMode { None, Segments, Areas }
+
+/** Ein Raum, den der Sauger reinigen kann. [id] ist die Segment-ID des Saugers oder die Bereichs-ID aus Home Assistant. */
+data class VacuumRoom(val id: String, val name: String)
+
+/**
+ * Zustand eines Saugroboters. [features] sind die `supported_features` aus Home Assistant ([VacuumFeature]).
+ * [rooms] kommen bei [VacuumRoomMode.Segments] vom Sauger selbst (etwa Dreame), bei [VacuumRoomMode.Areas]
+ * aus den Bereichen von Home Assistant (`vacuum.clean_area`).
+ */
+data class VacuumInfo(
+    val activity: VacuumActivity,
+    val battery: Int? = null,
+    val charging: Boolean = false,
+    val error: String? = null,
+    val features: Int = 0,
+    val fanSpeed: String? = null,
+    val fanSpeeds: List<String> = emptyList(),
+    val roomMode: VacuumRoomMode = VacuumRoomMode.None,
+    val rooms: List<VacuumRoom> = emptyList(),
+    val currentRoom: String? = null,
+) {
+    fun supports(feature: Int) = features and feature != 0
+
+    val busy get() = activity == VacuumActivity.Cleaning || activity == VacuumActivity.Returning
+
+    /** Start bzw. Fortsetzen ist sinnvoll, solange er nicht schon reinigt. */
+    val canStart get() = supports(VacuumFeature.Start) && activity != VacuumActivity.Cleaning && activity != VacuumActivity.Unavailable
+    val canPause get() = supports(VacuumFeature.Pause) && busy
+    val canReturn get() = supports(VacuumFeature.ReturnHome) && activity != VacuumActivity.Docked && activity != VacuumActivity.Returning &&
+        activity != VacuumActivity.Unavailable
+    val canLocate get() = supports(VacuumFeature.Locate) && activity != VacuumActivity.Unavailable
+
+    /** „Reinigt · Küche“, „An der Ladestation · 100 %“, „Störung: Bürste blockiert“. */
+    val summary: String
+        get() = when {
+            activity == VacuumActivity.Error && error != null -> "Störung: $error"
+            activity == VacuumActivity.Cleaning && currentRoom != null -> "Reinigt · $currentRoom"
+            battery != null && activity != VacuumActivity.Unavailable -> "${activity.label} · $battery %"
+            else -> activity.label
+        }
+}
+
+/** Bits aus `VacuumEntityFeature` in Home Assistant. */
+object VacuumFeature {
+    const val Pause = 4
+    const val Stop = 8
+    const val ReturnHome = 16
+    const val FanSpeed = 32
+    const val Battery = 64
+    const val Locate = 512
+    const val Start = 8192
+    const val CleanArea = 16384
+}
+
+/** Befehle aus Kachel und Steuerung. */
+enum class VacuumCommand { Start, Pause, Return, Locate }
+
+/** Was ein Antippen der Kachel tut: reinigt oder fährt er, pausieren; sonst starten bzw. fortsetzen. */
+fun tapCommand(info: VacuumInfo): VacuumCommand? = when {
+    info.canPause -> VacuumCommand.Pause
+    info.canStart -> VacuumCommand.Start
+    else -> null
+}
+
+/** Saugstufen lesbar: „silent“ → „Leise“, „turbo“ → „Turbo“; Unbekanntes mit großem Anfangsbuchstaben. */
+fun fanSpeedLabel(speed: String): String = when (speed.lowercase(Locale.ROOT)) {
+    "silent", "quiet", "gentle", "low" -> "Leise"
+    "standard", "balanced", "normal", "medium" -> "Standard"
+    "strong", "high" -> "Stark"
+    "turbo" -> "Turbo"
+    "max", "max+", "maximum" -> "Max"
+    "off" -> "Aus"
+    "auto" -> "Automatisch"
+    "mop", "mopping" -> "Wischen"
+    else -> speed.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.GERMAN) }
+}
+
+/**
+ * Räume, die der Sauger selbst kennt, aus dem Attribut `rooms` (Dreame und ähnliche): eine Karte → Liste von
+ * `{id, name}`. Gilt die gewählte Karte ([selectedMap]), nur ihre; sonst die erste. Leere Namen fallen heraus.
+ */
+fun vacuumSegments(rooms: Map<String, List<Pair<String, String>>>, selectedMap: String?): List<VacuumRoom> {
+    val list = selectedMap?.let(rooms::get) ?: rooms.values.firstOrNull() ?: return emptyList()
+    return list.filter { it.second.isNotBlank() }.map { VacuumRoom(it.first, it.second.trim()) }.distinctBy { it.id }
+}

@@ -432,8 +432,57 @@ object HomeAssistant : HomeRemote {
                 val on = listOf("heat", "heat_cool", "auto", "cool").firstOrNull { it in modes } ?: modes.firstOrNull { it != "off" } ?: "heat"
                 call("climate", "set_hvac_mode", id, JSONObject().put("hvac_mode", if (device.isOn) "off" else on))
             }
+            DeviceKind.Vacuum -> when (device.vacuum?.let(::tapCommand)) {
+                VacuumCommand.Pause -> call("vacuum", "pause", id)
+                VacuumCommand.Start -> call("vacuum", "start", id)
+                else -> Unit
+            }
             else -> call(id.substringBefore('.'), "toggle", id)
         }
+    }
+
+    override suspend fun vacuumCommand(id: String, command: VacuumCommand) {
+        val info = requireVacuum(id)
+        val service = when (command) {
+            VacuumCommand.Start -> "start".also { require(info.supports(VacuumFeature.Start)) { "Starten wird nicht unterstützt" } }
+            VacuumCommand.Pause -> "pause".also { require(info.supports(VacuumFeature.Pause)) { "Pausieren wird nicht unterstützt" } }
+            VacuumCommand.Return -> "return_to_base".also { require(info.supports(VacuumFeature.ReturnHome)) { "Zurückfahren wird nicht unterstützt" } }
+            VacuumCommand.Locate -> "locate".also { require(info.supports(VacuumFeature.Locate)) { "Suchen wird nicht unterstützt" } }
+        }
+        callAndWait("vacuum", service, listOf(id))
+    }
+
+    override suspend fun vacuumCleanRooms(id: String, rooms: List<String>) {
+        val info = requireVacuum(id)
+        require(rooms.isNotEmpty() && rooms.all { r -> info.rooms.any { it.id == r } }) { "Unbekannter Raum" }
+        when (info.roomMode) {
+            VacuumRoomMode.Segments -> {
+                val platform = session?.platform(id)
+                val (domain, service) = SegmentServices[platform] ?: error("Raumreinigung für diesen Sauger nicht bekannt")
+                val segments = JSONArray(rooms.map { it.toIntOrNull() ?: it })
+                callAndWait(domain, service, listOf(id), JSONObject().put("segments", segments))
+            }
+            VacuumRoomMode.Areas -> try {
+                callAndWait("vacuum", "clean_area", listOf(id), JSONObject().put("cleaning_area_id", JSONArray(rooms)))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                // Meist fehlt die Zuordnung der Sauger-Räume zu Bereichen in Home Assistant.
+                throw IllegalStateException("Home Assistant kennt die Räume des Saugers noch nicht. In Home Assistant beim Sauger die Bereiche zuordnen.", e)
+            }
+            VacuumRoomMode.None -> error("Raumreinigung wird nicht unterstützt")
+        }
+    }
+
+    override suspend fun vacuumFanSpeed(id: String, speed: String) {
+        val info = requireVacuum(id)
+        require(info.supports(VacuumFeature.FanSpeed) && speed in info.fanSpeeds) { "Saugstufe nicht unterstützt" }
+        callAndWait("vacuum", "set_fan_speed", listOf(id), JSONObject().put("fan_speed", speed))
+    }
+
+    /** Freigegebener Saugroboter mit aktuellem Zustand; wirft sonst. */
+    private fun requireVacuum(id: String): VacuumInfo {
+        require(id.startsWith("vacuum.") && EntityAccess.isAllowed(id)) { "Dieser Sauger ist für das Tablet nicht freigegeben." }
+        return home?.device(id)?.vacuum ?: error("Sauger nicht erreichbar")
     }
 
     override fun setLevel(device: Device, level: Int) {
@@ -631,6 +680,8 @@ object HomeAssistant : HomeRemote {
         private var registry = Registry()
 
         fun state(entityId: String) = states[entityId]
+
+        fun platform(entityId: String): String? = registry.platforms[entityId]
 
         /** Alle bekannten Entitäten einer Domäne, z. B. „todo“. */
         fun entities(domain: String): List<JSONObject> = states.values.filter { it.optString("entity_id").startsWith("$domain.") }
@@ -835,6 +886,8 @@ object HomeAssistant : HomeRemote {
             }
         }
 
+        private fun allowedState(entityId: String) = states[entityId]?.takeIf { EntityAccess.isAllowed(entityId) }
+
         /** Nur freigegebene Zustände erreichen Kacheln, Faces, Auswahllisten und die Sprachsteuerung. */
         private fun allowedStates() = states.values.filter { EntityAccess.isAllowed(it.getString("entity_id")) }
 
@@ -845,7 +898,7 @@ object HomeAssistant : HomeRemote {
             val states = allowedStates()
             HaMusic.publish(states, registry.platforms)
             val target = home ?: return
-            val devices = states.mapNotNull { registry.device(it) }.sortedWith(compareBy({ it.roomId }, { it.kind.ordinal }, { it.name }))
+            val devices = states.mapNotNull { registry.device(it, ::allowedState) }.sortedWith(compareBy({ it.roomId }, { it.kind.ordinal }, { it.name }))
             val favorites = registry.favoriteIds.takeIf { it.isNotEmpty() } ?: defaultFavorites(devices)
             val scenes = states
                 .filter { it.getString("entity_id").startsWith("scene.") && registry.visible(it.getString("entity_id")) }
@@ -913,7 +966,7 @@ object HomeAssistant : HomeRemote {
             // Sensoren melden oft; neu gerechnet wird nur bei Temperatur und Luftfeuchtigkeit, nur die Klima-Kacheln.
             if (id in climateIds) return target.updateClimate(climate(allowedStates()))
             val previous = target.device(id) ?: return
-            registry.device(newState)?.let { target.updateDevice(it.copy(favorite = previous.favorite)) }
+            registry.device(newState, ::allowedState)?.let { target.updateDevice(it.copy(favorite = previous.favorite)) }
         }
     }
 
@@ -930,6 +983,9 @@ object HomeAssistant : HomeRemote {
         private val deviceInfo = buildMap { devices.forEachObject { put(it.getString("id"), it) } }
         private val deviceAreas = buildMap { devices.forEachObject { d -> d.optStringOrNull("area_id")?.let { put(d.getString("id"), it) } } }
         private val entries = buildMap { entities.forEachObject { put(it.getString("entity_id"), it) } }
+        private val entitiesByDevice: Map<String, List<String>> = entries.values
+            .mapNotNull { e -> e.optStringOrNull("device_id")?.let { it to e.getString("entity_id") } }
+            .groupBy({ it.first }, { it.second })
         private val favoriteLabels = buildSet {
             labels.forEachObject { if (it.optString("name").lowercase(Locale.ROOT) in FavoriteLabelNames) add(it.getString("label_id")) }
         }
@@ -983,8 +1039,11 @@ object HomeAssistant : HomeRemote {
             return Echo(id, deviceId, friendlyName(state), areaOf(id)?.let(areaNames::get))
         }
 
-        /** Aus einem Zustand von Home Assistant eine Kachel; null für alles, was keine Kachel bekommt. */
-        fun device(state: JSONObject): Device? {
+        /**
+         * Aus einem Zustand von Home Assistant eine Kachel; null für alles, was keine Kachel bekommt.
+         * [stateOf] liefert freigegebene Zustände anderer Entitäten, etwa den Akkusensor des Saugers.
+         */
+        fun device(state: JSONObject, stateOf: (String) -> JSONObject? = { null }): Device? {
             val id = state.getString("entity_id")
             val domain = id.substringBefore('.')
             val attrs = state.optJSONObject("attributes") ?: JSONObject()
@@ -997,6 +1056,7 @@ object HomeAssistant : HomeRemote {
                 "fan" -> DeviceKind.Fan
                 "switch", "input_boolean" -> DeviceKind.Plug
                 "media_player" -> if (attrs.optString("device_class") == "tv") DeviceKind.Tv else DeviceKind.Speaker
+                "vacuum" -> DeviceKind.Vacuum
                 else -> return null
             }
             if (!visible(id)) return null
@@ -1023,11 +1083,55 @@ object HomeAssistant : HomeRemote {
                     isOn = value != "off" && value != "unavailable",
                     reading = attrs.optDouble("current_temperature", Double.NaN).takeUnless { it.isNaN() }?.let { formatTemp(it.toFloat()) },
                     target = attrs.optDouble("temperature", attrs.optDouble("target_temp_low", 21.0)).toFloat(),
+                    current = attrs.optDouble("current_temperature", Double.NaN).takeUnless { it.isNaN() }?.toFloat(),
                 )
+                DeviceKind.Vacuum -> vacuum(id, value, attrs, stateOf).let { v -> Device(id, name, room, kind, isOn = v.busy, vacuum = v) }
                 DeviceKind.Lock -> Device(id, name, room, kind, isOn = value == "locked")
                 DeviceKind.Tv, DeviceKind.Speaker -> Device(id, name, room, kind, isOn = value !in setOf("off", "standby", "unavailable", "unknown"))
                 else -> Device(id, name, room, kind, isOn = value == "on")
             }.copy(aliases = aliases(id))
+        }
+
+        /**
+         * Zustand eines Saugroboters. Akku aus `battery_level`, dem Attribut `battery` (Dreame) oder dem Akkusensor
+         * desselben Geräts. Räume: eigene Segmente, wenn die Integration einen Dienst dafür hat ([SegmentServices]),
+         * sonst die Bereiche von Home Assistant über `vacuum.clean_area`.
+         */
+        private fun vacuum(id: String, value: String, attrs: JSONObject, stateOf: (String) -> JSONObject?): VacuumInfo {
+            val activity = VacuumActivity.of(value)
+            val battery = attrs.optIntOrNull("battery_level") ?: attrs.optIntOrNull("battery")
+                ?: entries[id]?.optStringOrNull("device_id")?.let(entitiesByDevice::get).orEmpty().firstNotNullOfOrNull { other ->
+                    stateOf(other)?.takeIf { it.optJSONObject("attributes")?.optString("device_class") == "battery" && other.startsWith("sensor.") }
+                        ?.optString("state")?.toFloatOrNull()?.roundToInt()
+                }
+            val features = attrs.optInt("supported_features")
+            val segments = if (platforms[id] in SegmentServices) attrs.optJSONObject("rooms")?.let { maps ->
+                val parsed = buildMap {
+                    maps.keys().forEach { map ->
+                        val list = maps.optJSONArray(map) ?: return@forEach
+                        put(map, buildList { list.forEachObject { r -> add(r.optString("id") to r.optString("name")) } })
+                    }
+                }
+                vacuumSegments(parsed, attrs.optStringOrNull("selected_map"))
+            }.orEmpty() else emptyList()
+            val (mode, rooms) = when {
+                segments.isNotEmpty() -> VacuumRoomMode.Segments to segments
+                features and VacuumFeature.CleanArea != 0 -> VacuumRoomMode.Areas to this.rooms.map { VacuumRoom(it.id, it.name) }
+                else -> VacuumRoomMode.None to emptyList()
+            }
+            val current = attrs.optStringOrNull("current_segment")?.let { c -> segments.firstOrNull { it.id == c }?.name }
+            return VacuumInfo(
+                activity = activity,
+                battery = battery?.coerceIn(0, 100),
+                charging = attrs.optBoolean("charging", false),
+                error = attrs.optStringOrNull("error")?.takeIf { activity == VacuumActivity.Error && !it.equals("No error", ignoreCase = true) },
+                features = features,
+                fanSpeed = attrs.optStringOrNull("fan_speed"),
+                fanSpeeds = attrs.optJSONArray("fan_speed_list").strings().filter { it.isNotBlank() },
+                roomMode = mode,
+                rooms = rooms,
+                currentRoom = current.takeIf { activity == VacuumActivity.Cleaning },
+            )
         }
 
         /** Aktuelle Farbe nach `color_mode`: Weißton in Kelvin oder Farbton und Sättigung. */
@@ -1096,6 +1200,9 @@ object HomeAssistant : HomeRemote {
     private const val SUN = "sun.sun"
     private val RegistryEvents = listOf("area_registry_updated", "device_registry_updated", "entity_registry_updated", "label_registry_updated")
     private const val COVER_SET_POSITION = 4
+
+    /** Integrationen, deren Sauger einzelne Kartensegmente reinigen: Plattform → (Domain, Dienst mit `segments`). */
+    private val SegmentServices = mapOf("dreame_vacuum" to ("dreame_vacuum" to "vacuum_clean_segment"))
     private val FavoriteLabelNames = setOf("favorit", "favoriten", "favorite", "favorites", "home-dash", "homedash", "heimdash")
 
     /** Ohne Label „Favorit“: Heizung, Schlösser und die ersten Lichter und Schalter, damit das Home-Face nicht leer ist. */
@@ -1133,6 +1240,8 @@ private inline fun JSONArray.forEachObject(action: (JSONObject) -> Unit) {
 private fun JSONArray?.strings(): List<String> = if (this == null) emptyList() else List(length()) { optString(it) }
 
 private fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
+
+private fun JSONObject.optIntOrNull(key: String): Int? = if (!has(key) || isNull(key)) null else optDouble(key, Double.NaN).takeUnless { it.isNaN() }?.roundToInt()
 
 /** Kamera aus Home Assistant; [available] ist falsch, solange sie als „unavailable“ gemeldet wird. */
 data class HaCamera(val id: String, val name: String, val available: Boolean)

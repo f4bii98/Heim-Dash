@@ -97,13 +97,14 @@ fun HomeScreen(home: HomeState, modifier: Modifier = Modifier, onOpenLevel: (Str
                         }
                         if (room == null) {
                             home.rooms.forEach { r ->
-                                Text(r.name, style = MaterialTheme.typography.titleMedium, color = HdColors.TextSecondary)
+                                val temp = roomTemp(home, r.id)
+                                Text(if (temp != null) "${r.name} · $temp" else r.name, style = MaterialTheme.typography.titleMedium, color = HdColors.TextSecondary)
                                 Spacer(Modifier.height(10.dp))
                                 TileGrid(
                                     devices = home.devicesIn(r.id),
                                     columns = dimens.columns,
                                     onToggle = { home.toggle(it.id) },
-                                    onOpenDetail = { if (it.kind.hasLevel) onOpenLevel(it.id) else detailId = it.id },
+                                    onOpenDetail = { if (it.kind.hasDetail) onOpenLevel(it.id) else detailId = it.id },
                                 )
                                 Spacer(Modifier.height(24.dp))
                             }
@@ -112,7 +113,7 @@ fun HomeScreen(home: HomeState, modifier: Modifier = Modifier, onOpenLevel: (Str
                                 devices = home.devicesIn(room),
                                 columns = dimens.columns,
                                 onToggle = { home.toggle(it.id) },
-                                onOpenDetail = { if (it.kind.hasLevel) onOpenLevel(it.id) else detailId = it.id },
+                                onOpenDetail = { if (it.kind.hasDetail) onOpenLevel(it.id) else detailId = it.id },
                             )
                         }
                     }
@@ -136,10 +137,15 @@ fun HomeScreen(home: HomeState, modifier: Modifier = Modifier, onOpenLevel: (Str
     }
 }
 
+/** Raumtemperatur aus Sensor oder Thermostat, z. B. „21,4°“; null ohne Messwert. */
+private fun roomTemp(home: HomeState, roomId: String): String? =
+    de.heimdash.data.roomTemperature(roomId, home.climateSensors, home.devices) { home.remote == null || de.heimdash.data.EntityAccess.isAllowed(it) }
+        ?.let { de.heimdash.data.formatRoomTemp(it) }
+
 private fun summary(home: HomeState, roomId: String?): String {
     val devices = home.devicesIn(roomId)
     val lights = devices.count { it.kind == DeviceKind.Light && it.isOn }
-    val temp = devices.firstOrNull { it.kind == DeviceKind.Climate }?.reading
+    val temp = roomId?.let { roomTemp(home, it) } ?: devices.firstOrNull { it.kind == DeviceKind.Climate }?.reading
     return listOfNotNull(
         when (lights) {
             0 -> "Alle Lichter aus"

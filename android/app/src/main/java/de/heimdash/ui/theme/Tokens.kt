@@ -28,6 +28,7 @@ object HdColors {
     val Fan = Color(0xFF2FA8DE)
     val Plug = Color(0xFF2F7CF5)
     val Media = Color(0xFFA94FE0)
+    val Vacuum = Color(0xFF30C8B4)
     val Accent = Color(0xFFE5484D)
 }
 

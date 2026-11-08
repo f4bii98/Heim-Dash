@@ -92,6 +92,7 @@ enum class WidgetKind(val label: String) {
     Home("Zuhause"),
     Timer("Timer"),
     WorldClock("Weltuhr"),
+    Pickup("Abholung"),
 }
 
 /** Plätze im Widgets-Face (3×2). */

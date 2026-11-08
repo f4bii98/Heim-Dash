@@ -67,7 +67,7 @@ fun roomLightSummary(devices: List<Device>, roomId: String, allowed: (String) ->
 }
 
 /**
- * Automatisch: das erste Favoriten-Thermostat und je Raum mit Lichtern ein Hauptschalter.
+ * Automatisch: das erste Favoriten-Thermostat, je Raum mit Lichtern ein Hauptschalter und die Saugroboter.
  * Eigene Auswahl: genau die gewählten Einträge in ihrer Reihenfolge, auch wenn das keine sind; das erste
  * gewählte Thermostat bekommt die große Kachel. Was Home Assistant gerade nicht kennt oder nicht freigibt, fällt weg.
  * Ist das Thermostat ausgeblendet, gibt es keine große Kachel; gewählte Thermostate werden normale Kacheln.
@@ -84,7 +84,8 @@ fun faceLayout(
 ): FaceLayout {
     if (!custom) {
         val thermostat = devices.firstOrNull { it.kind == DeviceKind.Climate && it.favorite && allowed(it.id) }?.id
-        val items = automaticClimate(climate, allowed).map { FaceItem.Climate(it) } + lightRooms(rooms, devices, allowed).map { FaceItem.RoomLights(it.id) }
+        val vacuums = devices.filter { it.kind == DeviceKind.Vacuum && allowed(it.id) }.map { FaceItem.Single(it.id) }
+        val items = automaticClimate(climate, allowed).map { FaceItem.Climate(it) } + lightRooms(rooms, devices, allowed).map { FaceItem.RoomLights(it.id) } + vacuums
         return FaceLayout(thermostat.takeIf { showThermostat }, items)
     }
     val byId = devices.associateBy { it.id }

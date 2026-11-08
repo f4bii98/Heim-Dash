@@ -55,6 +55,7 @@ fun DeviceGlyph(kind: DeviceKind, isOn: Boolean, tint: Color, size: Dp, level: I
             DeviceKind.Lock -> LockGlyph(isOn, tint)
             DeviceKind.Tv -> TvGlyph(isOn, tint)
             DeviceKind.Climate -> ClimateGlyph(isOn, tint)
+            DeviceKind.Vacuum -> VacuumGlyph(isOn, tint)
         }
     }
 }
@@ -111,6 +112,22 @@ private fun FanGlyph(isOn: Boolean, tint: Color) {
     Icon(
         painterResource(R.drawable.ic_mode_fan), null, tint = tint,
         modifier = Modifier.fillMaxSize().graphicsLayer { rotationZ = angle.floatValue },
+    )
+}
+
+/** Saugroboter: fährt beim Reinigen eine kleine Acht (leichtes Pendeln und Kippen), steht sonst still. */
+@Composable
+private fun VacuumGlyph(isOn: Boolean, tint: Color) {
+    val phase = rememberLoop(isOn, 2400)
+    Icon(
+        painterResource(R.drawable.ic_robot_vacuum), null, tint = tint,
+        modifier = Modifier.fillMaxSize().graphicsLayer {
+            if (!isOn) return@graphicsLayer
+            val a = phase.value * 2 * PI.toFloat()
+            translationX = sin(a) * size.width * 0.06f
+            translationY = sin(2 * a) * size.height * 0.03f
+            rotationZ = cos(a) * 12f
+        },
     )
 }
 

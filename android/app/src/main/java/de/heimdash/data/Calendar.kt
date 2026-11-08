@@ -44,7 +44,8 @@ object DemoCalendar {
     val home = CalendarSource("Haushalt", Color(0xFF5AC8C8))
     val birthdays = CalendarSource("Geburtstage", Color(0xFFFFCC00))
     val holidays = CalendarSource("Feiertage", Color(0xFFBF5AF2))
-    val sources = listOf(family, work, sport, home, birthdays, holidays)
+    val waste = CalendarSource("Müllabfuhr", Color(0xFF8E8E93))
+    val sources = listOf(family, work, sport, home, birthdays, holidays, waste)
 
     private val cache = HashMap<LocalDate, List<CalEvent>>()
 
@@ -90,7 +91,8 @@ object DemoCalendar {
             }
             DayOfWeek.TUESDAY -> list += timed("Team-Meeting", date, work, 10, 0, 11, 0)
             DayOfWeek.WEDNESDAY -> {
-                list += timed("Müllabfuhr", date, home, 7, 0, 7, 15)
+                // Abwechselnd wie ein echter Abfuhrkalender: Restmüll, Gelber Sack, Papier, Bio.
+                list += CalEvent(listOf("Restmüll", "Gelber Sack", "Papier", "Biotonne")[week % 4], date, waste)
                 list += timed("Marketing-Sync", date, work, 15, 0, 15, 45)
             }
             DayOfWeek.THURSDAY -> list += timed("Laufen 5 km", date, sport, 18, 30, 19, 15)

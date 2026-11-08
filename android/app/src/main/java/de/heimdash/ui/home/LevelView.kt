@@ -182,6 +182,9 @@ private fun roomTarget(home: HomeState, roomId: String, allowed: (String) -> Boo
  */
 @Composable
 fun LevelHost(home: HomeState, target: String, onClose: () -> Unit, onOpenDevice: (String) -> Unit) {
+    // Saugroboter haben keinen Regler, sondern ihre eigene Steuerung.
+    val isVacuum by remember(home, target) { derivedStateOf { home.device(target)?.kind == DeviceKind.Vacuum } }
+    if (isVacuum) return VacuumHost(home, target, onClose)
     val allowed = remember(home) { { id: String -> home.remote == null || EntityAccess.isAllowed(id) } }
     val state by remember(home, target) {
         derivedStateOf {

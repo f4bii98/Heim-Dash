@@ -259,6 +259,24 @@ object Calendars {
         return events.sortedWith(compareBy({ !it.allDay }, { it.start }))
     }
 
+    /** Kalender, aus denen das Widget „Abholung“ wählen kann: auch ausgeblendete, aber keine persönlichen anderer Personen. */
+    val pickupCandidates: List<CalendarSource>
+        get() {
+            version
+            if (!live) return DemoCalendar.sources
+            return allCalendars.filter { owners[it.id].let { o -> o == null || o == viewer } }
+        }
+
+    /** Termine genau dieser Kalender ([CalendarSource.id]) an [date], unabhängig davon, ob sie ausgeblendet sind. */
+    fun eventsIn(ids: Set<String>, date: LocalDate): List<CalEvent> {
+        version
+        if (ids.isEmpty()) return emptyList()
+        if (!live) return DemoCalendar.eventsOn(date).filter { it.calendar.id in ids }
+        return device?.eventsOn(date).orEmpty().filter { it.calendar.id in ids } +
+            ha.eventsOn(date, haCalendars.filter { it.id in ids }) +
+            ics?.eventsOn(date, subscribedCalendars.filter { it.id in ids }).orEmpty()
+    }
+
     /** Für die KI zählen erkannte Identität und Freigaben, niemals nur das zuletzt angezeigte Profil. */
     fun assistantSources(profileId: String?): List<CalendarSource> {
         if (!live) return emptyList()
@@ -459,8 +477,9 @@ object Calendars {
     /** Termine aus Home Assistant über `calendar.get_events`, monatsweise im Hintergrund geladen. */
     private class HaCalendar(private val notifyChange: () -> Unit) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        private val months = HashMap<YearMonth, Map<LocalDate, List<CalEvent>>>()
-        private val loading = HashSet<YearMonth>()
+        // Je Monat und Kalenderauswahl: Kalender-App und Widget „Abholung“ lesen verschiedene Kalender.
+        private val months = HashMap<Pair<YearMonth, Set<String>>, Map<LocalDate, List<CalEvent>>>()
+        private val loading = HashSet<Pair<YearMonth, Set<String>>>()
         private var generation = 0
 
         fun clear() {
@@ -472,12 +491,13 @@ object Calendars {
         fun eventsOn(date: LocalDate, sources: List<CalendarSource>): List<CalEvent> {
             if (sources.isEmpty() || HomeAssistant.status != HaStatus.Connected) return emptyList()
             val month = YearMonth.from(date)
-            months[month]?.let { return it[date].orEmpty() }
-            if (loading.add(month)) load(month, sources)
+            val key = month to sources.mapTo(HashSet()) { it.id }
+            months[key]?.let { return it[date].orEmpty() }
+            if (loading.add(key)) load(month, key, sources)
             return emptyList()
         }
 
-        private fun load(month: YearMonth, sources: List<CalendarSource>) {
+        private fun load(month: YearMonth, key: Pair<YearMonth, Set<String>>, sources: List<CalendarSource>) {
             val started = generation
             scope.launch {
                 val zone = ZoneId.systemDefault()
@@ -490,7 +510,7 @@ object Calendars {
                 if (started != generation) return@launch
                 if (result == null) {
                     // Später erneut versuchen, statt den Monat leer zu merken.
-                    loading.remove(month)
+                    loading.remove(key)
                     delay(30_000)
                     if (started == generation) notifyChange()
                     return@launch
@@ -507,7 +527,7 @@ object Calendars {
                         addSpanning(byDay, month, title, source, begin, end, allDay)
                     }
                 }
-                months[month] = byDay
+                months[key] = byDay
                 notifyChange()
             }
         }

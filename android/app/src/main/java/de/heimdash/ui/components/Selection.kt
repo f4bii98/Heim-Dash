@@ -115,8 +115,11 @@ fun AccessType.icon(): Int = when (this) {
     AccessType.Camera -> R.drawable.ic_videocam
     AccessType.Media -> R.drawable.ic_speaker
     AccessType.Lock -> R.drawable.ic_lock
+    AccessType.Vacuum -> R.drawable.ic_robot_vacuum
     AccessType.Scene -> R.drawable.ic_wb_twilight
-    AccessType.Sensor -> R.drawable.ic_device_thermostat
+    AccessType.RoomClimate -> R.drawable.ic_device_thermostat
+    AccessType.Motion -> R.drawable.ic_motion_sensor_active
+    AccessType.Sensor -> R.drawable.ic_sensor_occupied
     AccessType.Info -> R.drawable.ic_partly_cloudy_day
     AccessType.Other -> R.drawable.ic_settings
 }

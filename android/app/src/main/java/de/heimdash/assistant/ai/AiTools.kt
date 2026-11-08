@@ -445,6 +445,7 @@ class AiToolbox(
             DeviceKind.Plug -> "Steckdose"
             DeviceKind.Tv -> "Fernseher"
             DeviceKind.Speaker -> "Lautsprecher"
+            DeviceKind.Vacuum -> "Saugroboter"
         }
     }
 }

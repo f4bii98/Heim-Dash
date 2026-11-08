@@ -1,0 +1,90 @@
+package de.heimdash.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class VacuumTest {
+    private val all = VacuumFeature.Start or VacuumFeature.Pause or VacuumFeature.ReturnHome or VacuumFeature.Locate
+
+    @Test
+    fun mapsHomeAssistantStates() {
+        assertEquals(VacuumActivity.Docked, VacuumActivity.of("docked"))
+        assertEquals(VacuumActivity.Returning, VacuumActivity.of("returning"))
+        assertEquals(VacuumActivity.Unavailable, VacuumActivity.of("unavailable"))
+        assertEquals(VacuumActivity.Unavailable, VacuumActivity.of("unknown"))
+    }
+
+    @Test
+    fun commandsFollowStateAndFeatures() {
+        val docked = VacuumInfo(VacuumActivity.Docked, features = all)
+        assertTrue(docked.canStart)
+        assertFalse(docked.canPause)
+        assertFalse(docked.canReturn)
+        assertEquals(VacuumCommand.Start, tapCommand(docked))
+
+        val cleaning = docked.copy(activity = VacuumActivity.Cleaning)
+        assertFalse(cleaning.canStart)
+        assertTrue(cleaning.canPause)
+        assertTrue(cleaning.canReturn)
+        assertEquals(VacuumCommand.Pause, tapCommand(cleaning))
+
+        val noFeatures = VacuumInfo(VacuumActivity.Docked)
+        assertNull(tapCommand(noFeatures))
+        assertNull(tapCommand(VacuumInfo(VacuumActivity.Unavailable, features = all)))
+    }
+
+    @Test
+    fun summaryShowsRoomBatteryOrError() {
+        assertEquals("An der Ladestation · 100 %", VacuumInfo(VacuumActivity.Docked, battery = 100).summary)
+        assertEquals("Reinigt · Küche", VacuumInfo(VacuumActivity.Cleaning, battery = 80, currentRoom = "Küche").summary)
+        assertEquals("Störung: Rad blockiert", VacuumInfo(VacuumActivity.Error, error = "Rad blockiert").summary)
+        assertEquals("Nicht erreichbar", VacuumInfo(VacuumActivity.Unavailable, battery = 50).summary)
+    }
+
+    @Test
+    fun segmentsFromSelectedMap() {
+        val rooms = mapOf(
+            "Erdgeschoss" to listOf("1" to "Küche", "2" to " Flur ", "3" to ""),
+            "Keller" to listOf("9" to "Werkstatt"),
+        )
+        assertEquals(listOf(VacuumRoom("1", "Küche"), VacuumRoom("2", "Flur")), vacuumSegments(rooms, "Erdgeschoss"))
+        assertEquals(listOf(VacuumRoom("9", "Werkstatt")), vacuumSegments(rooms, "Keller"))
+        assertEquals(3 - 1, vacuumSegments(rooms, "unbekannt").size)
+        assertEquals(emptyList<VacuumRoom>(), vacuumSegments(emptyMap(), null))
+    }
+
+    @Test
+    fun fanSpeedsInGerman() {
+        assertEquals("Leise", fanSpeedLabel("silent"))
+        assertEquals("Turbo", fanSpeedLabel("turbo"))
+        assertEquals("Max", fanSpeedLabel("max"))
+        assertEquals("Eco mode", fanSpeedLabel("eco_mode"))
+    }
+
+    @Test
+    fun automaticFaceShowsVacuums() {
+        val vacuum = Device("vacuum.robertus", "Robertus", "bad", DeviceKind.Vacuum, isOn = false, vacuum = VacuumInfo(VacuumActivity.Docked))
+        val auto = faceLayout(listOf(vacuum), emptyList(), emptyList(), custom = false, selection = emptyList(), allowed = { true })
+        assertEquals(listOf<FaceItem>(FaceItem.Single("vacuum.robertus")), auto.items)
+        val blocked = faceLayout(listOf(vacuum), emptyList(), emptyList(), custom = false, selection = emptyList(), allowed = { false })
+        assertEquals(emptyList<FaceItem>(), blocked.items)
+    }
+
+    @Test
+    fun demoVacuumCanBeControlled() = kotlinx.coroutines.runBlocking {
+        val home = HomeState()
+        val id = home.devices.first { it.kind == DeviceKind.Vacuum }.id
+        home.vacuumCommand(id, VacuumCommand.Start)
+        assertEquals(VacuumActivity.Cleaning, home.device(id)!!.vacuum!!.activity)
+        assertTrue(home.device(id)!!.isOn)
+        home.toggle(id)
+        assertEquals(VacuumActivity.Paused, home.device(id)!!.vacuum!!.activity)
+        home.vacuumCleanRooms(id, listOf("2"))
+        assertEquals("Küche", home.device(id)!!.vacuum!!.currentRoom)
+        home.vacuumCommand(id, VacuumCommand.Return)
+        assertFalse(home.device(id)!!.isOn)
+    }
+}

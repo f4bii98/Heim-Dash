@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
         de.heimdash.ui.components.WallpaperRenderer.builtIn = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.wallpaper_glass)
         de.heimdash.data.PhotoDrop.init(this)
         Calendars.init(this)
+        de.heimdash.data.PickupReminders.init(this)
         HomeAssistant.init(this)
         de.heimdash.data.RoomIcons.init(this)
         de.heimdash.data.WeatherService.init(this)

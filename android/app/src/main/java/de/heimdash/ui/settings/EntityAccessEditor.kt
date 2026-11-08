@@ -95,7 +95,7 @@ fun EntityAccessEditor(
     val groups by produceState(emptyList<AccessGroup>(), catalog, query, types, showAll) {
         value = withContext(Dispatchers.Default) { catalog.filter(query, types, showAll) }
     }
-    val presentTypes = remember(catalog, showAll) { AccessType.entries.filter { t -> (showAll || t.controllable) && catalog.entries.any { it.type == t } } }
+    val presentTypes = remember(catalog, showAll) { AccessType.entries.filter { t -> (showAll || t.listed) && catalog.entries.any { it.type == t } } }
     val counted = remember(catalog, showAll) { catalog.entries.filter { showAll || it.shownByDefault } }
     val allowedCount = remember(counted, rules) { counted.count { rules.allows(it.id, catalog.areaOf(it.id)) } }
 
@@ -126,7 +126,7 @@ fun EntityAccessEditor(
                 Column(Modifier.weight(1f)) {
                     Text("$allowedCount von ${counted.size} ausgewählt", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (!rules.configured) "Noch keine Auswahl – das Tablet sieht alles." else if (showAll) "Alle Typen, auch Sensoren und Verstecktes" else "Nur steuerbare Geräte",
+                        if (!rules.configured) "Noch keine Auswahl – das Tablet sieht alles." else if (showAll) "Alle Typen, auch Sensoren und Verstecktes" else "Geräte, Temperatur und Bewegungsmelder",
                         fontSize = 14.sp,
                         color = HdColors.TextSecondary,
                     )

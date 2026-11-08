@@ -18,6 +18,11 @@ enum class DeviceKind(@DrawableRes val icon: Int, val color: Color, val hasLevel
     Plug(R.drawable.ic_power, HdColors.Plug, hasLevel = false),
     Tv(R.drawable.ic_tv, HdColors.Media, hasLevel = false),
     Speaker(R.drawable.ic_speaker, HdColors.Media, hasLevel = false),
+    Vacuum(R.drawable.ic_robot_vacuum, HdColors.Vacuum, hasLevel = false),
+    ;
+
+    /** Langes Drücken öffnet eine eigene Ansicht: Regler oder, beim Saugroboter, seine Steuerung. */
+    val hasDetail get() = hasLevel || this == Vacuum
 }
 
 /**
@@ -42,6 +47,10 @@ data class Device(
     val color: LightColor? = null,
     val minKelvin: Int = 2000,
     val maxKelvin: Int = 6500,
+    /** Nur bei Thermostaten: gemessene Raumtemperatur in °C. */
+    val current: Float? = null,
+    /** Nur beim Saugroboter: Zustand, Akku und Räume. */
+    val vacuum: VacuumInfo? = null,
 )
 
 data class Scene(val id: String, val name: String, @DrawableRes val icon: Int, val aliases: List<String> = emptyList())
@@ -55,6 +64,7 @@ fun Device.statusText(): String = when (kind) {
     }
     DeviceKind.Climate -> if (isOn) "Heizen auf ${formatTemp(target)}" else "Aus · ${reading ?: ""}"
     DeviceKind.Lock -> if (isOn) "Verriegelt" else "Entriegelt"
+    DeviceKind.Vacuum -> vacuum?.summary ?: if (isOn) "Reinigt" else "Bereit"
     else -> if (isOn) "Ein" else "Aus"
 }
 
@@ -94,7 +104,31 @@ interface HomeRemote {
     suspend fun controlCovers(ids: List<String>, action: String, position: Int?) {
         throw UnsupportedOperationException("Rollladensteuerung nicht verfügbar")
     }
+
+    /** Saugroboter: Befehl senden und auf die Antwort warten; wirft bei Ablehnung. */
+    suspend fun vacuumCommand(id: String, command: VacuumCommand) {
+        throw UnsupportedOperationException("Saugroboter nicht verfügbar")
+    }
+
+    /** Saugroboter: nur diese Räume ([VacuumRoom.id]) reinigen; wirft bei Ablehnung. */
+    suspend fun vacuumCleanRooms(id: String, rooms: List<String>) {
+        throw UnsupportedOperationException("Raumreinigung nicht verfügbar")
+    }
+
+    /** Saugroboter: Saugstufe setzen; wirft bei Ablehnung. */
+    suspend fun vacuumFanSpeed(id: String, speed: String) {
+        throw UnsupportedOperationException("Saugstufe nicht verfügbar")
+    }
 }
+
+/** Saugroboter der Demo: an der Ladestation, mit eigenen Räumen. */
+private val DemoVacuum = VacuumInfo(
+    VacuumActivity.Docked, battery = 100, features = VacuumFeature.Start or VacuumFeature.Pause or VacuumFeature.ReturnHome or
+        VacuumFeature.FanSpeed or VacuumFeature.Locate,
+    fanSpeed = "standard", fanSpeeds = listOf("silent", "standard", "strong", "turbo"),
+    roomMode = VacuumRoomMode.Segments,
+    rooms = listOf(VacuumRoom("1", "Wohnzimmer"), VacuumRoom("2", "Küche"), VacuumRoom("3", "Schlafzimmer"), VacuumRoom("4", "Flur")),
+)
 
 /** Geräte, deren An/Aus nach einem Befehl gehalten wird, bis Home Assistant es bestätigt. */
 private val Switchable = setOf(DeviceKind.Light, DeviceKind.Plug, DeviceKind.Fan)
@@ -120,7 +154,7 @@ class HomeState {
     val devices = mutableStateListOf(
         Device("l1", "Deckenlicht", "living", DeviceKind.Light, isOn = true, level = 80, favorite = true),
         Device("l2", "Stehlampe", "living", DeviceKind.Light, isOn = false, level = 40),
-        Device("c1", "Heizung", "living", DeviceKind.Climate, isOn = true, reading = "20,4°", target = 21.5f, favorite = true),
+        Device("c1", "Heizung", "living", DeviceKind.Climate, isOn = true, reading = "20,4°", target = 21.5f, favorite = true, current = 20.4f),
         Device("b1", "Rollladen", "living", DeviceKind.Blinds, isOn = true, level = 100, favorite = true),
         Device("t1", "Fernseher", "living", DeviceKind.Tv, isOn = false),
         Device("s1", "Lautsprecher", "living", DeviceKind.Speaker, isOn = true, favorite = true),
@@ -129,12 +163,13 @@ class HomeState {
         Device("p1", "Kaffeemaschine", "kitchen", DeviceKind.Plug, isOn = false, favorite = true),
         Device("f1", "Dunstabzug", "kitchen", DeviceKind.Fan, isOn = false, favorite = true),
         Device("l5", "Nachttisch", "bedroom", DeviceKind.Light, isOn = false, level = 30, favorite = true),
-        Device("c2", "Heizung", "bedroom", DeviceKind.Climate, isOn = false, reading = "19,0°", target = 19f),
+        Device("c2", "Heizung", "bedroom", DeviceKind.Climate, isOn = false, reading = "19,0°", target = 19f, current = 19f),
         Device("b2", "Rollladen", "bedroom", DeviceKind.Blinds, isOn = false, level = 0),
         Device("l6", "Schreibtisch", "office", DeviceKind.Light, isOn = false, level = 100),
         Device("p2", "Monitor", "office", DeviceKind.Plug, isOn = false),
         Device("k1", "Haustür", "hall", DeviceKind.Lock, isOn = true, favorite = true),
         Device("l7", "Flurlicht", "hall", DeviceKind.Light, isOn = false, level = 60, favorite = true),
+        Device("v1", "Saugroboter", "hall", DeviceKind.Vacuum, isOn = false, vacuum = DemoVacuum),
         Device("l8", "Außenlicht", "outside", DeviceKind.Light, isOn = false, level = 100),
         Device("l9", "Gartenlicht", "outside", DeviceKind.Light, isOn = false, level = 70),
     )
@@ -217,6 +252,13 @@ class HomeState {
 
     fun toggle(id: String) {
         val before = device(id) ?: return
+        if (before.kind == DeviceKind.Vacuum) {
+            // Antippen pausiert oder startet; den neuen Zustand meldet Home Assistant selbst zurück.
+            val command = before.vacuum?.let(::tapCommand) ?: return
+            remote?.let { return it.toggle(before) }
+            updateVacuum(id) { it.copy(activity = if (command == VacuumCommand.Pause) VacuumActivity.Paused else VacuumActivity.Cleaning) }
+            return
+        }
         update(id) {
             val turningOn = !it.isOn
             it.copy(isOn = turningOn, level = if (turningOn && it.level == 0) 100 else it.level)
@@ -304,6 +346,41 @@ class HomeState {
         remote?.controlCovers(ids, action, position)
         val level = when (action) { "open" -> 100; "close" -> 0; "position" -> position; else -> null }
         if (level != null) ids.forEach { id -> update(id) { it.copy(level = level, isOn = level > 0) } }
+    }
+
+    /**
+     * Saugroboter steuern. Mit Home Assistant kommt der echte Zustand danach von dort; in der Demo
+     * ändert sich die Anzeige sofort. Wirft, wenn Home Assistant ablehnt.
+     */
+    suspend fun vacuumCommand(id: String, command: VacuumCommand) {
+        require(device(id)?.kind == DeviceKind.Vacuum)
+        remote?.let { return it.vacuumCommand(id, command) }
+        val next = when (command) {
+            VacuumCommand.Start -> VacuumActivity.Cleaning
+            VacuumCommand.Pause -> VacuumActivity.Paused
+            VacuumCommand.Return -> VacuumActivity.Docked
+            VacuumCommand.Locate -> return
+        }
+        updateVacuum(id) { it.copy(activity = next, currentRoom = null) }
+    }
+
+    suspend fun vacuumCleanRooms(id: String, rooms: List<String>) {
+        val info = device(id)?.vacuum ?: return
+        require(rooms.isNotEmpty() && rooms.all { r -> info.rooms.any { it.id == r } })
+        remote?.let { return it.vacuumCleanRooms(id, rooms) }
+        updateVacuum(id) { v -> v.copy(activity = VacuumActivity.Cleaning, currentRoom = v.rooms.firstOrNull { it.id == rooms.first() }?.name) }
+    }
+
+    suspend fun vacuumFanSpeed(id: String, speed: String) {
+        val info = device(id)?.vacuum ?: return
+        require(speed in info.fanSpeeds)
+        remote?.let { return it.vacuumFanSpeed(id, speed) }
+        updateVacuum(id) { it.copy(fanSpeed = speed) }
+    }
+
+    private fun updateVacuum(id: String, transform: (VacuumInfo) -> VacuumInfo) = update(id) { d ->
+        val v = transform(d.vacuum ?: return@update d)
+        d.copy(vacuum = v, isOn = v.busy)
     }
 
     /** Wie [activate], wartet bei Home Assistant aber auf die Bestätigung. */

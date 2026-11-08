@@ -148,8 +148,12 @@ private fun JSONObject.ids(key: String): List<String> = when (val v = opt(key)) 
 
 // region Katalog für die Auswahl
 
-/** Typen für die Filter-Chips, nach Domain und device_class. */
-enum class AccessType(val label: String, val controllable: Boolean = true) {
+/**
+ * Typen für die Filter-Chips, nach Domain und device_class. [listed]: ohne „Alle anzeigen“ sichtbar; das sind die
+ * steuerbaren Geräte und dazu Raumtemperatur und Bewegungsmelder, die auf Kacheln und Faces erscheinen.
+ * [keywords] findet die Suche zusätzlich zum Namen, etwa „Klima“ bei Temperatursensoren.
+ */
+enum class AccessType(val label: String, val controllable: Boolean = true, val listed: Boolean = controllable, val keywords: String = "") {
     Light("Lichter"),
     Switch("Schalter"),
     Outlet("Steckdosen"),
@@ -158,7 +162,10 @@ enum class AccessType(val label: String, val controllable: Boolean = true) {
     Camera("Kameras"),
     Media("Medienplayer"),
     Lock("Schlösser"),
+    Vacuum("Saugroboter"),
     Scene("Szenen"),
+    RoomClimate("Temperatur", controllable = false, listed = true, keywords = "klima temperatur luftfeuchtigkeit raumklima"),
+    Motion("Bewegungsmelder", controllable = false, listed = true, keywords = "bewegung präsenz anwesenheit motion"),
     Sensor("Sensoren", controllable = false),
     Info("Wetter & Kalender", controllable = false),
     Other("Sonstiges", controllable = false);
@@ -173,11 +180,15 @@ enum class AccessType(val label: String, val controllable: Boolean = true) {
             "camera" -> Camera
             "media_player" -> Media
             "lock" -> Lock
+            "vacuum" -> Vacuum
             "scene", "script" -> Scene
-            "sensor", "binary_sensor" -> Sensor
+            "sensor" -> if (deviceClass == "temperature" || deviceClass == "humidity") RoomClimate else Sensor
+            "binary_sensor" -> if (deviceClass in MotionClasses) Motion else Sensor
             "weather", "calendar" -> Info
             else -> Other
         }
+
+        private val MotionClasses = setOf("motion", "occupancy", "presence")
     }
 }
 
@@ -211,8 +222,9 @@ data class AccessEntry(
     val domain get() = id.substringBefore('.')
 
     /** Ohne „Alle anzeigen“ nur Steuerbares, nichts Verstecktes oder Diagnostisches. */
-    val shownByDefault get() = !secondary && type.controllable
-    internal val searchKey = "${name.lowercase(Locale.GERMAN)} ${id.lowercase(Locale.ROOT)} ${deviceName.orEmpty().lowercase(Locale.GERMAN)}"
+    val shownByDefault get() = !secondary && type.listed
+    internal val searchKey = "${name.lowercase(Locale.GERMAN)} ${id.lowercase(Locale.ROOT)} ${deviceName.orEmpty().lowercase(Locale.GERMAN)} " +
+        "${type.label.lowercase(Locale.GERMAN)} ${type.keywords}"
 }
 
 data class AccessRoom(val id: String, val name: String, val floor: String? = null)
@@ -290,13 +302,13 @@ class AccessCatalog(
     }
 
     /**
-     * Der Vorschlag „Empfohlen“: steuerbare Geräte in Räumen, dazu Szenen, Wetter, Kalender und To-do-Listen auch ohne Raum.
+     * Der Vorschlag „Empfohlen“: steuerbare Geräte und Temperatursensoren in Räumen, dazu Szenen, Wetter, Kalender und To-do-Listen auch ohne Raum.
      * Nichts Verstecktes, Deaktiviertes oder Diagnostisches.
      */
     fun recommended(): AccessRules = AccessRules(
         entities = entries.filterTo(HashSet()) { e ->
             !e.secondary && (
-                (e.roomId != NoRoom && e.domain in ControllableDomains) || e.domain in RoomlessDomains
+                (e.roomId != NoRoom && (e.domain in ControllableDomains || e.type == AccessType.RoomClimate)) || e.domain in RoomlessDomains
             )
         }.mapTo(HashSet()) { it.id },
         configured = true,

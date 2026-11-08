@@ -65,3 +65,20 @@ fun climateSensors(readings: List<SensorReading>, roomOrder: List<String>): List
         }
         .sortedWith(compareBy({ order[it.roomId] ?: Int.MAX_VALUE }, { it.name }))
 }
+
+/** Plausible Raumluft: Kühlschrank, Gefriertruhe, Backofen und Druckerdüse fallen heraus. */
+private val IndoorRange = 10f..35f
+
+/**
+ * Temperatur eines Raums für die Raum-Kachel, oder null. Zuerst ein echter Raumklimasensor ([ClimateSensor.paired]),
+ * dann die gemessene Temperatur eines Thermostats im Raum ([Device.current]), zuletzt ein anderer Temperatursensor
+ * mit Raum. Nur freigegebene Entitäten und nur Werte im Bereich der Raumluft.
+ */
+fun roomTemperature(roomId: String, sensors: List<ClimateSensor>, devices: List<Device>, allowed: (String) -> Boolean): Float? {
+    if (roomId == HomeAssistant.NO_ROOM) return null
+    val inRoom = sensors.filter { it.roomId == roomId && allowed(it.id) && it.temperature != null && it.temperature in IndoorRange }
+    inRoom.firstOrNull { it.paired }?.let { return it.temperature }
+    devices.firstOrNull { it.roomId == roomId && it.kind == DeviceKind.Climate && allowed(it.id) && it.current != null && it.current in IndoorRange }
+        ?.let { return it.current }
+    return inRoom.firstOrNull()?.temperature
+}

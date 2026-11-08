@@ -109,6 +109,7 @@ import de.heimdash.data.formatHumidity
 import de.heimdash.data.formatRoomTemp
 import de.heimdash.data.faceLayout
 import de.heimdash.data.roomLightSummary
+import de.heimdash.data.roomTemperature
 import de.heimdash.data.roomEntry
 import de.heimdash.ui.cameras.Camera
 import de.heimdash.ui.cameras.CameraFeed
@@ -505,12 +506,12 @@ private fun FaceItemTile(
             if (wide) WideTile(
                 title = d.name, subtitle = "${home.roomName(d.roomId)} · ${d.statusText()}", on = d.isOn,
                 level = if (d.kind.hasLevel && d.isOn) d.level else null, accent = d.color?.let(::lightTint) ?: d.kind.color,
-                onClick = { home.toggle(d.id) }, onLongClick = { if (d.kind.hasLevel) onOpenLevel(d.id) }, modifier = modifier,
+                onClick = { home.toggle(d.id) }, onLongClick = { if (d.kind.hasDetail) onOpenLevel(d.id) }, modifier = modifier,
             ) { tint, size -> DeviceGlyph(d.kind, d.isOn, tint, size, d.level) }
             else DeviceTile(
                 device = d,
                 onToggle = { home.toggle(d.id) },
-                onOpenDetail = { if (d.kind.hasLevel) onOpenLevel(d.id) },
+                onOpenDetail = { if (d.kind.hasDetail) onOpenLevel(d.id) },
                 subtitle = home.roomName(d.roomId),
                 modifier = modifier,
             )
@@ -534,12 +535,14 @@ private fun FaceItemTile(
             // Bad, Küche, Flur …: eigenes Symbol je Raum, gewählt im Face-Editor, sonst aus Home Assistant oder dem Namen.
             val roomIcon by remember(home, item.roomId) { derivedStateOf { RoomIcons.of(home.rooms.firstOrNull { it.id == item.roomId }).icon } }
             val lights by remember(home, item.roomId) { derivedStateOf { roomLights(home.devices, item.roomId, allowed).filter { it.isOn } } }
+            // Klein die Raumtemperatur, wenn es im Raum einen Temperatursensor oder ein Thermostat gibt.
+            val temperature by remember(home, item.roomId) { derivedStateOf { roomTemperature(item.roomId, home.climateSensors, home.devices, allowed) } }
             if (wide) WideTile(
                 title = home.roomName(item.roomId), subtitle = summary.label, on = summary.anyOn,
                 level = lights.takeIf { it.isNotEmpty() }?.let { l -> l.sumOf { it.level } / l.size }, accent = DeviceKind.Light.color,
-                onClick = toggle, onLongClick = open, modifier = modifier,
+                onClick = toggle, onLongClick = open, modifier = modifier, trailing = temperature?.let(::formatRoomTemp),
             ) { tint, size -> RoomGlyph(roomIcon, tint, size, if (summary.anyOn) HdColors.TileOn else HdColors.GlassFill) }
-            else RoomLightsTile(home.roomName(item.roomId), roomIcon, summary, toggle, open, modifier)
+            else RoomLightsTile(home.roomName(item.roomId), roomIcon, summary, temperature, toggle, open, modifier)
         }
         is FaceItem.Climate -> RoomClimateTile(item.id, home, wide, modifier)
         is FaceItem.SceneItem -> {
@@ -559,7 +562,7 @@ private fun FaceItemTile(
  * sonst alle an; langes Drücken öffnet den Regler für den ganzen Raum mit Helligkeit, Farbe und den einzelnen Lichtern.
  */
 @Composable
-private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier) {
+private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, temperature: Float?, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier) {
     val on = summary.anyOn
     val fill by animateColorAsState(if (on) HdColors.TileOn else HdColors.GlassFill, tween(220), label = "fill")
     val title by animateColorAsState(if (on) HdColors.TextOnLight else HdColors.TextPrimary, tween(220), label = "title")
@@ -579,6 +582,21 @@ private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, o
             Text(name, color = title, fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Text(summary.label, color = sub, fontSize = (15 * unit).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
+        if (temperature != null) {
+            RoomTempLabel(formatRoomTemp(temperature), sub, unit, Modifier.align(Alignment.TopEnd).padding(top = (14 * unit).dp, end = (16 * unit).dp))
+        }
+    }
+}
+
+/** Raumtemperatur klein in der Ecke der Raum-Kachel, mit Thermometer; Ziffern gleich breit, damit nichts springt. */
+@Composable
+private fun RoomTempLabel(text: String, color: Color, unit: Float, modifier: Modifier) {
+    Row(modifier.semantics { contentDescription = "Raumtemperatur $text" }, verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_device_thermostat), contentDescription = null, tint = color, modifier = Modifier.size((15 * unit).dp))
+        Text(
+            text, color = color, fontSize = (15 * unit).sp, lineHeight = (18 * unit).sp, fontWeight = FontWeight.Medium, maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
+        )
     }
 }
 
@@ -609,6 +627,7 @@ private fun WideTile(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier,
+    trailing: String? = null,
     glyph: @Composable (Color, Dp) -> Unit,
 ) {
     val fill by animateColorAsState(if (on) HdColors.TileOn else HdColors.GlassFill, tween(220), label = "fill")
@@ -627,6 +646,10 @@ private fun WideTile(
             Column(Modifier.weight(1f)) {
                 Text(title, color = titleColor, fontSize = (22 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, color = sub, fontSize = (17 * unit).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (trailing != null) {
+                Spacer(Modifier.width((12 * unit).dp))
+                RoomTempLabel(trailing, sub, unit * 1.1f, Modifier)
             }
         }
         if (level != null) {
