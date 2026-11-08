@@ -864,7 +864,17 @@ object HomeAssistant : HomeRemote {
                 rooms = registry.rooms + Room(NO_ROOM, "Weitere Geräte"),
                 devices = devices.map { it.copy(favorite = it.id in favorites) },
                 scenes = scenes,
+                climate = climate(states),
             )
+        }
+
+        /** Temperatur- und Feuchtigkeitssensoren, deren Änderung die Raumklima-Kacheln betrifft. */
+        private var climateIds: Set<String> = emptySet()
+
+        private fun climate(states: List<JSONObject>): List<ClimateSensor> {
+            val readings = states.mapNotNull { registry.sensorReading(it) }
+            climateIds = readings.mapTo(HashSet()) { it.id }
+            return climateSensors(readings, registry.rooms.map { it.id })
         }
 
         private fun publishCameras() {
@@ -894,6 +904,8 @@ object HomeAssistant : HomeRemote {
             if (id.startsWith("calendar.") && known) Calendars.onHomeAssistantChanged()
             if (!known) return publish()
             val target = home ?: return
+            // Sensoren melden oft; neu gerechnet wird nur bei Temperatur und Luftfeuchtigkeit, nur die Klima-Kacheln.
+            if (id in climateIds) return target.updateClimate(climate(allowedStates()))
             val previous = target.device(id) ?: return
             registry.device(newState)?.let { target.updateDevice(it.copy(favorite = previous.favorite)) }
         }
@@ -928,6 +940,22 @@ object HomeAssistant : HomeRemote {
         fun visible(entityId: String): Boolean {
             val e = entries[entityId] ?: return true
             return e.isNull("hidden_by") && e.isNull("disabled_by") && e.isNull("entity_category")
+        }
+
+        /**
+         * Ein Temperatur- oder Feuchtigkeitssensor (`sensor.*` mit `device_class`), sichtbar und mit Raum; sonst null.
+         * Werte in °F werden in °C umgerechnet.
+         */
+        fun sensorReading(state: JSONObject): SensorReading? {
+            val id = state.getString("entity_id")
+            if (!id.startsWith("sensor.")) return null
+            val attrs = state.optJSONObject("attributes") ?: return null
+            val deviceClass = attrs.optString("device_class").takeIf { it == "temperature" || it == "humidity" } ?: return null
+            if (!visible(id)) return null
+            val room = areaOf(id)?.takeIf { it in areaNames } ?: return null
+            var value = state.optString("state").toFloatOrNull()
+            if (value != null && deviceClass == "temperature" && attrs.optString("unit_of_measurement") == "°F") value = (value - 32f) * 5f / 9f
+            return SensorReading(id, friendlyName(state), deviceClass, value, entries[id]?.optStringOrNull("device_id"), room)
         }
 
         fun areaOf(entityId: String): String? {

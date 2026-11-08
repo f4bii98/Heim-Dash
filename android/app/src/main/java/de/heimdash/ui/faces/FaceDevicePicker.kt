@@ -58,6 +58,9 @@ import de.heimdash.data.FaceTile
 import de.heimdash.data.HomeState
 import de.heimdash.data.Room
 import de.heimdash.data.RoomEntryPrefix
+import de.heimdash.data.ClimateSensor
+import de.heimdash.data.formatHumidity
+import de.heimdash.data.formatRoomTemp
 import de.heimdash.data.Scene
 import de.heimdash.data.automaticSelection
 import de.heimdash.data.lightRooms
@@ -117,6 +120,7 @@ internal fun pickerGroups(
     filter: PickFilter,
     query: String,
     allowed: (String) -> Boolean = EntityAccess::isAllowed,
+    climate: List<ClimateSensor> = emptyList(),
 ): List<PickGroup> {
     val q = query.trim().lowercase(Locale.GERMAN)
     fun matches(vararg texts: String) = q.isEmpty() || texts.any { it.lowercase(Locale.GERMAN).contains(q) }
@@ -129,6 +133,9 @@ internal fun pickerGroups(
                 val count = roomLights(devices, room.id, allowed).size
                 add(roomPick(room.id, room.name, count, RoomIcons.of(room).icon))
             }
+            if (filter == PickFilter.All || filter == PickFilter.Climate) climate
+                .filter { it.roomId == room.id && allowed(it.id) && matches(it.name, room.name, "Temperatur", "Klima") }
+                .forEach { add(climatePick(it)) }
             if (filter != PickFilter.Rooms && filter != PickFilter.Scenes) inRoom
                 .filter { filter == PickFilter.All || it.kind in filter.kinds }
                 .filter { matches(it.name, room.name, it.kind.label) }
@@ -162,6 +169,13 @@ internal fun roomPick(roomId: String, name: String, lights: Int, icon: Int = R.d
     roomEntry(roomId), "Raum: $name", if (lights == 1) "1 Licht" else "Alle $lights Lichter", DeviceKind.Light, icon,
 )
 
+/** Raumklima-Kachel: Sensorname und aktueller Messwert. */
+internal fun climatePick(sensor: ClimateSensor) = PickEntry(
+    sensor.id, sensor.name,
+    "Temperatur · " + formatRoomTemp(sensor.temperature) + (sensor.humidity?.let { " · " + formatHumidity(it) } ?: ""),
+    DeviceKind.Climate, R.drawable.ic_device_thermostat,
+)
+
 /** Name und Untertitel eines gewählten Eintrags für die Liste „Auf dem Face“. */
 private fun HomeState.describe(entry: String): PickEntry {
     if (entry.startsWith(RoomEntryPrefix)) {
@@ -171,6 +185,7 @@ private fun HomeState.describe(entry: String): PickEntry {
         return roomPick(roomId, room.name, roomLights(devices, roomId).size, RoomIcons.of(room).icon)
     }
     device(entry)?.let { return PickEntry(entry, it.name, "${roomName(it.roomId)} · ${it.kind.label}", it.kind) }
+    climate(entry)?.let { return climatePick(it).copy(title = "Klima: " + roomName(it.roomId)) }
     scenes.firstOrNull { it.id == entry }?.let { return PickEntry(entry, it.name, "Szene", null, it.icon) }
     return PickEntry(entry, entry, "Gerade nicht verfügbar", null)
 }
@@ -191,11 +206,11 @@ fun FaceDevicePicker(
     var filter by remember { mutableStateOf(PickFilter.All) }
     var query by remember { mutableStateOf("") }
     val groups by remember(home, allowed) {
-        derivedStateOf { pickerGroups(home.devices, home.rooms, home.scenes, filter, query, allowed) }
+        derivedStateOf { pickerGroups(home.devices, home.rooms, home.scenes, filter, query, allowed, home.climateSensors) }
     }
     // Nur Chips mit Inhalt; „Alle“ immer.
     val filters by remember(home, allowed) {
-        derivedStateOf { PickFilter.entries.filter { it == PickFilter.All || pickerGroups(home.devices, home.rooms, home.scenes, it, "", allowed).isNotEmpty() } }
+        derivedStateOf { PickFilter.entries.filter { it == PickFilter.All || pickerGroups(home.devices, home.rooms, home.scenes, it, "", allowed, home.climateSensors).isNotEmpty() } }
     }
     val custom = config.customDevices
     val selection = config.devices
@@ -230,7 +245,7 @@ fun FaceDevicePicker(
             item(key = "chosen-empty", contentType = "hint") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Hint("Noch nichts gewählt – das Face zeigt nur die festen Kacheln.")
-                    Chip("Wie Automatisch übernehmen", false) { onChange(config.copy(devices = automaticSelection(home.devices, home.rooms, allowed))) }
+                    Chip("Wie Automatisch übernehmen", false) { onChange(config.copy(devices = automaticSelection(home.devices, home.rooms, allowed, home.climateSensors))) }
                 }
             }
         }

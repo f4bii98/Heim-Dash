@@ -19,6 +19,11 @@ sealed interface FaceItem {
         override val key get() = roomEntry(roomId)
     }
 
+    /** Raumklima: Temperatur (und Luftfeuchtigkeit) eines Sensors aus [HomeState.climateSensors]. */
+    data class Climate(val id: String) : FaceItem {
+        override val key get() = id
+    }
+
     /** Eine Szene aus [HomeState.scenes]; Antippen aktiviert sie. */
     data class SceneItem(val id: String) : FaceItem {
         override val key get() = id
@@ -75,19 +80,23 @@ fun faceLayout(
     selection: List<String>,
     showThermostat: Boolean = true,
     allowed: (String) -> Boolean = EntityAccess::isAllowed,
+    climate: List<ClimateSensor> = emptyList(),
 ): FaceLayout {
     if (!custom) {
         val thermostat = devices.firstOrNull { it.kind == DeviceKind.Climate && it.favorite && allowed(it.id) }?.id
-        return FaceLayout(thermostat.takeIf { showThermostat }, lightRooms(rooms, devices, allowed).map { FaceItem.RoomLights(it.id) })
+        val items = automaticClimate(climate, allowed).map { FaceItem.Climate(it) } + lightRooms(rooms, devices, allowed).map { FaceItem.RoomLights(it.id) }
+        return FaceLayout(thermostat.takeIf { showThermostat }, items)
     }
     val byId = devices.associateBy { it.id }
     val sceneIds = scenes.mapTo(HashSet()) { it.id }
+    val sensorIds = climate.mapTo(HashSet()) { it.id }
     val lit = lightRooms(rooms, devices, allowed).mapTo(HashSet()) { it.id }
     val items = selection.distinct().mapNotNull { entry ->
         when {
             entry.startsWith(RoomEntryPrefix) -> entry.removePrefix(RoomEntryPrefix).takeIf { it in lit }?.let { FaceItem.RoomLights(it) }
             !allowed(entry) -> null
             entry in sceneIds -> FaceItem.SceneItem(entry)
+            entry in sensorIds -> FaceItem.Climate(entry)
             entry in byId -> FaceItem.Single(entry)
             else -> null
         }
@@ -97,8 +106,13 @@ fun faceLayout(
 }
 
 /** Was „Automatisch“ zeigt, als Startpunkt für die eigene Auswahl. */
-fun automaticSelection(devices: List<Device>, rooms: List<Room>, allowed: (String) -> Boolean = EntityAccess::isAllowed): List<String> {
-    val auto = faceLayout(devices, rooms, emptyList(), custom = false, selection = emptyList(), allowed = allowed)
+fun automaticSelection(
+    devices: List<Device>,
+    rooms: List<Room>,
+    allowed: (String) -> Boolean = EntityAccess::isAllowed,
+    climate: List<ClimateSensor> = emptyList(),
+): List<String> {
+    val auto = faceLayout(devices, rooms, emptyList(), custom = false, selection = emptyList(), allowed = allowed, climate = climate)
     return listOfNotNull(auto.thermostat) + auto.items.map { it.key }
 }
 
