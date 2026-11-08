@@ -1,3 +1,4 @@
+// Modified by HeimDash (2026-11-08): pooled, see NOTICE-HeimDash.md.
 package io.github.itshedimisawi.vitro.internal.render
 
 import android.graphics.RenderEffect
@@ -48,6 +49,22 @@ internal class ShaderRenderer : GlassRenderer {
 
     private var wanted = IntSize.Zero
     private var held = IntSize.Zero
+
+    // HeimDash: glass that comes and goes (the home screen is only composed while it shows) built
+    // new shaders every time, and compiling them cost a frame of several hundred milliseconds on a
+    // slow tablet. Released renderers are kept and handed out again.
+    override fun release() {
+        wanted = IntSize.Zero
+        held = IntSize.Zero
+        if (pool.size < PoolSize) pool.addLast(this)
+    }
+
+    companion object {
+        private const val PoolSize = 16
+        private val pool = ArrayDeque<ShaderRenderer>()
+
+        fun obtain(): ShaderRenderer = pool.removeLastOrNull() ?: ShaderRenderer()
+    }
 
     override fun DrawScope.render(scene: GlassScene) {
         if (scene.visible?.isEmpty == true) return

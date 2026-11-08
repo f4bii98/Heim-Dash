@@ -102,6 +102,11 @@ Der Hauptbildschirm und die hochziehbare Scheibe des App-Rasters sind Liquid Gla
   - **Glas wandert mit:** Jedes Face und der Startbildschirm haben einen eigenen unsichtbaren Backdrop, der mit ihnen verschoben wird, und Vitro misst die Lage gegen den Backdrop statt gegen den Bildschirm. Beim Wischen und Hochziehen rechnet das Glas deshalb nicht neu; die fertige Ebene wird nur verschoben.
   - **Material nur bei Änderung neu:** Vitro nahm das Material bei jedem Zeichnen neu auf (etwa jede Sekunde wegen des Zeigers der Uhr). Jetzt nur, wenn sich Lage, Größe, Form oder Glas ändern.
   - **Kein Schatten unter den Kacheln:** Vitros Schatten ist ein Shader, der in jedem Frame läuft, und kostete allein rund 25 ms GPU pro Frame. Beim dunklen Glas ist er ohnehin kaum sichtbar. Ein Ersatz durch `softShadow` wirkte zu schwer.
+  - **Squircles schneiden in eigener Ebene zu:** Ein Squircle ist ein Pfad, ihn als Maske für jedes Icon in jedem Frame anzuwenden kostete beim Scrollen spürbar GPU. Icons und Widgets im Raster nutzen `squircleClip`, das einmal zuschneidet und dann nur das Bild verschiebt.
+  - **Shader nicht neu übersetzen:** Der Startbildschirm entsteht bei jedem Hochziehen neu, und damit auch Vitros Shader. Vitro hebt sie jetzt auf und nutzt sie wieder.
+  - **Scheibe mit vorab weichem Hintergrund:** Bei der großen, stark unscharfen Scheibe sieht das gleich aus wie live weichgezeichnet und spart einen bildschirmgroßen Blur.
+
+  Der Startbildschirm war schon ohne Liquid Glass das Langsamste auf dem Tablet (gemessen mit langsamem Fingerzug: Hochziehen 34 / 69 ms, Scrollen 42 / 53 ms auf main). Mit Liquid Glass: Hochziehen 34 / 150 ms, Scrollen 48 / 61 ms. Die Ausreißer beim Hochziehen kommen vom ersten Rechnen der Glasscheibe bei jedem Öffnen.
 
   Bei jeder Änderung am Glas erneut messen. Wichtig ist, dass es im Stillstand gut aussieht; während Animationen darf das Glas ungenauer sein (es wandert mit statt neu zu rechnen). Leistung geht vor.
 

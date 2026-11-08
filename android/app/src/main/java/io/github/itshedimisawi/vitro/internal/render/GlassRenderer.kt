@@ -1,3 +1,4 @@
+// Modified by HeimDash (2026-11-08): shader renderers are pooled, see NOTICE-HeimDash.md.
 package io.github.itshedimisawi.vitro.internal.render
 
 import android.os.Build
@@ -24,7 +25,7 @@ internal interface GlassRenderer {
 
 /** The best renderer this device supports: the shader on Android 13, blurred approximations below. */
 internal fun createGlassRenderer(context: GraphicsContext, scope: CoroutineScope): GlassRenderer = when {
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> ShaderRenderer()
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> ShaderRenderer.obtain()
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> BlurRenderer()
     else -> SnapshotRenderer(context, scope)
 }

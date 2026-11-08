@@ -1,5 +1,8 @@
 package de.heimdash.ui.components
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
@@ -227,3 +230,12 @@ fun displayCornerRadius(): Dp {
 }
 
 private val DisplayCornerFallback = 18.dp
+
+/**
+ * Schneidet auf einen Squircle zu wie `clip(shape)`, aber als eigene, zwischengespeicherte Ebene. Ein Squircle ist
+ * ein Pfad; ihn bei jedem Frame neu als Maske anzuwenden (etwa für jedes Icon beim Scrollen) kostet auf dem Tablet
+ * spürbar GPU, anders als ein Kreisbogen-Rechteck. So wird einmal zugeschnitten und danach nur das fertige Bild
+ * verschoben. Für Flächen, die sich selbst selten ändern (Icons, Widgets).
+ */
+fun Modifier.squircleClip(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).clip(shape)

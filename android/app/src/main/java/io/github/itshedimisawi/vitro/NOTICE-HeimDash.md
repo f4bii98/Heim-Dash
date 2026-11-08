@@ -14,5 +14,8 @@ Geändert von HeimDash (2026-11-08):
   Backdrop wandert (eine Seite beim Wischen), zeichnet dann nicht in jedem Frame neu.
 - `internal/node/NodeUtils.kt`, `internal/render/GlassScene.kt`: Das Material wird nur neu aufgenommen, wenn sich
   etwas daran ändert. Sonst lief der Shader bei jeder Änderung des Inhalts (Sekundenzeiger) erneut.
+- `internal/render/ShaderRenderer.kt`, `internal/render/GlassRenderer.kt`: Shader-Renderer werden nach dem Ablösen
+  aufgehoben und wiederverwendet. Sonst kompilierte jedes neue Glas (der Startbildschirm entsteht bei jedem
+  Hochziehen neu) seine Shader neu, was auf dem Tablet einen Frame von mehreren hundert Millisekunden kostete.
 
 Sonst unverändert; Tests und Build-Dateien von Vitro sind nicht übernommen.

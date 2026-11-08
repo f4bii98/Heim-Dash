@@ -263,7 +263,8 @@ val LocalLiquidBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
  */
 val TileGlass = Glass.Regular.copy(
     appearance = GlassAppearance.Dark,
-    // Live weichgezeichnet wie bei Apple, aber nur, wenn das Glas neu rechnet; siehe PanelGlass.
+    // Live weichgezeichnet wie bei Apple, aber nur, wenn das Glas neu rechnet (Lage oder Größe ändern sich); im
+    // Stillstand liegt das Ergebnis zwischengespeichert vor.
     blurRadius = 10.dp,
     refractionHeight = 18.dp,
     refractionAmount = 30.dp,
@@ -279,9 +280,9 @@ val TileGlass = Glass.Regular.copy(
  */
 val PanelGlass = Glass.Regular.copy(
     appearance = GlassAppearance.Dark,
-    // Live weichgezeichnet; kostet nur, wenn das Glas neu rechnet (Größe oder Lage gegenüber dem Hintergrund
-    // ändern sich). Beim Hochziehen fährt der Hintergrund mit, im Stillstand ist das Ergebnis zwischengespeichert.
-    blurRadius = 28.dp,
+    // Das Glas sieht den schon vorab weichgezeichneten Hintergrund (siehe AppGrid). Live weichzuzeichnen kostete
+    // bei dieser Größe beim Öffnen einen bildschirmgroßen Blur, ohne sichtbaren Unterschied.
+    blurRadius = 0.dp,
     refractionHeight = 24.dp,
     refractionAmount = 40.dp,
     highlightIntensity = 1.6f,

@@ -1,5 +1,6 @@
 package de.heimdash.ui.launcher
 
+import de.heimdash.ui.components.squircleClip
 import androidx.compose.ui.unit.IntSize
 import io.github.itshedimisawi.vitro.hiddenGlassBackdrop
 import io.github.itshedimisawi.vitro.rememberGlassBackdrop
@@ -227,7 +228,9 @@ fun AppGrid(
             Modifier
                 .fillMaxSize()
                 .hiddenGlassBackdrop(liquid)
-                .drawBehind { wall?.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
+                // Schon weichgezeichnet: Bei der großen, stark unscharfen Scheibe sieht das gleich aus wie live
+                // weichgezeichnet, spart aber den bildschirmgroßen Blur beim Öffnen.
+                .drawBehind { wall?.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
         )
     }
     Box(modifier.fillMaxSize().padding(inset)) {
@@ -524,7 +527,7 @@ private fun AppIcon(
                         boundsTransform = appBoundsTransform,
                     )
                     .softShadow(corner = size * 0.25f, blur = 10.dp, alpha = 0.42f)
-                    .clip(shape),
+                    .squircleClip(shape),
                 contentAlignment = Alignment.Center,
             ) {
                 AppArtwork(app, size)
@@ -661,7 +664,7 @@ fun NativeAppImage(app: NativeApp, size: Dp, shape: Shape = SquircleShape(size *
         Modifier
             .size(size)
             .softShadow(corner = size * 0.25f, blur = 10.dp, alpha = 0.42f)
-            .clip(shape)
+            .squircleClip(shape)
             .background(Color.White),
         contentAlignment = Alignment.Center,
     ) {
@@ -681,7 +684,7 @@ private fun AddIcon(size: Dp, onClick: () -> Unit) {
         Box(
             Modifier
                 .size(size)
-                .clip(shape)
+                .squircleClip(shape)
                 .background(Color.White.copy(alpha = 0.12f))
                 .border(1.5.dp, Color.White.copy(alpha = 0.35f), shape),
             contentAlignment = Alignment.Center,
@@ -727,7 +730,7 @@ private fun WidgetFrame(label: String, width: Dp, height: Dp, onClick: (() -> Un
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier,
     ) {
-        content(Modifier.width(width).height(height).softShadow(corner = 34.dp, blur = 14.dp, alpha = 0.3f).clip(SquircleShape(34.dp)))
+        content(Modifier.width(width).height(height).softShadow(corner = 34.dp, blur = 14.dp, alpha = 0.3f).squircleClip(SquircleShape(34.dp)))
         Spacer(Modifier.height(7.dp))
         Text(label, style = TextStyle(shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium)
     }
