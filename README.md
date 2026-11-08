@@ -310,6 +310,8 @@ scripts/readme-media.sh
 
 Neue Versionen erscheinen über einen Git-Tag: `git tag v0.2.0 && git push origin v0.2.0`. Der Workflow in `.github/workflows/release.yml` baut dann die signierte APK und veröffentlicht sie als Release.
 
+HeimDash ist noch in der **Alpha**: Alle Versionen tragen den Zusatz `-alpha` (z. B. `0.4.62-alpha`), die Releases heißen „HeimDash 0.4.62 (Alpha)“. Der Stand steht an einer Stelle, `releaseStage` in `android/app/build.gradle.kts`. Für die Beta wird daraus `"beta"`, für die erste stabile Version `""`. Tags bleiben rein numerisch (`v0.4.63`).
+
 ## Mitmachen
 
 Ideen, Fehlerberichte und Pull Requests sind herzlich willkommen! Bei Bugs hilft es sehr, wenn du Tablet-Modell, Android-Version und die Schritte zum Nachstellen angibst. Bitte keine Passwörter, Tokens oder privaten Daten in Issues posten.

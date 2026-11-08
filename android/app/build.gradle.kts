@@ -15,9 +15,11 @@ android {
         targetSdk = 37
         // Im Release-Workflow kommt die Version aus dem Git-Tag (v1.2.3 → 1.2.3 / 10203).
         val release = System.getenv("RELEASE_VERSION")
-        versionName = release ?: "0.1.0"
-        versionCode = release?.split(".")?.map(String::toInt)?.let { (a, b, c) -> a * 10000 + b * 100 + c } ?: 1
-        // Eine Test-APK kennt nur einen Einstieg; -PtestRunner=de.heimdash.SpeechFileCheck für die Spracherkennung.
+        // Entwicklungsstand aller Versionen: "alpha", später "beta", für die erste stabile Version "".
+        // Er hängt nur am Namen (0.4.62-alpha); Tag und versionCode bleiben rein numerisch.
+        val releaseStage = "alpha"
+        versionName = (release ?: "0.1.0") + releaseStage.takeIf { it.isNotEmpty() }?.let { "-$it" }.orEmpty()
+        versionCode = release?.split(".")?.map(String::toInt)?.let { (a, b, c) -> a * 10000 + b * 100 + c } ?: 1        // Eine Test-APK kennt nur einen Einstieg; -PtestRunner=de.heimdash.SpeechFileCheck für die Spracherkennung.
         testInstrumentationRunner = (findProperty("testRunner") as String?) ?: "de.heimdash.MusicIntegrationTest"
         // Optional: Client ID der eigenen Spotify-App, sonst wird sie in der Einrichtung eingegeben.
         val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }

@@ -51,7 +51,7 @@ export KEY_ALIAS="$(value KEY_ALIAS)"
 # Android lehnt kleinere Versionen ab. Ohne Angabe also nie unter die installierte Version gehen.
 if [ -z "${1:-}" ]; then
     TAG="$(git -C "$ROOT" describe --tags --abbrev=0 | sed 's/^v//')"
-    INSTALLED="$("$ADB" shell dumpsys package de.heimdash 2>/dev/null | grep -m1 versionName | sed 's/.*versionName=//' | tr -d '\r' || true)"
+    INSTALLED="$("$ADB" shell dumpsys package de.heimdash 2>/dev/null | grep -m1 versionName | sed 's/.*versionName=//; s/-.*//' | tr -d '\r' || true)"
     VERSION="$(printf '%s\n%s\n' "$TAG" "$INSTALLED" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
 else
     VERSION="$1"
