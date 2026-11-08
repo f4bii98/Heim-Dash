@@ -7,5 +7,12 @@ Geändert von HeimDash (2026-11-08):
 
 - `internal/render/GlassShaders.kt`: Ecken als Superellipsen (Squircles, wie Apples `RoundedCornerStyle.continuous`)
   statt Kreisbögen, passend zu `de.heimdash.ui.components.SquircleShape`. Markiert mit „HeimDash:“.
+- `GlassBackdrop.kt`, `internal/node/BackdropNode.kt`: `hiddenGlassBackdrop`, ein Backdrop, der nur für das Glas
+  aufgenommen und nicht gezeichnet wird. So bekommt das Glas den vorab weichgezeichneten Hintergrund und muss nicht
+  live weichzeichnen.
+- `internal/node/GlassNode.kt`: Lage gegenüber dem Backdrop statt dem Bildschirm gemessen. Glas, das mit seinem
+  Backdrop wandert (eine Seite beim Wischen), zeichnet dann nicht in jedem Frame neu.
+- `internal/node/NodeUtils.kt`, `internal/render/GlassScene.kt`: Das Material wird nur neu aufgenommen, wenn sich
+  etwas daran ändert. Sonst lief der Shader bei jeder Änderung des Inhalts (Sekundenzeiger) erneut.
 
 Sonst unverändert; Tests und Build-Dateien von Vitro sind nicht übernommen.

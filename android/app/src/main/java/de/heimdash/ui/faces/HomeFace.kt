@@ -1,5 +1,11 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.unit.IntSize
+import io.github.itshedimisawi.vitro.hiddenGlassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
+import de.heimdash.ui.components.LocalBackdrop
+import de.heimdash.ui.components.LocalLiquidBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
 import de.heimdash.ui.components.displayCornerRadius
 import de.heimdash.ui.components.concentricContainer
@@ -173,7 +179,22 @@ fun ModularFace(
     // Die Kacheln runden ihre Ecken konzentrisch zum Display (siehe docs/DESIGN.md, „Ecken“).
     val corners = remember { ConcentricContainer(0.dp) }
     corners.radius = displayCornerRadius()
-    Box(modifier.fillMaxSize().concentricContainer(corners)) { CompositionLocalProvider(LocalConcentricContainer provides corners) {
+    // Eigener, unsichtbarer Hintergrund fürs Glas der Kacheln, der mit dem Face mitwandert: Beim Wischen zwischen
+    // den Faces bleibt das Glas so unverändert und muss nicht in jedem Frame neu gerechnet werden. Der Unterschied
+    // zum stehenden Hintergrund fällt im weichgezeichneten Bild nicht auf.
+    val liquid = LocalLiquidBackdrop.current
+    val wall = LocalBackdrop.current
+    val pageGlass = rememberGlassBackdrop()
+    Box(modifier.fillMaxSize().concentricContainer(corners)) {
+        if (liquid != null) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .hiddenGlassBackdrop(pageGlass)
+                    .drawBehind { wall?.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
+            )
+        }
+        CompositionLocalProvider(LocalConcentricContainer provides corners, LocalLiquidBackdrop provides liquid?.let { pageGlass }) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(dimens.gutter), contentAlignment = Alignment.Center) {
             val gap = dimens.gap
             val rows = FaceRows

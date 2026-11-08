@@ -89,7 +89,21 @@ Der Hauptbildschirm und die hochziehbare Scheibe des App-Rasters sind Liquid Gla
 - **Kacheln:** `Modifier.liquidGlass(minimum)` in `ui/components/Glass.kt`, Material `TileGlass`. Immer das dunkle Material, weil Text und Symbole auf den Kacheln weiß sind; Vitro wählte sonst über hellen Hintergründen das helle. Eingeschaltete Geräte legen ihre helle Farbe deckend aufs Glas.
 - **Scheibe des App-Rasters:** Material `PanelGlass`, stark weichgezeichnet, ohne Schatten. Scrollender Inhalt blendet am Rand selbst aus (`fadeEdges`), statt wie früher Glasstreifen darüberzulegen, die den Lichtrand verdecken würden.
 - **Wo nicht:** Widgets im App-Raster, Apps und Einstellungen behalten das vorberechnete Milchglas (`Modifier.glass`). Ohne `LocalLiquidBackdrop` fällt auch `liquidGlass` darauf zurück.
-- **Kosten:** Die Scheibe ist ein Shader über fast den ganzen Bildschirm. Beim Hochziehen ist das 95. Perzentil der Frame-Zeit auf dem Honor-Tablet von etwa 61 auf 97 ms gestiegen, im Mittel unverändert. Wird es zu viel, zuerst `PanelGlass.blurRadius` senken.
+- **Leistung:** Liquid Glass darf nicht ruckeln. Gemessen auf dem Honor-Tablet mit `dumpsys gfxinfo` (Median / 90. Perzentil der Frame-Zeit), Stand nach der Optimierung:
+
+  | | main ohne Liquid Glass | erste Fassung | jetzt |
+  | --- | --- | --- | --- |
+  | Ruhe auf dem Face | 29 ms | 89 ms | 25 ms |
+  | Wischen zwischen Faces | 20 / 36 ms | 40 / 97 ms | 20 / 31 ms |
+  | Raster hoch- und runterziehen | 15 / 38 ms | 29 / 300 ms | 13 / 48 ms |
+
+  Was es gebracht hat:
+  - **Kein Live-Blur:** Das Glas sieht den schon vorab weichgezeichneten Hintergrund (`hiddenGlassBackdrop`, nur aufgenommen, nicht gezeichnet) und hat `blurRadius = 0`.
+  - **Glas wandert mit:** Jedes Face und der Startbildschirm haben einen eigenen unsichtbaren Backdrop, der mit ihnen verschoben wird, und Vitro misst die Lage gegen den Backdrop statt gegen den Bildschirm. Beim Wischen und Hochziehen rechnet das Glas deshalb nicht neu; die fertige Ebene wird nur verschoben.
+  - **Material nur bei Änderung neu:** Vitro nahm das Material bei jedem Zeichnen neu auf (etwa jede Sekunde wegen des Zeigers der Uhr). Jetzt nur, wenn sich Lage, Größe, Form oder Glas ändern.
+  - **Schatten als Bild:** Vitros Schatten ist ein Shader, der in jedem Frame läuft, und kostete allein rund 25 ms GPU pro Frame. Die Kacheln nutzen stattdessen das zwischengespeicherte `softShadow`.
+
+  Bei jeder Änderung am Glas erneut messen. Leistung geht vor: lieber etwas weniger Effekt.
 
 ## Ecken
 

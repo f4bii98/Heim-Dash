@@ -1,5 +1,8 @@
 package de.heimdash.ui.launcher
 
+import androidx.compose.ui.unit.IntSize
+import io.github.itshedimisawi.vitro.hiddenGlassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import de.heimdash.ui.components.displayCornerRadius
 import de.heimdash.ui.components.SquircleShape
 import android.appwidget.AppWidgetHostView
@@ -215,7 +218,18 @@ fun AppGrid(
     val headerH = padTop + avatarSize + 26.dp
     val panelFill = Color.White.copy(alpha = 0.07f)
     // Liquid Glass (Vitro) über dem Hintergrund der Faces, sonst das vorberechnete Milchglas mit eigenem Lichtrand.
-    val liquid = LocalLiquidBackdrop.current
+    // Eigener, unsichtbarer Hintergrund fürs Glas der Scheibe, der mit dem Startbildschirm mitfährt: Beim Hochziehen
+    // bleibt das Glas so unverändert, die fertige Ebene wird nur verschoben statt in jedem Frame neu gerechnet.
+    val liquid = LocalLiquidBackdrop.current?.let { rememberGlassBackdrop() }
+    val wall = LocalBackdrop.current
+    if (liquid != null) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .hiddenGlassBackdrop(liquid)
+                .drawBehind { wall?.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
+        )
+    }
     Box(modifier.fillMaxSize().padding(inset)) {
         BoxWithConstraints(
             Modifier

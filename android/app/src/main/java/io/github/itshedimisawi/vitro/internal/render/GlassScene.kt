@@ -1,3 +1,4 @@
+// Modified by HeimDash (2026-11-08): lastMaterial, see NOTICE-HeimDash.md.
 package io.github.itshedimisawi.vitro.internal.render
 
 import androidx.compose.ui.geometry.Offset
@@ -72,6 +73,9 @@ internal class GlassScene(
     var spacing: Float = 0f
     var origin: Offset = Offset.Zero
     var extent: Size = Size.Zero
+
+    /** HeimDash: what the material was last recorded for, see recordMaterial. */
+    var lastMaterial: Any? = null
 
     /** Glass under this one that paints inside [view], lowest first. */
     var beneath: List<GlassPane> = emptyList()

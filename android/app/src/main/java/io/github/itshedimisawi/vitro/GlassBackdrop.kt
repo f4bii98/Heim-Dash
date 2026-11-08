@@ -1,3 +1,4 @@
+// Modified by HeimDash (2026-11-08): hiddenGlassBackdrop, see NOTICE-HeimDash.md.
 package io.github.itshedimisawi.vitro
 
 import androidx.compose.runtime.Composable
@@ -110,4 +111,12 @@ public fun rememberGlassBackdrop(): GlassBackdrop {
  * @param backdrop The backdrop that glass drawn over this content refers to.
  */
 public fun Modifier.glassBackdrop(backdrop: GlassBackdrop): Modifier =
-    this then GlassBackdropElement(backdrop)
+    this then GlassBackdropElement(backdrop, isShown = true)
+
+/**
+ * HeimDash: like [glassBackdrop], but the content is only recorded for the glass, not drawn on
+ * screen. For a softened copy of something already on screen (a pre-blurred wallpaper), so glass
+ * can use [Glass.blurRadius] 0 and skip blurring live.
+ */
+public fun Modifier.hiddenGlassBackdrop(backdrop: GlassBackdrop): Modifier =
+    this then GlassBackdropElement(backdrop, isShown = false)

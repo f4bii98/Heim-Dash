@@ -1,5 +1,7 @@
+// Modified by HeimDash (2026-11-08): material recorded only when it changes, see NOTICE-HeimDash.md.
 package io.github.itshedimisawi.vitro.internal.node
 
+import androidx.compose.ui.geometry.Rect
 import android.content.res.Configuration
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.State
@@ -90,6 +92,11 @@ internal fun ContentDrawScope.recordMaterial(
     val shift = scene.origin - pane.origin
     val direction = layoutDirection
     val bounds = size
+    // HeimDash: the material only changes with what it shows and how it lies. Re-recording it
+    // anyway (say, for a ticking clock on the glass) made the platform run the shaders again.
+    val key = MaterialKey.of(scene, bounds, density.density)
+    if (key == scene.lastMaterial) return scene.isSettled
+    scene.lastMaterial = key
     // A recording scope is its own density and cannot be read from, so the real one is passed in.
     pane.surface.record {
         draw(density, direction, drawContext.canvas, bounds, drawContext.graphicsLayer) {
@@ -97,4 +104,25 @@ internal fun ContentDrawScope.recordMaterial(
         }
     }
     return scene.isSettled
+}
+
+/** HeimDash: everything the recorded material of a scene depends on. */
+internal data class MaterialKey(
+    val view: Rect,
+    val bounds: Size,
+    val density: Float,
+    val glass: Any,
+    val backdrop: Any,
+    val revision: Int,
+    val beneath: List<Any>,
+    val shapes: List<List<Any?>>,
+) {
+    companion object {
+        fun of(scene: GlassScene, bounds: Size, density: Float) = MaterialKey(
+            scene.view, bounds, density, scene.glass, scene.backdrop, scene.revision,
+            scene.beneath.map { listOf(it, it.outline, it.shade, it.origin) },
+            scene.shapes.map { listOf(it.origin, it.size, it.radii.toList(), it.scaleX, it.scaleY, it.touch, it.pressure, it.glow, it.darkness, it.clip, it.glass) } +
+                listOf(listOf(scene.origin, scene.extent, scene.visible, scene.spacing, scene.enclosing.size)),
+        )
+    }
 }

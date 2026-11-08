@@ -22,7 +22,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import de.heimdash.data.TimerAlarm
 import de.heimdash.ui.components.GlassFrame
 import de.heimdash.ui.components.LocalLiquidBackdrop
-import io.github.itshedimisawi.vitro.glassBackdrop
+import io.github.itshedimisawi.vitro.hiddenGlassBackdrop
 import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import de.heimdash.ui.components.LocalGlassFrame
 import de.heimdash.ui.components.LocalReducedMotion
@@ -1041,8 +1041,10 @@ private fun HeimDashContent(homePresses: Int) {
                     .drawWithContent {
                         val p = if (appFromFace && openApp != null) 0f else launcher.value
                         // Ganz geöffnet verdeckt der Startbildschirm die Faces samt scharfem Hintergrund: dann gar nicht erst zeichnen.
-                        // Der scharfe Hintergrund liegt im Inhalt (siehe faceGlass), damit die Kacheln ihn brechen können.
-                        if (p < 0.999f) drawContent()
+                        if (p < 0.999f) {
+                            backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) }
+                            drawContent()
+                        }
                         if (p > 0f) {
                             backdrop.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt()), alpha = p.coerceAtMost(1f)) }
                             // Nicht abgedunkelt: Um die Glasscheibe des Startbildschirms bleibt der Hintergrund hell wie bei Apple.
@@ -1072,12 +1074,13 @@ private fun HeimDashContent(homePresses: Int) {
                         editingFaces = true
                     },
             ) {
-                // Was die Kacheln der Faces durch ihr Liquid Glass zeigen: der scharfe Hintergrund.
+                // Was Kacheln und Scheibe durch ihr Liquid Glass zeigen: der vorab weichgezeichnete Hintergrund, nur für
+                // das Glas aufgenommen, nicht gezeichnet. So zeichnet das Glas nicht in jedem Frame selbst weich.
                 Box(
                     Modifier
                         .matchParentSize()
-                        .glassBackdrop(faceGlass)
-                        .drawBehind { backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
+                        .hiddenGlassBackdrop(faceGlass)
+                        .drawBehind { backdrop.blurred?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
                 )
                 CompositionLocalProvider(LocalLiquidBackdrop provides faceGlass) {
                 HorizontalPager(

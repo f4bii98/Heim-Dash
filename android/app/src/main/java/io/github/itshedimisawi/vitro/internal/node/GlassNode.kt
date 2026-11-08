@@ -1,3 +1,4 @@
+// Modified by HeimDash (2026-11-08): placement against the backdrop, see NOTICE-HeimDash.md.
 package io.github.itshedimisawi.vitro.internal.node
 
 import android.os.Build
@@ -330,7 +331,10 @@ internal class GlassNode(
     }
 
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        val current = coordinates.positionInRoot()
+        // HeimDash: measured against the backdrop, not the screen. Glass that moves together with its
+        // backdrop (a page being swiped) then keeps its place and is not redrawn on every frame.
+        val source = backdrop.coordinates
+        val current = if (source != null && source.isAttached) source.localPositionOf(coordinates, Offset.Zero) else coordinates.positionInRoot()
         val previous = placed
         placed = coordinates.positionInParent()
         val wasHidden = isHidden

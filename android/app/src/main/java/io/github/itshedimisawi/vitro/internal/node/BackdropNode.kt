@@ -1,3 +1,4 @@
+// Modified by HeimDash (2026-11-08): optional hidden backdrop, see NOTICE-HeimDash.md.
 package io.github.itshedimisawi.vitro.internal.node
 
 import android.os.Build
@@ -23,12 +24,14 @@ import io.github.itshedimisawi.vitro.internal.tone.ToneReader
 
 internal class GlassBackdropElement(
     private val backdrop: GlassBackdrop,
+    private val isShown: Boolean,
 ) : ModifierNodeElement<BackdropNode>() {
 
-    override fun create(): BackdropNode = BackdropNode(backdrop)
+    override fun create(): BackdropNode = BackdropNode(backdrop, isShown)
 
     override fun update(node: BackdropNode) {
         node.backdrop = backdrop
+        node.isShown = isShown
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -36,13 +39,14 @@ internal class GlassBackdropElement(
     }
 
     override fun equals(other: Any?): Boolean =
-        other is GlassBackdropElement && other.backdrop === backdrop
+        other is GlassBackdropElement && other.backdrop === backdrop && other.isShown == isShown
 
-    override fun hashCode(): Int = backdrop.hashCode()
+    override fun hashCode(): Int = backdrop.hashCode() * 31 + isShown.hashCode()
 }
 
 internal class BackdropNode(
     var backdrop: GlassBackdrop,
+    var isShown: Boolean = true,
 ) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode, UnplacedAwareModifierNode, TraversableNode {
 
     override val traverseKey: Any get() = BackdropNode
@@ -52,7 +56,8 @@ internal class BackdropNode(
 
     override fun ContentDrawScope.draw() {
         backdrop.layer.record { this@draw.drawContent() }
-        drawLayer(backdrop.layer)
+        // HeimDash: a hidden backdrop is only recorded for the glass.
+        if (isShown) drawLayer(backdrop.layer)
         // Glass inside the content stays out of the recording and is drawn on top here, softened
         // by the scroll edge effect's veils like the rest of the content.
         val edge = backdrop.edge

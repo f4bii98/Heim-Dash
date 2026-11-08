@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.staticCompositionLocalOf
 import de.heimdash.ui.theme.HdColors
+import de.heimdash.ui.launcher.softShadow
 import io.github.itshedimisawi.vitro.Glass
 import io.github.itshedimisawi.vitro.GlassAppearance
 import io.github.itshedimisawi.vitro.GlassBackdrop
@@ -263,12 +264,14 @@ val LocalLiquidBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
  */
 val TileGlass = Glass.Regular.copy(
     appearance = GlassAppearance.Dark,
-    blurRadius = 10.dp,
+    // Weich ist schon der Hintergrund, den das Glas sieht (siehe hiddenGlassBackdrop in HeimDashApp).
+    blurRadius = 0.dp,
     refractionHeight = 18.dp,
     refractionAmount = 30.dp,
     highlightIntensity = 1.5f,
-    shadowRadius = 24.dp,
-    shadowOpacity = 0.18f,
+    // Vitros Schatten ist ein Shader, der in jedem Frame neu läuft (auf dem Tablet ~25 ms GPU pro Frame für sechs
+    // Kacheln). Den Schatten zeichnet stattdessen das zwischengespeicherte softShadow, siehe liquidGlass.
+    shadowOpacity = 0f,
 )
 
 /**
@@ -277,7 +280,8 @@ val TileGlass = Glass.Regular.copy(
  */
 val PanelGlass = Glass.Regular.copy(
     appearance = GlassAppearance.Dark,
-    blurRadius = 28.dp,
+    // Weich ist schon der Hintergrund, den das Glas sieht (siehe hiddenGlassBackdrop in HeimDashApp).
+    blurRadius = 0.dp,
     refractionHeight = 24.dp,
     refractionAmount = 40.dp,
     highlightIntensity = 1.6f,
@@ -293,7 +297,10 @@ val PanelGlass = Glass.Regular.copy(
 fun Modifier.liquidGlass(shape: CornerBasedShape, fill: Color = HdColors.GlassFill): Modifier {
     val liquid = LocalLiquidBackdrop.current ?: return glass(shape, fill)
     val base = HdColors.GlassFill.alpha
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val corner = with(density) { shape.topStart.toPx(Size(1000f, 1000f), density).toDp() }
     return this
+        .softShadow(corner = corner, blur = 16.dp, alpha = 0.22f, offsetY = 6.dp)
         .glassEffect(liquid, TileGlass, shape)
         .clip(shape)
         .drawBehind {
