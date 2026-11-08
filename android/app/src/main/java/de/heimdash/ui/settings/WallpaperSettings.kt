@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.WallpaperChoice
+import de.heimdash.ui.components.Appearance
 import de.heimdash.ui.components.WallpaperKind
 import de.heimdash.ui.components.WallpaperRenderer
 import de.heimdash.ui.components.pressable
@@ -58,10 +59,14 @@ import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Hintergrund wählen: alle eingebauten Hintergründe als kleine Vorschau, Antippen übernimmt sofort. */
+/**
+ * Erscheinungsbild und Hintergründe. Oben Automatisch / Hell / Dunkel, darunter je ein Platz für den hellen und den
+ * dunklen Hintergrund (das „+“ öffnet die Mediathek), darunter die eingebauten und eigenen Bilder für den gewählten Platz.
+ */
 @Composable
 internal fun WallpaperSettings() {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val previews = remember { mutableStateMapOf<WallpaperKind, ImageBitmap>() }
     // Vorschauen einmal klein im Hintergrund rendern; im Seitenverhältnis des Tablets (quer, 16:10).
     LaunchedEffect(WallpaperRenderer.version) {
@@ -69,50 +74,91 @@ internal fun WallpaperSettings() {
             previews[kind] = withContext(Dispatchers.Default) { WallpaperRenderer.render(kind, 480, 300).asImageBitmap() }
         }
     }
-    // Mit „Hell und dunkel“ gelten die Kacheln darunter für den gewählten Abschnitt, Tag oder Nacht.
-    var editNight by rememberSaveable { mutableStateOf(false) }
-    val night = WallpaperChoice.auto && editNight
-    val slot: WallpaperPick? = if (night) WallpaperChoice.nightPick else WallpaperChoice.day
+    val files = WallpaperPhotos.files
+    val thumbs = remember { mutableStateMapOf<String, ImageBitmap>() }
+    LaunchedEffect(Unit) { WallpaperPhotos.refresh(context) }
+    LaunchedEffect(files) {
+        for (file in files) {
+            if (file.name in thumbs) continue
+            withContext(Dispatchers.IO) { thumbnail(file) }?.let { thumbs[file.name] = it }
+        }
+    }
+
     RowSection(
-        "Hell und dunkel",
-        footnote = "Wechselt bei Sonnenauf- und -untergang (aus dem Wetter). Ohne eigenen Hintergrund für die Nacht wird der vom Tag abgedunkelt.",
+        "Erscheinungsbild",
+        footnote = when (WallpaperChoice.appearance) {
+            Appearance.Auto -> "Wechselt bei Sonnenauf- und -untergang (aus dem Wetter). Gerade " + (if (WallpaperChoice.isDark) "dunkel." else "hell.")
+            Appearance.Light -> "Zeigt immer den hellen Hintergrund."
+            Appearance.Dark -> "Zeigt immer den dunklen Hintergrund."
+        },
     ) {
-        ToggleRow(
-            "Automatisch wechseln",
-            WallpaperChoice.auto,
-            { WallpaperChoice.setAuto(context, it) },
-            value = if (WallpaperChoice.auto) (if (WallpaperChoice.isNight) "Gerade Nacht" else "Gerade Tag") else null,
-        )
-        if (WallpaperChoice.auto) {
-            RowDivider()
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.Center) {
-                SegmentedControl(listOf("Tag", "Nacht"), if (editNight) 1 else 0, { editNight = it == 1 })
-            }
-            if (editNight) {
-                RowDivider()
-                ToggleRow(
-                    "Tageshintergrund abdunkeln",
-                    WallpaperChoice.nightPick == null,
-                    { on ->
-                        if (on) WallpaperChoice.clearNight(context)
-                        else WallpaperChoice.day.let { WallpaperChoice.select(context, it.kind, it.photo, night = true) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
+            SegmentedControl(
+                Appearance.entries.map { it.label },
+                WallpaperChoice.appearance.ordinal,
+                { WallpaperChoice.setAppearance(context, Appearance.entries[it]) },
+            )
+        }
+    }
+
+    // Welcher Platz gerade bearbeitet wird; anfangs der, der gerade zu sehen ist.
+    var editDark by rememberSaveable { mutableStateOf(WallpaperChoice.isDark) }
+    var pickFor by rememberSaveable { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val night = pickFor
+        scope.launch {
+            val added = withContext(Dispatchers.IO) { copyIn(context, uri, 0) } ?: return@launch
+            WallpaperPhotos.refresh(context)
+            withContext(Dispatchers.IO) { thumbnail(java.io.File(WallpaperPhotos.dir(context), added)) }?.let { thumbs[added] = it }
+            WallpaperChoice.select(context, WallpaperKind.Glass, added, night = night)
+        }
+    }
+    fun preview(p: WallpaperPick): ImageBitmap? = p.photo?.let { thumbs[it] } ?: previews[p.kind]
+
+    RowSection(
+        "Hintergrund",
+        footnote = "Antippen wählt, für welchen Platz die Bilder darunter gelten. Das „+“ holt ein Bild aus der Mediathek. " +
+            "Ohne eigenen dunklen Hintergrund wird der helle abgedunkelt.",
+    ) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            for (dark in listOf(false, true)) {
+                val p = if (dark) WallpaperChoice.nightPick ?: WallpaperChoice.day else WallpaperChoice.day
+                SlotTile(
+                    label = if (dark) "Dunkel" else "Hell",
+                    preview = preview(p),
+                    dimmed = dark && WallpaperChoice.nightPick == null,
+                    editing = editDark == dark,
+                    showing = WallpaperChoice.isDark == dark,
+                    modifier = Modifier.weight(1f),
+                    onClick = { editDark = dark },
+                    onAdd = {
+                        editDark = dark
+                        pickFor = dark
+                        pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
                 )
             }
         }
     }
-    RowSection(
-        if (WallpaperChoice.auto) (if (editNight) "Hintergrund nachts" else "Hintergrund tagsüber") else "Hintergrund",
-        footnote = "„Foto“ wechselt durch alle eigenen Bilder, ohne eigene zeigt es das eingebaute Foto. Die anderen Hintergründe sind gezeichnet.",
-    ) {
-        val kinds = WallpaperKind.entries
+
+    val slot: WallpaperPick? = if (editDark) WallpaperChoice.nightPick else WallpaperChoice.day
+    RowSection(if (editDark) "Vorgefertigt für dunkel" else "Vorgefertigt für hell") {
+        // Für dunkel gibt es vorne zusätzlich „Abgedunkelt“: der helle Hintergrund, nur dunkler.
+        val items: List<WallpaperKind?> = (if (editDark) listOf<WallpaperKind?>(null) else emptyList()) + WallpaperKind.entries
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            kinds.chunked(4).forEach { row ->
+            items.chunked(4).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     row.forEach { kind ->
-                        val selected = slot != null && slot.kind == kind && (kind != WallpaperKind.Glass || slot.photo == null)
-                        WallpaperTile(kind, previews[kind], selected, Modifier.weight(1f)) {
-                            WallpaperChoice.select(context, kind, night = night)
+                        if (kind == null) {
+                            WallpaperTile("Abgedunkelt", preview(WallpaperChoice.day), slot == null, Modifier.weight(1f), dimmed = true) {
+                                WallpaperChoice.clearNight(context)
+                            }
+                        } else {
+                            val selected = slot != null && slot.kind == kind && (kind != WallpaperKind.Glass || slot.photo == null)
+                            WallpaperTile(kind.label, previews[kind], selected, Modifier.weight(1f)) {
+                                WallpaperChoice.select(context, kind, night = editDark)
+                            }
                         }
                     }
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -121,11 +167,84 @@ internal fun WallpaperSettings() {
         }
     }
 
-    OwnWallpapers(slot, night)
+    if (files.isNotEmpty()) {
+        RowSection(
+            "Eigene Bilder",
+            footnote = "Aus der Mediathek oder vom Handy über „Fotos senden“ mit dem Ziel „Hintergrund“. „Foto“ oben wechselt durch alle.",
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                files.map { it.name }.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        row.forEach { name ->
+                            OwnWallpaperTile(
+                                thumbs[name], slot?.kind == WallpaperKind.Glass && slot.photo == name, Modifier.weight(1f),
+                                onClick = { WallpaperChoice.select(context, WallpaperKind.Glass, name, night = editDark) },
+                                onDelete = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { java.io.File(WallpaperPhotos.dir(context), name).delete() }
+                                        WallpaperChoice.forget(context, name)
+                                        WallpaperPhotos.refresh(context)
+                                    }
+                                },
+                            )
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Abdunklung wie [WallpaperRenderer.render] mit `dimmed`. */
+private val DimOverlay = Color(0x8C050A14)
+
+/** Platz für den hellen oder dunklen Hintergrund: Vorschau, „+“ für die Mediathek, Rahmen, wenn er bearbeitet wird. */
+@Composable
+private fun SlotTile(
+    label: String,
+    preview: ImageBitmap?,
+    dimmed: Boolean,
+    editing: Boolean,
+    showing: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    val shape = SquircleShape(22.dp)
+    Column(modifier.pressable(pressedScale = 0.97f, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(1.6f)
+                .clip(shape)
+                .background(Color.White.copy(alpha = 0.08f))
+                .border(if (editing) 3.dp else 1.dp, if (editing) HdColors.Accent else Color.White.copy(alpha = 0.25f), shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (preview != null) Image(preview, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (dimmed) Box(Modifier.fillMaxSize().background(DimOverlay))
+            Box(
+                Modifier.size(56.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.4f))
+                    .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    .pressable(pressedScale = 0.88f, onClick = onAdd),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_add), contentDescription = "Aus Mediathek wählen", tint = Color.White, modifier = Modifier.size(30.dp))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (showing) "$label · gerade zu sehen" else label,
+            fontSize = 16.sp,
+            fontWeight = if (editing) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (editing) Color.White else HdColors.TextSecondary,
+        )
+    }
 }
 
 @Composable
-private fun WallpaperTile(kind: WallpaperKind, preview: ImageBitmap?, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun WallpaperTile(label: String, preview: ImageBitmap?, selected: Boolean, modifier: Modifier, dimmed: Boolean = false, onClick: () -> Unit) {
     val shape = SquircleShape(18.dp)
     Column(modifier.pressable(pressedScale = 0.95f, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
@@ -136,6 +255,7 @@ private fun WallpaperTile(kind: WallpaperKind, preview: ImageBitmap?, selected: 
                 .border(if (selected) 3.dp else 1.dp, if (selected) HdColors.Accent else Color.White.copy(alpha = 0.25f), shape),
         ) {
             if (preview != null) Image(preview, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            if (dimmed) Box(Modifier.fillMaxSize().background(DimOverlay))
             if (selected) {
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).background(HdColors.Accent),
@@ -146,72 +266,9 @@ private fun WallpaperTile(kind: WallpaperKind, preview: ImageBitmap?, selected: 
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(kind.label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) Color.White else HdColors.TextSecondary)
+        Text(label, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) Color.White else HdColors.TextSecondary)
     }
 }
-
-/**
- * Eigene Hintergrundbilder: vom Tablet über die Bildauswahl des Systems hinzufügen oder vom Handy über „Fotos senden“.
- * Antippen setzt ein Bild fest als Hintergrund, das Kreuz löscht es vom Tablet.
- */
-@Composable
-private fun OwnWallpapers(slot: WallpaperPick?, night: Boolean) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val files = WallpaperPhotos.files
-    val thumbs = remember { mutableStateMapOf<String, ImageBitmap>() }
-    LaunchedEffect(Unit) { WallpaperPhotos.refresh(context) }
-    LaunchedEffect(files) {
-        for (file in files) {
-            if (file.name in thumbs) continue
-            withContext(Dispatchers.IO) { thumbnail(file) }?.let { thumbs[file.name] = it }
-        }
-    }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        scope.launch {
-            val added = withContext(Dispatchers.IO) { uris.mapIndexedNotNull { i, uri -> copyIn(context, uri, i) } }
-            WallpaperPhotos.refresh(context)
-            added.lastOrNull()?.let { WallpaperChoice.select(context, WallpaperKind.Glass, it, night = night) }
-        }
-    }
-    RowSection(
-        "Eigene Bilder",
-        footnote = "Hinzufügen öffnet die Fotos auf dem Tablet. Vom Handy geht es über „Fotos senden“ mit dem Ziel „Hintergrund“. " +
-            "Ein gewähltes Bild bleibt stehen; „Foto“ oben wechselt durch alle.",
-    ) {
-        val items = files.map { it.name } + AddTile
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            items.chunked(4).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    row.forEach { name ->
-                        if (name == AddTile) {
-                            AddWallpaperTile(Modifier.weight(1f)) {
-                                pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }
-                        } else {
-                            val selected = slot?.kind == WallpaperKind.Glass && slot.photo == name
-                            OwnWallpaperTile(
-                                thumbs[name], selected, Modifier.weight(1f),
-                                onClick = { WallpaperChoice.select(context, WallpaperKind.Glass, name, night = night) },
-                                onDelete = {
-                                    scope.launch {
-                                        withContext(Dispatchers.IO) { java.io.File(WallpaperPhotos.dir(context), name).delete() }
-                                        WallpaperChoice.forget(context, name)
-                                        WallpaperPhotos.refresh(context)
-                                    }
-                                },
-                            )
-                        }
-                    }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
-
-private const val AddTile = "\u0000add"
 
 @Composable
 private fun OwnWallpaperTile(preview: ImageBitmap?, selected: Boolean, modifier: Modifier, onClick: () -> Unit, onDelete: () -> Unit) {
@@ -240,25 +297,6 @@ private fun OwnWallpaperTile(preview: ImageBitmap?, selected: Boolean, modifier:
                 Icon(painterResource(R.drawable.ic_check), contentDescription = "Gewählt", tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun AddWallpaperTile(modifier: Modifier, onClick: () -> Unit) {
-    val shape = SquircleShape(18.dp)
-    Column(
-        modifier
-            .aspectRatio(1.6f)
-            .pressable(pressedScale = 0.95f, onClick = onClick)
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.1f))
-            .border(1.5.dp, Color.White.copy(alpha = 0.35f), shape),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-        Spacer(Modifier.height(4.dp))
-        Text("Hinzufügen", fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 

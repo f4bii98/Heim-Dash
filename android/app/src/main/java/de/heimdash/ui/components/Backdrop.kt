@@ -323,9 +323,12 @@ class Backdrop(kind: WallpaperKind) {
 /** Ein gewählter Hintergrund: eingebaut oder, bei [WallpaperKind.Glass] mit [photo], ein bestimmtes eigenes Bild. */
 data class WallpaperPick(val kind: WallpaperKind, val photo: String? = null)
 
+/** Erscheinungsbild wie bei Apple: fest hell, fest dunkel oder automatisch nach Sonnenauf- und -untergang. */
+enum class Appearance(val label: String) { Auto("Automatisch"), Light("Hell"), Dark("Dunkel") }
+
 /**
- * Gewählter Hintergrund, unter Einstellungen → Hintergrund. Bleibt über Neustarts erhalten. Mit [auto] wechselt er nach
- * Sonnenauf- und -untergang zwischen [day] und [nightPick]; ohne eigene Wahl für die Nacht wird der Tag abgedunkelt.
+ * Erscheinungsbild und Hintergründe, unter Einstellungen → Hintergrund. Bleibt über Neustarts erhalten. Hell zeigt
+ * [day], dunkel [nightPick]; ohne eigene Wahl für dunkel wird der helle Hintergrund abgedunkelt.
  */
 object WallpaperChoice {
     private const val Prefs = "wallpaper"
@@ -334,21 +337,26 @@ object WallpaperChoice {
         private set
     var nightPick by mutableStateOf<WallpaperPick?>(null)
         private set
-    var auto by mutableStateOf(false)
+    var appearance by mutableStateOf(Appearance.Auto)
         private set
 
     /** Ob gerade Nacht ist; setzt die App jede Minute aus dem Wetter (Sonnenauf- und -untergang). */
     var isNight by mutableStateOf(false)
 
-    private val showsNight get() = auto && isNight
+    /** Ob gerade das dunkle Erscheinungsbild gilt. */
+    val isDark: Boolean get() = when (appearance) {
+        Appearance.Light -> false
+        Appearance.Dark -> true
+        Appearance.Auto -> isNight
+    }
 
     /** Was gerade zu sehen ist. */
-    val current: WallpaperPick get() = if (showsNight) nightPick ?: day else day
+    val current: WallpaperPick get() = if (isDark) nightPick ?: day else day
     val kind: WallpaperKind get() = current.kind
     val photo: String? get() = current.photo?.takeIf { current.kind == WallpaperKind.Glass }
 
-    /** Nachts ohne eigene Wahl: der Tageshintergrund, abgedunkelt. */
-    val dimmed: Boolean get() = showsNight && nightPick == null
+    /** Dunkel ohne eigene Wahl: der helle Hintergrund, abgedunkelt. */
+    val dimmed: Boolean get() = isDark && nightPick == null
 
     fun load(context: android.content.Context) {
         val p = context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE)
@@ -358,28 +366,30 @@ object WallpaperChoice {
         }
         day = pick("") ?: WallpaperPick(WallpaperKind.Glass)
         nightPick = pick("night_")
-        auto = p.getBoolean("auto", false)
+        // Ältere Versionen kannten nur „Automatisch wechseln“ an oder aus; aus hieß immer der helle Hintergrund.
+        appearance = Appearance.entries.firstOrNull { it.name == p.getString("appearance", null) }
+            ?: if (!p.contains("auto") || p.getBoolean("auto", false)) Appearance.Auto else Appearance.Light
     }
 
-    /** Wählt den Hintergrund für den Tag (oder immer, ohne [auto]); mit [night] den für die Nacht. */
+    /** Wählt den Hintergrund für hell; mit [night] den für dunkel. */
     fun select(context: android.content.Context, choice: WallpaperKind, photo: String? = null, night: Boolean = false) {
         val pick = WallpaperPick(choice, photo.takeIf { choice == WallpaperKind.Glass })
         if (night) nightPick = pick else day = pick
         save(context)
     }
 
-    /** Nachts wieder den abgedunkelten Tageshintergrund zeigen. */
+    /** Dunkel wieder den abgedunkelten hellen Hintergrund zeigen. */
     fun clearNight(context: android.content.Context) {
         nightPick = null
         save(context)
     }
 
-    fun setAuto(context: android.content.Context, on: Boolean) {
-        auto = on
+    fun setAppearance(context: android.content.Context, value: Appearance) {
+        appearance = value
         save(context)
     }
 
-    /** Ein gelöschtes eigenes Bild aus Tag und Nacht entfernen. */
+    /** Ein gelöschtes eigenes Bild aus hell und dunkel entfernen. */
     fun forget(context: android.content.Context, photo: String) {
         if (day.photo == photo) day = WallpaperPick(WallpaperKind.Glass)
         if (nightPick?.photo == photo) nightPick = null
@@ -390,7 +400,7 @@ object WallpaperChoice {
         context.getSharedPreferences(Prefs, android.content.Context.MODE_PRIVATE).edit()
             .putString("kind", day.kind.name).putString("photo", day.photo)
             .putString("night_kind", nightPick?.kind?.name).putString("night_photo", nightPick?.photo)
-            .putBoolean("auto", auto)
+            .putString("appearance", appearance.name)
             .apply()
     }
 }
