@@ -657,7 +657,8 @@ private fun RoomClimateTile(id: String, home: HomeState, wide: Boolean, modifier
     val room = home.roomName(s.roomId).ifEmpty { s.name }
     BoxWithConstraints(modifier.liquidGlass(LocalDimens.current.tileRadius).padding(horizontal = 18.dp, vertical = 16.dp)) {
         val unit = maxHeight.value / 128f
-        val temp = minOf(52f * unit, maxWidth.value * if (wide) 0.3f else 0.42f).sp
+        // „22,9°“ ist in Inter Display Light etwa 2,4 em breit; so passt auch „-12,5°“ ohne abgeschnittenes Gradzeichen.
+        val temp = minOf(52f * unit, maxWidth.value / if (wide) 5.4f else 2.9f).sp
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Text(room, fontSize = (17 * unit).sp, lineHeight = (22 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.Bottom) {
