@@ -77,6 +77,7 @@ import java.io.File
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 // ---------------------------------------------------------------- Musik
 
@@ -293,7 +294,7 @@ private fun OwnPhotoFace(files: List<File>, modifier: Modifier, style: Int, colo
                 )
                 val date = measurer.measure(
                     now.format(photoDate).uppercase(Locale.GERMAN),
-                    androidx.compose.ui.text.TextStyle(fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
+                    androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
                 )
                 val textTop = Offset((size.width - text.size.width) / 2, size.height * 0.08f)
                 drawText(date, topLeft = Offset((size.width - date.size.width) / 2, size.height * 0.05f))
@@ -375,7 +376,7 @@ private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, fon
                 )
                 val date = measurer.measure(
                     now.format(photoDate).uppercase(Locale.GERMAN),
-                    androidx.compose.ui.text.TextStyle(fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
+                    androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
                 )
                 drawText(date, topLeft = Offset((size.width - date.size.width) / 2, size.height * 0.05f))
                 drawText(text, topLeft = Offset((size.width - text.size.width) / 2, size.height * 0.08f))

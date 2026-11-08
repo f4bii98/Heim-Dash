@@ -43,6 +43,7 @@ import de.heimdash.data.recipes.FoodImage
 import de.heimdash.data.recipes.ImageRequest
 import de.heimdash.data.recipes.RecipeImages
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.theme.Inter
 
 /** Akzentfarbe der Rezepte-App, wie ihr Symbol im Launcher. */
 val RecipeAccent = Color(0xFFFF7A6B)
@@ -261,7 +262,7 @@ fun FieldBox(
         if (value.isEmpty()) Text(placeholder, fontSize = size.sp, color = Color.White.copy(alpha = 0.38f), maxLines = 1)
         androidx.compose.foundation.text.BasicTextField(
             value, onChange, singleLine = singleLine,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = size.sp, color = Color.White),
+            textStyle = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = size.sp, color = Color.White),
             cursorBrush = androidx.compose.ui.graphics.SolidColor(RecipeAccent),
             keyboardOptions = if (onDone != null) keyboard.copy(imeAction = androidx.compose.ui.text.input.ImeAction.Send) else keyboard,
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { onDone?.invoke() }),

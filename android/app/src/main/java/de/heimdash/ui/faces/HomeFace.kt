@@ -130,6 +130,7 @@ import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import de.heimdash.ui.theme.Inter
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val longDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
@@ -469,7 +470,7 @@ private fun FaceHeader(width: Dp, height: Dp, onOpenApp: (AppId) -> Unit) {
             now.format(timeFormat),
             Modifier.pressable(pressedScale = 0.95f) { onOpenApp(AppId.WorldClock) },
             fontFamily = InterDisplay, fontSize = 32.sp, fontWeight = FontWeight.SemiBold, lineHeight = 34.sp,
-            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+            style = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
         )
     }
 }
@@ -667,6 +668,7 @@ private fun RoomClimateTile(id: String, home: HomeState, wide: Boolean, modifier
                         formatRoomTemp(s.temperature), fontFamily = InterDisplay, fontWeight = FontWeight.Light,
                         fontSize = temp, lineHeight = temp, letterSpacing = (-0.02).em, maxLines = 1,
                         style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = Inter,
                             fontFeatureSettings = "tnum",
                             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
                         ),
@@ -728,7 +730,7 @@ private fun ClockTile(modifier: Modifier, onClick: () -> Unit) {
                     Text(
                         now.format(timeFormat), fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         fontSize = (h * 0.3f).sp, lineHeight = (h * 0.32f).sp,
-                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                        style = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
                     )
                     Text(
                         now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN) + ", ${now.dayOfMonth}.",
@@ -796,6 +798,7 @@ private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) 
                         "${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Light, fontSize = temp, lineHeight = temp,
                         letterSpacing = (-0.02).em, maxLines = 1,
                         style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = Inter,
                             lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
                         ),
                     )

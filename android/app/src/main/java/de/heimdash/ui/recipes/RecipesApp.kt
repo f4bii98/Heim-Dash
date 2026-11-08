@@ -78,6 +78,7 @@ import de.heimdash.ui.components.pressable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import de.heimdash.ui.theme.Inter
 
 /**
  * Rezepte: Sammlung, Ideen mit HeimDash, Vorrat; dazu Vergleich, Detailseite, Kochmodus und Abschluss. Den Stand
@@ -302,7 +303,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Mod
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
             if (value.isEmpty()) Text("Suchen: Titel, Zutat …", fontSize = 17.sp, color = Color.White.copy(alpha = 0.45f))
-            BasicTextField(value, onChange, singleLine = true, textStyle = TextStyle(fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxWidth())
+            BasicTextField(value, onChange, singleLine = true, textStyle = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxWidth())
         }
     }
 }

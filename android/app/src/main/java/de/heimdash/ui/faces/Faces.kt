@@ -53,6 +53,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import de.heimdash.ui.theme.Inter
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val longDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
@@ -82,7 +83,7 @@ fun DigitalFace(modifier: Modifier = Modifier, color: FaceColor? = null, font: F
             fontWeight = font.weight(FontWeight.SemiBold),
             fontSize = dimens.clockSize,
             letterSpacing = (-0.03).em,
-            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+            style = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
             color = digits,
         )
     }

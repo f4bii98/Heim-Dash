@@ -137,6 +137,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import de.heimdash.ui.theme.Inter
 
 /** So weit bzw. so schnell nach oben gewischt, schließt die Blase. */
 private val DismissDistance = 70.dp
@@ -677,7 +678,7 @@ private fun VoiceCapsule(
                 if (waiting) {
                     Row(Modifier.height(SymbolSize), verticalAlignment = Alignment.CenterVertically) {
                         Cursor(animate)
-                        Text("Frag etwas …", style = TextStyle(fontSize = 26.sp, color = Placeholder), modifier = Modifier.padding(start = 6.dp))
+                        Text("Frag etwas …", style = TextStyle(fontFamily = Inter, fontSize = 26.sp, color = Placeholder), modifier = Modifier.padding(start = 6.dp))
                     }
                 } else {
                     key(state.textKey(title)) {
@@ -685,7 +686,7 @@ private fun VoiceCapsule(
                             title,
                             animate = animate,
                             cursor = listening,
-                            style = TextStyle(fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Medium, color = Color.White),
+                            style = TextStyle(fontFamily = Inter, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Medium, color = Color.White),
                         )
                     }
                 }
@@ -693,7 +694,7 @@ private fun VoiceCapsule(
                     Crossfade(subtitle, animationSpec = if (animate) tween(300) else snap(), label = "subtitle") {
                         Text(
                             it,
-                            style = TextStyle(fontSize = 17.sp, color = HdColors.TextSecondary),
+                            style = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = HdColors.TextSecondary),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )

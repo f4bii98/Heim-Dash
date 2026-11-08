@@ -94,6 +94,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import de.heimdash.ui.theme.Inter
 
 private val clock = DateTimeFormatter.ofPattern("HH:mm")
 private val PrecipBlue = Color(0xFF7FD6FF)
@@ -194,7 +195,7 @@ fun WeatherApp(modifier: Modifier = Modifier) {
 
 @Composable
 private fun Header(report: WeatherReport, progress: () -> Float, modifier: Modifier) {
-    val shadow = TextStyle(shadow = headerShadow)
+    val shadow = TextStyle(fontFamily = Inter, shadow = headerShadow)
     Box(
         modifier
             .fillMaxWidth()
