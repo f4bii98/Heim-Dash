@@ -289,7 +289,7 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(if (active) SetupBlue else Color.Transparent)
+                                    .background(if (active) Tint.Blue else Color.Transparent)
                                     .pressable(pressedScale = 0.98f, onClick = { onSelect(page) })
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -426,7 +426,7 @@ private fun AppSettings(nativeApps: NativeApps, onAddApps: () -> Unit) {
     }
     RowSection(
         "Öffnen",
-        footnote = "„Neben HeimDash“ und „Fenster“ gehen nur, wenn das Tablet geteilten Bildschirm bzw. Fenster kann. Sonst öffnet die App im Vollbild.",
+        footnote = "Kann das Tablet das nicht, öffnet die App im Vollbild.",
     ) {
         SegmentedRow(
             "Android-Apps öffnen",
@@ -440,7 +440,7 @@ private fun AppSettings(nativeApps: NativeApps, onAddApps: () -> Unit) {
 
 @Composable
 private fun WidgetSettings(widgets: HostedWidgets, onAddApps: () -> Unit) {
-    RowSection("Widgets", footnote = if (widgets.ids.isEmpty()) "Etwa Google Kalender oder Gmail. Widgets bleiben mit der Anmeldung ihrer App verbunden." else null) {
+    RowSection("Widgets", footnote = if (widgets.ids.isEmpty()) "Etwa Google Kalender oder Gmail." else null) {
         widgets.ids.forEach { id ->
             DetailRow(widgets.label(id), widgets.appLabel(id), leading = { RowIconTile(Sym.Widgets) }) {
                 PillButton(null, "Entfernen", onClick = { widgets.remove(id) })
@@ -457,8 +457,9 @@ private fun PermissionSettings(onOpenSetup: () -> Unit) {
     val steps = rememberPermissionSteps()
     RowSection("Freigaben") {
         steps.forEachIndexed { i, step ->
-            if (i > 0) GroupDivider(inset = 80.dp)
-            DetailRow(step.title, step.description, leading = { IconTile(step.icon, step.colors, 40.dp) }) {
+            if (i > 0) RowDivider()
+            // Symbol in Zeilengröße, damit die Seite wie alle anderen aussieht.
+            DetailRow(step.title, step.description, leading = { IconTile(step.icon, step.colors, 32.dp) }) {
                 if (step.done) CheckBadge(size = 26.dp) else PillButton(null, "Erlauben", onClick = step.action, highlighted = true)
             }
         }
@@ -493,7 +494,7 @@ private fun DevLogSettings() {
     val crashes = remember(cleared, DevLog.serving) { DevLog.crashCount() }
     RowSection(
         "Entwicklung",
-        footnote = "Logs bleiben auf dem Tablet, höchstens etwa 12 MB. Freigegeben kann sie jedes Gerät im WLAN abrufen, z. B. mit scripts/tablet-logs.sh.",
+        footnote = "Höchstens etwa 12 MB. Freigegeben kann jedes Gerät im WLAN sie abrufen.",
     ) {
         ToggleRow(
             "Logs im WLAN freigeben", DevLog.shareEnabled, onChange = DevLog::setShare,
@@ -739,7 +740,7 @@ internal fun Section(title: String?, content: @Composable () -> Unit) {
 private fun AccessSettingsRow(onClick: () -> Unit) {
     val rules by EntityAccess.rules.collectAsState()
     val summary = remember(rules, HomeAssistant.accessCatalog) { accessSummary() }
-    RowSection("Geräte", footnote = "Nur freigegebene Geräte erscheinen auf dem Tablet und lassen sich per Sprache steuern.") {
+    RowSection("Geräte", footnote = "Nur freigegebene Geräte erscheinen und lassen sich per Sprache steuern.") {
         LinkRow("Freigegebene Geräte", value = summary, icon = Sym.Devices, onClick = onClick)
     }
 }

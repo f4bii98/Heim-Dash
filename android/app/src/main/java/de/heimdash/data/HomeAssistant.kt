@@ -212,6 +212,41 @@ object HomeAssistant : HomeRemote {
         }.sortedByDescending { it.preferred }
     }
 
+    /**
+     * Trägt beim Gerät mit dieser MAC (etwa dem ESPHome-Satelliten des Tablets) den Raum [areaId] ein, `null` = keiner.
+     * Gibt `null` zurück, wenn es geklappt hat oder schon stimmte, sonst einen kurzen Fehlertext. Das Ändern der
+     * Geräteliste erlaubt Home Assistant nur Administratoren.
+     */
+    suspend fun assignDeviceArea(mac: String, areaId: String?): String? {
+        val wanted = mac.replace(":", "").lowercase()
+        return try {
+            var deviceId: String? = null
+            var current: String? = null
+            musicRequest(JSONObject().put("type", "config/device_registry/list")).array().forEachObject { d ->
+                val connections = d.optJSONArray("connections") ?: return@forEachObject
+                for (i in 0 until connections.length()) {
+                    val pair = connections.optJSONArray(i) ?: continue
+                    if (pair.optString(1).replace(":", "").lowercase() == wanted) {
+                        deviceId = d.getString("id")
+                        current = d.optStringOrNull("area_id")
+                    }
+                }
+            }
+            val id = deviceId ?: return "Gerät in Home Assistant noch nicht gefunden"
+            if (current != areaId) {
+                musicRequest(
+                    JSONObject().put("type", "config/device_registry/update").put("device_id", id).put("area_id", areaId ?: JSONObject.NULL),
+                )
+            }
+            null
+        } catch (e: Exception) {
+            Log.w(TAG, "Raum für $mac nicht gesetzt", e)
+            val text = e.message.orEmpty()
+            if ("unauthorized" in text.lowercase() || "admin" in text.lowercase()) "Raum setzen braucht in Home Assistant Admin-Rechte"
+            else "Raum in Home Assistant nicht gesetzt"
+        }
+    }
+
     suspend fun musicRequest(message: JSONObject): JSONObject {
         check(status == HaStatus.Connected) { "Home Assistant ist nicht verbunden." }
         return (session ?: error("Home Assistant ist nicht verbunden.")).request(message)

@@ -37,6 +37,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Zuerst: So landen auch Fehler beim Start im Log (WLAN-Zugriff siehe data/DevLog.kt).
         de.heimdash.data.DevLog.init(this)
+        // Vor Wakeword, Satellit und Sprachausgabe: Sie alle nutzen Lautsprecher und Mikrofon des Tablets.
+        de.heimdash.assistant.TabletSpeaker.init(this)
         de.heimdash.data.MusicServices.init(this)
         de.heimdash.ui.components.WallpaperRenderer.builtIn = android.graphics.BitmapFactory.decodeResource(resources, R.drawable.wallpaper_glass)
         de.heimdash.data.PhotoDrop.init(this)

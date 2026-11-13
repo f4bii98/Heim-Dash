@@ -129,14 +129,7 @@ private fun HouseholdList(profiles: ProfileStore, onOpen: (String) -> Unit, onAd
             }
             PeopleDivider(inset = 82.dp)
         }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp).pressable(pressedScale = 0.98f, onClick = onAdd).padding(horizontal = 22.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(painterResource(R.drawable.ic_add), null, tint = SetupBlue, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(12.dp))
-            Text("Person hinzufügen", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = SetupBlue)
-        }
+        ActionRow("Person hinzufügen", icon = Sym.Add, onClick = onAdd)
     }
 }
 
@@ -234,7 +227,7 @@ private fun RecognitionSwitches(wake: WakeWordEngine) {
     val settings = identity.settings
     PeopleGroup("Erkennung", footnote = "Modelle: SFace (OpenCV) und 3D-Speaker, Apache 2.0") {
         PeopleToggle(
-            "Gesichtserkennung", settings.enabled && camera,
+            "Gesichtserkennung", settings.enabled && camera, icon = Sym.Face,
             onChange = { on ->
                 when {
                     !on -> identity.update(settings.copy(enabled = false))
@@ -253,7 +246,7 @@ private fun RecognitionSwitches(wake: WakeWordEngine) {
         ModelRow(faceLoading, faceFailed, faceReady, needed = settings.enabled, bytes = FaceModelFile.Bytes, onLoad = { loadFace() })
         PeopleDivider()
         PeopleToggle(
-            "Stimmerkennung", speaker.enabled && mic,
+            "Stimmerkennung", speaker.enabled && mic, icon = Sym.Voice,
             onChange = { on ->
                 when {
                     !on -> speaker.enable(false)
@@ -270,24 +263,12 @@ private fun RecognitionSwitches(wake: WakeWordEngine) {
             error = !mic || !wake.settings.enabled || speaker.outdated,
         )
         ModelRow(voiceLoading, voiceFailed, voiceReady, needed = speaker.enabled, bytes = SpeakerModelFile.Bytes, onLoad = { loadVoice() })
-    }
-
-    var advanced by rememberSaveable { mutableStateOf(false) }
-    PeopleGroup(null) {
-        val turn by animateFloatAsState(if (advanced) 90f else 0f, label = "advanced")
-        PeopleLine("Erweitert", onClick = { advanced = !advanced }) {
-            Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(20.dp).rotate(turn))
-        }
-        AnimatedVisibility(advanced) {
-            Column {
-                PeopleDivider()
-                val levels = FaceStrictness.entries
-                PeopleLine("Gesicht: Genauigkeit", onClick = null) {
-                    Segmented(levels.map { it.label }, levels.indexOf(settings.strictness), onSelect = {
-                        identity.update(identity.settings.copy(strictness = levels[it]))
-                    })
-                }
-            }
+        if (settings.enabled && camera) {
+            PeopleDivider()
+            val levels = FaceStrictness.entries
+            SegmentedRow("Genauigkeit", levels.map { it.label }, levels.indexOf(settings.strictness), onSelect = {
+                identity.update(identity.settings.copy(strictness = levels[it]))
+            }, icon = Sym.Sensitivity)
         }
     }
 }
@@ -344,12 +325,12 @@ private fun PersonDetail(person: Profile, profiles: ProfileStore, onOpen: (Onboa
     PeopleGroup(null) {
         val face = person.id in identity.enrolled
         val voice = person.id in speaker.enrolled
-        PeopleValue("Gesicht", if (face) "Eingelernt" else "Einlernen", highlight = !face) { onOpen(OnboardingStep.Face) }
+        PeopleValue("Gesicht", if (face) "Eingelernt" else "Einlernen", highlight = !face, icon = Sym.Face) { onOpen(OnboardingStep.Face) }
         PeopleDivider()
-        PeopleValue("Stimme", if (voice) "Eingelernt" else "Einlernen", highlight = !voice) { onOpen(OnboardingStep.Voice) }
+        PeopleValue("Stimme", if (voice) "Eingelernt" else "Einlernen", highlight = !voice, icon = Sym.Voice) { onOpen(OnboardingStep.Voice) }
         PeopleDivider()
         val count = person.calendars.size
-        PeopleValue("Kalender", if (count == 0) "Keine" else count.toString()) { onOpen(OnboardingStep.Calendars) }
+        PeopleValue("Kalender", if (count == 0) "Keine" else count.toString(), icon = Sym.Calendar) { onOpen(OnboardingStep.Calendars) }
         PeopleDivider()
         // Eigene Musikkonten: gelten, sobald diese Person angemeldet ist.
         val music = remember(person.id, de.heimdash.data.ytmusic.DirectMusic.accountName, de.heimdash.data.spotify.Spotify.accountName) {
@@ -358,11 +339,11 @@ private fun PersonDetail(person: Profile, profiles: ProfileStore, onOpen: (Onboa
                 de.heimdash.data.spotify.Spotify.accountNameFor(person.id)?.let { "Spotify" },
             ).joinToString(", ").ifEmpty { "Verbinden" }
         }
-        PeopleValue("Musik", music, highlight = music == "Verbinden") { onOpen(OnboardingStep.Music) }
+        PeopleValue("Musik", music, highlight = music == "Verbinden", icon = Sym.Music) { onOpen(OnboardingStep.Music) }
     }
 
     PeopleGroup(null) {
-        PeopleToggle("Hauptperson", person.admin, onChange = { if (it) profiles.makeAdmin(person.id) })
+        PeopleToggle("Hauptperson", person.admin, onChange = { if (it) profiles.makeAdmin(person.id) }, icon = Sym.Person)
         if (profiles.profiles.size > 1) {
             val index = profiles.profiles.indexOfFirst { it.id == person.id }
             PeopleDivider()
@@ -405,17 +386,13 @@ private fun ArrowButton(icon: Int, description: String, enabled: Boolean, onClic
  */
 
 @Composable
-private fun PeopleGroup(title: String?, footnote: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (title != null) Text(title.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, modifier = Modifier.padding(start = 6.dp))
-        Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(28.dp)).padding(vertical = 4.dp)) { content() }
-        if (footnote != null) Text(footnote, fontSize = 13.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(horizontal = 6.dp))
-    }
-}
+private fun PeopleGroup(title: String?, footnote: String? = null, content: @Composable ColumnScope.() -> Unit) =
+    RowSection(title, footnote, content)
 
 @Composable
 private fun PeopleDivider(inset: androidx.compose.ui.unit.Dp = 22.dp) = GroupDivider(inset = inset)
 
+/** Freie Zeile mit Titel links und [trailing] rechts, für Eingabefelder und Pfeilknöpfe. */
 @Composable
 private fun PeopleLine(title: String, onClick: (() -> Unit)?, trailing: @Composable RowScope.() -> Unit) {
     Row(
@@ -427,30 +404,23 @@ private fun PeopleLine(title: String, onClick: (() -> Unit)?, trailing: @Composa
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(title, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(Modifier.weight(1f))
+        Text(title, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         trailing()
     }
 }
 
-/** Wert mit Pfeil; [highlight] zeigt einen offenen Schritt in Blau. */
+/** Wert mit Pfeil; [highlight] hebt einen offenen Schritt hervor (weiß statt grau). */
 @Composable
-private fun PeopleValue(title: String, value: String, highlight: Boolean = false, onClick: () -> Unit) =
-    PeopleLine(title, onClick) {
-        Text(value, fontSize = 17.sp, color = if (highlight) SetupBlue else HdColors.TextSecondary, maxLines = 1)
+private fun PeopleValue(title: String, value: String, highlight: Boolean = false, icon: RowIcon? = null, onClick: () -> Unit) =
+    ValueRow(title, null, onClick = onClick, icon = icon) {
+        Text(value, fontSize = 17.sp, fontWeight = if (highlight) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (highlight) Color.White else HdColors.TextSecondary, maxLines = 1)
         Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(20.dp))
     }
 
 @Composable
-private fun PeopleToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit, value: String? = null, error: Boolean = false) =
-    PeopleLine(title, onClick = { onChange(!checked) }) {
-        if (value != null) Text(value, fontSize = 17.sp, color = if (error) HdColors.Accent else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val track by animateColorAsState(if (checked) HdColors.Lock else Color.White.copy(alpha = 0.18f), label = "switchTrack")
-        val knob by animateDpAsState(if (checked) 22.dp else 2.dp, label = "switchKnob")
-        Box(Modifier.width(52.dp).clip(CircleShape).background(track).padding(vertical = 2.dp)) {
-            Box(Modifier.offset(x = knob).size(28.dp).clip(CircleShape).background(Color.White))
-        }
-    }
+private fun PeopleToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit, value: String? = null, error: Boolean = false, icon: RowIcon? = null) =
+    ToggleRow(title, checked, onChange, value = value, error = error, icon = icon)
 
 /** Titel links, Eingabe rechtsbündig wie in den iOS-Kontakten. */
 @Composable

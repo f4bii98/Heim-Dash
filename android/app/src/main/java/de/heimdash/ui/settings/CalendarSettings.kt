@@ -62,7 +62,7 @@ private fun AccountsSection() {
     val context = LocalContext.current
     val requestCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { Calendars.refresh() }
     if (!Calendars.granted) {
-        RowSection("Google und andere Konten", footnote = "HeimDash zeigt die Kalender, die Android synchronisiert, auch aus mehreren Google-Konten.") {
+        RowSection("Google und andere Konten", footnote = "Alle Kalender, die Android synchronisiert.") {
             ValueRow("Kalenderzugriff", "Nicht erlaubt", error = true, icon = Sym.Calendar) {
                 PillButton(null, "Erlauben", highlighted = true, onClick = { requestCalendar.launch(Manifest.permission.READ_CALENDAR) })
             }
@@ -111,7 +111,7 @@ private fun AppleSection() {
     }
     RowSection(
         "Apple-Kalender",
-        footnote = "Auf iPhone oder Mac in der Kalender-App beim Kalender auf ⓘ tippen, „Öffentlicher Kalender“ einschalten und den Link hier einfügen. Die Termine sind nur lesbar.",
+        footnote = "In der Kalender-App beim Kalender „Öffentlicher Kalender“ einschalten und den Link hier einfügen. Nur lesbar.",
     ) {
         if (Calendars.subscriptions.isNotEmpty()) {
             CalendarRows(Calendars.subscribedCalendars) { source ->
@@ -152,10 +152,7 @@ private fun AiSection() {
     val context = LocalContext.current
     var writable by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED) }
     val requestWrite = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { writable = it }
-    RowSection(
-        "Sprachassistent",
-        footnote = "Termine gehen nur an den KI-Anbieter, wenn es hier erlaubt ist. Neue Termine zeigt der Assistent vor dem Speichern zur Bestätigung.",
-    ) {
+    RowSection("Sprachassistent liest Termine") {
         AiCalendarAccess.entries.forEachIndexed { i, access ->
             if (i > 0) RowDivider()
             ChoiceRow(access.label, access.description, selected = access == Calendars.aiAccess, onClick = { Calendars.selectAiAccess(access) })
@@ -164,7 +161,8 @@ private fun AiSection() {
             RowDivider()
             ActionRow("Bestätigte Termine vergessen", icon = Sym.Restart, onClick = Calendars::resetAiApprovals)
         }
-        RowDivider()
+    }
+    RowSection(null, footnote = "Neue Termine zeigt der Assistent vor dem Speichern zur Bestätigung.") {
         ValueRow("Termine eintragen", if (writable) null else "Nicht erlaubt", icon = Sym.Calendar) {
             if (writable) CheckBadge(size = 24.dp)
             else PillButton(null, "Erlauben", onClick = { requestWrite.launch(Manifest.permission.WRITE_CALENDAR) })
@@ -181,7 +179,8 @@ private fun CalendarRows(calendars: List<CalendarSource>, onRemove: ((CalendarSo
         DetailRow(
             source.name,
             onClick = { Calendars.setShown(source, !shown) },
-            leading = { Box(Modifier.size(14.dp).clip(CircleShape).background(source.color)) },
+            // Farbpunkt in der Breite eines Zeilensymbols, damit die Namen bündig mit den übrigen Zeilen stehen.
+            leading = { Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(14.dp).clip(CircleShape).background(source.color)) } },
         ) {
             if (onRemove != null) PillButton(null, "Entfernen", onClick = { onRemove(source) })
             if (shown) CheckBadge(size = 26.dp) else Box(Modifier.size(26.dp).border(2.dp, Color.White.copy(alpha = 0.3f), CircleShape))

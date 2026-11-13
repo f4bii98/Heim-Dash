@@ -29,7 +29,7 @@ internal fun DisplaySettingsPage() {
     val dimChoices = DisplaySettings.DimChoices
     RowSection(
         "Ruhezustand",
-        footnote = "Wird das Tablet nicht benutzt, dunkelt die Anzeige ab. Das schützt vor Einbrennen.",
+        footnote = "Schützt vor Einbrennen.",
     ) {
         PickerRow(
             "Abdunkeln nach",
@@ -73,8 +73,7 @@ internal fun DisplaySettingsPage() {
     }
     RowSection(
         "Anzeige je nach Nähe",
-        footnote = "Die Frontkamera erkennt, ob jemand im Raum oder direkt vor dem Tablet ist. Eine offene App bleibt offen. " +
-            "Fotos fürs „Foto mit Uhr“ schickt man unter Einstellungen → Fotos senden vom Handy (Ziel „Sperrbildschirm“).",
+        footnote = "Die Frontkamera erkennt, ob jemand im Raum oder direkt davor ist. Eine offene App bleibt offen.",
     ) {
         SceneRow("Abgedunkelt", settings.sleepScene, apps = false, icon = Sym.Sleep) { update(settings.copy(sleepScene = it)) }
         RowDivider()
@@ -86,7 +85,7 @@ internal fun DisplaySettingsPage() {
     val hours = (0 until 24).map { "%02d:00".format(it) }
     RowSection(
         "Nachts schwarz",
-        footnote = "In dieser Zeit wird die Anzeige ganz schwarz statt nur dunkel. Berührung oder Bewegung weckt sie.",
+        footnote = "Ganz schwarz statt nur dunkel. Berührung oder Bewegung weckt sie.",
     ) {
         ToggleRow("Zeitfenster", settings.nightBlack, { update(settings.copy(nightBlack = it)) }, icon = Sym.Night)
         if (settings.nightBlack) {
@@ -99,7 +98,7 @@ internal fun DisplaySettingsPage() {
 
     RowSection(
         "Helligkeit",
-        footnote = if (sensor) null else "Ohne Lichtsensor schätzt HeimDash das Umgebungslicht über die Frontkamera. Bilder werden nicht gespeichert.",
+        footnote = if (sensor) null else "Ohne Lichtsensor misst die Frontkamera die Helligkeit. Bilder werden nicht gespeichert.",
     ) {
         ToggleRow(
             "Automatische Helligkeit",
@@ -123,11 +122,9 @@ private fun LiveActivitySection() {
     fun update(new: LiveActivitySettings) = LiveActivities.update(context, new)
     RowSection(
         "Live-Aktivitäten",
-        footnote = "Laufende Dinge aus Home Assistant, etwa die Heimfahrt: im Ruhezustand als Karte unten, sonst als Pille oben. " +
-            "Am einfachsten über ein input_text.heimdash_live_<id> in Home Assistant, dessen Wert ein JSON-Objekt ist. " +
-            "Entitäten mit dem Attribut heimdash_live: true erscheinen ebenfalls automatisch. Das Event heimdash_live_activity " +
-            "funktioniert nur, wenn das Tablet als Administrator angemeldet ist. " +
-            "Die Müllabfuhr ist ab 16 Uhr am Vortag bis 10 Uhr am Abholtag zu sehen.",
+        // Einrichtung in Home Assistant (input_text.heimdash_live_<id> mit JSON, Attribut heimdash_live, Event
+        // heimdash_live_activity nur als Admin) steht in docs, nicht in der Oberfläche.
+        footnote = "Laufendes aus Home Assistant, etwa die Heimfahrt. Die Müllabfuhr erscheint ab 16 Uhr am Vortag.",
     ) {
         val count = LiveActivities.fromHomeAssistant.size + LiveActivities.fromEvents.size
         ToggleRow(

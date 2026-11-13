@@ -90,6 +90,9 @@ object HaSatellite {
         private set
     var lastProblem by mutableStateOf<String?>(null)
         private set
+    /** Warum der Raum nicht in Home Assistant ankam; `null`, wenn er stimmt oder es noch nicht versucht wurde. */
+    var roomProblem by mutableStateOf<String?>(null)
+        private set
 
     @Volatile var host: SatelliteHost? = null
 
@@ -159,6 +162,19 @@ object HaSatellite {
         SatellitePrefs.setSpeakers(app, list)
         if (output != null && list.none { it.entityId == output }) selectOutput(null)
         connection?.close()
+    }
+
+    /**
+     * Den Raum aus HeimDash beim Gerät in Home Assistant eintragen, damit „Licht an“ auch als Satellit den richtigen
+     * Raum trifft. Läuft beim Verbinden und wenn der Raum in HeimDash geändert wird.
+     */
+    fun syncRoom() {
+        if (!enabled) return
+        val id = identity ?: return
+        background.launch {
+            if (de.heimdash.data.HomeAssistant.status != de.heimdash.data.HaStatus.Connected) return@launch
+            roomProblem = de.heimdash.data.HomeAssistant.assignDeviceArea(id.mac, de.heimdash.assistant.VoicePrefs.hereRoom(app))
+        }
     }
 
     private fun outputName() = speakers.firstOrNull { it.entityId == output }?.name ?: TabletOutput
@@ -406,6 +422,8 @@ object HaSatellite {
                         status = if (on) SatelliteStatus.Connected else SatelliteStatus.Waiting
                         peer = if (on) address else null
                         lastProblem = null
+                        // Beim ersten Verbinden legt Home Assistant das Gerät gerade erst an; kurz warten.
+                        if (on) main.postDelayed({ syncRoom() }, 3_000)
                     }
                     Log.i(Tag, if (subscribed) "Home Assistant hört auf den Satelliten" else "Home Assistant hört nicht mehr zu")
                 }
@@ -684,7 +702,10 @@ object HaSatellite {
                 val r = runCatching {
                     AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, ChunkBytes * 4))
                 }.getOrNull()
-                if (r != null && r.state == AudioRecord.STATE_INITIALIZED) return r
+                if (r != null && r.state == AudioRecord.STATE_INITIALIZED) {
+                    de.heimdash.assistant.TabletSpeaker.input()?.let { r.setPreferredDevice(it) }
+                    return r
+                }
                 r?.release()
                 delay(100)
             }
@@ -717,6 +738,8 @@ object HaSatellite {
                             .build(),
                     )
                     player.setDataSource(url)
+                    // Antworten auf dem Tablet gehen an den eingebauten Lautsprecher, nicht an Bluetooth.
+                    de.heimdash.assistant.TabletSpeaker.output()?.let { player.setPreferredDevice(it) }
                     player.setOnPreparedListener { it.start() }
                     player.setOnCompletionListener { finish(true) }
                     player.setOnErrorListener { _, what, extra ->

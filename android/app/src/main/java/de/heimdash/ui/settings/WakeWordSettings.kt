@@ -50,10 +50,10 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
     RowSection(
         "Wakeword",
         footnote = when {
-            satellite && !on -> "Ausgeschaltet ist der Satellit stumm, wie ein ReSpeaker mit Stummschalter."
-            satellite -> "Das Tablet erkennt das Wort selbst. Erst danach geht Audio an Home Assistant. Das Wort lässt sich auch in Home Assistant beim Gerät umstellen."
-            !on -> "Ohne Wakeword startest du die Sprachsteuerung, indem du von oben herunterziehst."
-            else -> "Das Tablet hört selbst zu, nichts verlässt das Gerät. Am zuverlässigsten ist „Okay Nabu“. Läuft der Fernseher, hilft „Streng“."
+            satellite && !on -> "Aus: Das Tablet hört nicht zu."
+            satellite -> "Das Tablet erkennt das Wort selbst. Erst danach geht Ton an Home Assistant."
+            !on -> "Ohne Wakeword: von oben herunterziehen."
+            else -> "Läuft der Fernseher, hilft „Streng“."
         },
     ) {
         ToggleRow(

@@ -36,6 +36,11 @@ internal object Sym {
     val Kiosk = RowIcon(R.drawable.ic_screen_lock_portrait, Tint.Gray)
     val Lock = RowIcon(R.drawable.ic_lock, Tint.Red)
     val Photos = RowIcon(R.drawable.ic_photo_library, Tint.Pink)
+    val Interval = RowIcon(R.drawable.ic_timer, Tint.Indigo)
+    val Face = RowIcon(R.drawable.ic_person, Tint.Blue)
+    val Voice = RowIcon(R.drawable.ic_record_voice_over, Tint.Purple)
+    val Appearance = RowIcon(R.drawable.ic_wb_sunny, Tint.Indigo)
+    val Person = RowIcon(R.drawable.ic_person, Tint.Orange)
     val Wallpaper = RowIcon(R.drawable.ic_photo_library, Tint.Teal)
 
     // KI

@@ -38,7 +38,7 @@ internal fun VoiceOutputSettings(
         if (listen) preview()
     }
 
-    val footnote = "${tts.piper.description} Stimme: ${tts.piper.license}. Gesprochen wird auf dem Gerät, ohne Internet."
+    val footnote = "${tts.piper.description} Stimme: ${tts.piper.license}."
     RowSection("Antworten", footnote = listOfNotNull(note, footnote).joinToString(" ")) {
         leading()
         val voices = PiperVoice.entries

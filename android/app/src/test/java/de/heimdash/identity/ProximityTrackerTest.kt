@@ -84,25 +84,27 @@ class ProximityTrackerTest {
     @Test
     fun approachGrowsWithFaceSize() {
         val t = tracker()
-        assertEquals(0f, t.frame(0, face = 0.05f).approach)
-        val mid = t.frame(200, face = 0.115f)
+        assertEquals(0f, t.frame(0, face = 0.09f).approach)
+        val mid = t.frame(200, face = 0.13f)
         assertEquals(Nearness.Room, mid.nearness)
         assertEquals(0.5f, mid.approach, 0.001f)
         assertEquals(1f, t.frame(400, face = 0.2f).approach)
     }
 
     @Test
-    fun approachHoldsBrieflyWithoutFace() {
+    fun approachSurvivesAMissedFrame() {
         val t = tracker()
-        t.frame(0, face = 0.115f)
-        assertEquals(0.5f, t.frame(300).approach, 0.001f)
-        assertEquals(0f, t.frame(1_000).approach)
+        t.frame(0, face = 0.13f)
+        // Bei einem Bild pro Sekunde fehlt das Gesicht mal in einem Bild; der Stand bleibt.
+        assertEquals(0.5f, t.frame(1_000).approach, 0.001f)
+        assertEquals(0.5f, t.frame(2_000).approach, 0.001f)
+        assertEquals(0f, t.frame(3_000).approach)
     }
 
     @Test
     fun approachIgnoresFramesWithoutFaceSearch() {
         val t = tracker()
-        t.frame(0, face = 0.115f)
+        t.frame(0, face = 0.13f)
         assertEquals(0.5f, t.frame(300, checked = false).approach, 0.001f)
     }
 }

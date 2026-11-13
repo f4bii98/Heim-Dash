@@ -120,7 +120,8 @@ class AndroidVoiceOutput(
     /** Sprechtempo für alle Stimmen. */
     private val tempo: () -> SpeechTempo = { SpeechTempo.Normal },
 ) : VoiceOutput {
-    private val audio = context.getSystemService(AudioManager::class.java)
+    private val audio = context.getSystemService(AudioManager::class.java).also { TabletSpeaker.init(context) }
+    private val cacheDir = context.applicationContext.cacheDir
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ASSISTANT)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -142,6 +143,10 @@ class AndroidVoiceOutput(
         if (natural?.speak(text, started) == true) return true
         if (!useGermanVoice()) return false
         tts.setSpeechRate(tempo().factor)
+        // Androids Sprachausgabe lässt sich keinem Lautsprecher zuweisen. Ist Bluetooth verbunden, erst in eine Datei
+        // sprechen und die dann auf dem Tablet abspielen; sonst direkt.
+        val speaker = TabletSpeaker.output()
+        if (speaker != null && TabletSpeaker.bluetoothConnected() && speakViaFile(text, speaker, started)) return true
         speak(text, started)
         return true
     }
@@ -237,6 +242,7 @@ class AndroidVoiceOutput(
             .setTransferMode(AudioTrack.MODE_STATIC)
             .setBufferSizeInBytes(samples.size * 2)
             .build()
+        TabletSpeaker.output()?.let { track.setPreferredDevice(it) }
         try {
             track.write(samples, 0, samples.size)
             track.play()
@@ -244,6 +250,46 @@ class AndroidVoiceOutput(
         } finally {
             track.release()
         }
+    }
+
+    /** Spricht in eine WAV-Datei und spielt sie auf [speaker] ab; `false`, wenn das Erzeugen nicht klappt. */
+    private suspend fun speakViaFile(text: String, speaker: android.media.AudioDeviceInfo, started: () -> Unit): Boolean {
+        val file = java.io.File(cacheDir, "tts-utterance.wav")
+        val made = suspendCancellableCoroutine { cont ->
+            val id = "heimdash-file-${System.nanoTime()}"
+            tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) { if (utteranceId == id && cont.isActive) cont.resume(true) }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) { if (utteranceId == id && cont.isActive) cont.resume(false) }
+                override fun onStop(utteranceId: String?, interrupted: Boolean) { if (utteranceId == id && cont.isActive) cont.resume(false) }
+            })
+            cont.invokeOnCancellation { tts.stop() }
+            if (tts.synthesizeToFile(text, null, file, id) != TextToSpeech.SUCCESS && cont.isActive) cont.resume(false)
+        }
+        if (!made || !file.exists()) return false
+        suspendCancellableCoroutine { cont ->
+            val player = android.media.MediaPlayer()
+            fun finish() {
+                runCatching { player.release() }
+                if (cont.isActive) cont.resume(Unit)
+            }
+            try {
+                player.setAudioAttributes(attributes)
+                player.setDataSource(file.path)
+                player.setPreferredDevice(speaker)
+                player.setOnCompletionListener { finish() }
+                player.setOnErrorListener { _, _, _ -> finish(); true }
+                player.prepare()
+                player.start()
+                onAudioStart()
+                started()
+            } catch (e: Exception) {
+                finish()
+            }
+            cont.invokeOnCancellation { runCatching { player.stop(); player.release() } }
+        }
+        return true
     }
 
     private suspend fun speak(text: String, started: () -> Unit = {}) = suspendCancellableCoroutine { cont ->

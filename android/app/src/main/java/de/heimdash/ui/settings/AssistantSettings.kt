@@ -72,7 +72,7 @@ internal fun AssistantSettings() {
         }
     }
 
-    RowSection("Modell", footnote = "Ollama läuft auf einem eigenen Rechner im Heimnetz. OpenAI nutzt denselben Schlüssel wie Spracherkennung und Stimme.") {
+    RowSection("Modell", footnote = null) {
         val models = AiModel.entries
         PickerRow("Modell", models.map { it.label }, models.indexOf(model), onSelect = {
             model = models[it]
@@ -82,8 +82,8 @@ internal fun AssistantSettings() {
 
     RowSection(
         "KI-Assistent",
-        footnote = if (model.isLocal) "Nichts verlässt das Heimnetz. Das Modell muss Werkzeuge können, etwa Qwen 3 oder Llama 3.1. Websuche gibt es mit Ollama nicht."
-        else "Der Anbieter bekommt den erkannten Text und die freigegebenen Gerätedaten. Abgerechnet wird über dein eigenes API-Konto.",
+        footnote = if (model.isLocal) "Bleibt im Heimnetz. Das Modell muss Werkzeuge können, etwa Qwen 3. Keine Websuche."
+        else "Der Anbieter bekommt den erkannten Text und die freigegebenen Gerätedaten.",
     ) {
         ToggleRow("Fragen an die KI", enabled && hasKey, onChange = {
             enabled = it
@@ -132,12 +132,12 @@ internal fun AssistantSettings() {
     }
 
     var web by remember { mutableStateOf(AiPrefs.webSearch(context)) }
-    RowSection("Websuche", footnote = "Für aktuelle Fragen, mit Quellen. Kann zusätzliche API-Kosten verursachen.") {
+    RowSection("Websuche", footnote = "Kostet beim Anbieter extra.") {
         ToggleRow("Im Internet nachschlagen", web, { web = it; AiPrefs.setWebSearch(context, it) }, icon = Sym.Web)
     }
 
     val month = remember(usageVersion) { AiPrefs.month(context) }
-    RowSection("Diesen Monat", footnote = "Schätzung ohne Websuche, Spracherkennung und Stimme. Verbindlich ist die Abrechnung des Anbieters.") {
+    RowSection("Diesen Monat", footnote = "Geschätzt, ohne Websuche.") {
         ValueRow("Anfragen", month.requests.toString(), icon = Sym.Requests)
         RowDivider()
         ValueRow("Kosten", String.format(Locale.GERMANY, "ca. %.2f $", month.cost), icon = Sym.Cost)

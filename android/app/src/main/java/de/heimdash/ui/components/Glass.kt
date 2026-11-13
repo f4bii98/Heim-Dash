@@ -1,7 +1,17 @@
 package de.heimdash.ui.components
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
@@ -101,7 +111,14 @@ fun Modifier.frostedBackground(tint: Color = FrostTint): Modifier {
     }
 }
 
-/** Antippbar mit leichtem Einfedern und Haptik, ohne Ripple. */
+/**
+ * Antippbar mit Einfedern und Haptik, ohne Ripple.
+ *
+ * Das Einfedern beginnt sofort beim Aufsetzen des Fingers. Compose meldet „gedrückt“ in scrollbaren Flächen erst
+ * verzögert; bei einem schnellen Tipp sah man dann fast nichts und der Klick wirkte tot. Nach dem Loslassen federt es
+ * erst ganz ein und dann zurück, damit auch der kürzeste Tipp sichtbar ist. Fängt stattdessen das Scrollen an, geht
+ * es ohne Klick zurück.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Modifier.pressable(
@@ -111,17 +128,25 @@ fun Modifier.pressable(
     onClick: () -> Unit,
 ): Modifier {
     val source = interactionSource ?: remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
-        label = "pressScale",
-    )
+    val scale = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     return this
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            scaleX = scale.value
+            scaleY = scale.value
+        }
+        .pointerInput(pressedScale) {
+            awaitEachGesture {
+                // Nur mitlesen, nichts verbrauchen: Klick und Scrollen laufen weiter wie gehabt.
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val press = scope.launch { scale.animateTo(pressedScale, tween(90, easing = FastOutSlowInEasing)) }
+                val up = waitForUpOrCancellation()
+                scope.launch {
+                    if (up != null) press.join() else press.cancel()
+                    scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
+                }
+            }
         }
         .combinedClickable(
             interactionSource = source,
@@ -134,7 +159,7 @@ fun Modifier.pressable(
                 }
             },
             onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                 onClick()
             },
         )

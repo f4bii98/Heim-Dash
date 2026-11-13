@@ -260,7 +260,7 @@ class SherpaSpeechToText(
             AudioFormat.ENCODING_PCM_16BIT,
             // Großer Puffer: Lädt das Modell beim ersten Mal noch, geht bis zu 5 s Gesprochenes nicht verloren.
             maxOf(AudioRecord.getMinBufferSize(RecognitionLoop.SampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT), RecognitionLoop.SampleRate * 2 * 5),
-        )
+        ).also { r -> de.heimdash.assistant.TabletSpeaker.input()?.let { r.setPreferredDevice(it) } }
 
         init {
             if (recorder.state != AudioRecord.STATE_INITIALIZED) {

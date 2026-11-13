@@ -23,7 +23,7 @@ internal fun ShoppingListSettings() {
     val target = ShoppingList.pick(lists, selected)
     RowSection(
         "Einkaufsliste",
-        footnote = "Hierhin setzt der Sprachassistent Einkäufe („Setz Milch auf die Einkaufsliste“), und von hier liest er vor und hakt ab.",
+        footnote = "Hierhin schreibt der Sprachassistent, etwa bei „Setz Milch auf die Einkaufsliste“.",
     ) {
         if (lists.isEmpty()) EmptyRow("Keine To-do-Liste in Home Assistant")
         else ChoiceRow("Automatisch", target?.let { "Jetzt: ${it.name}" } ?: "Keine Liste mit „Einkauf“ im Namen", selected = selected == null || lists.none { it.id == selected }, icon = Sym.Auto, onClick = { ShoppingList.select(null) })

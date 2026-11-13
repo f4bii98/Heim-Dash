@@ -83,6 +83,25 @@ object RecipeHub {
         private set
 
     private var timers: Timers? = null
+
+    /** Abgehakte Zutaten je Rezept, nur bis die App neu startet. Was im Vorrat ist, gilt anfangs als abgehakt. */
+    private val checked = androidx.compose.runtime.mutableStateMapOf<String, Set<String>>()
+
+    fun checkedIngredients(recipe: Recipe): Set<String> = checked[recipe.id]
+        ?: recipe.ingredients.filter { i -> pantry.any { Pantry.matches(it.name, i.name) } }.map { it.id }.toSet()
+
+    fun toggleIngredient(recipe: Recipe, id: String) {
+        val now = checkedIngredients(recipe)
+        checked[recipe.id] = if (id in now) now - id else now + id
+    }
+
+    /** Laufende und klingelnde Küchen-Timer, für die Pillen im Kochmodus. */
+    fun kitchenTimers(): List<de.heimdash.data.TimerEntry> =
+        timers?.entries?.filter { it.kind == de.heimdash.data.TimerKind.Timer }.orEmpty()
+
+    fun cancelTimer(id: Long) {
+        timers?.cancel(id)
+    }
     private var file: File? = null
     private val writer = Executors.newSingleThreadExecutor()
     private var loaded = false

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -51,24 +53,100 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
-/** Ein Rezept vor dem Kochen: Bild, Zutaten mit Vorrat, Schritte, „Wann essen wir?“ und Fragen an HeimDash. */
+/**
+ * Ein Rezept vor dem Kochen, aufgebaut wie bei Apple: Zuerst nur das Foto im Vollbild mit Titel, Eckdaten und zwei
+ * Knöpfen („Zutaten“, „Kochen starten“). Wer weiterscrollt, findet darunter Zutaten zum Abhaken, „Wann essen wir?“,
+ * Fragen an HeimDash und die Schritte.
+ */
 @Composable
 fun RecipeDetailPage() {
     val hub = RecipeHub
     val recipe = hub.shown ?: return run { hub.screen = RecipeScreen.Library }
     var editing by remember { mutableStateOf(false) }
     var timeline by remember { mutableStateOf(false) }
-    BackHandler { if (editing) editing = false else hub.closeDetail() }
+    var sheet by remember { mutableStateOf(false) }
+    BackHandler {
+        when {
+            editing -> editing = false
+            sheet -> sheet = false
+            else -> hub.closeDetail()
+        }
+    }
     val scope = rememberCoroutineScope()
     val factor = hub.shownServings.toDouble() / recipe.servings.coerceAtLeast(1)
     val plan = remember(recipe) { CookingPlanner.plan(recipe.steps) }
     val cooked = hub.cooked(recipe.id)
     Box(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val viewport = maxHeight
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Hero(recipe, plan.totalMinutes, Modifier.fillMaxWidth().height(viewport), onIngredients = { sheet = true })
+                Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 32.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    Column(Modifier.weight(0.42f)) {
+                        if (cooked.isNotEmpty() || recipe.rating != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                recipe.rating?.let { StarLine(it, 17.dp) }
+                                if (cooked.isNotEmpty()) Fact(
+                                    R.drawable.ic_history,
+                                    "${cooked.size}× gekocht · zuletzt ${shortDate(cooked.first().date)}", SoftWhite, 15,
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                        }
+                        recipe.notes?.let {
+                            Text("Notiz: $it", fontSize = 16.sp, color = Color.White, modifier = Modifier.padding(bottom = 16.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f)).padding(14.dp))
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionHeading("Zutaten", Modifier.weight(1f))
+                            ServingsStepper(hub.shownServings, { hub.shownServings = it })
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        IngredientChecklist(recipe, factor, Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(vertical = 8.dp))
+                        Spacer(Modifier.height(14.dp))
+                        val open = recipe.ingredients.filter { it.id !in hub.checkedIngredients(recipe) }
+                        if (open.isNotEmpty()) PillButton("${open.size} nicht abgehakte auf die Einkaufsliste", icon = R.drawable.ic_shopping_cart, filled = false, color = Color.White) {
+                            scope.launch { hub.notice = hub.addToShoppingList(open.map { it.label(factor) }) }
+                        }
+                    }
+                    Column(Modifier.weight(0.58f)) {
+                        PlanAhead(recipe, plan.totalMinutes)
+                        Spacer(Modifier.height(14.dp))
+                        AskPanel(listOf("Kann ich das vorbereiten?", "Was passt als Beilage?", "Geht das auch vegetarisch?", "Welcher Wein passt?"))
+                        Spacer(Modifier.height(22.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionHeading("Schritte", Modifier.weight(1f))
+                            IconAction(R.drawable.ic_schedule, "Zeitplan", active = timeline) { timeline = !timeline }
+                        }
+                        if (timeline) {
+                            Timeline(recipe, plan, nowMinute = null, progress = emptyMap(), Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp))
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        recipe.steps.forEachIndexed { n, s ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                                Text("${n + 1}", Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).padding(top = 6.dp), fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                Spacer(Modifier.width(14.dp))
+                                Column(Modifier.weight(1f)) {
+                                    TimedText(s.text, fontSize = 18.sp, lineHeight = 25.sp)
+                                    Spacer(Modifier.height(5.dp))
+                                    Fact(R.drawable.ic_schedule, minutesLabel(s.minutes), SoftWhite, 14)
+                                }
+                            }
+                        }
+                        if (cooked.size > 1) {
+                            Spacer(Modifier.height(18.dp))
+                            SectionHeading("Gekocht")
+                            Text(cooked.take(8).joinToString("  ·  ") { shortDate(it.date) + (it.rating?.let { r -> " " + "★".repeat(r) } ?: "") }, fontSize = 15.sp, color = SoftWhite)
+                        }
+                    }
+                }
+            }
+        }
         AppHeader(
             null,
             leading = { PillButton(if (hub.ideas.isNotEmpty() && !recipe.saved) "‹ Ideen" else "‹ Rezepte", filled = false, color = Color.White) { hub.closeDetail() } },
             actions = {
-                HeartButton(recipe.favorite, color = Color.White.copy(alpha = 0.14f)) { hub.toggleFavorite(recipe) }
+                HeartButton(recipe.favorite, color = Color.Black.copy(alpha = 0.35f)) { hub.toggleFavorite(recipe) }
                 Spacer(Modifier.width(8.dp))
                 IconAction(R.drawable.ic_bookmark, if (recipe.saved) "Gespeichert" else "Speichern", active = recipe.saved) {
                     if (recipe.saved) {
@@ -81,104 +159,39 @@ fun RecipeDetailPage() {
                 }
                 Spacer(Modifier.width(8.dp))
                 IconAction(R.drawable.ic_edit, "Ändern") { editing = true }
-                Spacer(Modifier.width(10.dp))
-                PillButton("Kochen starten", icon = R.drawable.ic_restaurant, color = CookGreen) { hub.startCooking(recipe, hub.shownServings) }
                 Spacer(Modifier.width(8.dp))
             },
         )
-        Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 92.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            Column(Modifier.weight(0.42f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
-                FoodPicture(
-                    ImageRequest(recipe.title, recipe.imageFile, recipe.imageUrl, recipe.source.url),
-                    Modifier.fillMaxWidth().aspectRatio(1.4f).clip(RoundedCornerShape(28.dp)),
-                )
-                Spacer(Modifier.height(18.dp))
-                Text(recipe.source.label.uppercase(), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = RecipeAccent, letterSpacing = 1.sp)
-                Text(recipe.title, fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 36.sp)
-                recipe.summary?.let { Text(it, fontSize = 17.sp, color = SoftWhite, modifier = Modifier.padding(top = 6.dp)) }
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Fact(R.drawable.ic_schedule, "${minutesLabel(plan.totalMinutes)} · ${recipe.activeMinutes} aktiv", Color.White, 16)
-                    Difficulty(recipe.difficulty, Color.White)
-                    recipe.resources.forEach { Fact(resourceIcon(it), it.label, resourceColor(it), 16) }
-                }
-                if (cooked.isNotEmpty() || recipe.rating != null) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        recipe.rating?.let { StarLine(it, 17.dp) }
-                        if (cooked.isNotEmpty()) Fact(
-                            R.drawable.ic_history,
-                            "${cooked.size}× gekocht · zuletzt ${shortDate(cooked.first().date)}", SoftWhite, 15,
-                        )
-                    }
-                }
-                recipe.notes?.let {
-                    Text("Notiz: $it", fontSize = 16.sp, color = Color.White, modifier = Modifier.padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f)).padding(14.dp))
-                }
-                Spacer(Modifier.height(22.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionHeading("Zutaten", Modifier.weight(1f))
-                    ServingsStepper(hub.shownServings, { hub.shownServings = it })
-                }
-                Spacer(Modifier.height(8.dp))
-                Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(vertical = 8.dp)) {
-                    var group: String? = null
-                    recipe.ingredients.forEach { i ->
-                        if (i.group != group) {
-                            group = i.group
-                            i.group?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = SoftWhite, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 2.dp)) }
-                        }
-                        val have = hub.pantry.any { Pantry.matches(it.name, i.name) }
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(i.amountLabel(factor) ?: "", Modifier.width(110.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                            Text(i.name + (i.note?.let { ", $it" } ?: ""), Modifier.weight(1f), fontSize = 17.sp, color = Color.White)
-                            if (have) Text("im Vorrat", fontSize = 13.sp, color = CookGreen, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                val missing = hub.missing(recipe)
-                if (missing.isNotEmpty() && hub.pantry.isNotEmpty()) PillButton("${missing.size} fehlende auf die Einkaufsliste", icon = R.drawable.ic_shopping_cart, filled = false, color = Color.White) {
-                    scope.launch { hub.notice = hub.addToShoppingList(missing.map { it.label(factor) }) }
-                }
-            }
-            Column(Modifier.weight(0.58f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
-                PlanAhead(recipe, plan.totalMinutes)
-                Spacer(Modifier.height(14.dp))
-                AskPanel(listOf("Kann ich das vorbereiten?", "Was passt als Beilage?", "Geht das auch vegetarisch?", "Welcher Wein passt?"))
-                Spacer(Modifier.height(22.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionHeading("Schritte", Modifier.weight(1f))
-                    IconAction(R.drawable.ic_schedule, "Zeitplan", active = timeline) { timeline = !timeline }
-                }
-                if (timeline) {
-                    Timeline(recipe, plan, nowMinute = null, progress = emptyMap(), Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp))
-                    Spacer(Modifier.height(10.dp))
-                }
-                recipe.steps.forEachIndexed { n, s ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                        Text("${n + 1}", Modifier.size(38.dp).clip(CircleShape).background(RecipeAccent.copy(alpha = 0.22f)).padding(top = 6.dp), fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold, color = RecipeAccent, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Spacer(Modifier.width(14.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(s.text, fontSize = 18.sp, color = Color.White, lineHeight = 25.sp)
-                            Spacer(Modifier.height(5.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Fact(R.drawable.ic_schedule, minutesLabel(s.minutes) + if (s.attention == Attention.Passive) " · läuft allein" else "", SoftWhite, 14)
-                                s.resource?.let { Fact(resourceIcon(it), it.label, resourceColor(it), 14) }
-                                s.timer?.let { Fact(timerIcon(it.name), "Timer „${it.name}“", OvenOrange, 14) }
-                            }
-                        }
-                    }
-                }
-                if (cooked.size > 1) {
-                    Spacer(Modifier.height(18.dp))
-                    SectionHeading("Gekocht")
-                    Text(cooked.take(8).joinToString("  ·  ") { shortDate(it.date) + (it.rating?.let { r -> " " + "★".repeat(r) } ?: "") }, fontSize = 15.sp, color = SoftWhite)
-                }
+        if (sheet) IngredientSheet(recipe, hub.shownServings, { hub.shownServings = it }, onClose = { sheet = false })
+        if (editing) RecipeEditor(recipe, onClose = { editing = false })
+    }
+}
+
+/** Foto im Vollbild, unten abgedunkelt; darauf Titel, Eckdaten und die zwei Knöpfe. */
+@Composable
+private fun Hero(recipe: Recipe, totalMinutes: Int, modifier: Modifier, onIngredients: () -> Unit) {
+    val hub = RecipeHub
+    Box(modifier) {
+        FoodPicture(ImageRequest(recipe.title, recipe.imageFile, recipe.imageUrl, recipe.source.url), Modifier.fillMaxSize())
+        // Oben für die Kopfleiste, unten für die Schrift: weiche Verläufe statt einer harten Kante.
+        Box(Modifier.fillMaxWidth().height(160.dp).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 48.dp, end = 48.dp, bottom = 40.dp)) {
+            Text(recipe.title, fontSize = 52.sp, lineHeight = 56.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(Modifier.height(8.dp))
+            val facts = listOfNotNull(
+                recipe.source.label,
+                minutesLabel(totalMinutes),
+                "${hub.shownServings} ${if (hub.shownServings == 1) "Portion" else "Portionen"}",
+                when (recipe.difficulty) { 1 -> "einfach"; 2 -> "mittel"; else -> "aufwendig" },
+            )
+            Text(facts.joinToString("  ·  "), fontSize = 19.sp, color = Color.White.copy(alpha = 0.85f))
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                PillButton("Zutaten", icon = R.drawable.ic_list, color = Color.White, filled = false, big = true, onClick = onIngredients)
+                PillButton("Kochen starten", icon = R.drawable.ic_restaurant, color = CookGreen, big = true) { hub.startCooking(recipe, hub.shownServings) }
             }
         }
-        if (editing) RecipeEditor(recipe, onClose = { editing = false })
     }
 }
 

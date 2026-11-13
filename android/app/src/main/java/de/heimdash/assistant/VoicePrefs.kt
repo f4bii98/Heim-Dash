@@ -17,13 +17,13 @@ enum class VoiceMode(val label: String) {
     /** ESPHome-Sprachsatellit: Das Tablet hört und spricht, Home Assistant versteht und antwortet. */
     Satellite("Home-Assistant-Satellit"),
     /** Alles auf dem Tablet: microWakeWord, Kroko, eigene Befehle mit KI als Rückfall, Piper-Stimme. */
-    Local("Auf dem Tablet"),
+    Local("Lokal"),
     ;
 
     companion object {
         /**
          * Ohne gespeicherten Modus (vor dieser Einstellung): War der Satellit an, bleibt er es; sonst lief der eigene
-         * Assistent über das Herunterziehen, also „Auf dem Tablet“.
+         * Assistent über das Herunterziehen, also „Lokal“.
          */
         fun migrate(stored: String?, satelliteOn: Boolean): VoiceMode =
             stored?.let { name -> entries.firstOrNull { it.name == name } } ?: if (satelliteOn) Satellite else Local

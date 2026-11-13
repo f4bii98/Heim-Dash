@@ -57,8 +57,7 @@ internal fun PhotoDropSettings() {
 
     RowSection(
         "Empfangen",
-        footnote = "Echtes AirDrop kann ein Android-Tablet nicht empfangen. Stattdessen öffnet das Handy im selben WLAN eine " +
-            "Seite des Tablets und schickt die Fotos von dort. Das klappt mit iPhone und Android. Die Fotos bleiben auf dem Tablet.",
+        footnote = "Das Handy schickt Fotos über eine Seite des Tablets im selben WLAN. Geht mit iPhone und Android.",
     ) {
         ToggleRow(
             "Fotos empfangen", PhotoDrop.enabled, onChange = PhotoDrop::updateEnabled,
@@ -80,8 +79,7 @@ internal fun PhotoDropSettings() {
     if (PhotoDrop.enabled && url != null) {
         RowSection(
             "Mit dem Handy scannen",
-            footnote = "Tipp fürs iPhone: Die Seite in Safari über Teilen → Zum Home-Bildschirm legen, dann ist sie immer griffbereit. " +
-                "Auf der Seite steht auch, wie ein Kurzbefehl Fotos direkt aus dem Teilen-Menü schickt.",
+            footnote = "Auf dem iPhone die Seite über Teilen → Zum Home-Bildschirm ablegen.",
         ) {
             InputRow {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -99,26 +97,27 @@ internal fun PhotoDropSettings() {
         }
     }
 
-    RowSection("Diashow", footnote = "Wie lange jedes Foto stehen bleibt. Ohne eigene Fotos zeigen Foto-Face und Hintergrund die eingebauten Bilder.") {
-        DropTarget.entries.forEachIndexed { i, target ->
-            if (i > 0) RowDivider()
+    // Je Ziel eine eigene Karte: Fotos und Wechseltakt gehören zusammen.
+    DropTarget.entries.forEach { target ->
+        RowSection(target.label, footnote = if (target == DropTarget.Wallpaper) "Ohne eigene Fotos zeigen Foto-Face und Hintergrund die eingebauten Bilder." else null) {
+            val count = target.album.files.size
+            ValueRow("Fotos", if (count == 1) "1 Foto" else "$count Fotos", icon = when (target) {
+                DropTarget.Lock -> Sym.Lock
+                DropTarget.Face -> Sym.Photos
+                DropTarget.Wallpaper -> Sym.Wallpaper
+            }) {
+                if (count > 0) PillButton(R.drawable.ic_delete, "Löschen", onClick = { clearing = target })
+            }
+            RowDivider()
             val seconds = PhotoDrop.interval(target)
             val options = target.intervals
             PickerRow(
-                target.label,
+                "Wechsel",
                 options.map(::intervalLabel),
                 options.indexOf(seconds).coerceAtLeast(0),
                 onSelect = { PhotoDrop.setInterval(target, options[it]) },
-                icon = when (target) {
-                    DropTarget.Lock -> Sym.Lock
-                    DropTarget.Face -> Sym.Photos
-                    DropTarget.Wallpaper -> Sym.Wallpaper
-                },
+                icon = Sym.Interval,
             )
-            val count = target.album.files.size
-            ValueRow("Fotos", if (count == 1) "1 Foto" else "$count Fotos") {
-                if (count > 0) PillButton(R.drawable.ic_delete, "Alle löschen", onClick = { clearing = target })
-            }
         }
     }
 

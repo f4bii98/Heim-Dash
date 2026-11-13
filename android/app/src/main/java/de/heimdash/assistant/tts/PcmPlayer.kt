@@ -31,6 +31,8 @@ internal class PcmPlayer(
             // Etwa eine halbe Sekunde Puffer: genug gegen Ruckeln, wenig Verzögerung beim Abbrechen.
             .setBufferSizeInBytes(maxOf(minBuffer, rate * (if (float) 4 else 2) / 2))
             .build()
+        // Immer der Tablet-Lautsprecher, nie Bluetooth (siehe TabletSpeaker).
+        de.heimdash.assistant.TabletSpeaker.output()?.let { track.setPreferredDevice(it) }
         current = track
         var frames = 0L
         try {

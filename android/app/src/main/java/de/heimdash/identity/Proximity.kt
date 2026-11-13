@@ -19,8 +19,8 @@ enum class Nearness(val label: String) {
 
 /**
  * [reaching]: Etwas Großes bewegt sich dicht vor der Kamera, meist eine Hand auf dem Weg zum Bildschirm.
- * [approach]: Wie weit jemand auf dem Weg von „Im Raum“ zu „Nah dran“ ist, 0..1 in Schritten von 1/20. 0 heißt kein
- * Gesicht oder weiter als etwa 1,5 m, 1 heißt die Schwelle zu [Nearness.Near] ist erreicht.
+ * [approach]: Wie weit jemand auf dem Weg von „Im Raum“ zu „Nah dran“ ist, 0..1 in Schritten von 1/50. 0 heißt kein
+ * Gesicht oder weiter als etwa 1,1 m, 1 heißt die Schwelle zu [Nearness.Near] ist erreicht.
  */
 data class ProximityState(val nearness: Nearness = Nearness.Away, val reaching: Boolean = false, val approach: Float = 0f) {
     val label get() = if (reaching) "Hand kommt" else nearness.label
@@ -47,8 +47,11 @@ object Proximity {
  */
 class ProximityTracker(
     private val nearEnter: Float = 0.16f,
-    private val approachFrom: Float = 0.07f,
-    private val approachHoldMs: Long = 800,
+    // Ab etwa 1,1 m; vorher begann der Übergang schon bei 1,5 m und wirkte zu früh.
+    private val approachFrom: Float = 0.10f,
+    // Die Kamera liefert im Ruhemodus etwa ein Bild pro Sekunde; ein einzelnes verpasstes Gesicht darf den Übergang
+    // nicht auf 0 zurückwerfen.
+    private val approachHoldMs: Long = 2_500,
     private val nearLeave: Float = 0.12f,
     private val nearHoldMs: Long = 2_500,
     private val roomHoldMs: Long = 3 * 60_000L,
@@ -85,8 +88,9 @@ class ProximityTracker(
             }
             if (faceShare != null) {
                 lastFaceAt = now
-                // Auf 1/20 gerundet, damit nicht jedes Bild einen neuen Stand auslöst.
-                approach = (((share - approachFrom) / (nearEnter - approachFrom)).coerceIn(0f, 1f) * 20).roundToInt() / 20f
+                // Auf 1/50 gerundet, damit Rauschen in der Gesichtsbreite nicht jedes Bild einen neuen Stand auslöst.
+                // Weich gemacht wird der Verlauf erst in der Anzeige.
+                approach = (((share - approachFrom) / (nearEnter - approachFrom)).coerceIn(0f, 1f) * 50).roundToInt() / 50f
             }
         }
         // Ein einzelnes Bild ohne Gesicht soll den Übergang nicht zurückspringen lassen.

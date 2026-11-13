@@ -1,5 +1,11 @@
 package de.heimdash.ui.launcher
 
+import kotlin.math.abs
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.rememberSplineBasedDecay
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
 import de.heimdash.ui.components.squircleClip
 import androidx.compose.ui.unit.IntSize
 import de.heimdash.ui.components.displayCornerRadius
@@ -262,7 +268,7 @@ fun AppGrid(
                     }
                     // Schmaler Saum dicht am Rand: Inhalt bleibt bis kurz davor scharf und läuft beim Scrollen trotzdem weich aus.
                     .softEdges(fadeStart = 4.dp, fadeEnd = 22.dp, bottom = 16.dp, fill = panelFill)
-                    .verticalScroll(scroll),
+                    .verticalScroll(scroll, flingBehavior = rememberShortTailFling()),
             ) {
                 // Begrüßung und Avatar gehören zur ersten Seite und scrollen mit nach oben weg.
                 Greeting(now, profiles.active, Modifier.padding(start = padX, end = padX + avatarSize, top = padTop + (avatarSize - 30.dp) / 2))
@@ -791,3 +797,35 @@ fun ComingSoon(app: AppId, modifier: Modifier = Modifier) {
 
 /** Mindestrundung der Scheibe, falls das Display kaum gerundet ist. */
 private val PanelMinCorner = 12.dp
+
+/**
+ * Schwung wie gewohnt, aber ohne den langen, kaum sichtbaren Auslauf am Ende. Solange der noch lief, stoppte der
+ * nächste Tipp nur das Scrollen und öffnete keine App; man musste kurz warten.
+ */
+@Composable
+private fun rememberShortTailFling(): FlingBehavior {
+    val decay = rememberSplineBasedDecay<Float>()
+    val stopBelow = with(LocalDensity.current) { 160.dp.toPx() }
+    return remember(decay, stopBelow) {
+        object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+                if (abs(initialVelocity) <= stopBelow) return 0f
+                var left = initialVelocity
+                var last = 0f
+                AnimationState(0f, initialVelocity).animateDecay(decay) {
+                    val delta = value - last
+                    val consumed = scrollBy(delta)
+                    last = value
+                    left = velocity
+                    // Am Rand: Restschwung zurückgeben, damit das Zurückfedern ihn bekommt.
+                    if (abs(delta - consumed) > 0.5f) cancelAnimation()
+                    else if (abs(velocity) < stopBelow) {
+                        left = 0f
+                        cancelAnimation()
+                    }
+                }
+                return left
+            }
+        }
+    }
+}

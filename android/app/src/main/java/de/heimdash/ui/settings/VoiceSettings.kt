@@ -41,8 +41,8 @@ import de.heimdash.satellite.HaSatellite
 import de.heimdash.ui.theme.HdColors
 
 /**
- * Sprache: oben die eine Frage, wie das Tablet zuhört (aus, als Satellit, alles auf dem Tablet). Darunter steht nur,
- * was zum gewählten Modus gehört.
+ * Sprache: oben der Modus (aus, Satellit, lokal), darunter was für alle Modi gilt (Raum, Startton) und dann nur, was
+ * zum gewählten Modus gehört.
  */
 @Composable
 internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wake: WakeWordEngine, onOpenBench: () -> Unit) {
@@ -63,71 +63,97 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
     }
     val mode = VoicePrefs.mode(context)
 
-    fun choose(next: VoiceMode) {
-        if (next == mode) return
-        assistant.cancel()
-        wake.test(false)
-        VoicePrefs.setMode(context, next)
-        HaSatellite.setEnabled(context, next == VoiceMode.Satellite)
-        // Erkennung und Stimme brauchen viel Speicher; geladen nur, wenn das Tablet selbst versteht und spricht.
-        if (next == VoiceMode.Local) {
-            sherpa.prepare()
-            piper.prepare()
-        } else {
-            sherpa.release()
-            piper.release()
+    // Den Modus erst beim Tippen lesen: Compose merkt sich den Klick-Lambda, ein hier eingefangener Modus wäre der vom
+    // Öffnen der Seite. Dann ließ sich genau dieser Modus nach einem Wechsel nicht mehr zurückwählen.
+    val choose: (VoiceMode) -> Unit = { next ->
+        if (next != VoicePrefs.mode(context)) {
+            assistant.cancel()
+            wake.test(false)
+            VoicePrefs.setMode(context, next)
+            HaSatellite.setEnabled(context, next == VoiceMode.Satellite)
+            // Erkennung und Stimme brauchen viel Speicher; geladen nur, wenn das Tablet selbst versteht und spricht.
+            if (next == VoiceMode.Local) {
+                sherpa.prepare()
+                piper.prepare()
+            } else {
+                sherpa.release()
+                piper.release()
+            }
+            wake.refresh()
         }
-        wake.refresh()
     }
 
-    ModeSection(mode, ::choose)
+    ModeSection(mode, choose)
+    if (mode == VoiceMode.Local) LocalSetup(mic, sherpa, piper, onMicChanged = { checks++ })
+    TabletSection(home, mode, mic, onMicChanged = { checks++ })
     when (mode) {
         VoiceMode.Off -> Unit
         VoiceMode.Satellite -> {
-            if (!mic) MicSection(onChanged = { checks++ })
             SatelliteSettings(home, checks = checks)
             WakeWordSettings(wake, micAllowed = mic, checks = checks, satellite = true)
         }
         VoiceMode.Local -> {
-            LocalSetup(mic, sherpa, piper, onMicChanged = { checks++ })
             WakeWordSettings(wake, micAllowed = mic, checks = checks)
-            RowSection("Dieses Tablet", footnote = "Ziel von Befehlen ohne Ort, etwa „Licht an“.") { RoomRow(home) }
             ResponseSettings(assistant)
-            AdvancedSettings(onOpenBench)
+            RowSection(null) { LinkRow("Testlabor", value = "Erkennung, KI und Stimme", icon = Sym.Lab, onClick = onOpenBench) }
         }
     }
 }
 
-/** Die drei Modi als Liste mit Haken; jede Zeile sagt in einem Satz, was passiert. */
+/** Die drei Modi als Liste mit Haken. */
 @Composable
 private fun ModeSection(mode: VoiceMode, onChoose: (VoiceMode) -> Unit) {
     RowSection(
         "Sprachsteuerung",
-        footnote = when (mode) {
-            VoiceMode.Off -> "Von oben herunterziehen öffnet dann überall das Kontrollzentrum."
-            VoiceMode.Satellite -> "Passt, wenn du in Home Assistant schon Assist mit eigener Pipeline nutzt. HeimDashs eigener Assistent ist dann aus."
-            VoiceMode.Local -> "Wakeword, Spracherkennung und Stimme laufen auf dem Tablet, ohne Internet. Nur Fragen, die HeimDash nicht selbst beantworten kann, gehen an den KI-Anbieter."
-        },
+        footnote = if (mode == VoiceMode.Local) "Nur was HeimDash nicht selbst beantworten kann, geht an den KI-Anbieter." else null,
     ) {
         ChoiceRow(
-            VoiceMode.Off.label, "Keine Sprachsteuerung. Das Mikrofon bleibt aus, bedient wird per Tippen.",
+            VoiceMode.Off.label, "Mikrofon aus, Bedienung nur per Touch",
             selected = mode == VoiceMode.Off, icon = Sym.MicOff, onClick = { onChoose(VoiceMode.Off) },
         )
         RowDivider()
         ChoiceRow(
-            VoiceMode.Satellite.label, "Das Tablet ist Mikrofon und Lautsprecher. Home Assistant versteht und antwortet.",
+            VoiceMode.Satellite.label, "Home Assistant versteht und antwortet",
             selected = mode == VoiceMode.Satellite, icon = Sym.HomeAssistant, onClick = { onChoose(VoiceMode.Satellite) },
         )
         RowDivider()
         ChoiceRow(
-            VoiceMode.Local.label, "HeimDash hört, versteht und antwortet selbst.",
+            VoiceMode.Local.label, "Erkennung und Stimme laufen offline auf dem Tablet",
             selected = mode == VoiceMode.Local, icon = Sym.Tablet, onClick = { onChoose(VoiceMode.Local) },
         )
     }
 }
 
+/** Was für jeden Modus gilt: Raum des Tablets, Mikrofon und Startton. */
+@Composable
+private fun TabletSection(home: HomeState, mode: VoiceMode, mic: Boolean, onMicChanged: () -> Unit) {
+    val context = LocalContext.current
+    RowSection(
+        "Dieses Tablet",
+        footnote = when (mode) {
+            VoiceMode.Satellite -> HaSatellite.roomProblem ?: "Wird auch beim Gerät in Home Assistant eingetragen."
+            else -> "Für Befehle ohne Raum, etwa „Licht an“."
+        },
+    ) {
+        RoomRow(home)
+        if (mode != VoiceMode.Off) {
+            // Im lokalen Modus fragt schon „Einrichten“ nach dem Mikrofon.
+            if (!mic && mode == VoiceMode.Satellite) {
+                RowDivider()
+                MicRow(onMicChanged)
+            }
+            RowDivider()
+            var tone by remember { mutableStateOf(VoicePrefs.startTone(context)) }
+            ToggleRow("Startton", tone, {
+                tone = it
+                VoicePrefs.setStartTone(context, it)
+            }, icon = Sym.StartTone)
+        }
+    }
+}
+
 /**
- * Einrichten für „Auf dem Tablet“: Mikrofon und ein Sprachpaket aus Erkennung (Kroko) und Stimme (Piper), mit einem
+ * Einrichten für „Lokal“: Mikrofon und ein Sprachpaket aus Erkennung (Kroko) und Stimme (Piper), mit einem
  * Knopf geladen. Steht nur da, solange etwas fehlt.
  */
 @Composable
@@ -145,7 +171,7 @@ private fun LocalSetup(mic: Boolean, sherpa: SherpaSpeechToText, piper: PiperTts
     val failed = model in sherpa.store.failed || voice in piper.store.failed
     val missing = (if (sttReady) 0L else sherpa.store.missingBytes(model)) + (if (ttsReady) 0L else piper.store.missingBytes(voice))
 
-    RowSection("Einrichten", footnote = "Einmalig laden, danach läuft alles ohne Internet. Bis die Stimme da ist, spricht Androids Stimme.") {
+    RowSection("Einrichten", footnote = "Einmal laden, danach geht es ohne Internet.") {
         if (!mic) {
             MicRow(onMicChanged)
             if (!sttReady || !ttsReady) RowDivider()
@@ -165,12 +191,6 @@ private fun LocalSetup(mic: Boolean, sherpa: SherpaSpeechToText, piper: PiperTts
             }
         }
     }
-}
-
-/** Im Satellitenmodus: Ohne Mikrofon hört das Tablet nichts, also gleich oben fragen. */
-@Composable
-private fun MicSection(onChanged: () -> Unit) {
-    RowSection("Dieses Tablet", footnote = "Ohne Mikrofon funktionieren weder Wakeword noch Spracherkennung.") { MicRow(onChanged) }
 }
 
 @Composable
@@ -206,6 +226,7 @@ private fun RoomRow(home: HomeState) {
         onSelect = { i ->
             here = rooms.getOrNull(i - 1)?.id
             VoicePrefs.setHereRoom(context, here)
+            HaSatellite.syncRoom()
         },
         icon = Sym.Room,
     )
@@ -218,7 +239,7 @@ private fun ResponseSettings(assistant: AssistantCoordinator) {
     var mode by remember { mutableStateOf(VoicePrefs.feedback(context)) }
     VoiceOutputSettings(
         assistant,
-        note = if (mode == FeedbackMode.Auto) "Automatisch: Ton bei Befehlen, Sprache bei Antworten und Rückfragen." else null,
+        note = if (mode == FeedbackMode.Auto) "Automatisch: Ton bei Befehlen, gesprochen bei Antworten und Rückfragen." else null,
     ) {
         val modes = FeedbackMode.entries
         SegmentedRow("Rückmeldung", modes.map { it.label }, modes.indexOf(mode), onSelect = {
@@ -226,21 +247,6 @@ private fun ResponseSettings(assistant: AssistantCoordinator) {
             VoicePrefs.setFeedback(context, mode)
         }, icon = Sym.Feedback)
         RowDivider()
-    }
-}
-
-/** Selten gebraucht: Startton und das Testlabor. */
-@Composable
-private fun AdvancedSettings(onOpenBench: () -> Unit) {
-    val context = LocalContext.current
-    RowSection("Erweitert") {
-        var tone by remember { mutableStateOf(VoicePrefs.startTone(context)) }
-        ToggleRow("Startton", tone, {
-            tone = it
-            VoicePrefs.setStartTone(context, it)
-        }, icon = Sym.StartTone)
-        RowDivider()
-        LinkRow("Testlabor", value = "Erkennung, KI und Stimme", icon = Sym.Lab, onClick = onOpenBench)
     }
 }
 

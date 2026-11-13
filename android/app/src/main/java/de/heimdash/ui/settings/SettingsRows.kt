@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -88,9 +89,9 @@ internal fun RowIconTile(icon: RowIcon, size: Dp = 32.dp) {
 @Composable
 internal fun RowSection(title: String?, footnote: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (title != null) Text(title.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, modifier = Modifier.padding(start = 6.dp))
+        if (title != null) Text(title.uppercase(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.82f), modifier = Modifier.padding(start = 6.dp))
         Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(28.dp)).padding(vertical = 4.dp)) { content() }
-        if (footnote != null) Text(footnote, fontSize = 13.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(horizontal = 6.dp))
+        if (footnote != null) Text(footnote, fontSize = 15.sp, color = Color.White.copy(alpha = 0.82f), modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 
@@ -110,8 +111,9 @@ private fun SettingsLine(title: String, onClick: (() -> Unit)?, icon: RowIcon? =
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icon != null) RowIconTile(icon)
-        Text(title, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        Spacer(Modifier.weight(1f))
+        // Der Titel nimmt den freien Platz, damit Wert und Steuerung immer rechts stehen. Zwei Gewichte (Titel und
+        // Abstandhalter) teilten den Platz vorher auf, dann stand der Wert in der Mitte der Zeile.
+        Text(title, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         trailing()
     }
 }
@@ -130,7 +132,7 @@ internal fun ValueRow(
     trailing()
 }
 
-/** Zeile als Knopf: Titel in Akzentfarbe, rechts ein Live-Wert. */
+/** Zeile als Knopf: Titel fett, rechts ein Live-Wert. Weiß statt Blau, weil helles Blau auf hellem Glas kaum lesbar ist. */
 @Composable
 internal fun ActionRow(title: String, value: String? = null, valueColor: Color = HdColors.TextSecondary, icon: RowIcon? = null, onClick: () -> Unit) {
     Row(
@@ -143,7 +145,7 @@ internal fun ActionRow(title: String, value: String? = null, valueColor: Color =
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (icon != null) RowIconTile(icon)
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = SetupBlue, maxLines = 1)
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         Spacer(Modifier.weight(1f))
         if (value != null) RowValue(value, valueColor)
     }
@@ -212,7 +214,7 @@ internal fun PickerRow(
                         Spacer(Modifier.width(12.dp))
                     }
                     Text(label, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                    if (i == selected) Icon(painterResource(R.drawable.ic_check), contentDescription = "Ausgewählt", tint = SetupBlue, modifier = Modifier.size(22.dp))
+                    if (i == selected) Icon(painterResource(R.drawable.ic_check), contentDescription = "Ausgewählt", tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -241,10 +243,8 @@ internal fun DetailRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (leading != null) {
-            leading()
-            Spacer(Modifier.width(4.dp))
-        }
+        // Gleicher Abstand wie in den einzeiligen Zeilen, damit alle Titel einer Karte bündig stehen.
+        leading?.invoke()
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!subtitle.isNullOrBlank()) Text(subtitle, fontSize = 15.sp, color = subtitleColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -265,7 +265,7 @@ internal fun LinkRow(title: String, value: String? = null, subtitle: String? = n
 @Composable
 internal fun ChoiceRow(title: String, subtitle: String? = null, selected: Boolean, icon: RowIcon? = null, leading: (@Composable () -> Unit)? = icon?.let { { RowIconTile(it) } }, onClick: () -> Unit) =
     DetailRow(title, subtitle, onClick, leading = leading) {
-        if (selected) Icon(painterResource(R.drawable.ic_check), contentDescription = "Ausgewählt", tint = SetupBlue, modifier = Modifier.size(22.dp))
+        if (selected) Icon(painterResource(R.drawable.ic_check), contentDescription = "Ausgewählt", tint = Color.White, modifier = Modifier.size(26.dp))
         else Spacer(Modifier.size(22.dp))
     }
 
@@ -286,7 +286,8 @@ internal fun EmptyRow(text: String) =
 
 @Composable
 private fun RowValue(text: String, color: Color) =
-    Text(text, fontSize = 17.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // Begrenzt, damit ein langer Wert den Titel nicht verdrängt.
+    Text(text, fontSize = 17.sp, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 360.dp))
 
 /** Schalter im iOS-Stil: grüne Bahn, weißer Knopf. */
 @Composable

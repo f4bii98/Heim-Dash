@@ -279,7 +279,7 @@ class WakeWordEngine(private val context: Context) {
                 AudioRecord(
                     MediaRecorder.AudioSource.VOICE_RECOGNITION, WakeAudio.SampleRate, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuffer, WakeAudio.FrameSamples * 2 * 4),
-                )
+                ).also { r -> de.heimdash.assistant.TabletSpeaker.input()?.let { r.setPreferredDevice(it) } }
             } catch (e: SecurityException) {
                 main.post { onFailed(this) }
                 return

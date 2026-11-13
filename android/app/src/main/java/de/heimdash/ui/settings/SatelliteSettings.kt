@@ -18,9 +18,9 @@ internal fun SatelliteSettings(home: HomeState, checks: Int) {
     val connected = HaSatellite.status == SatelliteStatus.Connected
     RowSection(
         "Verbindung",
-        footnote = if (connected) "Pipeline, Stimme und Sprechpausen-Erkennung stellst du in Home Assistant beim Gerät ein."
-        else "Home Assistant findet das Tablet meist von selbst. Sonst dort „ESPHome“ hinzufügen mit Host " +
-            "${address ?: "(IP des Tablets)"} und Port ${HaSatellite.Port}.",
+        footnote = if (connected) "Pipeline, Stimme und Raum stellst du in Home Assistant beim Gerät ein."
+        else "Taucht das Tablet in Home Assistant nicht auf: „ESPHome“ hinzufügen, Host " +
+            "${address ?: "(IP des Tablets)"}, Port ${HaSatellite.Port}.",
     ) {
         val (text, error) = when {
             HaSatellite.lastProblem != null -> HaSatellite.lastProblem!! to true
@@ -68,9 +68,8 @@ private fun SpeakerList(home: HomeState) {
     val rows = players.map { SatelliteSpeaker(it.name, it.id) } + chosen.filter { c -> players.none { it.id == c.entityId } }
     RowSection(
         "Lautsprecher für Antworten",
-        footnote = "Die Antwort spielt dann der Lautsprecher, zuhören tut weiter das Tablet. In Home Assistant muss dafür beim Gerät " +
-            "„Aktionen ausführen erlauben“ an sein; sonst antwortet das Tablet selbst. Für Sonos den Player der Sonos-Integration " +
-            "nehmen, nicht den von Music Assistant, der ist langsamer.",
+        footnote = "Braucht in Home Assistant beim Gerät „Aktionen ausführen erlauben“. Bei Sonos den Player der Sonos-Integration " +
+            "nehmen, der von Music Assistant ist langsamer.",
     ) {
         if (rows.isEmpty()) ValueRow("Lautsprecher", "Keine in Home Assistant gefunden", icon = Sym.Speaker)
         rows.forEachIndexed { i, speaker ->

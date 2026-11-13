@@ -1563,9 +1563,19 @@ private fun HeimDashContent(homePresses: Int) {
         LaunchedEffect(phase) { ambientDismissed = false }
         val ambientShown = scene == DisplayScene.Photo && phase != DisplayPhase.Awake && !ambientDismissed && sceneIdle && !launcherVisible
         // Wer sich nähert, zieht das Foto mit: Es wird größer und durchsichtiger, bis es bei „Nah dran“ ganz verschwindet.
-        // Geht man vorher wieder weg, kommt es zurück. Die Kamera liefert nur wenige Werte pro Sekunde, daher geglättet.
+        // Geht man vorher wieder weg, kommt es zurück. Die Kamera liefert etwa einen Wert pro Sekunde. Eine kurze
+        // Animation je Wert gäbe Treppenstufen (laufen, stehen, laufen); eine träge, kritisch gedämpfte Feder behält
+        // dagegen ihre Geschwindigkeit, wenn ein neuer Wert kommt, und gleitet so durch die Lücken.
         val approachTarget = if (phase == DisplayPhase.Room && ambientShown) Proximity.state.approach else 0f
-        val approach by animateFloatAsState(approachTarget, tween(450), label = "approach")
+        // Bei „Nah dran“ auf 1 bleiben, damit das Foto beim Ausblenden nicht wieder schrumpft.
+        val approachShown = if (phase == DisplayPhase.Near) 1f else approachTarget
+        val approachRaw by animateFloatAsState(
+            approachShown,
+            if (reducedMotion) tween(450) else spring(dampingRatio = 1f, stiffness = 6f, visibilityThreshold = 0.001f),
+            label = "approach",
+        )
+        // Sanft anlaufen und auslaufen: Die ersten Zentimeter verändern das Foto kaum.
+        val approach = approachRaw.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
         // Schon während der Annäherung das Face dahinter bereitlegen, das bei „Nah dran“ kommen soll, damit es durch das
         // verblassende Foto zu sehen ist und danach nicht noch wechselt.
         val nearFaceId = (DisplayRest.settings.sceneFor(DisplayPhase.Near, AmbientPhotos.isNotEmpty()) { id ->

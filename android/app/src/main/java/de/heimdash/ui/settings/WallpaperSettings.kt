@@ -87,18 +87,17 @@ internal fun WallpaperSettings() {
     RowSection(
         "Erscheinungsbild",
         footnote = when (WallpaperChoice.appearance) {
-            Appearance.Auto -> "Wechselt bei Sonnenauf- und -untergang (aus dem Wetter). Gerade " + (if (WallpaperChoice.isDark) "dunkel." else "hell.")
-            Appearance.Light -> "Zeigt immer den hellen Hintergrund."
-            Appearance.Dark -> "Zeigt immer den dunklen Hintergrund."
+            Appearance.Auto -> "Wechselt mit Sonnenauf- und -untergang."
+            else -> null
         },
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
-            SegmentedControl(
-                Appearance.entries.map { it.label },
-                WallpaperChoice.appearance.ordinal,
-                { WallpaperChoice.setAppearance(context, Appearance.entries[it]) },
-            )
-        }
+        SegmentedRow(
+            "Darstellung",
+            Appearance.entries.map { it.label },
+            WallpaperChoice.appearance.ordinal,
+            onSelect = { WallpaperChoice.setAppearance(context, Appearance.entries[it]) },
+            icon = Sym.Appearance,
+        )
     }
 
     // Welcher Platz gerade bearbeitet wird; anfangs der, der gerade zu sehen ist.
@@ -118,8 +117,7 @@ internal fun WallpaperSettings() {
 
     RowSection(
         "Hintergrund",
-        footnote = "Antippen wählt, für welchen Platz die Bilder darunter gelten. Das „+“ holt ein Bild aus der Mediathek. " +
-            "Ohne eigenen dunklen Hintergrund wird der helle abgedunkelt.",
+        footnote = "„+“ holt ein Bild aus der Mediathek. Ohne eigenes dunkles Bild wird das helle abgedunkelt.",
     ) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             for (dark in listOf(false, true)) {
@@ -170,7 +168,7 @@ internal fun WallpaperSettings() {
     if (files.isNotEmpty()) {
         RowSection(
             "Eigene Bilder",
-            footnote = "Aus der Mediathek oder vom Handy über „Fotos senden“ mit dem Ziel „Hintergrund“. „Foto“ oben wechselt durch alle.",
+            footnote = "Aus der Mediathek oder über „Fotos senden“. „Foto“ wechselt durch alle.",
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 files.map { it.name }.chunked(4).forEach { row ->
