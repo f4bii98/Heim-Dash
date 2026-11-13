@@ -33,12 +33,20 @@ internal fun SatelliteSettings(home: HomeState, checks: Int) {
         }
         RowDivider()
         val speakers = HaSatellite.speakers
-        val options = listOf("Tablet") + speakers.map { it.name }
+        // Zur Wahl stehen alle Lautsprecher aus Home Assistant; wer einen wählt, nimmt ihn damit auch in die Liste auf,
+        // die Home Assistant beim Gerät unter „Ausgabe“ anbietet.
+        val candidates = speakerCandidates(home)
         PickerRow(
             "Antworten über",
-            options,
-            selected = speakers.indexOfFirst { it.entityId == HaSatellite.output } + 1,
-            onSelect = { i -> HaSatellite.selectOutput(speakers.getOrNull(i - 1)?.entityId) },
+            listOf("Tablet") + candidates.map { it.name },
+            selected = candidates.indexOfFirst { it.entityId == HaSatellite.output } + 1,
+            onSelect = { i ->
+                val speaker = candidates.getOrNull(i - 1)
+                if (speaker != null && speakers.none { it.entityId == speaker.entityId }) {
+                    HaSatellite.updateSpeakers(speakers + speaker)
+                }
+                HaSatellite.selectOutput(speaker?.entityId)
+            },
             icon = Sym.Speaker,
         )
         if (HaSatellite.output != null) {
@@ -53,25 +61,29 @@ internal fun SatelliteSettings(home: HomeState, checks: Int) {
             )
         }
     }
-    SpeakerList(home)
+    // Antworten laufen über das Tablet: dann gibt es nichts zu Lautsprechern einzustellen.
+    if (HaSatellite.output != null) SpeakerList(speakerCandidates(home))
+}
+
+/** Lautsprecher aus Home Assistant; gewählte, die HeimDash gerade nicht anzeigt (ausgeblendet), bleiben dabei. */
+private fun speakerCandidates(home: HomeState): List<SatelliteSpeaker> {
+    val players = home.devices.filter { it.id.startsWith("media_player.") }.sortedBy { it.name.lowercase() }
+    val chosen = HaSatellite.speakers
+    return players.map { SatelliteSpeaker(it.name, it.id) } + chosen.filter { c -> players.none { it.id == c.entityId } }
 }
 
 /**
- * Lautsprecher aus Home Assistant, die als Ausgabe zur Wahl stehen; in HA erscheinen sie in der Auswahl „Ausgabe“.
- * Zuhören, Wakeword und Töne bleiben auf dem Tablet.
+ * Lautsprecher, die Home Assistant beim Gerät in der Auswahl „Ausgabe“ anbietet. Zuhören, Wakeword und Töne bleiben
+ * auf dem Tablet.
  */
 @Composable
-private fun SpeakerList(home: HomeState) {
-    val players = home.devices.filter { it.id.startsWith("media_player.") }.sortedBy { it.name.lowercase() }
+private fun SpeakerList(rows: List<SatelliteSpeaker>) {
     val chosen = HaSatellite.speakers
-    // Gewählte Lautsprecher, die HeimDash gerade nicht anzeigt (ausgeblendet), bleiben in der Liste.
-    val rows = players.map { SatelliteSpeaker(it.name, it.id) } + chosen.filter { c -> players.none { it.id == c.entityId } }
     RowSection(
-        "Lautsprecher für Antworten",
-        footnote = "Braucht in Home Assistant beim Gerät „Aktionen ausführen erlauben“. Bei Sonos den Player der Sonos-Integration " +
-            "nehmen, der von Music Assistant ist langsamer.",
+        "Auch in Home Assistant wählbar",
+        footnote = "Diese Lautsprecher bietet Home Assistant beim Gerät unter „Ausgabe“ an. Braucht dort „Aktionen ausführen " +
+            "erlauben“. Bei Sonos den Player der Sonos-Integration nehmen, der von Music Assistant ist langsamer.",
     ) {
-        if (rows.isEmpty()) ValueRow("Lautsprecher", "Keine in Home Assistant gefunden", icon = Sym.Speaker)
         rows.forEachIndexed { i, speaker ->
             if (i > 0) RowDivider()
             val selected = chosen.any { it.entityId == speaker.entityId }
