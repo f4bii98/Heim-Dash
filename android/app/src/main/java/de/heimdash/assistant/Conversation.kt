@@ -16,6 +16,12 @@ object AutoClose {
     const val MaxLinger = 12_000L
     private const val PerWord = 250L
 
+    /**
+     * Ausgeführter Befehl ohne Auskunft („Küche · Blau“): Das Licht zeigt schon, dass es geklappt hat, die Blase muss
+     * nur kurz bestätigen.
+     */
+    const val QuickLinger = 1_800L
+
     /** Auswahl-Chips ohne Zuhören (Rückfragen aufgebraucht): Zeit zum Tippen. */
     const val ChooseLinger = 20_000L
 
@@ -58,8 +64,12 @@ object AutoClose {
             active -> speakingFallback(state.text)
             else -> linger(state.text)
         }
-        // Auch ein kurzer Befehl („Küche aus“) bleibt die volle Mindestzeit stehen; kürzer wirkte wie sofort weg.
-        is AssistantState.Done -> if (active) speakingFallback(state.text) else linger(state.text)
+        // Ein ausgeführter Befehl („Küche aus“) schließt nach kurzer Bestätigung; eine Auskunft bleibt zum Lesen stehen.
+        is AssistantState.Done -> when {
+            active -> speakingFallback(state.text)
+            state.answer -> linger(state.text)
+            else -> QuickLinger
+        }
         is AssistantState.Choose -> if (active) speakingFallback(state.question) else ChooseLinger
         is AssistantState.Failed -> if (active) speakingFallback(state.text) else linger(state.text)
         is AssistantState.NotUnderstood -> if (active) speakingFallback(NotUnderstoodText) else linger(NotUnderstoodText)

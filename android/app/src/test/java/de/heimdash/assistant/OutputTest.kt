@@ -69,7 +69,7 @@ class OutputTest {
         assertEquals(listOf("begin", "Done: Küche aus", "end"), feedbackFor("Licht aus"))
         assertEquals(listOf("begin", "Answer: Es läuft kein Timer", "end"), feedbackFor("Wie lange noch"))
         assertEquals(listOf("begin", "Question: In welchem Raum?", "end"), feedbackFor("Licht an", here = null))
-        assertEquals(listOf("begin", "Problem: Das kann ich noch nicht", "end"), feedbackFor("Wie wird das Wetter"))
+        assertEquals(listOf("begin", "Problem: Das kann ich noch nicht", "end"), feedbackFor("Erzähl mir einen Witz"))
         assertEquals(listOf("begin", "Problem: Ich habe nichts gehört", "end"), feedbackFor(null))
     }
 

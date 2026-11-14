@@ -169,4 +169,35 @@ class ActionDispatcherTest {
         assertEquals("2 Minuten 30 Sekunden", ActionDispatcher.spoken(Duration.ofSeconds(150)))
         assertEquals("1 Minute", ActionDispatcher.spoken(Duration.ofMillis(59_100)))
     }
+
+    @Test fun vacuumCleansSpokenRoomsLocally() {
+        val home = demo()
+        assertEquals(Outcome.Done("Saugroboter saugt Küche und Flur"), home.say("Sauge die Küche und den Flur"))
+        assertEquals(de.heimdash.data.VacuumActivity.Cleaning, home.device("v1")?.vacuum?.activity)
+        assertEquals(Outcome.Done("Saugroboter pausiert"), home.say("Saugroboter stopp"))
+        assertEquals(Outcome.Done("Saugroboter fährt zur Station"), home.say("Saugroboter nach Hause"))
+        assertEquals(Outcome.Done("Saugroboter ist schon an der Station"), home.say("Saugroboter zur Ladestation"))
+    }
+
+    @Test fun colorOnlyForCapableLights() = runBlocking {
+        val home = demo()
+        val noColor = home.say("Licht auf blau")
+        assertTrue("$noColor", noColor is Outcome.Failed)
+        home.updateDevice(home.device("l3")!!.copy(colorSupport = de.heimdash.data.ColorSupport.Full))
+        assertEquals(Outcome.Done("Arbeitsplatte · Blau"), home.say("Licht auf blau"))
+        assertEquals(de.heimdash.data.NamedColor.Blue.color, home.device("l3")?.color)
+    }
+
+    @Test fun weatherAnswersWithoutAi() = runBlocking {
+        val now = java.time.LocalDateTime.of(2026, 11, 14, 9, 0)
+        val report = de.heimdash.data.demoWeather(now)
+        val dispatcher = ActionDispatcher(demo(), weather = { report }, today = { now.toLocalDate() })
+        val today = dispatcher.run(Command.QueryWeather(0), requestId = 1)
+        assertTrue("$today", today is Outcome.Done && today.answer && today.text.startsWith("Jetzt ${report.temp} °C"))
+        val tomorrow = dispatcher.run(Command.QueryWeather(1), requestId = 2) as Outcome.Done
+        val forecast = report.daily.first { it.date == now.toLocalDate().plusDays(1) }
+        assertTrue(tomorrow.text, tomorrow.text.startsWith("Morgen ${forecast.low} bis ${forecast.high} °C"))
+        val none = ActionDispatcher(demo()).run(Command.QueryWeather(0), requestId = 3)
+        assertTrue(none is Outcome.Failed)
+    }
 }

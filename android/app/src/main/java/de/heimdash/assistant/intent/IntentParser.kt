@@ -1,5 +1,6 @@
 package de.heimdash.assistant.intent
 
+import de.heimdash.data.NamedColor
 import java.time.Duration
 
 /** Was der Satz will, noch ohne zu wissen, welches Gerät gemeint ist. */
@@ -14,13 +15,23 @@ sealed interface Intent {
 
     /** Licht oder Szene. [words] sind die übrigen Wörter, aus denen [EntityResolver] Raum, Gerät oder Szene liest. */
     data class Home(val action: HomeAction, val words: List<String>) : Intent
+
+    /** Saugroboter. [words]: übrige Wörter mit Räumen („Küche Flur“) oder dem Namen des Saugers. */
+    data class Vacuum(val action: VacuumAction, val words: List<String>) : Intent
+
+    /** Wetter am Ort des Tablets; [day]: 0 heute, 1 morgen, 2 übermorgen. */
+    data class Weather(val day: Int) : Intent
 }
+
+enum class VacuumAction { Clean, Pause, Return }
 
 sealed interface HomeAction {
     data object On : HomeAction
     data object Off : HomeAction
     data class Level(val percent: Int) : HomeAction
     data class Step(val delta: Int) : HomeAction
+    /** „Licht auf blau“, „Küche warmweiß auf 40 %“; schaltet ein. */
+    data class Color(val color: NamedColor, val percent: Int? = null) : HomeAction
     /** „Szene …“, „aktiviere …“, „… starten“ */
     data object Activate : HomeAction
     /** Nur ein Name ohne Verb, z. B. „Filmabend“; passt nur zu Szenen. */
@@ -36,7 +47,44 @@ object IntentParser {
     fun parse(words: List<String>): Intent? {
         if (words.isEmpty()) return null
         timer(words)?.let { return it }
+        vacuum(words)?.let { return it }
+        weather(words)?.let { return it }
         return home(words)
+    }
+
+    /**
+     * „Sauge die Küche“, „Staubsauger Küche und Flur“, „Saugroboter starten“, „Sauger nach Hause“. Mit einer Dauer
+     * („in 10 Minuten“) bleibt es der KI überlassen, denn sofort losfahren wäre falsch.
+     */
+    private fun vacuum(words: List<String>): Intent? {
+        if (words.none(::isVacuumWord)) return null
+        if (duration(words) != null) return null
+        val action = when {
+            words.any { it in VacuumReturnWords } || words.containsSequence("nach", "hause") -> VacuumAction.Return
+            words.any { it in VacuumPauseWords } -> VacuumAction.Pause
+            else -> VacuumAction.Clean
+        }
+        val rest = words.filter { !isVacuumWord(it) && it !in VacuumGlue && it !in VacuumReturnWords && it !in VacuumPauseWords }
+        return Intent.Vacuum(action, rest)
+    }
+
+    private fun isVacuumWord(word: String) =
+        word.startsWith("saug") || word.startsWith("staubsaug") || word == "roboter" || word == "saugroboter"
+
+    /**
+     * „Wie wird das Wetter morgen?“, „Wird es heute regnen?“. Nur ohne Ortsangabe und Uhrzeit; „Wetter in Berlin“
+     * oder „Wetter am Wochenende“ kann die KI besser.
+     */
+    private fun weather(words: List<String>): Intent? {
+        if (words.none { it in WeatherWords }) return null
+        val day = when {
+            "uebermorgen" in words -> 2
+            "morgen" in words -> 1
+            else -> 0
+        }
+        val rest = words.filter { it !in WeatherWords && it !in WeatherGlue }
+        if (rest.isNotEmpty()) return null
+        return Intent.Weather(day)
     }
 
     private fun timer(said: List<String>): Intent? {
@@ -105,6 +153,8 @@ object IntentParser {
         }
         if (level != null) words.indexOf("helligkeit").takeIf { it >= 0 }?.let(::take)
 
+        val color = color(words)?.let { (c, at) -> at.forEach(::take); c }
+
         val brighter = words.indexOfFirst { it in BrighterWords }
         val darker = words.indexOfFirst { it in DarkerWords }
         val on = words.indexOf("an")
@@ -114,6 +164,7 @@ object IntentParser {
         words.indices.filter { words[it] in ActionWords }.forEach(::take)
 
         val action = when {
+            color != null -> if (level == 0) HomeAction.Off else HomeAction.Color(color, level)
             level != null -> if (level == 0) HomeAction.Off else HomeAction.Level(level!!)
             brighter >= 0 -> HomeAction.Step(+StepSize)
             darker >= 0 || "dimmen" in words -> HomeAction.Step(-StepSize)
@@ -125,6 +176,43 @@ object IntentParser {
         val rest = words.filterIndexed { i, _ -> i !in used }
         if (rest.isEmpty() && action !is HomeAction.Step) return null
         return Intent.Home(action, rest)
+    }
+
+    /**
+     * Farbe und die Positionen ihrer Wörter: „blau“, „blaues“, „warmweiß“, „warmes Weiß“, „kaltes Licht“ nicht (das
+     * kann die KI). Nur eine Farbe pro Satz; zwei Farben („Küche rot, Flur blau“) gehen an die KI.
+     */
+    internal fun color(words: List<String>): Pair<NamedColor, Set<Int>>? {
+        val found = words.indices.mapNotNull { i -> colorOf(words[i])?.let { it to i } }
+        if (found.map { it.first }.distinct().size != 1) return null
+        var (color, _) = found.first()
+        val used = found.map { it.second }.toMutableSet()
+        if (color == NamedColor.NeutralWhite) {
+            // „warmes Weiß“, „kaltweißes Licht“ getrennt erkannt
+            val i = used.first()
+            when (words.getOrNull(i - 1)?.let(::temperatureOf)) {
+                true -> { color = NamedColor.WarmWhite; used += i - 1 }
+                false -> { color = NamedColor.ColdWhite; used += i - 1 }
+                null -> Unit
+            }
+        }
+        // „Farbe“ in „Licht auf die Farbe blau“
+        words.indices.filter { words[it] == "farbe" || words[it] == "in" && it + 1 in used }.forEach { used += it }
+        return color to used
+    }
+
+    private fun colorOf(word: String): NamedColor? {
+        val stem = ColorEndings.firstNotNullOfOrNull { end ->
+            word.takeIf { it.endsWith(end) && it.length > end.length }?.removeSuffix(end)?.takeIf { it in ColorStems }
+        } ?: word.takeIf { it in ColorStems } ?: return null
+        return ColorStems[stem]
+    }
+
+    /** `true` warm, `false` kalt. */
+    private fun temperatureOf(word: String): Boolean? = when (word) {
+        "warm", "warmes", "warme", "warmen", "warmem" -> true
+        "kalt", "kaltes", "kalte", "kalten", "kaltem" -> false
+        else -> null
     }
 
     /** Dauer und die Positionen der Wörter, die sie ausmachen. */
@@ -185,6 +273,25 @@ object IntentParser {
     private val BrighterWords = setOf("heller", "hoch", "aufhellen", "mehr")
     private val DarkerWords = setOf("dunkler", "runter", "weniger", "abdunkeln")
     private val ActivateWords = setOf("szene", "aktivieren", "starten")
+    private val VacuumReturnWords = setOf("hause", "zurueck", "ladestation", "station", "basis", "heim", "aufladen", "laden")
+    private val VacuumPauseWords = setOf("stopp", "stoppen", "anhalten", "halt", "pausieren", "aufhoeren", "beenden", "beende", "aus")
+    private val VacuumGlue = setOf(
+        "im", "in", "ins", "am", "auf", "zur", "zum", "nach", "fahr", "fahre", "fahren", "faehrt", "schick", "schicke", "schicken",
+        "starten", "los", "an", "ein", "eine", "einen", "mal", "soll", "sollst", "bei", "beim", "von", "vom",
+    )
+    private val WeatherWords = setOf("wetter", "wettervorhersage", "wetterbericht", "vorhersage", "regnen", "regnet", "regen", "regenschirm")
+    private val WeatherGlue = setOf(
+        "wie", "wird", "ist", "es", "heute", "morgen", "uebermorgen", "gibt", "wirds", "brauche", "brauch", "ich", "einen", "ein",
+        "sagt", "sag", "zeig", "zeige", "was", "denn", "so", "aus", "sieht", "siehts", "kommt", "wetterbericht", "draussen", "wieder", "noch", "fuer", "hier", "werden",
+    )
+    /** Wortstämme der Farben aus [NamedColor]; „weiss“ allein ist Neutralweiß, „rosa“ zählt als Pink. */
+    private val ColorStems = mapOf(
+        "rot" to NamedColor.Red, "orange" to NamedColor.Orange, "gelb" to NamedColor.Yellow, "gruen" to NamedColor.Green,
+        "tuerkis" to NamedColor.Turquoise, "blau" to NamedColor.Blue, "lila" to NamedColor.Purple, "violett" to NamedColor.Purple,
+        "pink" to NamedColor.Pink, "rosa" to NamedColor.Pink, "magenta" to NamedColor.Pink, "warmweiss" to NamedColor.WarmWhite,
+        "neutralweiss" to NamedColor.NeutralWhite, "kaltweiss" to NamedColor.ColdWhite, "weiss" to NamedColor.NeutralWhite,
+    )
+    private val ColorEndings = listOf("es", "en", "em", "er", "e", "n")
     private val ActionWords = BrighterWords + DarkerWords + ActivateWords + setOf("an", "aus", "dimmen")
     private val Articles = setOf("ein", "eine", "einen", "einer")
     private val FractionWords = mapOf("halbe" to 0.5, "halben" to 0.5, "viertel" to 0.25, "dreiviertel" to 0.75)

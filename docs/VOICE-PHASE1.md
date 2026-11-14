@@ -141,3 +141,21 @@ Parser, Normalizer und Resolver sind reines Kotlin ohne Android-Abhängigkeit un
 ## 10. Übergang zu Phase 2
 
 `NotUnderstood` und schwierige `Clarify`-Fälle gehen später an das LLM mit Tools. Die Tools nutzen denselben `ActionDispatcher`, damit lokale und KI-Befehle identisch geprüft und ausgeführt werden. Für das LLM wird dann freier Text gebraucht. Eine auf Befehle beschränkte STT (Vosk-Wortliste) reicht dafür nicht. Das ist bei der Entscheidung in Schritt 3 zu berücksichtigen.
+
+## 11. Nachtrag 14.11.2026: Schnellpfad für kurze Befehle
+
+Seit es den KI-Fallback gibt, liefen manche kurze Befehle (Farben, Saugen, Wetter) über das LLM und wirkten träge. Danach hörte der Assistent oft weiter zu, weil die KI-Antwort mit einer Frage endete. Jetzt erkennt der lokale Parser diese Fälle selbst:
+
+| Intent / Command | Beispielsätze |
+| --- | --- |
+| `HomeAction.Color` → `Command.SetColor` | „Licht auf blau“, „Wohnzimmer warmweiß“, „warmes Weiß“, „Stehlampe in Violett“, „Licht blau auf 50 %“ |
+| `HomeAction.Step` (ohne Zahl) | „dimme das Licht“, „etwas dunkler“, „Licht heller“, „aufhellen“ (±20 Prozentpunkte) |
+| `Intent.Vacuum` → `Command.CleanRooms` / `Command.Vacuum` | „Sauge die Küche“, „Sauge Küche und Flur“, „Saugroboter starten“, „Saugroboter stopp“, „Sauger zur Ladestation“ |
+| `Intent.Weather` → `Command.QueryWeather` | „Wie wird das Wetter morgen?“, „Wird es heute regnen?“, „Wetter übermorgen“ |
+
+Regeln:
+
+- Farben stammen aus `NamedColor`. Nur Lichter, die die Farbe bzw. den Weißton können, werden geschaltet; kann es keines, kommt eine kurze Absage. Zwei Farben in einem Satz, „und“, „gemütlich“, „warm“ oder „bunt“ gehen weiterhin an die KI (`VoiceCommands.needsAi`).
+- Saugroboter: Räume werden unter den Räumen des Saugers gesucht (Dreame-Segmente oder HA-Bereiche), auch über die Aliasse des gleichnamigen HA-Raums. Mehrere Räume in einem Satz sind möglich. Ohne Raum startet er komplett. Mit Zeitangabe („in 10 Minuten“) oder unbekanntem Raum geht der Satz an die KI. Bei mehreren Saugern zählt der Name; kennt nur einer den Raum, ist er gemeint.
+- Wetter nur für den Ort des Tablets und heute, morgen oder übermorgen. Andere Orte und Zeiträume („in Berlin“, „am Wochenende“) kann die KI besser.
+- Ein lokal ausgeführter Befehl hört danach nicht weiter zu (keine Folgerunde, `FollowUp.expectsReply` ist für `Done` ohne Fragezeichen falsch). Die Blase bestätigt kurz (`AutoClose.QuickLinger`, 1,8 s) und schließt. Auskünfte (Wetter, Timer-Restzeit) werden kurz vorgelesen und bleiben danach noch die normale Lesezeit stehen.

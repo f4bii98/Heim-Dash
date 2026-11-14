@@ -111,7 +111,7 @@ class AiToolsTest {
                 answer("Die Arbeitsplatte leuchtet jetzt blau."),
             ),
         )
-        val c = run("mach es hier blau", provider, home)
+        val c = run("mach es hier gemütlich blau", provider, home)
         assertEquals(NamedColor.Blue.color, home.device("l3")!!.color)
         assertEquals(null, home.device("l4")!!.color)
         val result = (provider.requests[1].history[2] as AiTurn.ToolResults).results.single()
@@ -119,6 +119,19 @@ class AiToolsTest {
         assertTrue(result.content, result.content.contains("Esstisch"))
         assertEquals(listOf("Arbeitsplatte · Blau"), (c.state as AssistantState.Answer).actions)
         assertTrue(provider.requests[0].catalog!!.contains("Arbeitsplatte [l3], Licht, Farbe"))
+    }
+
+    @Test fun shortCommandsStayLocalWithAiConfigured() {
+        // Farbe, Dimmen, Saugen, Wetter und Timer brauchen keine KI: Der Schnellpfad schaltet sofort.
+        for (said in listOf("Licht auf blau", "Licht etwas dimmen", "Sauge die Küche", "Wie wird das Wetter morgen", "Timer 5 Minuten", "Wie lange noch")) {
+            val home = HomeState()
+            val i = home.devices.indexOfFirst { it.id == "l3" }
+            home.devices[i] = home.devices[i].copy(colorSupport = ColorSupport.Full)
+            val provider = ScriptedProvider(listOf(answer("KI")))
+            val c = run(said, provider, home)
+            assertTrue(said, provider.requests.isEmpty())
+            assertTrue("$said → ${c.state}", c.state is AssistantState.Done || c.state is AssistantState.Failed)
+        }
     }
 
     @Test fun twoRoomsGoToTheAiInsteadOfHalfDone() {

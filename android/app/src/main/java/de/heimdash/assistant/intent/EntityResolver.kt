@@ -1,6 +1,7 @@
 package de.heimdash.assistant.intent
 
 import de.heimdash.data.LightColor
+import de.heimdash.data.VacuumCommand
 import java.time.Duration
 import kotlin.math.sqrt
 
@@ -11,7 +12,11 @@ data class Catalog(
     val scenes: List<Scene>,
     /** Raum, in dem das Tablet hängt; Ziel von „Licht an“ ohne Ortsangabe. */
     val hereRoomId: String? = null,
+    /** Saugroboter mit den Räumen, die sie einzeln reinigen können. */
+    val vacuums: List<Vacuum> = emptyList(),
 ) {
+    /** [rooms]: Segmente des Saugers oder Bereiche aus Home Assistant, je mit ihrer ID für den Sauger. */
+    data class Vacuum(val id: String, val name: String, val rooms: List<Room> = emptyList(), val aliases: List<String> = emptyList())
     data class Room(val id: String, val name: String, val aliases: List<String> = emptyList())
     data class Device(
         val id: String,
@@ -39,6 +44,12 @@ sealed interface Command {
     data class ActivateScene(val sceneId: String) : Command
     /** Farbe oder Weißton, optional mit Helligkeit; schaltet ausgeschaltete Lichter ein. Bisher nur über die KI. */
     data class SetColor(val deviceIds: List<String>, val color: LightColor, val percent: Int? = null) : Command
+    /** Saugroboter starten, pausieren oder zur Station schicken. */
+    data class Vacuum(val vacuumId: String, val command: VacuumCommand) : Command
+    /** Nur diese Räume saugen; [roomIds] sind IDs aus [Catalog.Vacuum.rooms]. */
+    data class CleanRooms(val vacuumId: String, val roomIds: List<String>) : Command
+    /** Wetter am Ort des Tablets; [day]: 0 heute, 1 morgen, 2 übermorgen. */
+    data class QueryWeather(val day: Int = 0) : Command
 }
 
 sealed interface Interpretation {
@@ -64,9 +75,9 @@ object VoiceCommands {
     }
 
     /**
-     * Klingt nach mehr, als der lokale Parser sicher kann: mehrere Ziele („Küche und Flur“, „beide Räume“), Farben
-     * oder mehrere Schritte. Der Parser verwirft „und“ als Füllwort und kennt keine Farben; er würde so nur einen Teil
-     * ausführen oder das Falsche. Wörter, die in Namen aus dem [catalog] vorkommen („Essen und Trinken“), zählen nicht.
+     * Klingt nach mehr, als der lokale Parser sicher kann: mehrere Ziele („Küche und Flur“, „beide Räume“), Stimmungen
+     * („gemütlich“, „warm“) oder mehrere Schritte. Der Parser verwirft „und“ als Füllwort; er würde so nur einen Teil
+     * ausführen oder das Falsche. Einfache Farben („blau“, „warmweiß“) kann er selbst. Wörter, die in Namen aus dem [catalog] vorkommen („Essen und Trinken“), zählen nicht.
      */
     fun needsAi(transcript: String, catalog: Catalog): Boolean {
         val names = (catalog.rooms.flatMap { listOf(it.name) + it.aliases } + catalog.devices.flatMap { listOf(it.name) + it.aliases } +
@@ -76,8 +87,7 @@ object VoiceCommands {
 
     private val Complex = setOf(
         "und", "sowie", "sowohl", "beide", "beiden", "beides", "ausser", "ausserdem", "dann", "danach", "anschliessend",
-        "rot", "rote", "roten", "orange", "gelb", "gelbe", "gruen", "gruene", "blau", "blaue", "blauen", "lila", "violett",
-        "pink", "rosa", "tuerkis", "weiss", "warmweiss", "kaltweiss", "farbe", "farben", "bunt", "gemuetlich", "warm", "kalt",
+        "farben", "bunt", "gemuetlich", "warm", "kalt",
     )
 
     /** Timernamen so schreiben, wie sie gesagt wurden: `broetchen` → „Brötchen“. */
@@ -87,7 +97,7 @@ object VoiceCommands {
         is Intent.TimerPause -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
         is Intent.TimerResume -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
         is Intent.TimerCancel -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
-        is Intent.Home -> intent
+        is Intent.Home, is Intent.Vacuum, is Intent.Weather -> intent
     }
 
     /** Sucht im Gesagten das Wort (oder den Wortanfang, „Pizzatimer“), das normalisiert [key] ergibt. */
@@ -115,12 +125,92 @@ object EntityResolver {
         is Intent.TimerResume -> Interpretation.Run(Command.ResumeTimer(intent.name))
         is Intent.TimerCancel -> Interpretation.Run(Command.CancelTimer(intent.name, all = intent.all))
         is Intent.Home -> home(intent, catalog)
+        is Intent.Vacuum -> vacuum(intent.action, intent.words, catalog)
+        is Intent.Weather -> Interpretation.Run(Command.QueryWeather(intent.day))
     }
+
+    /**
+     * „Sauge die Küche“: Sauger wählen (der einzige, sonst per Name), dann die genannten Räume unter seinen Räumen
+     * suchen, auch über die Aliasse der gleichnamigen Räume aus Home Assistant. Ohne Raum reinigt er alles.
+     */
+    private fun vacuum(action: VacuumAction, said: List<String>, catalog: Catalog): Interpretation {
+        if (catalog.vacuums.isEmpty()) return Interpretation.Refused("Kein Saugroboter freigegeben", unmatched = true)
+        val words = said.filter { it !in Ignored && it != "licht" }
+        val named = catalog.vacuums.filter { v -> nameWords(v).isNotEmpty() && nameWords(v).all { n -> words.any { similarity(n, it) >= Threshold } } }
+        val candidates = named.ifEmpty { catalog.vacuums }
+        fun forVacuum(v: Catalog.Vacuum): Interpretation {
+            val rest = words.filter { w -> nameWords(v).none { similarity(it, w) >= Threshold } }
+            return when (action) {
+                VacuumAction.Pause -> Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Pause))
+                VacuumAction.Return -> Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Return))
+                VacuumAction.Clean -> {
+                    if (rest.isEmpty()) return Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Start))
+                    if (v.rooms.isEmpty()) return Interpretation.Refused("${v.name} kann keine einzelnen Räume reinigen")
+                    val (rooms, unknown) = vacuumRooms(rest, v, catalog)
+                    when {
+                        unknown.isNotEmpty() -> Interpretation.Refused("${v.name} kennt keinen Raum „${unknown.joinToString(" ")}“", unmatched = true)
+                        else -> Interpretation.Run(Command.CleanRooms(v.id, rooms.map { it.id }))
+                    }
+                }
+            }
+        }
+        candidates.singleOrNull()?.let { return forVacuum(it) }
+        val options = candidates.mapNotNull { v -> (forVacuum(v) as? Interpretation.Run)?.let { Interpretation.Option(v.name, it.command) } }
+        return when (options.size) {
+            0 -> forVacuum(candidates.first())
+            // Nur einer kennt den Raum: der ist gemeint.
+            1 -> Interpretation.Run(options.single().command)
+            else -> Interpretation.Clarify("Welcher Saugroboter?", options)
+        }
+    }
+
+    private fun nameWords(v: Catalog.Vacuum) =
+        (listOf(v.name) + v.aliases).flatMap(Normalizer::name).filter { it !in Ignored && it !in VacuumNameWords }.distinct()
+
+    /** Räume des Saugers in [words], in gesagter Reihenfolge, und die Wörter, die keinem Raum gehören. */
+    private fun vacuumRooms(words: List<String>, vacuum: Catalog.Vacuum, catalog: Catalog): Pair<List<Catalog.Room>, List<String>> {
+        // Jeder Raum des Saugers mit allen Namen: eigener Name und Aliasse des passenden HA-Raums.
+        val names = vacuum.rooms.associateWith { r ->
+            val house = catalog.rooms.filter { h -> h.id == r.id || similarity(key(h.name), key(r.name)) >= Threshold }
+            (listOf(r.name) + r.aliases + house.flatMap { listOf(it.name) + it.aliases }).map(::key).filter { it.isNotEmpty() }.distinct()
+        }
+        val rest = words.toMutableList()
+        val found = mutableListOf<Pair<Int, Catalog.Room>>()
+        val order = words.indices.toMutableList()
+        while (true) {
+            var best: Triple<Catalog.Room, Double, IntRange>? = null
+            for ((room, keys) in names) {
+                if (found.any { it.second == room }) continue
+                for (start in rest.indices) for (end in start until minOf(rest.size, start + 3)) {
+                    val heard = rest.subList(start, end + 1).joinToString("")
+                    val score = keys.maxOf { similarity(it, heard) }
+                    if (score >= Threshold && score > (best?.second ?: 0.0)) best = Triple(room, score, start..end)
+                }
+            }
+            val (room, _, span) = best ?: break
+            found += order[span.first] to room
+            for (i in span.reversed()) { rest.removeAt(i); order.removeAt(i) }
+        }
+        return found.sortedBy { it.first }.map { it.second } to rest
+    }
+
+    private fun key(name: String) = Normalizer.name(name).filter { it !in Ignored }.joinToString("")
 
     private fun home(intent: Intent.Home, catalog: Catalog): Interpretation? {
         val words = intent.words.filter { it !in Ignored }
         val everywhere = intent.words.any { it in Everywhere }
         val here = "hier" in intent.words
+
+        // „Robbi starten“, „Robbi aus“: ein Saugroboter beim Namen genannt.
+        val vacuumAction = when (intent.action) {
+            HomeAction.On, HomeAction.Activate -> VacuumAction.Clean
+            HomeAction.Off -> VacuumAction.Return
+            else -> null
+        }
+        if (vacuumAction != null && words.isNotEmpty()) {
+            catalog.vacuums.firstOrNull { v -> nameWords(v).isNotEmpty() && words.all { w -> nameWords(v).any { similarity(it, w) >= Threshold } } }
+                ?.let { return vacuum(vacuumAction, words, catalog.copy(vacuums = listOf(it))) }
+        }
 
         // Szenen zuerst: „Filmabend“, „Gute Nacht an“, „Szene Kochen“
         if (intent.action in SceneActions) {
@@ -203,6 +293,7 @@ object EntityResolver {
             HomeAction.Off -> Command.SetPower(ids, false)
             is HomeAction.Level -> Command.SetLevel(ids, action.percent)
             is HomeAction.Step -> Command.StepLevel(ids, action.delta)
+            is HomeAction.Color -> Command.SetColor(ids, action.color.color, action.percent)
             HomeAction.Activate, HomeAction.None -> null
         }
     }
@@ -297,6 +388,8 @@ object EntityResolver {
         "im", "in", "ins", "auf", "am", "von", "vom", "zu", "zum", "zur", "fuer", "bei", "beim", "mit",
         "ein", "eine", "einen", "einer", "einem", "alle", "allen", "alles", "saemtliche", "ueberall", "hier",
         "ganz", "ganze", "ganzen", "ganzes", "etwas", "bisschen", "wenig", "noch", "wieder", "komplett", "haus", "wohnung",
-        "helligkeit", "dimmen", "prozent",
+        "helligkeit", "dimmen", "prozent", "es", "farbe",
     )
+    /** Gattungswörter in Saugernamen („Saugroboter Robbi“), die kein Erkennungsmerkmal sind. */
+    private val VacuumNameWords = setOf("saugroboter", "staubsauger", "sauger", "roboter", "robot", "vacuum")
 }

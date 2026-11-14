@@ -559,6 +559,8 @@ internal fun Command.toolName() = when (this) {
     is Command.StartTimer, is Command.QueryTimer, is Command.PauseTimer, is Command.ResumeTimer, is Command.CancelTimer -> "timer"
     is Command.ActivateScene -> "activate_scene"
     is Command.SetPower, is Command.SetLevel, is Command.StepLevel, is Command.SetColor -> "set_lights"
+    is Command.Vacuum, is Command.CleanRooms -> "control_vacuum"
+    is Command.QueryWeather -> "get_weather"
 }
 
 internal fun hearingText(error: HearingError) = when (error) {

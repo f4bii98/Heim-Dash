@@ -126,6 +126,8 @@ class AssistantCoordinator(
     private val followUps: Int = FollowUp.MaxRounds,
     /** Stille nach einer Rückfrage, bis das Zuhören endet. */
     private val followUpSilence: Long = FollowUp.Silence,
+    /** Wetter am Ort des Tablets für „Wie wird das Wetter morgen?“ ohne KI. */
+    weather: suspend () -> de.heimdash.data.WeatherReport? = { null },
 ) {
     var state by mutableStateOf<AssistantState>(AssistantState.Idle)
         private set
@@ -142,7 +144,7 @@ class AssistantCoordinator(
     var identity by mutableStateOf<ConversationIdentity?>(null)
         private set
 
-    private val dispatcher = ActionDispatcher(home)
+    private val dispatcher = ActionDispatcher(home, weather)
     private var job: Job? = null
     private var nextRequest = 1L
 
@@ -508,8 +510,9 @@ class AssistantCoordinator(
 
     /**
      * Lokal zuerst; ist sich der Parser nicht sicher, entscheidet die KI, falls eingerichtet: bei Licht- und
-     * Szenenbefehlen mit mehreren Zielen, Farben oder Schritten ([VoiceCommands.needsAi]), wenn er kein passendes Ziel
-     * findet, und bei allem, was er gar nicht versteht. Timer bleiben lokal, auch mit „und“ („eine Stunde und zehn Minuten“).
+     * Szenenbefehlen mit mehreren Zielen, Stimmungen oder Schritten ([VoiceCommands.needsAi]), wenn er kein passendes
+     * Ziel findet, und bei allem, was er gar nicht versteht. Timer, Saugroboter, Wetter und einfache Farben bleiben
+     * lokal: Sie laufen ohne Netz in Sekundenbruchteilen, und danach wird nicht weiter zugehört (siehe [FollowUp]).
      */
     private suspend fun understand(heard: String) {
         // Verhörte Namen aus dem Haus-Katalog ausbessern („Wiki Schreibtischlampe“ → „Vickys Schreibtischlampe“).
@@ -531,7 +534,9 @@ class AssistantCoordinator(
         val catalog = home.voiceCatalog(hereRoomId())
         val meaning = VoiceCommands.interpret(transcript, catalog)
         val homeCommand = when (meaning) {
-            is Interpretation.Run -> meaning.command.let { it is Command.SetPower || it is Command.SetLevel || it is Command.StepLevel || it is Command.ActivateScene }
+            is Interpretation.Run -> meaning.command.let {
+                it is Command.SetPower || it is Command.SetLevel || it is Command.StepLevel || it is Command.ActivateScene || it is Command.SetColor
+            }
             is Interpretation.Clarify -> meaning.options.none { it.command is Command.StartTimer || it.command is Command.QueryTimer }
             else -> false
         }

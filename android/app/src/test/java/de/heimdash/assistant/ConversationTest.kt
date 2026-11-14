@@ -45,8 +45,9 @@ class ConversationTest {
         val answer = AssistantState.Answer("frage", "Eine längere Antwort mit Quellen.", finished = true, actions = listOf("Küche · 40 %"))
         assertEquals(AutoClose.linger(answer.text), AutoClose.delay(answer, active = false))
         assertEquals(AutoClose.linger("Noch 3 Minuten"), AutoClose.delay(AssistantState.Done("t", "Noch 3 Minuten", answer = true), active = false))
-        assertEquals(AutoClose.linger("Küche aus"), AutoClose.delay(AssistantState.Done("Licht aus", "Küche aus"), active = false))
-        assertTrue(AutoClose.delay(AssistantState.Done("Licht aus", "Küche aus"), active = false)!! >= AutoClose.MinLinger)
+        // Ein ausgeführter Befehl bestätigt nur kurz (1,5–2 s), eine Auskunft bleibt zum Lesen stehen.
+        assertEquals(AutoClose.QuickLinger, AutoClose.delay(AssistantState.Done("Licht aus", "Küche aus"), active = false))
+        assertTrue(AutoClose.QuickLinger in 1_500L..2_000L)
         assertEquals(AutoClose.ChooseLinger, AutoClose.delay(AssistantState.Choose("t", "Welcher Raum?", emptyList()), active = false))
     }
 

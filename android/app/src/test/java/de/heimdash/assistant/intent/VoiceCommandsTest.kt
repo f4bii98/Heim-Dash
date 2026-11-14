@@ -35,6 +35,15 @@ class VoiceCommandsTest {
             Catalog.Scene("party", "Party"),
         ),
         hereRoomId = "kue",
+        vacuums = listOf(
+            Catalog.Vacuum(
+                "robbi", "Saugroboter Robbi",
+                rooms = listOf(
+                    Catalog.Room("1", "Wohnzimmer"), Catalog.Room("2", "Küche"), Catalog.Room("3", "Schlafzimmer"),
+                    Catalog.Room("4", "Flur"), Catalog.Room("5", "Kinderzimmer"),
+                ),
+            ),
+        ),
     )
     private val nowhere = home.copy(hereRoomId = null)
 
@@ -60,7 +69,11 @@ class VoiceCommandsTest {
         is Command.SetLevel -> "${c.percent}% " + c.deviceIds.joinToString(",")
         is Command.StepLevel -> (if (c.delta > 0) "+ " else "- ") + c.deviceIds.joinToString(",")
         is Command.ActivateScene -> "szene ${c.sceneId}"
-        is Command.SetColor -> "farbe " + c.deviceIds.joinToString(",")
+        is Command.SetColor -> "farbe ${de.heimdash.data.NamedColor.closest(c.color)?.key}" + (c.percent?.let { " $it%" } ?: "") +
+            " " + c.deviceIds.joinToString(",")
+        is Command.Vacuum -> "sauger ${c.command.name.lowercase()} ${c.vacuumId}"
+        is Command.CleanRooms -> "saugen ${c.roomIds.joinToString(",")} ${c.vacuumId}"
+        is Command.QueryWeather -> "wetter ${c.day}"
     }
 
     private fun named(name: String?) = name?.let { " $it" }.orEmpty()
@@ -339,7 +352,7 @@ class VoiceCommandsTest {
     @Test fun notUnderstood() = check(
         listOf(
             "" to "-",
-            "Wie wird das Wetter morgen" to "-",
+            "Wie wird das Wetter in Paris" to "-",
             "Spiel Musik von Queen" to "-",
             "Erzähl mir einen Witz" to "-",
             "an" to "-",
@@ -349,12 +362,15 @@ class VoiceCommandsTest {
         ),
     )
 
-    @Test fun multipleTargetsAndColorsAreForTheAi() {
+    @Test fun multipleTargetsAndMoodsAreForTheAi() {
         for (said in listOf(
-            "Mach in der Küche und im Flur das Licht aus", "Mach in beiden Räumen das Licht aus", "Mach es hier blau",
-            "Licht im Wohnzimmer warmweiß", "Wohnzimmer aus, dann Küche an",
+            "Mach in der Küche und im Flur das Licht aus", "Mach in beiden Räumen das Licht aus", "Mach es gemütlich",
+            "Wohnzimmer aus, dann Küche an", "Licht bunt", "Küche rot und Flur blau",
         )) assertTrue(said, VoiceCommands.needsAi(said, home))
-        for (said in listOf("Licht aus", "Küche auf 40 Prozent", "Filmabend", "Mach das Licht im Wohnzimmer an")) {
+        for (said in listOf(
+            "Licht aus", "Küche auf 40 Prozent", "Filmabend", "Mach das Licht im Wohnzimmer an", "Mach es hier blau",
+            "Licht im Wohnzimmer warmweiß", "Licht auf rot",
+        )) {
             assertFalse(said, VoiceCommands.needsAi(said, home))
         }
         // Steht das Wort in einem Namen, ist es kein Zeichen für mehrere Ziele.
@@ -368,4 +384,122 @@ class VoiceCommandsTest {
         assertEquals(listOf("licht", "an"), Normalizer.command("Schalt das Licht ein"))
         assertEquals(listOf("ein", "licht"), Normalizer.name("ein Licht"))
     }
+
+    @Test fun colors() = check(
+        listOf(
+            "Licht auf blau" to "farbe blau $kue",
+            "Mach das Licht blau" to "farbe blau $kue",
+            "Mach es hier blau" to "farbe blau $kue",
+            "Wohnzimmer rot" to "farbe rot $wz",
+            "Schalte das Licht im Wohnzimmer auf Grün" to "farbe gruen $wz",
+            "Mach das Wohnzimmerlicht rot" to "farbe rot $wz",
+            "Licht im Wohnzimmer warmweiß" to "farbe warmweiss $wz",
+            "Licht auf warmes Weiß" to "farbe warmweiss $kue",
+            "Kaltweißes Licht im Schlafzimmer" to "farbe kaltweiss sz_nacht",
+            "Licht weiß" to "farbe neutralweiss $kue",
+            "Stehlampe lila" to "farbe lila wz_steh",
+            "Stehlampe in Violett" to "farbe lila wz_steh",
+            "Licht auf die Farbe Orange" to "farbe orange $kue",
+            "Mach das Licht rosa" to "farbe pink $kue",
+            "Licht blau auf 50 Prozent" to "farbe blau 50% $kue",
+            "Wohnzimmer gelb 30 %" to "farbe gelb 30% $wz",
+            "Leselampe türkis" to "farbe tuerkis wz_lese",
+            "Gartenlicht grün" to "farbe gruen garten",
+        ),
+    )
+
+    @Test fun brightnessAndRelativeDimming() = check(
+        listOf(
+            "Licht auf 100 %" to "100% $kue",
+            "Licht auf hundert Prozent" to "100% $kue",
+            "Wohnzimmer auf 30 Prozent" to "30% $wz",
+            "Dimme das Licht" to "- $kue",
+            "Licht etwas dimmen" to "- $kue",
+            "Dimm das Wohnzimmer" to "- $wz",
+            "Mach das Licht ein bisschen dunkler" to "- $kue",
+            "Licht heller" to "+ $kue",
+            "Mach das Licht im Wohnzimmer etwas heller" to "+ $wz",
+            "Stehlampe heller" to "+ wz_steh",
+            "Licht aufhellen" to "+ $kue",
+            "Dimme das Licht auf 20 Prozent" to "20% $kue",
+            "Licht an" to "an $kue",
+            "Licht aus" to "aus $kue",
+        ),
+    )
+
+    @Test fun vacuum() = check(
+        listOf(
+            "Sauge die Küche" to "saugen 2 robbi",
+            "Saug in der Küche" to "saugen 2 robbi",
+            "Staubsauge das Wohnzimmer" to "saugen 1 robbi",
+            "Saugroboter Küche" to "saugen 2 robbi",
+            "Sauge Küche und Flur" to "saugen 2,4 robbi",
+            "Sauge den Flur und das Kinderzimmer" to "saugen 4,5 robbi",
+            "Sauge im Kinder Zimmer" to "saugen 5 robbi",
+            "Robbi soll die Küche saugen" to "saugen 2 robbi",
+            "Bitte die Küche saugen" to "saugen 2 robbi",
+            "Saugroboter starten" to "sauger start robbi",
+            "Sauge die ganze Wohnung" to "sauger start robbi",
+            "Staubsaugen" to "sauger start robbi",
+            "Saugroboter stopp" to "sauger pause robbi",
+            "Saugroboter anhalten" to "sauger pause robbi",
+            "Saugroboter nach Hause" to "sauger return robbi",
+            "Schick den Sauger zur Ladestation" to "sauger return robbi",
+            "Robbi starten" to "sauger start robbi",
+            "Sauge den Keller" to "nein",
+            // Mit Zeitangabe kann der Schnellpfad nichts sicher tun.
+            "Sauge die Küche in 10 Minuten" to "-",
+        ),
+    )
+
+    @Test fun vacuumRoomsUseHouseAliases() {
+        val catalog = home.copy(vacuums = listOf(Catalog.Vacuum("v", "Sauger", rooms = listOf(Catalog.Room("seg7", "Wohnzimmer")))))
+        check(listOf("Sauge die Stube" to "saugen seg7 v"), catalog)
+    }
+
+    @Test fun vacuumChoiceWithSeveral() {
+        val catalog = home.copy(vacuums = home.vacuums + Catalog.Vacuum("oben", "Saugroboter Oben", rooms = listOf(Catalog.Room("9", "Bad"))))
+        check(
+            listOf(
+                "Sauge die Küche" to "saugen 2 robbi",
+                "Saugroboter starten" to "? Saugroboter Robbi | Saugroboter Oben",
+                "Oben starten" to "sauger start oben",
+                "Saugroboter Robbi nach Hause" to "sauger return robbi",
+            ),
+            catalog,
+        )
+    }
+
+    @Test fun noVacuumIsForTheAi() {
+        val i = VoiceCommands.interpret("Sauge die Küche", home.copy(vacuums = emptyList()))
+        assertTrue(i is Interpretation.Refused && i.unmatched)
+    }
+
+    @Test fun weather() = check(
+        listOf(
+            "Wie ist das Wetter" to "wetter 0",
+            "Wie wird das Wetter heute" to "wetter 0",
+            "Wie wird das Wetter morgen?" to "wetter 1",
+            "Wetter morgen" to "wetter 1",
+            "Wie sieht das Wetter übermorgen aus" to "wetter 2",
+            "Wird es heute regnen?" to "wetter 0",
+            "Regnet es morgen" to "wetter 1",
+            "Brauche ich heute einen Regenschirm" to "wetter 0",
+            "Wetterbericht" to "wetter 0",
+            // Andere Orte und Zeiträume kann die KI besser.
+            "Wie ist das Wetter in Berlin" to "-",
+            "Wie wird das Wetter am Wochenende" to "-",
+        ),
+    )
+
+    @Test fun timerQueryAndStop() = check(
+        listOf(
+            "Wie lange läuft der Timer noch" to "timer?",
+            "Wie lange noch" to "timer?",
+            "Timer stoppen" to "timer ab",
+            "Stopp den Timer" to "timer ab",
+            "Timer aus" to "timer ab",
+            "Alle Timer löschen" to "timer alle ab",
+        ),
+    )
 }

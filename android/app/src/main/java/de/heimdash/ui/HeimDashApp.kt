@@ -365,6 +365,7 @@ private fun HeimDashContent(homePresses: Int) {
             identify = { PersonIdentity.resolve(appContext) },
             onExecuted = { command -> showBehindVoice(command.shownApp()) },
             local = { text -> de.heimdash.data.recipes.CookingReplies.handle(text) },
+            weather = { WeatherService.current(LocalDateTime.now()) },
             ai = { who ->
                 AiPrefs.provider(appContext)?.let { provider ->
                     val model = AiPrefs.model(appContext)
@@ -1764,6 +1765,7 @@ private data class AssistantAppRequest(val app: AppId, val behindAnswer: Boolean
 /** App zu einem lokal ausgeführten Befehl, z. B. die Timer zu „Timer 5 Minuten“. */
 private fun Command.shownApp(): AppId? = when (this) {
     is Command.StartTimer, is Command.QueryTimer -> AppId.Timer
+    is Command.QueryWeather -> AppId.Weather
     else -> null
 }
 

@@ -10,6 +10,9 @@ import de.heimdash.data.HomeState
 import de.heimdash.data.LightColor
 import de.heimdash.data.NamedColor
 import de.heimdash.data.TimerKind
+import de.heimdash.data.VacuumActivity
+import de.heimdash.data.VacuumCommand
+import de.heimdash.data.WeatherReport
 import de.heimdash.data.TimerEntry
 import de.heimdash.data.TimerPhase
 import de.heimdash.data.clockText
@@ -17,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
 /**
  * Das Zuhause so, wie die Sprachsteuerung es sieht. [hereRoomId] ist der Raum dieses Tablets.
@@ -28,6 +32,9 @@ fun HomeState.voiceCatalog(hereRoomId: String? = null) = Catalog(
     devices = devices.map { Catalog.Device(it.id, it.name, it.roomId.takeIf { r -> r != HomeAssistant.NO_ROOM }, it.kind == DeviceKind.Light, it.aliases) },
     scenes = scenes.map { Catalog.Scene(it.id, it.name, it.aliases) },
     hereRoomId = hereRoomId?.takeIf { id -> rooms.any { it.id == id } },
+    vacuums = devices.filter { it.kind == DeviceKind.Vacuum }.map { d ->
+        Catalog.Vacuum(d.id, d.name, d.vacuum?.rooms.orEmpty().map { Catalog.Room(it.id, it.name) }, d.aliases)
+    },
 )
 
 sealed interface Outcome {
@@ -48,7 +55,12 @@ sealed interface Outcome {
  * [HomeState.timers]. Meldet Erfolg erst, wenn Home Assistant bestätigt hat, und führt jede Anfrage
  * höchstens einmal aus – auch wenn die Spracherkennung ein Endergebnis doppelt liefert.
  */
-class ActionDispatcher(private val home: HomeState) {
+class ActionDispatcher(
+    private val home: HomeState,
+    /** Wetter am Ort des Tablets; `null`, wenn es keine Daten gibt. */
+    private val weather: suspend () -> WeatherReport? = { null },
+    private val today: () -> LocalDate = LocalDate::now,
+) {
     private val handled = ArrayDeque<Long>()
 
     suspend fun run(command: Command, requestId: Long): Outcome {
@@ -101,16 +113,73 @@ class ActionDispatcher(private val home: HomeState) {
                         if (single != null) "· $single %" else if (command.delta > 0) "heller" else "dunkler",
                 )
             }
-            is Command.SetColor -> {
-                home.setLightColor(command.deviceIds, command.color, command.percent)
-                Outcome.Done("${label(command.deviceIds)} · ${colorName(command.color)}" + (command.percent?.let { " · $it %" } ?: ""))
-            }
+            is Command.SetColor -> setColor(command)
+            is Command.Vacuum -> vacuum(command)
+            is Command.CleanRooms -> cleanRooms(command)
+            is Command.QueryWeather -> queryWeather(command.day)
             is Command.ActivateScene -> {
                 val scene = home.scenes.firstOrNull { it.id == command.sceneId } ?: return Outcome.Failed("Szene nicht gefunden")
                 home.activateAndWait(scene)
                 Outcome.Done("${scene.name} aktiviert")
             }
         }
+    }
+
+    /** Nur Lichter, die die Farbe bzw. den Weißton können; die anderen bleiben, wie sie sind. */
+    private suspend fun setColor(command: Command.SetColor): Outcome {
+        val white = command.color is LightColor.White
+        val devices = command.deviceIds.mapNotNull(home::device)
+        val able = devices.filter { if (white) it.colorSupport.temperature else it.colorSupport.colors }
+        if (able.isEmpty()) {
+            val what = if (white) "Weißtöne" else "Farben"
+            return Outcome.Failed("${label(command.deviceIds)} ${if (devices.size == 1) "kann" else "können"} keine $what")
+        }
+        val ids = able.map { it.id }
+        home.setLightColor(ids, command.color, command.percent)
+        return Outcome.Done("${label(ids)} · ${colorName(command.color)}" + (command.percent?.let { " · $it %" } ?: ""))
+    }
+
+    private suspend fun vacuum(command: Command.Vacuum): Outcome {
+        val device = home.device(command.vacuumId) ?: return Outcome.Failed("Saugroboter nicht gefunden")
+        val info = device.vacuum ?: return Outcome.Failed("${device.name} meldet sich nicht")
+        if (info.activity == VacuumActivity.Unavailable) return Outcome.Failed("${device.name} ist nicht erreichbar")
+        val text = when (command.command) {
+            VacuumCommand.Start -> {
+                if (info.activity == VacuumActivity.Cleaning) return Outcome.Done("${device.name} saugt schon")
+                if (!info.canStart) return Outcome.Failed("${device.name} lässt sich nicht starten")
+                "${device.name} saugt"
+            }
+            VacuumCommand.Pause -> {
+                if (!info.canPause) return Outcome.Done("${device.name} saugt gerade nicht")
+                "${device.name} pausiert"
+            }
+            VacuumCommand.Return -> {
+                if (info.activity == VacuumActivity.Docked) return Outcome.Done("${device.name} ist schon an der Station")
+                if (!info.canReturn) return Outcome.Failed("${device.name} kann nicht zurückfahren")
+                "${device.name} fährt zur Station"
+            }
+            VacuumCommand.Locate -> "${device.name} meldet sich"
+        }
+        home.vacuumCommand(device.id, command.command)
+        return Outcome.Done(text)
+    }
+
+    private suspend fun cleanRooms(command: Command.CleanRooms): Outcome {
+        val device = home.device(command.vacuumId) ?: return Outcome.Failed("Saugroboter nicht gefunden")
+        val info = device.vacuum ?: return Outcome.Failed("${device.name} meldet sich nicht")
+        if (info.activity == VacuumActivity.Unavailable) return Outcome.Failed("${device.name} ist nicht erreichbar")
+        val rooms = command.roomIds.mapNotNull { id -> info.rooms.firstOrNull { it.id == id } }
+        if (rooms.isEmpty() || rooms.size != command.roomIds.size) return Outcome.Failed("${device.name} kennt diesen Raum nicht")
+        home.vacuumCleanRooms(device.id, rooms.map { it.id })
+        val names = rooms.map { it.name }
+        val list = if (names.size == 1) names.single() else names.dropLast(1).joinToString(", ") + " und " + names.last()
+        return Outcome.Done("${device.name} saugt $list")
+    }
+
+    /** Kurze Auskunft zum Vorlesen: „Jetzt 5 °C, bewölkt. Heute 3 bis 9 °C.“ */
+    private suspend fun queryWeather(day: Int): Outcome {
+        val report = weather() ?: return Outcome.Failed("Keine Wetterdaten")
+        return Outcome.Done(weatherText(report, day, today()) ?: return Outcome.Failed("Dafür gibt es noch keine Vorhersage"), answer = true)
     }
 
     private val timers get() = home.timers
@@ -221,6 +290,8 @@ class ActionDispatcher(private val home: HomeState) {
         is Command.StepLevel -> deviceIds
         is Command.SetColor -> deviceIds
         is Command.ActivateScene -> listOf(sceneId)
+        is Command.Vacuum -> listOf(vacuumId)
+        is Command.CleanRooms -> listOf(vacuumId)
         else -> emptyList()
     }
 
@@ -242,6 +313,22 @@ class ActionDispatcher(private val home: HomeState) {
     }
 
     companion object {
+        /**
+         * Wetter für [day] Tage nach [today] in einem Satz oder zwei; `null`, wenn die Vorhersage so weit nicht reicht.
+         * Regenrisiko erst ab 20 %, darunter wäre es nur Lärm.
+         */
+        fun weatherText(w: WeatherReport, day: Int, today: LocalDate): String? {
+            val forecast = w.daily.firstOrNull { it.date == today.plusDays(day.toLong()) }
+            fun rain(chance: Int) = if (chance >= 20) ", Regenrisiko $chance %" else ""
+            return when (day) {
+                0 -> "Jetzt ${w.temp} °C, ${w.condition.label.lowercase()}. Heute ${w.low} bis ${w.high} °C" +
+                    (forecast?.let { rain(it.precipChance) } ?: "") + "."
+                else -> forecast?.let {
+                    "${if (day == 1) "Morgen" else "Übermorgen"} ${it.low} bis ${it.high} °C, ${it.condition.label.lowercase()}${rain(it.precipChance)}."
+                }
+            }
+        }
+
         /** „5 Minuten“, „1 Stunde 30 Minuten“, „45 Sekunden“ – zum Anzeigen und Vorlesen. */
         fun spoken(duration: Duration): String {
             val total = (duration.toMillis() + 999) / 1000

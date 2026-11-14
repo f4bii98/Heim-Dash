@@ -147,8 +147,8 @@ class AssistantCoordinatorTest {
 
     @Test fun reportsWhatItCannotDo() {
         assertEquals(
-            AssistantState.NotUnderstood("Wie wird das Wetter"),
-            run(FakeSpeech(script = listOf(10L to Hearing.Final("Wie wird das Wetter")))).state,
+            AssistantState.NotUnderstood("Erzähl mir einen Witz"),
+            run(FakeSpeech(script = listOf(10L to Hearing.Final("Erzähl mir einen Witz")))).state,
         )
         assertEquals(
             AssistantState.Failed("Fernseher aus", "Fernseher kann ich per Sprache noch nicht steuern"),

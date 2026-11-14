@@ -23,6 +23,10 @@ Stand: 1. November 2026. Die Funktionen sind unabhängig vom gewählten Text-KI-
 | „Mach die Musik zwanzig Prozentpunkte leiser.“ | Aktives Spotify-Ausgabegerät oder lokale Medienlautstärke bei YouTube Music. |
 | „Suche die aktuellen Nachrichten.“ | Anbietereigene Websuche, Quellenlinks unter der Antwort. |
 
+## Schnellpfad ohne KI
+
+Kurze Befehle erkennt HeimDash selbst und führt sie sofort aus, ohne Anfrage an Claude oder OpenAI: Licht an und aus, Helligkeit („auf 100 %“), dimmen und heller machen, einfache Farben („Licht auf blau“, „warmweiß“), Szenen, Timer stellen, abfragen und stoppen, den Saugroboter einen oder mehrere Räume saugen lassen („Sauge die Küche“) und das Wetter für heute, morgen oder übermorgen. Der erkannte Satz erscheint kurz in der Blase, danach schließt sie nach etwa 2 Sekunden. Es wird nicht weiter zugehört. Nur was lokal nicht sicher passt (mehrere Ziele mit „und“, Stimmungen wie „gemütlich“, andere Orte, unbekannte Räume), geht an die KI.
+
 ## Grenzen und Datenschutz
 
 Das Wakeword bleibt lokal. Cloud-STT öffnet eine einzelne Anfrage erst nach manueller Aktivierung oder einem Wakeword-Treffer. Es sendet Mono-Audio an OpenAI, zeigt Transkript-Deltas und wartet nach Satzende auf das Endergebnis. Verbindungsaufbau wird kurz lokal gepuffert; keine Aufnahmedateien werden gespeichert. Bei Fehlern erfolgt kein stiller Wechsel zu einem anderen Erkenner. Android und HeimDash/Sherpa bleiben als Offline-Optionen verfügbar.
