@@ -37,8 +37,11 @@ interface MusicControl {
 
 /** Ergebnis eines Tool-Aufrufs. */
 sealed interface ToolOutcome {
-    /** Geht als Tool-Ergebnis an die KI; [shown] erscheint als Aktion in der Sprachblase („Küche · 40 %“). */
-    data class Result(val content: String, val isError: Boolean = false, val shown: String? = null) : ToolOutcome
+    /**
+     * Geht als Tool-Ergebnis an die KI; [shown] erscheint als Aktion in der Sprachblase („Küche · 40 %“), [card] als
+     * Karte darunter (z. B. das geöffnete Rezept).
+     */
+    data class Result(val content: String, val isError: Boolean = false, val shown: String? = null, val card: AnswerCard? = null) : ToolOutcome
     /** Erst der Mensch muss wählen (Timer ersetzen, welcher Timer); die KI-Runde endet mit Auswahl-Chips. */
     data class Ask(val question: String, val options: List<Interpretation.Option>) : ToolOutcome
     data class Consent(val question: String, val proceed: suspend () -> Result) : ToolOutcome

@@ -129,6 +129,8 @@ import de.heimdash.assistant.AutoClose
 import de.heimdash.assistant.AssistantState
 import de.heimdash.assistant.VoiceActivity
 import de.heimdash.assistant.VoiceActivity.Phase
+import de.heimdash.assistant.ai.AnswerCard
+import de.heimdash.assistant.ai.open
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.data.Profile
 import de.heimdash.data.ProfileStore
@@ -361,6 +363,8 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
             onChoose = assistant::choose,
             onApprove = assistant::approveTool,
             onCancel = onClose,
+            // Karte angetippt (z. B. Rezept): Inhalt nach vorn holen, Blase schließen.
+            onCard = { card -> card.open(); onClose() },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset { IntOffset(0, top.roundToPx()) }
@@ -664,6 +668,7 @@ private fun VoiceCapsule(
     onChoose: (Interpretation.Option) -> Unit,
     onApprove: (Boolean) -> Unit,
     onCancel: () -> Unit,
+    onCard: (AnswerCard) -> Unit,
     modifier: Modifier,
 ) {
     val (title, subtitle) = state.lines()
@@ -803,6 +808,7 @@ private fun VoiceCapsule(
                 state.actions.forEach { ActionTag(it) }
             }
         }
+        if (state is AssistantState.Answer && state.cards.isNotEmpty()) AnswerCards(state.cards, CapsuleFill, onCard)
         if (state is AssistantState.Answer && state.sources.isNotEmpty()) {
             val context = LocalContext.current
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

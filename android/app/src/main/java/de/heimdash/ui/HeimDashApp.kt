@@ -718,6 +718,8 @@ private fun HeimDashContent(homePresses: Int) {
 
     // Rezepte-App: Knöpfe fragen die KI wie per Sprache, und die KI öffnet die App, wenn sie etwas zeigt.
     de.heimdash.data.recipes.RecipeHub.open = { appFromAssistant = AssistantAppRequest(AppId.Recipes) }
+    // Ein Rezept aus der Antwort liegt hinter der Blase; die Rezept-Karte darin holt es nach vorn.
+    de.heimdash.data.recipes.RecipeHub.peek = { showBehindVoice(AppId.Recipes) }
     // „Frage stellen“ in der Rezepte-App: Sprachblase öffnen und zuhören, wie beim Herunterziehen.
     de.heimdash.data.recipes.RecipeHub.listen = {
         lastTouch = SystemClock.uptimeMillis()
@@ -738,7 +740,10 @@ private fun HeimDashContent(homePresses: Int) {
         snapshotFlow { assistant.state }.collect { s ->
             val hub = de.heimdash.data.recipes.RecipeHub
             when (s) {
-                is AssistantState.Answer -> hub.noteAnswer(s.transcript, s.text, s.finished, failed = false, fromAi = true)
+                // Die Antwort, die das Rezept erst geöffnet hat („Hier ist …“), ist keine Frage zum Rezept.
+                is AssistantState.Answer -> if (s.cards.none { it is de.heimdash.assistant.ai.AnswerCard.Recipe }) {
+                    hub.noteAnswer(s.transcript, s.text, s.finished, failed = false, fromAi = true)
+                }
                 is AssistantState.Done -> hub.noteAnswer(s.transcript, s.text, finished = true, failed = false, fromAi = false)
                 is AssistantState.Failed -> hub.noteAnswer(s.transcript.orEmpty(), s.text, finished = true, failed = true, fromAi = false)
                 is AssistantState.NotUnderstood -> hub.noteAnswer(s.transcript, "Das habe ich nicht verstanden", finished = true, failed = true, fromAi = false)

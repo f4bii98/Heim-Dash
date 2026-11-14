@@ -24,7 +24,7 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
     val tools: List<AiTool> = listOf(
         AiTool(
             "recipe_ideas",
-            "Zeigt auf dem Tablet ein Moodboard mit 4 bis 8 Gerichte-Ideen zum Aussuchen und ersetzt das bisherige. Für „Was koche ich heute?“, Lust, Stimmung, „mehr wie das zweite“, „was anderes“. " +
+            "Zeigt auf dem Tablet ein Moodboard mit 4 bis 8 Gerichte-Ideen zum Aussuchen und ersetzt das bisherige. Nur wenn noch offen ist, was es geben soll: „Was koche ich heute?“, Lust, Stimmung, „mehr wie das zweite“, „was anderes“. Nicht für ein bestimmtes Gericht, dafür recipe_show. " +
                 "Mische gespeicherte Rezepte (saved_id), echte Rezepte aus dem Netz (origin web, source_url, möglichst image_url aus den Suchergebnissen) und neue Ideen (origin new). " +
                 "Nur kurze Angaben pro Karte, kein vollständiges Rezept. question: höchstens eine kurze Rückfrage zum Eingrenzen.",
             mapOf(
@@ -60,7 +60,8 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         ),
         AiTool(
             "recipe_show",
-            "Zeigt ein vollständiges Rezept auf der Detailseite. Entweder saved_id für ein gespeichertes Rezept, oder das ganze Rezept. " +
+            "Öffnet ein vollständiges Rezept in der Rezepte-App und zeigt es als Karte in der Antwort. Direkt verwenden, wenn ein bestimmtes Gericht gewünscht ist („mach mir Spaghetti Carbonara“, „ich will Pfannkuchen backen“, „Rezept für Linsensuppe“). " +
+                "Entweder saved_id für ein gespeichertes Rezept, oder das ganze Rezept. " +
                 "Bei Änderungswünschen am offenen Rezept („ohne Sahne“, „für sechs“) das vollständige geänderte Rezept erneut senden. " +
                 "Schritte als einzelne Handgriffe mit realistischen Minuten. active=false für alles, was allein läuft (vorheizen, backen, köcheln, garen, ruhen, marinieren). " +
                 "after: Nummern früherer Schritte, die vorher fertig sein müssen; [] wenn der Schritt sofort gehen kann. So plant HeimDash parallel (z. B. Ofen vorheizen während man schneidet). " +
@@ -166,8 +167,8 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         input.optString("saved_id").takeIf { it.isNotBlank() }?.let { id ->
             val r = hub.recipe(id) ?: return error("Kein gespeichertes Rezept mit ID $id.")
             hub.showRecipe(r, input.optInt("servings", 0).takeIf { it > 0 })
-            hub.open()
-            return ToolOutcome.Result(summary(r.title, r.ingredients.size, r.steps.size, r.totalMinutes), shown = r.title)
+            hub.peek()
+            return ToolOutcome.Result(summary(r.title, r.ingredients.size, r.steps.size, r.totalMinutes), card = card(r, hub.shownServings))
         }
         // Im Kochmodus ändert recipe_show das laufende Rezept („ohne Sahne“), der Fortschritt bleibt.
         hub.session?.takeIf { hub.screen == RecipeScreen.Cooking }?.let { s ->
@@ -189,11 +190,11 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
                 val r = parsed.recipe.copy(saved = keep?.saved ?: false, imageFile = keep?.imageFile, rating = keep?.rating, lastCooked = keep?.lastCooked, cookedCount = keep?.cookedCount ?: 0, favorite = keep?.favorite ?: false)
                 if (keep?.saved == true) hub.save(r)
                 hub.showRecipe(r, r.servings)
-                hub.open()
+                hub.peek()
                 ToolOutcome.Result(
                     summary(r.title, r.ingredients.size, r.steps.size, r.totalMinutes) +
                         (if (parsed.notes.isNotEmpty()) " Hinweise: ${parsed.notes.joinToString("; ")}." else ""),
-                    shown = r.title,
+                    card = card(r, hub.shownServings),
                 )
             }
         }
@@ -201,8 +202,22 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
 
     private fun summary(title: String, ingredients: Int, steps: Int, minutes: Int): String {
         val ready = LocalTime.now().plusMinutes(minutes.toLong()).format(RecipeHub.TimeFormat)
-        return "Rezept „$title“ wird angezeigt: $ingredients Zutaten, $steps Schritte, ${minutesLabel(minutes)} (fertig um $ready bei Start jetzt). Fasse in einem Satz zusammen; nichts vorlesen."
+        return "Rezept „$title“ ist in der Rezepte-App geöffnet und als Karte mit Bild zu sehen: $ingredients Zutaten, $steps Schritte, " +
+            "${minutesLabel(minutes)} (fertig um $ready bei Start jetzt). Antworte mit genau einem kurzen Satz, z. B. „Hier ist $title, in ${minutesLabel(minutes)} fertig.“ " +
+            "Zutaten und Schritte nicht vorlesen, nicht nach dem Kochmodus fragen."
     }
+
+    private fun card(r: de.heimdash.data.recipes.Recipe, servings: Int) = AnswerCard.Recipe(
+        recipeId = r.id,
+        title = r.title,
+        minutes = r.totalMinutes,
+        ingredientCount = r.ingredients.size,
+        servings = servings,
+        imageFile = r.imageFile,
+        imageUrl = r.imageUrl,
+        sourceUrl = r.source.url,
+        sourceName = r.source.label,
+    )
 
     private fun save(): ToolOutcome {
         val r = hub.shown ?: return error("Es ist kein Rezept offen.")
@@ -275,8 +290,9 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
 
     companion object {
         val Rules = """
-            - Rezepte und Kochen laufen über die Rezepte-App: Ideen mit recipe_ideas zeigen, statt sie aufzuzählen. Danach sehr kurz antworten und höchstens eine Frage stellen.
-            - Erst wenn sich die Person entschieden hat („das dritte“, „das nehm ich“), mit recipe_show das vollständige Rezept zeigen. Nummern beziehen sich auf das Moodboard im Kontext.
+            - Rezepte und Kochen laufen über die Rezepte-App. Rezepte nie im Text ausschreiben, sondern zeigen.
+            - Steht das Gericht fest („mach mir Spaghetti Carbonara“, „ich will Pfannkuchen backen“, „zeig mir ein Rezept für Linsensuppe“, „das dritte“, „das nehm ich“): sofort recipe_show, ohne Moodboard und ohne Rückfrage. Gibt es in „Meine Rezepte“ ein passendes, dessen saved_id; sonst ein echtes Rezept im Internet suchen und vollständig mit source_url und image_url senden. Danach genau ein kurzer Satz wie „Hier ist Spaghetti Carbonara, in 25 Minuten fertig.“ Nummern beziehen sich auf das Moodboard im Kontext.
+            - Ist noch offen, was es geben soll („was koche ich heute?“, „was mit Hähnchen?“): Ideen mit recipe_ideas zeigen, statt sie aufzuzählen. Danach sehr kurz antworten und höchstens eine Frage stellen.
             - Gespeicherte Rezepte mit ihrer saved_id einbeziehen. Für neue Ideen und Rezepte darfst und sollst du im Internet suchen: echte Rezepte mit source_url und, wo die Suchergebnisse eins zeigen, image_url, damit die Karten Bilder haben. Vorlieben, „heute nicht“ und den Vorrat aus dem Kontext beachten; was bald weg muss, bevorzugen und das kurz erwähnen.
             - Zutatenlisten und Schritte nie vorlesen, außer auf ausdrückliche Nachfrage. Zwischenfragen zum offenen oder laufenden Rezept (Ersatz, Garprobe, Vorbereiten) kurz und praktisch beantworten, mit Zutaten und Schritt aus dem Kontext; die Antwort steht auch im Rezept.
             - „Ändere das Rezept: …“ oder Änderungswünsche beim Kochen: recipe_show mit dem vollständigen geänderten Rezept und gleichem Titel. Im Kochmodus übernimmt das laufende Rezept die Änderung, der Fortschritt bleibt; Schritte möglichst in derselben Reihenfolge lassen.

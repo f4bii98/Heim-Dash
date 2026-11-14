@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import de.heimdash.assistant.ai.AiSource
 import de.heimdash.assistant.ai.AiAssistant
+import de.heimdash.assistant.ai.AnswerCard
 import de.heimdash.assistant.ai.AiEvent
 import de.heimdash.assistant.ai.AiException
 import de.heimdash.assistant.ai.AiStop
@@ -89,6 +90,8 @@ sealed interface AssistantState {
         /** Was die KI dabei ausgeführt hat, z. B. „Küche · 40 %“. */
         val actions: List<String> = emptyList(),
         val sources: List<AiSource> = emptyList(),
+        /** Karten aus Tool-Ergebnissen, z. B. das geöffnete Rezept. */
+        val cards: List<AnswerCard> = emptyList(),
     ) : AssistantState
     data class Failed(val transcript: String?, val text: String) : AssistantState
 
@@ -653,6 +656,7 @@ class AssistantCoordinator(
         var expectsReply = false
         var awaiting: List<AiToolResult>? = null
         val actions = mutableListOf<String>()
+        val cards = mutableListOf<AnswerCard>()
         val sources = mutableListOf<AiSource>()
         var text = ""
         var stop: AiStop? = null
@@ -663,8 +667,8 @@ class AssistantCoordinator(
         fun show() {
             val shown = (if (synced) spoken else text).trim()
             // Bis der erste Satz hörbar ist, bleibt die Arbeitsanzeige stehen.
-            if (shown.isEmpty() && actions.isEmpty() && sources.isEmpty()) return
-            state = AssistantState.Answer(transcript, shown, actions = actions.toList(), sources = sources.toList())
+            if (shown.isEmpty() && actions.isEmpty() && sources.isEmpty() && cards.isEmpty()) return
+            state = AssistantState.Answer(transcript, shown, actions = actions.toList(), sources = sources.toList(), cards = cards.toList())
         }
         val speaker = launch {
             var first = true
@@ -748,10 +752,9 @@ class AssistantCoordinator(
                         val result = AiToolResult(call.id, outcome.content, outcome.isError)
                         completedTools[call.id] = result
                         results += result
-                        outcome.shown?.let {
-                            actions += it
-                            show()
-                        }
+                        outcome.shown?.let { actions += it }
+                        outcome.card?.let { cards += it }
+                        if (outcome.shown != null || outcome.card != null) show()
                     }
                     is ToolOutcome.Consent -> error("Freigabe wurde nicht verarbeitet")
                     is ToolOutcome.Ask -> {
@@ -770,6 +773,11 @@ class AssistantCoordinator(
                 speaker.join()
                 state = AssistantState.Choose(transcript, asked.question, asked.options)
             }
+            text.isBlank() && cards.isNotEmpty() -> {
+                // Die Karte zeigt das Ergebnis; ohne Satz der KI bleibt sie mit ihrem Titel stehen.
+                speaker.cancel()
+                state = AssistantState.Answer(transcript, (actions + cards.map { it.label }).joinToString(" · "), finished = true, actions = actions.toList(), cards = cards.toList())
+            }
             text.isBlank() && actions.isNotEmpty() -> {
                 speaker.cancel()
                 state = AssistantState.Done(transcript, actions.joinToString(" · "))
@@ -786,7 +794,7 @@ class AssistantCoordinator(
                 // Der Text steht fest, die Stimme liest noch: Schon jetzt zeigen, ob eine Rückfrage folgt.
                 if (!cut) replyExpected = mayFollowUp(AssistantState.Answer(transcript, text.trim(), finished = true), expectsReply)
                 if (synced) speaker.join()
-                state = AssistantState.Answer(transcript, text.trim() + if (cut) " …" else "", finished = true, actions = actions.toList(), sources = sources.toList())
+                state = AssistantState.Answer(transcript, text.trim() + if (cut) " …" else "", finished = true, actions = actions.toList(), sources = sources.toList(), cards = cards.toList())
                 if (!synced) speaker.join()
                 // Abgebrochene Antworten setzen kein Gespräch fort.
                 if (!cut) aiThread = AiThread(assistant, history.toList() + listOfNotNull(awaiting?.let(AiTurn::ToolResults)), expectsReply)
