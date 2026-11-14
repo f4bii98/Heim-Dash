@@ -3,6 +3,9 @@ package de.heimdash.assistant
 import de.heimdash.assistant.intent.Catalog
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
+import de.heimdash.assistant.intent.MediaAction
+import de.heimdash.assistant.ai.MusicControl
+import de.heimdash.data.formatTemp
 import de.heimdash.data.DeviceKind
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeAssistant
@@ -21,6 +24,9 @@ import kotlinx.coroutines.TimeoutCancellationException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.TextStyle
+import java.util.Locale
 
 /**
  * Das Zuhause so, wie die Sprachsteuerung es sieht. [hereRoomId] ist der Raum dieses Tablets.
@@ -29,13 +35,25 @@ import java.time.LocalDate
  */
 fun HomeState.voiceCatalog(hereRoomId: String? = null) = Catalog(
     rooms = rooms.filter { it.id != HomeAssistant.NO_ROOM }.map { Catalog.Room(it.id, it.name, it.aliases) },
-    devices = devices.map { Catalog.Device(it.id, it.name, it.roomId.takeIf { r -> r != HomeAssistant.NO_ROOM }, it.kind == DeviceKind.Light, it.aliases) },
+    devices = devices.map {
+        Catalog.Device(it.id, it.name, it.roomId.takeIf { r -> r != HomeAssistant.NO_ROOM }, it.kind == DeviceKind.Light, it.aliases, voiceKind(it.kind))
+    },
     scenes = scenes.map { Catalog.Scene(it.id, it.name, it.aliases) },
     hereRoomId = hereRoomId?.takeIf { id -> rooms.any { it.id == id } },
     vacuums = devices.filter { it.kind == DeviceKind.Vacuum }.map { d ->
         Catalog.Vacuum(d.id, d.name, d.vacuum?.rooms.orEmpty().map { Catalog.Room(it.id, it.name) }, d.aliases)
     },
 )
+
+private fun voiceKind(kind: DeviceKind) = when (kind) {
+    DeviceKind.Light -> Catalog.Kind.Light
+    DeviceKind.Blinds -> Catalog.Kind.Cover
+    DeviceKind.Climate -> Catalog.Kind.Climate
+    DeviceKind.Plug, DeviceKind.Fan -> Catalog.Kind.Switch
+    DeviceKind.Lock -> Catalog.Kind.Lock
+    DeviceKind.Vacuum -> Catalog.Kind.Vacuum
+    DeviceKind.Tv, DeviceKind.Speaker -> Catalog.Kind.Other
+}
 
 sealed interface Outcome {
     /** Ausgeführt; [text] steht in der Blase, z. B. „Wohnzimmer · 40 %“. [answer]: eine Auskunft statt einer Aktion. */
@@ -59,8 +77,11 @@ class ActionDispatcher(
     private val home: HomeState,
     /** Wetter am Ort des Tablets; `null`, wenn es keine Daten gibt. */
     private val weather: suspend () -> WeatherReport? = { null },
-    private val today: () -> LocalDate = LocalDate::now,
+    private val music: MusicControl? = null,
+    private val now: () -> LocalDateTime = LocalDateTime::now,
 ) {
+    private fun today() = now().toLocalDate()
+
     private val handled = ArrayDeque<Long>()
 
     suspend fun run(command: Command, requestId: Long): Outcome {
@@ -91,7 +112,9 @@ class ActionDispatcher(
             }
             is Command.CancelTimer -> cancelTimer(command)
             is Command.SetPower -> {
-                home.setLights(command.deviceIds, command.on)
+                val (lights, others) = command.deviceIds.partition { home.device(it)?.kind == DeviceKind.Light }
+                if (lights.isNotEmpty()) home.setLights(lights, command.on)
+                if (others.isNotEmpty()) home.setSwitches(others, command.on)
                 Outcome.Done("${label(command.deviceIds)} ${if (command.on) "an" else "aus"}")
             }
             is Command.SetLevel -> {
@@ -117,6 +140,12 @@ class ActionDispatcher(
             is Command.Vacuum -> vacuum(command)
             is Command.CleanRooms -> cleanRooms(command)
             is Command.QueryWeather -> queryWeather(command.day)
+            is Command.Cover -> cover(command)
+            is Command.Climate -> climate(command)
+            is Command.QueryClimate -> queryClimate(command)
+            is Command.Media -> media(command.action)
+            is Command.QueryTime -> Outcome.Done(clockText(now(), command.date), answer = true)
+            Command.Dismiss -> Outcome.Done("Okay")
             is Command.ActivateScene -> {
                 val scene = home.scenes.firstOrNull { it.id == command.sceneId } ?: return Outcome.Failed("Szene nicht gefunden")
                 home.activateAndWait(scene)
@@ -129,14 +158,16 @@ class ActionDispatcher(
     private suspend fun setColor(command: Command.SetColor): Outcome {
         val white = command.color is LightColor.White
         val devices = command.deviceIds.mapNotNull(home::device)
-        val able = devices.filter { if (white) it.colorSupport.temperature else it.colorSupport.colors }
-        if (able.isEmpty()) {
+        val (able, unable) = devices.partition { if (white) it.colorSupport.temperature else it.colorSupport.colors }
+        if (able.isEmpty() && command.percent == null) {
             val what = if (white) "Weißtöne" else "Farben"
             return Outcome.Failed("${label(command.deviceIds)} ${if (devices.size == 1) "kann" else "können"} keine $what")
         }
-        val ids = able.map { it.id }
-        home.setLightColor(ids, command.color, command.percent)
-        return Outcome.Done("${label(ids)} · ${colorName(command.color)}" + (command.percent?.let { " · $it %" } ?: ""))
+        if (able.isNotEmpty()) home.setLightColor(able.map { it.id }, command.color, command.percent)
+        // „Gemütlich“ für Lichter ohne Weißton: wenigstens die Helligkeit.
+        if (unable.isNotEmpty() && command.percent != null) home.setLights(unable.map { it.id }, on = true, level = command.percent)
+        if (able.isEmpty()) return Outcome.Done("${label(command.deviceIds)} · ${command.percent} %")
+        return Outcome.Done("${label(able.map { it.id })} · ${colorName(command.color)}" + (command.percent?.let { " · $it %" } ?: ""))
     }
 
     private suspend fun vacuum(command: Command.Vacuum): Outcome {
@@ -180,6 +211,86 @@ class ActionDispatcher(
     private suspend fun queryWeather(day: Int): Outcome {
         val report = weather() ?: return Outcome.Failed("Keine Wetterdaten")
         return Outcome.Done(weatherText(report, day, today()) ?: return Outcome.Failed("Dafür gibt es noch keine Vorhersage"), answer = true)
+    }
+
+    private suspend fun cover(command: Command.Cover): Outcome {
+        home.controlCovers(command.deviceIds, command.action, command.position)
+        val what = when (command.action) {
+            "open" -> "auf"
+            "close" -> "zu"
+            "stop" -> "gestoppt"
+            else -> "· ${command.position} %"
+        }
+        return Outcome.Done("${group(command.deviceIds)} $what")
+    }
+
+    /** Relativ ([Command.Climate.delta]) von der eingestellten Temperatur jeder Heizung aus, in halben Grad, 5–30 °C. */
+    private suspend fun climate(command: Command.Climate): Outcome {
+        val devices = command.deviceIds.mapNotNull(home::device)
+        if (command.delta != null) {
+            val targets = devices.groupBy { d -> (Math.round((d.target + command.delta) * 2) / 2f).coerceIn(5f, 30f) }
+            for ((t, list) in targets) home.controlClimate(list.map { it.id }, t, null)
+            val single = targets.keys.singleOrNull()
+            return Outcome.Done("${group(command.deviceIds)} " + (single?.let { "· ${formatTemp(it)}C" } ?: if (command.delta > 0) "wärmer" else "kälter"))
+        }
+        home.controlClimate(command.deviceIds, command.temperature, command.mode)
+        val what = command.temperature?.let { "· ${formatTemp(it)}C" } ?: if (command.mode == "off") "aus" else "an"
+        return Outcome.Done("${group(command.deviceIds)} $what")
+    }
+
+    /** Raumtemperatur vom Raumklimasensor, sonst vom Thermostat; Luftfeuchtigkeit nur vom Sensor. */
+    private fun queryClimate(command: Command.QueryClimate): Outcome {
+        val room = home.roomName(command.roomId)
+        val sensors = home.climateSensors.filter { it.roomId == command.roomId }.sortedByDescending { it.paired }
+        if (command.humidity) {
+            val h = sensors.firstNotNullOfOrNull { it.humidity } ?: return Outcome.Failed("Keine Luftfeuchtigkeit für $room")
+            return Outcome.Done("$room: ${Math.round(h)} % Luftfeuchtigkeit", answer = true)
+        }
+        val t = sensors.firstNotNullOfOrNull { it.temperature }
+            ?: home.devices.firstOrNull { it.kind == DeviceKind.Climate && it.roomId == command.roomId }?.current
+            ?: return Outcome.Failed("Keine Temperatur für $room")
+        val humidity = sensors.firstNotNullOfOrNull { it.humidity }?.let { ", ${Math.round(it)} % Luftfeuchtigkeit" } ?: ""
+        return Outcome.Done("$room: ${formatTemp(Math.round(t * 10) / 10f)}C$humidity", answer = true)
+    }
+
+    private suspend fun media(action: MediaAction): Outcome {
+        val music = music?.takeIf { it.available } ?: return Outcome.Failed("Keine Musik verbunden")
+        suspend fun volume(percent: Int): Outcome {
+            val target = percent.coerceIn(0, 100)
+            if (!music.setVolume(target)) return Outcome.Failed("Die Lautstärke lässt sich nicht ändern")
+            return Outcome.Done(if (target == 0) "Stumm" else "Lautstärke · $target %")
+        }
+        return when (action) {
+            MediaAction.Pause -> { music.pause(); Outcome.Done("Musik pausiert") }
+            MediaAction.Resume -> { music.resume(); Outcome.Done("Musik läuft") }
+            MediaAction.Next -> { music.next(); Outcome.Done("Nächster Titel") }
+            MediaAction.Previous -> { music.previous(); Outcome.Done("Vorheriger Titel") }
+            MediaAction.Louder -> volume((music.volume ?: return Outcome.Failed("Lautstärke unbekannt")) + VolumeStep)
+            MediaAction.Quieter -> volume((music.volume ?: return Outcome.Failed("Lautstärke unbekannt")) - VolumeStep)
+            is MediaAction.Volume -> volume(action.percent)
+            MediaAction.Mute -> volume(0)
+        }
+    }
+
+    /** Raumname, wenn alle Geräte dieser Art im Raum gemeint sind; sonst Gerätenamen. */
+    private fun group(ids: List<String>): String {
+        val devices = ids.mapNotNull(home::device)
+        val kind = devices.firstOrNull()?.kind
+        val room = devices.map { it.roomId }.distinct().singleOrNull()
+        if (room != null && devices.size == home.devices.count { it.kind == kind && it.roomId == room } &&
+            (devices.size > 1 || devices.single().name.equals(kindName(kind), ignoreCase = true))
+        ) return "${kindName(kind)} ${home.roomName(room)}"
+        return when (devices.size) {
+            1 -> devices.single().name
+            2 -> devices.joinToString(" und ") { it.name }
+            else -> "${devices.size} ${kindName(kind)}"
+        }
+    }
+
+    private fun kindName(kind: DeviceKind?) = when (kind) {
+        DeviceKind.Blinds -> "Rollladen"
+        DeviceKind.Climate -> "Heizung"
+        else -> "Geräte"
     }
 
     private val timers get() = home.timers
@@ -292,6 +403,8 @@ class ActionDispatcher(
         is Command.ActivateScene -> listOf(sceneId)
         is Command.Vacuum -> listOf(vacuumId)
         is Command.CleanRooms -> listOf(vacuumId)
+        is Command.Cover -> deviceIds
+        is Command.Climate -> deviceIds
         else -> emptyList()
     }
 
@@ -313,6 +426,14 @@ class ActionDispatcher(
     }
 
     companion object {
+        private const val VolumeStep = 10
+
+        /** „Es ist 14:05 Uhr.“ bzw. „Heute ist Samstag, der 14. November.“ */
+        fun clockText(now: LocalDateTime, date: Boolean): String =
+            if (date) "Heute ist ${now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN)}, der ${now.dayOfMonth}. " +
+                "${now.month.getDisplayName(TextStyle.FULL, Locale.GERMAN)}."
+            else "Es ist %d:%02d Uhr.".format(now.hour, now.minute)
+
         /**
          * Wetter für [day] Tage nach [today] in einem Satz oder zwei; `null`, wenn die Vorhersage so weit nicht reicht.
          * Regenrisiko erst ab 20 %, darunter wäre es nur Lärm.

@@ -24,7 +24,11 @@ data class Catalog(
         val roomId: String?,
         val isLight: Boolean,
         val aliases: List<String> = emptyList(),
+        val kind: Kind = if (isLight) Kind.Light else Kind.Other,
     )
+
+    /** Was die Sprache mit einem Gerät tun kann. [Switch]: Steckdosen, Schalter und Ventilatoren (an/aus). */
+    enum class Kind { Light, Cover, Climate, Switch, Lock, Vacuum, Other }
     data class Scene(val id: String, val name: String, val aliases: List<String> = emptyList())
 }
 
@@ -50,6 +54,15 @@ sealed interface Command {
     data class CleanRooms(val vacuumId: String, val roomIds: List<String>) : Command
     /** Wetter am Ort des Tablets; [day]: 0 heute, 1 morgen, 2 übermorgen. */
     data class QueryWeather(val day: Int = 0) : Command
+    /** Rollläden: [action] `open`, `close`, `stop` oder `position` mit [position] (100 = offen). */
+    data class Cover(val deviceIds: List<String>, val action: String, val position: Int? = null) : Command
+    /** Heizung: feste [temperature], relativ [delta] (ab der eingestellten) oder [mode] `heat`/`off`. */
+    data class Climate(val deviceIds: List<String>, val temperature: Float? = null, val delta: Float? = null, val mode: String? = null) : Command
+    data class QueryClimate(val roomId: String, val humidity: Boolean = false) : Command
+    data class Media(val action: MediaAction) : Command
+    data class QueryTime(val date: Boolean = false) : Command
+    /** „Stopp“, „danke“: nichts ausführen, die Blase schließt sofort. */
+    data object Dismiss : Command
 }
 
 sealed interface Interpretation {
@@ -69,7 +82,13 @@ sealed interface Interpretation {
 /** Vom erkannten Text zum Befehl: [Normalizer] → [IntentParser] → [EntityResolver]. */
 object VoiceCommands {
     fun interpret(transcript: String, catalog: Catalog): Interpretation {
-        val intent = IntentParser.parse(Normalizer.command(transcript))?.let { spelled(it, transcript) }
+        if (QuickParser.dismissal(Normalizer.name(transcript)) != null) return Interpretation.Run(Command.Dismiss)
+        val words = Normalizer.command(transcript)
+        // Genau ein Szenenname („Gemütlich“, „Guten Morgen“) ist die Szene, auch wenn er nach einem Befehl klingt.
+        catalog.scenes.firstOrNull { scene ->
+            (listOf(scene.name) + scene.aliases).any { name -> Normalizer.command(name).let { it.isNotEmpty() && it == words } }
+        }?.let { return Interpretation.Run(Command.ActivateScene(it.id)) }
+        val intent = IntentParser.parse(words)?.let { spelled(it, transcript) }
             ?: return Interpretation.NotUnderstood(transcript)
         return EntityResolver.resolve(intent, catalog) ?: Interpretation.NotUnderstood(transcript)
     }
@@ -87,7 +106,7 @@ object VoiceCommands {
 
     private val Complex = setOf(
         "und", "sowie", "sowohl", "beide", "beiden", "beides", "ausser", "ausserdem", "dann", "danach", "anschliessend",
-        "farben", "bunt", "gemuetlich", "warm", "kalt",
+        "farben", "bunt",
     )
 
     /** Timernamen so schreiben, wie sie gesagt wurden: `broetchen` → „Brötchen“. */
@@ -97,7 +116,7 @@ object VoiceCommands {
         is Intent.TimerPause -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
         is Intent.TimerResume -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
         is Intent.TimerCancel -> intent.copy(name = intent.name?.let { displayName(it, transcript) })
-        is Intent.Home, is Intent.Vacuum, is Intent.Weather -> intent
+        else -> intent
     }
 
     /** Sucht im Gesagten das Wort (oder den Wortanfang, „Pizzatimer“), das normalisiert [key] ergibt. */
@@ -127,6 +146,91 @@ object EntityResolver {
         is Intent.Home -> home(intent, catalog)
         is Intent.Vacuum -> vacuum(intent.action, intent.words, catalog)
         is Intent.Weather -> Interpretation.Run(Command.QueryWeather(intent.day))
+        is Intent.Cover -> devices(Catalog.Kind.Cover, intent.words, catalog, "Rollläden", QuickParser::isCoverWord) { ids ->
+            when (val a = intent.action) {
+                CoverAction.Open -> Command.Cover(ids, "open")
+                CoverAction.Close -> Command.Cover(ids, "close")
+                CoverAction.Stop -> Command.Cover(ids, "stop")
+                is CoverAction.Position -> when (a.percent) {
+                    100 -> Command.Cover(ids, "open")
+                    0 -> Command.Cover(ids, "close")
+                    else -> Command.Cover(ids, "position", a.percent)
+                }
+            }
+        }
+        is Intent.Climate -> devices(Catalog.Kind.Climate, intent.words, catalog, "Heizungen", { false }) { ids ->
+            when (val a = intent.action) {
+                is ClimateAction.Set -> Command.Climate(ids, temperature = a.celsius)
+                is ClimateAction.Step -> Command.Climate(ids, delta = a.delta)
+                ClimateAction.On -> Command.Climate(ids, mode = "heat")
+                ClimateAction.Off -> Command.Climate(ids, mode = "off")
+            }
+        }
+        is Intent.RoomClimate -> roomClimate(intent, catalog)
+        is Intent.Media -> Interpretation.Run(Command.Media(intent.action))
+        is Intent.Clock -> Interpretation.Run(Command.QueryTime(intent.date))
+        Intent.Dismiss -> Interpretation.Run(Command.Dismiss)
+    }
+
+    /** Raum aus den Wörtern, sonst der des Tablets; ein unbekanntes Wort geht an die KI. */
+    private fun roomClimate(intent: Intent.RoomClimate, catalog: Catalog): Interpretation {
+        val words = intent.words.filter { it !in Ignored }
+        val room = matchRoom(words, catalog)
+        if (room != null && room.second.isNotEmpty() || room == null && words.isNotEmpty()) {
+            return Interpretation.Refused("Keinen Raum „${words.joinToString(" ")}“ gefunden", unmatched = true)
+        }
+        val roomId = room?.first?.id ?: catalog.hereRoomId
+            ?: return Interpretation.Refused("In welchem Raum?", unmatched = true)
+        return Interpretation.Run(Command.QueryClimate(roomId, intent.humidity))
+    }
+
+    /**
+     * Geräte einer Art ([kind]) zu den gesagten Wörtern: Raum („im Bad“) → alle dort, Gerätename → dieses, nichts →
+     * Raum des Tablets bzw. das einzige Gerät; „alle“ → alle. [typeWord]: Gattungswörter wie „Rollladen“, die beim
+     * Namensvergleich nicht zählen. [build] macht aus den IDs den Befehl.
+     */
+    private fun devices(
+        kind: Catalog.Kind,
+        said: List<String>,
+        catalog: Catalog,
+        what: String,
+        typeWord: (String) -> Boolean,
+        build: (List<String>) -> Command,
+    ): Interpretation {
+        val ofKind = catalog.devices.filter { it.kind == kind }
+        if (ofKind.isEmpty()) return Interpretation.Refused("Keine $what freigegeben", unmatched = true)
+        // „Markise“ ist eine eigene Art Beschattung: dann nur Geräte, die so heißen.
+        val all = if (said.any { it.startsWith("markise") }) {
+            ofKind.filter { d -> (listOf(d.name) + d.aliases).any { Normalizer.fold(it.lowercase()).contains("markise") } }.ifEmpty { ofKind }
+        } else ofKind
+        val words = said.filter { it !in Ignored && !(typeWord(it) && it in TypeWords) }
+        val everywhere = said.any { it in Everywhere }
+        val room = matchRoom(words, catalog)
+        val roomId = room?.first?.id ?: if ("hier" in said) catalog.hereRoomId else null
+        val rest = room?.second ?: words
+        fun run(list: List<Catalog.Device>) = Interpretation.Run(build(list.map { it.id }))
+        if (rest.isEmpty()) {
+            val here = catalog.hereRoomId
+            return when {
+                roomId != null -> all.filter { it.roomId == roomId }.ifEmpty { return Interpretation.Refused("Keine $what in ${catalog.roomName(roomId)}") }.let(::run)
+                everywhere || all.size == 1 -> run(all)
+                here != null && all.any { it.roomId == here } -> run(all.filter { it.roomId == here })
+                else -> Interpretation.Clarify(
+                    "In welchem Raum?",
+                    all.groupBy { it.roomId }.map { (r, list) -> Interpretation.Option(r?.let { catalog.roomName(it) } ?: list.first().name, build(list.map { it.id })) },
+                )
+            }
+        }
+        val pool = if (roomId != null) all.filter { it.roomId == roomId } else all
+        val ranked = rank(rest, pool) { d ->
+            (listOf(d.name) + d.aliases).map { n -> Normalizer.name(n).filterNot { typeWord(it) && it in TypeWords }.joinToString(" ") }.filter { it.isNotBlank() }
+                .ifEmpty { listOf(d.name) }
+        }
+        val top = ranked.firstOrNull()?.takeIf { it.score >= Threshold }
+            ?: return Interpretation.Refused("Kein Gerät „${rest.joinToString(" ")}“ gefunden", unmatched = true)
+        val close = ranked.filter { it.score >= Threshold && top.score - it.score < Margin }.map { it.item }
+        if (close.size == 1) return run(close)
+        return Interpretation.Clarify("Welches Gerät?", close.map { d -> Interpretation.Option(label(d, catalog), build(listOf(d.id))) })
     }
 
     /**
@@ -261,6 +365,9 @@ object EntityResolver {
             }
         }
         val device = chosen.single()
+        if (device.kind == Catalog.Kind.Switch && (intent.action == HomeAction.On || intent.action == HomeAction.Off)) {
+            return Interpretation.Run(Command.SetPower(listOf(device.id), intent.action == HomeAction.On))
+        }
         if (!device.isLight) return Interpretation.Refused("${device.name} kann ich per Sprache noch nicht steuern")
         return command(chosen, intent.action)?.let(Interpretation::Run)
     }
@@ -389,6 +496,11 @@ object EntityResolver {
         "ein", "eine", "einen", "einer", "einem", "alle", "allen", "alles", "saemtliche", "ueberall", "hier",
         "ganz", "ganze", "ganzen", "ganzes", "etwas", "bisschen", "wenig", "noch", "wieder", "komplett", "haus", "wohnung",
         "helligkeit", "dimmen", "prozent", "es", "farbe",
+    )
+    /** Gattungswörter in Rollladennamen („Rollladen Terrasse“), die beim Namensvergleich nicht zählen. */
+    private val TypeWords = setOf(
+        "rollladen", "rolladen", "rolllaeden", "rollaeden", "rollo", "rollos", "jalousie", "jalousien", "markise", "markisen",
+        "beschattung", "raffstore",
     )
     /** Gattungswörter in Saugernamen („Saugroboter Robbi“), die kein Erkennungsmerkmal sind. */
     private val VacuumNameWords = setOf("saugroboter", "staubsauger", "sauger", "roboter", "robot", "vacuum")

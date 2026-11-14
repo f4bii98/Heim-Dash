@@ -25,7 +25,7 @@ Stand: 1. November 2026. Die Funktionen sind unabhängig vom gewählten Text-KI-
 
 ## Schnellpfad ohne KI
 
-Kurze Befehle erkennt HeimDash selbst und führt sie sofort aus, ohne Anfrage an Claude oder OpenAI: Licht an und aus, Helligkeit („auf 100 %“), dimmen und heller machen, einfache Farben („Licht auf blau“, „warmweiß“), Szenen, Timer stellen, abfragen und stoppen, den Saugroboter einen oder mehrere Räume saugen lassen („Sauge die Küche“) und das Wetter für heute, morgen oder übermorgen. Der erkannte Satz erscheint kurz in der Blase, danach schließt sie nach etwa 2 Sekunden. Es wird nicht weiter zugehört. Nur was lokal nicht sicher passt (mehrere Ziele mit „und“, Stimmungen wie „gemütlich“, andere Orte, unbekannte Räume), geht an die KI.
+Kurze Befehle erkennt HeimDash selbst und führt sie sofort aus, ohne Anfrage an Claude oder OpenAI: Licht an und aus, Helligkeit („auf 100 %“), dimmen und heller machen, einfache Farben und Weißtöne („Licht auf blau“, „Licht warm“, „gemütlich“), Szenen, Steckdosen und Schalter beim Namen, Rollläden und Markise (auf, zu, Prozent, stopp), Heizung („Bad auf 22 Grad“, „wärmer“), Raumtemperatur und Luftfeuchtigkeit abfragen, Musik (Pause, weiter, nächstes Lied, lauter, leiser, Lautstärke, stumm), Uhrzeit und Datum, Timer stellen, abfragen und stoppen, den Saugroboter einen oder mehrere Räume saugen lassen („Sauge die Küche“) und das Wetter für heute, morgen oder übermorgen. „Stopp“, „danke“ oder „nichts“ schließen die Blase sofort. Der erkannte Satz erscheint kurz in der Blase, danach schließt sie nach etwa 2 Sekunden. Es wird nicht weiter zugehört. Nur was lokal nicht sicher passt (mehrere Ziele mit „und“, Stimmungen wie „gemütlich“, andere Orte, unbekannte Räume), geht an die KI.
 
 ## Grenzen und Datenschutz
 

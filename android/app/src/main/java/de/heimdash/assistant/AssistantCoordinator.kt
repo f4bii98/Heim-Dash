@@ -128,6 +128,8 @@ class AssistantCoordinator(
     private val followUpSilence: Long = FollowUp.Silence,
     /** Wetter am Ort des Tablets für „Wie wird das Wetter morgen?“ ohne KI. */
     weather: suspend () -> de.heimdash.data.WeatherReport? = { null },
+    /** Musik für „Pause“, „Nächstes Lied“, „Lauter“ ohne KI; `null` ohne Musikdienst. */
+    music: de.heimdash.assistant.ai.MusicControl? = null,
 ) {
     var state by mutableStateOf<AssistantState>(AssistantState.Idle)
         private set
@@ -144,7 +146,7 @@ class AssistantCoordinator(
     var identity by mutableStateOf<ConversationIdentity?>(null)
         private set
 
-    private val dispatcher = ActionDispatcher(home, weather)
+    private val dispatcher = ActionDispatcher(home, weather, music)
     private var job: Job? = null
     private var nextRequest = 1L
 
@@ -323,6 +325,10 @@ class AssistantCoordinator(
 
     /** Antwort [heard] auf die Rückfrage [asked] im Zusammenhang verstehen. */
     private suspend fun reply(asked: AssistantState, thread: AiThread?, heard: String) {
+        // „Danke“, „nichts“, „stopp“ beenden jede Rückfrage sofort, auch eine der KI.
+        if (VoiceCommands.interpret(heard, home.voiceCatalog(hereRoomId())).let { it is Interpretation.Run && it.command == Command.Dismiss }) {
+            return dismiss(heard)
+        }
         when {
             asked is AssistantState.Choose -> when (val r = FollowUp.match(heard, asked.options)) {
                 is FollowUp.Reply.Pick -> execute(asked.transcript, r.option.command)
@@ -523,6 +529,23 @@ class AssistantCoordinator(
             state = AssistantState.Done(transcript, reply, answer = true)
             return
         }
+        val catalog = home.voiceCatalog(hereRoomId())
+        val meaning = VoiceCommands.interpret(transcript, catalog)
+        if (meaning is Interpretation.Run) {
+            val command = meaning.command
+            if (command == Command.Dismiss) {
+                // „Stopp“, während ein Timer klingelt, stoppt ihn; sonst einfach schließen.
+                return if (home.timers.ringing.isNotEmpty()) execute(transcript, Command.CancelTimer()) else dismiss(transcript)
+            }
+            // Eigene Fachbefehle vor dem Weg zur KI: „lauter“, „Heizung auf 22 Grad“, „Rollladen zu“ klingen nach
+            // erweiterten Werkzeugen, sind aber lokal eindeutig.
+            if (command.isQuickDomain()) return execute(transcript, command)
+        }
+        // „Heizung auf 22 Grad“ ohne Heizung im Raum des Tablets: lokal nachfragen statt die KI raten zu lassen.
+        if (meaning is Interpretation.Clarify && meaning.options.isNotEmpty() && meaning.options.all { it.command.isQuickDomain() }) {
+            state = AssistantState.Choose(transcript, meaning.question, meaning.options)
+            return
+        }
         // „Setz Milch auf die Einkaufsliste“ braucht keine KI; was der Schnellpfad nicht sicher erkennt, geht weiter.
         ShoppingCommands.parse(transcript)?.let { items -> return shop(transcript, items) }
         if (requiresExtendedTools(transcript)) {
@@ -531,8 +554,6 @@ class AssistantCoordinator(
             else state = AssistantState.Failed(transcript, "Dafür muss der KI-Assistent mit einem API-Schlüssel eingerichtet sein")
             return
         }
-        val catalog = home.voiceCatalog(hereRoomId())
-        val meaning = VoiceCommands.interpret(transcript, catalog)
         val homeCommand = when (meaning) {
             is Interpretation.Run -> meaning.command.let {
                 it is Command.SetPower || it is Command.SetLevel || it is Command.StepLevel || it is Command.ActivateScene || it is Command.SetColor
@@ -765,6 +786,15 @@ class AssistantCoordinator(
         val done = finished
         Round(done?.stop, done?.reply, calls, done?.usage, failure)
     }
+
+    /** Nichts zu tun: Sprachausgabe sofort beenden und die Blase ohne Lesezeit ausblenden. */
+    private fun dismiss(transcript: String) {
+        output.end()
+        state = AssistantState.Closing(AssistantState.Done(transcript, "Okay"))
+    }
+
+    private fun Command.isQuickDomain() = this is Command.Cover || this is Command.Climate || this is Command.QueryClimate ||
+        this is Command.Media || this is Command.QueryTime || this is Command.Vacuum || this is Command.CleanRooms || this is Command.QueryWeather
 
     private suspend fun shop(transcript: String, items: List<String>) {
         state = try {

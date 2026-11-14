@@ -366,6 +366,7 @@ private fun HeimDashContent(homePresses: Int) {
             onExecuted = { command -> showBehindVoice(command.shownApp()) },
             local = { text -> de.heimdash.data.recipes.CookingReplies.handle(text) },
             weather = { WeatherService.current(LocalDateTime.now()) },
+            music = AssistantMusic,
             ai = { who ->
                 AiPrefs.provider(appContext)?.let { provider ->
                     val model = AiPrefs.model(appContext)

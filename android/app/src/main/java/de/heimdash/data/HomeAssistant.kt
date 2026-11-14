@@ -586,6 +586,14 @@ object HomeAssistant : HomeRemote {
         if (temperature != null) callAndWait("climate", "set_temperature", ids, JSONObject().put("temperature", temperature.toDouble()))
     }
 
+    override suspend fun setSwitches(ids: List<String>, on: Boolean) {
+        ids.forEach { require(EntityAccess.isAllowed(it)) }
+        for ((domain, group) in ids.groupBy { it.substringBefore('.') }) {
+            require(domain in setOf("switch", "input_boolean", "fan")) { "Kein Schalter: $domain" }
+            callAndWait(domain, if (on) "turn_on" else "turn_off", group)
+        }
+    }
+
     override suspend fun controlCovers(ids: List<String>, action: String, position: Int?) {
         val s = session ?: throw HaClosedException()
         ids.forEach { id ->

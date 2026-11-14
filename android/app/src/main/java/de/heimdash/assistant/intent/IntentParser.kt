@@ -21,6 +21,42 @@ sealed interface Intent {
 
     /** Wetter am Ort des Tablets; [day]: 0 heute, 1 morgen, 2 übermorgen. */
     data class Weather(val day: Int) : Intent
+
+    data class Cover(val action: CoverAction, val words: List<String>) : Intent
+    data class Climate(val action: ClimateAction, val words: List<String>) : Intent
+    /** „Wie warm ist es im Bad?“; [humidity]: nach der Luftfeuchtigkeit gefragt. */
+    data class RoomClimate(val humidity: Boolean, val words: List<String>) : Intent
+    data class Media(val action: MediaAction) : Intent
+    /** Uhrzeit, mit [date] das Datum. */
+    data class Clock(val date: Boolean) : Intent
+    /** „Stopp“, „danke“, „nichts“: nichts tun, Blase schließen. */
+    data object Dismiss : Intent
+}
+
+sealed interface CoverAction {
+    data object Open : CoverAction
+    data object Close : CoverAction
+    data object Stop : CoverAction
+    /** Wie Home Assistant: 100 = ganz offen. */
+    data class Position(val percent: Int) : CoverAction
+}
+
+sealed interface ClimateAction {
+    data class Set(val celsius: Float) : ClimateAction
+    data class Step(val delta: Float) : ClimateAction
+    data object On : ClimateAction
+    data object Off : ClimateAction
+}
+
+sealed interface MediaAction {
+    data object Pause : MediaAction
+    data object Resume : MediaAction
+    data object Next : MediaAction
+    data object Previous : MediaAction
+    data object Louder : MediaAction
+    data object Quieter : MediaAction
+    data class Volume(val percent: Int) : MediaAction
+    data object Mute : MediaAction
 }
 
 enum class VacuumAction { Clean, Pause, Return }
@@ -49,6 +85,7 @@ object IntentParser {
         timer(words)?.let { return it }
         vacuum(words)?.let { return it }
         weather(words)?.let { return it }
+        QuickParser.parse(words)?.let { return it }
         return home(words)
     }
 
@@ -76,7 +113,9 @@ object IntentParser {
      * oder „Wetter am Wochenende“ kann die KI besser.
      */
     private fun weather(words: List<String>): Intent? {
-        if (words.none { it in WeatherWords }) return null
+        val outside = words.any { it in setOf("wird", "draussen", "aussen") } || "morgen" in words || "uebermorgen" in words
+        if (words.none { it in WeatherWords } && !(outside && words.any { it in setOf("warm", "kalt", "temperatur", "grad") })) return null
+        if ("licht" in words || words.any { QuickParser.isCoverWord(it) }) return null
         val day = when {
             "uebermorgen" in words -> 2
             "morgen" in words -> 1
@@ -164,7 +203,8 @@ object IntentParser {
         words.indices.filter { words[it] in ActionWords }.forEach(::take)
 
         val action = when {
-            color != null -> if (level == 0) HomeAction.Off else HomeAction.Color(color, level)
+            color != null -> if (level == 0) HomeAction.Off
+                else HomeAction.Color(color, level ?: if (words.any { it.startsWith("gemuetlich") }) CozyLevel else null)
             level != null -> if (level == 0) HomeAction.Off else HomeAction.Level(level!!)
             brighter >= 0 -> HomeAction.Step(+StepSize)
             darker >= 0 || "dimmen" in words -> HomeAction.Step(-StepSize)
@@ -183,7 +223,17 @@ object IntentParser {
      * kann die KI). Nur eine Farbe pro Satz; zwei Farben („Küche rot, Flur blau“) gehen an die KI.
      */
     internal fun color(words: List<String>): Pair<NamedColor, Set<Int>>? {
-        val found = words.indices.mapNotNull { i -> colorOf(words[i])?.let { it to i } }
+        val found = words.indices.mapNotNull { i -> colorOf(words[i])?.let { it to i } }.ifEmpty {
+            // „Licht warm“, „Licht kälter“: Weißton, aber nur mit Licht im Satz („wärmer“ allein ist die Heizung).
+            if ("licht" !in words) return null
+            words.indices.mapNotNull { i ->
+                when (temperatureOf(words[i]) ?: comparative(words[i])) {
+                    true -> NamedColor.WarmWhite to i
+                    false -> NamedColor.ColdWhite to i
+                    null -> null
+                }
+            }
+        }
         if (found.map { it.first }.distinct().size != 1) return null
         var (color, _) = found.first()
         val used = found.map { it.second }.toMutableSet()
@@ -206,6 +256,12 @@ object IntentParser {
             word.takeIf { it.endsWith(end) && it.length > end.length }?.removeSuffix(end)?.takeIf { it in ColorStems }
         } ?: word.takeIf { it in ColorStems } ?: return null
         return ColorStems[stem]
+    }
+
+    private fun comparative(word: String): Boolean? = when (word) {
+        "waermer", "waermeres", "waermere" -> true
+        "kaelter", "kaelteres", "kaeltere" -> false
+        else -> null
     }
 
     /** `true` warm, `false` kalt. */
@@ -261,6 +317,8 @@ object IntentParser {
         windowed(seq.size).any { it == seq.toList() }
 
     const val StepSize = 20
+    /** „Mach es gemütlich“: warmweiß und gedimmt. */
+    const val CozyLevel = 40
     private val MaxTimer: Duration = Duration.ofHours(24)
 
     private val TimerWords = setOf("timer", "wecker", "countdown", "eieruhr", "kurzzeitwecker", "kuechentimer")
@@ -279,10 +337,14 @@ object IntentParser {
         "im", "in", "ins", "am", "auf", "zur", "zum", "nach", "fahr", "fahre", "fahren", "faehrt", "schick", "schicke", "schicken",
         "starten", "los", "an", "ein", "eine", "einen", "mal", "soll", "sollst", "bei", "beim", "von", "vom",
     )
-    private val WeatherWords = setOf("wetter", "wettervorhersage", "wetterbericht", "vorhersage", "regnen", "regnet", "regen", "regenschirm")
+    private val WeatherWords = setOf(
+        "wetter", "wettervorhersage", "wetterbericht", "vorhersage", "regnen", "regnet", "regen", "regenschirm", "jacke", "schirm",
+        "schneien", "schneit", "sonnig", "sonne",
+    )
     private val WeatherGlue = setOf(
         "wie", "wird", "ist", "es", "heute", "morgen", "uebermorgen", "gibt", "wirds", "brauche", "brauch", "ich", "einen", "ein",
-        "sagt", "sag", "zeig", "zeige", "was", "denn", "so", "aus", "sieht", "siehts", "kommt", "wetterbericht", "draussen", "wieder", "noch", "fuer", "hier", "werden",
+        "sagt", "sag", "zeig", "zeige", "was", "denn", "so", "aus", "sieht", "siehts", "kommt", "wetterbericht", "eine",
+        "warm", "kalt", "temperatur", "grad", "aussen", "anziehen", "mitnehmen", "soll", "sollte", "scheint", "die", "draussen", "wieder", "noch", "fuer", "hier", "werden",
     )
     /** Wortstämme der Farben aus [NamedColor]; „weiss“ allein ist Neutralweiß, „rosa“ zählt als Pink. */
     private val ColorStems = mapOf(
@@ -290,6 +352,7 @@ object IntentParser {
         "tuerkis" to NamedColor.Turquoise, "blau" to NamedColor.Blue, "lila" to NamedColor.Purple, "violett" to NamedColor.Purple,
         "pink" to NamedColor.Pink, "rosa" to NamedColor.Pink, "magenta" to NamedColor.Pink, "warmweiss" to NamedColor.WarmWhite,
         "neutralweiss" to NamedColor.NeutralWhite, "kaltweiss" to NamedColor.ColdWhite, "weiss" to NamedColor.NeutralWhite,
+        "gemuetlich" to NamedColor.WarmWhite,
     )
     private val ColorEndings = listOf("es", "en", "em", "er", "e", "n")
     private val ActionWords = BrighterWords + DarkerWords + ActivateWords + setOf("an", "aus", "dimmen")

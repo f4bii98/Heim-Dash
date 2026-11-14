@@ -105,6 +105,11 @@ interface HomeRemote {
         throw UnsupportedOperationException("Rollladensteuerung nicht verfügbar")
     }
 
+    /** Steckdosen, Schalter und Ventilatoren ein- oder ausschalten und auf die Antwort warten; wirft bei Fehler. */
+    suspend fun setSwitches(ids: List<String>, on: Boolean) {
+        throw UnsupportedOperationException("Schalter nicht verfügbar")
+    }
+
     /** Saugroboter: Befehl senden und auf die Antwort warten; wirft bei Ablehnung. */
     suspend fun vacuumCommand(id: String, command: VacuumCommand) {
         throw UnsupportedOperationException("Saugroboter nicht verfügbar")
@@ -316,6 +321,14 @@ class HomeState {
             pending.clear(lights)
             throw e
         }
+    }
+
+    /** Für Sprachbefehle: Steckdosen, Schalter und Ventilatoren schalten und auf die Bestätigung warten. */
+    suspend fun setSwitches(ids: List<String>, on: Boolean) {
+        val targets = ids.filter { device(it)?.kind in setOf(DeviceKind.Plug, DeviceKind.Fan) }
+        if (targets.isEmpty()) return
+        remote?.setSwitches(targets, on)
+        targets.forEach { id -> update(id) { it.copy(isOn = on) } }
     }
 
     /** Für Sprachbefehle: Farbe sofort anzeigen und bei Home Assistant auf die Bestätigung warten. */

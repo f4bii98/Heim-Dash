@@ -86,7 +86,7 @@ class AiToolsTest {
                 answer("Erledigt, die Küche ist jetzt gemütlich gedimmt."),
             ),
         )
-        val c = run("mach es in der küche gemütlich", provider, home)
+        val c = run("mach es in der küche kuschelig", provider, home)
         assertEquals(30, home.device("l3")!!.level)
         assertTrue(home.device("l4")!!.isOn)
         val state = c.state as AssistantState.Answer
@@ -123,14 +123,15 @@ class AiToolsTest {
 
     @Test fun shortCommandsStayLocalWithAiConfigured() {
         // Farbe, Dimmen, Saugen, Wetter und Timer brauchen keine KI: Der Schnellpfad schaltet sofort.
-        for (said in listOf("Licht auf blau", "Licht etwas dimmen", "Sauge die Küche", "Wie wird das Wetter morgen", "Timer 5 Minuten", "Wie lange noch")) {
+        for (said in listOf("Licht auf blau", "Licht etwas dimmen", "Sauge die Küche", "Wie wird das Wetter morgen", "Timer 5 Minuten", "Wie lange noch",
+            "Lauter", "Heizung auf 22 Grad", "Wie spät ist es", "Mach es gemütlich", "Wie warm ist es hier")) {
             val home = HomeState()
             val i = home.devices.indexOfFirst { it.id == "l3" }
             home.devices[i] = home.devices[i].copy(colorSupport = ColorSupport.Full)
             val provider = ScriptedProvider(listOf(answer("KI")))
             val c = run(said, provider, home)
             assertTrue(said, provider.requests.isEmpty())
-            assertTrue("$said → ${c.state}", c.state is AssistantState.Done || c.state is AssistantState.Failed)
+            assertTrue("$said → ${c.state}", c.state is AssistantState.Done || c.state is AssistantState.Failed || c.state is AssistantState.Choose)
         }
     }
 

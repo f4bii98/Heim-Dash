@@ -191,7 +191,7 @@ class ActionDispatcherTest {
     @Test fun weatherAnswersWithoutAi() = runBlocking {
         val now = java.time.LocalDateTime.of(2026, 11, 14, 9, 0)
         val report = de.heimdash.data.demoWeather(now)
-        val dispatcher = ActionDispatcher(demo(), weather = { report }, today = { now.toLocalDate() })
+        val dispatcher = ActionDispatcher(demo(), weather = { report }, now = { now })
         val today = dispatcher.run(Command.QueryWeather(0), requestId = 1)
         assertTrue("$today", today is Outcome.Done && today.answer && today.text.startsWith("Jetzt ${report.temp} °C"))
         val tomorrow = dispatcher.run(Command.QueryWeather(1), requestId = 2) as Outcome.Done
@@ -199,5 +199,59 @@ class ActionDispatcherTest {
         assertTrue(tomorrow.text, tomorrow.text.startsWith("Morgen ${forecast.low} bis ${forecast.high} °C"))
         val none = ActionDispatcher(demo()).run(Command.QueryWeather(0), requestId = 3)
         assertTrue(none is Outcome.Failed)
+    }
+
+    @Test fun coversHeatingAndSwitchesRunLocally() = runBlocking {
+        val home = demo()
+        // Demo kennt keine Rollladen-Schnittstelle zu HA; ohne Gegenstelle ändert sich nur die Anzeige.
+        val cover = home.devices.firstOrNull { it.kind == de.heimdash.data.DeviceKind.Blinds }
+        if (cover != null) {
+            val room = home.roomName(cover.roomId)
+            val outcome = home.say("Rollladen im $room zu")
+            assertTrue("$outcome", outcome is Outcome.Done)
+            assertEquals(0, home.device(cover.id)?.level)
+        }
+        assertEquals(Outcome.Done("Heizung Wohnzimmer · 23°C"), home.say("Heizung im Wohnzimmer auf 23 Grad"))
+        assertEquals(23f, home.device("c1")?.target)
+        assertEquals(Outcome.Done("Heizung Wohnzimmer · 24°C"), home.say("Heizung im Wohnzimmer wärmer"))
+        val plug = home.devices.firstOrNull { it.kind == de.heimdash.data.DeviceKind.Plug }
+        if (plug != null) {
+            val outcome = home.say("${plug.name} ${if (plug.isOn) "aus" else "an"}")
+            assertTrue("$outcome", outcome is Outcome.Done)
+            assertEquals(!plug.isOn, home.device(plug.id)?.isOn)
+        }
+    }
+
+    @Test fun roomClimateAndClockAnswer() = runBlocking {
+        val home = demo()
+        assertEquals(Outcome.Done("Wohnzimmer: 22,4°C, 48 % Luftfeuchtigkeit", answer = true), home.say("Wie warm ist es im Wohnzimmer?"))
+        assertEquals(Outcome.Done("Schlafzimmer: 55 % Luftfeuchtigkeit", answer = true), home.say("Luftfeuchtigkeit im Schlafzimmer"))
+        val now = java.time.LocalDateTime.of(2026, 11, 14, 9, 5)
+        val dispatcher = ActionDispatcher(home, now = { now })
+        assertEquals(Outcome.Done("Es ist 9:05 Uhr.", answer = true), dispatcher.run(Command.QueryTime(), 1))
+        assertEquals(Outcome.Done("Heute ist Samstag, der 14. November.", answer = true), dispatcher.run(Command.QueryTime(date = true), 2))
+    }
+
+    @Test fun mediaUsesTheMusicService() = runBlocking {
+        val music = object : de.heimdash.assistant.ai.MusicControl {
+            var log = mutableListOf<String>()
+            override val available = true
+            override val status: String? = null
+            override fun pause() { log += "pause" }
+            override fun resume() { log += "resume" }
+            override fun next() { log += "next" }
+            override fun previous() { log += "previous" }
+            override var volume: Int? = 40
+            override suspend fun setVolume(percent: Int): Boolean { volume = percent; return true }
+            override suspend fun play(query: String): String? = null
+        }
+        val dispatcher = ActionDispatcher(demo(), music = music)
+        fun cmd(text: String) = (VoiceCommands.interpret(text, demo().voiceCatalog("kitchen")) as Interpretation.Run).command
+        assertEquals(Outcome.Done("Lautstärke · 50 %"), dispatcher.run(cmd("Lauter"), 1))
+        assertEquals(Outcome.Done("Lautstärke · 30 %"), dispatcher.run(cmd("Lautstärke auf 30"), 2))
+        assertEquals(Outcome.Done("Nächster Titel"), dispatcher.run(cmd("Nächstes Lied"), 3))
+        assertEquals(Outcome.Done("Musik pausiert"), dispatcher.run(cmd("Pause"), 4))
+        assertEquals(listOf("next", "pause"), music.log)
+        assertTrue(ActionDispatcher(demo()).run(cmd("Pause"), 5) is Outcome.Failed)
     }
 }

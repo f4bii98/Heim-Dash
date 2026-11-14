@@ -151,11 +151,23 @@ Seit es den KI-Fallback gibt, liefen manche kurze Befehle (Farben, Saugen, Wette
 | `HomeAction.Color` → `Command.SetColor` | „Licht auf blau“, „Wohnzimmer warmweiß“, „warmes Weiß“, „Stehlampe in Violett“, „Licht blau auf 50 %“ |
 | `HomeAction.Step` (ohne Zahl) | „dimme das Licht“, „etwas dunkler“, „Licht heller“, „aufhellen“ (±20 Prozentpunkte) |
 | `Intent.Vacuum` → `Command.CleanRooms` / `Command.Vacuum` | „Sauge die Küche“, „Sauge Küche und Flur“, „Saugroboter starten“, „Saugroboter stopp“, „Sauger zur Ladestation“ |
-| `Intent.Weather` → `Command.QueryWeather` | „Wie wird das Wetter morgen?“, „Wird es heute regnen?“, „Wetter übermorgen“ |
+| `Intent.Weather` → `Command.QueryWeather` | „Wie wird das Wetter morgen?“, „Wird es heute regnen?“, „Brauche ich eine Jacke?“, „Wie warm wird es morgen?“ |
+| `HomeAction.Color` (Weißton) | „Licht warm“, „Licht kälter“, „Mach es gemütlich“ (warmweiß, 40 %) |
+| `Intent.Cover` → `Command.Cover` | „Rollladen auf“, „Rollläden im Wohnzimmer runter“, „Rollo auf 50 %“, „Markise einfahren“, „Rollladen stopp“ |
+| `Intent.Climate` → `Command.Climate` | „Heizung im Bad auf 22 Grad“, „Mach es wärmer“ (±1 °C), „Heizung aus“ |
+| `Intent.RoomClimate` → `Command.QueryClimate` | „Wie warm ist es im Wohnzimmer?“, „Luftfeuchtigkeit im Bad“ (Raumklimasensor, sonst Thermostat) |
+| Steckdosen/Schalter → `Command.SetPower` | „Kaffeemaschine an“, „Ventilator aus“ (nur beim Namen genannt; Raumbefehle bleiben beim Licht) |
+| `Intent.Media` → `Command.Media` | „Pause“, „Musik weiter“, „Nächstes Lied“, „Lauter“, „Lautstärke auf 30“, „Stumm“ |
+| `Intent.Clock` → `Command.QueryTime` | „Wie spät ist es?“, „Welcher Tag ist heute?“ |
+| `Intent.Dismiss` → `Command.Dismiss` | „Stopp“, „Danke“, „Nichts“, „Vergiss es“: Sprachausgabe aus, Blase blendet sofort aus. Klingelt ein Timer, stoppt „Stopp“ ihn. |
+| Szenen per exaktem Namen | „Gemütlich“, „Guten Morgen“: ein genau passender Szenenname gewinnt vor jeder anderen Deutung. |
 
 Regeln:
 
 - Farben stammen aus `NamedColor`. Nur Lichter, die die Farbe bzw. den Weißton können, werden geschaltet; kann es keines, kommt eine kurze Absage. Zwei Farben in einem Satz, „und“, „gemütlich“, „warm“ oder „bunt“ gehen weiterhin an die KI (`VoiceCommands.needsAi`).
 - Saugroboter: Räume werden unter den Räumen des Saugers gesucht (Dreame-Segmente oder HA-Bereiche), auch über die Aliasse des gleichnamigen HA-Raums. Mehrere Räume in einem Satz sind möglich. Ohne Raum startet er komplett. Mit Zeitangabe („in 10 Minuten“) oder unbekanntem Raum geht der Satz an die KI. Bei mehreren Saugern zählt der Name; kennt nur einer den Raum, ist er gemeint.
 - Wetter nur für den Ort des Tablets und heute, morgen oder übermorgen. Andere Orte und Zeiträume („in Berlin“, „am Wochenende“) kann die KI besser.
+- Rollläden, Heizung, Musik, Uhrzeit, Raumklima, Saugroboter und Wetter laufen lokal, bevor `requiresExtendedTools` den Satz an die KI gibt. Passen mehrere Geräte, fragt die Blase selbst nach. Musik etwas Bestimmtes abspielen („Spiel Queen“) bleibt bei der KI.
+- Einkaufsliste („Setz Milch auf die Liste“) lief schon lokal; die Antwort endet ohne Fragezeichen, also kein Weiterhören.
+- Offen, weil aufwendiger: „Was steht heute an?“ (Kalender braucht die Freigabe pro Person, siehe Kalendereinstellung), „Ist die Haustür zu?“ und „Sind Fenster offen?“ (Kontaktsensoren werden nicht geladen, Schlösser bewusst nicht per Sprache), Skripte (werden aus HA nicht geladen), TTS mitten im Sprechen per Sprache abbrechen (kein Barge-in, das Mikrofon ist während der Ausgabe zu).
 - Ein lokal ausgeführter Befehl hört danach nicht weiter zu (keine Folgerunde, `FollowUp.expectsReply` ist für `Done` ohne Fragezeichen falsch). Die Blase bestätigt kurz (`AutoClose.QuickLinger`, 1,8 s) und schließt. Auskünfte (Wetter, Timer-Restzeit) werden kurz vorgelesen und bleiben danach noch die normale Lesezeit stehen.

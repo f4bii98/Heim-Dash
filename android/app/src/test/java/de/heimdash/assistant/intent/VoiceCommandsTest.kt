@@ -74,6 +74,13 @@ class VoiceCommandsTest {
         is Command.Vacuum -> "sauger ${c.command.name.lowercase()} ${c.vacuumId}"
         is Command.CleanRooms -> "saugen ${c.roomIds.joinToString(",")} ${c.vacuumId}"
         is Command.QueryWeather -> "wetter ${c.day}"
+        is Command.Cover -> "rollo ${c.action}" + (c.position?.let { " $it" } ?: "") + " " + c.deviceIds.joinToString(",")
+        is Command.Climate -> "heizung " + (c.temperature?.let { "$it" } ?: c.delta?.let { if (it > 0) "+" else "-" } ?: c.mode) +
+            " " + c.deviceIds.joinToString(",")
+        is Command.QueryClimate -> (if (c.humidity) "feuchte? " else "temperatur? ") + c.roomId
+        is Command.Media -> "musik " + c.action.toString().lowercase()
+        is Command.QueryTime -> if (c.date) "datum?" else "uhrzeit?"
+        Command.Dismiss -> "schluss"
     }
 
     private fun named(name: String?) = name?.let { " $it" }.orEmpty()
@@ -364,7 +371,7 @@ class VoiceCommandsTest {
 
     @Test fun multipleTargetsAndMoodsAreForTheAi() {
         for (said in listOf(
-            "Mach in der Küche und im Flur das Licht aus", "Mach in beiden Räumen das Licht aus", "Mach es gemütlich",
+            "Mach in der Küche und im Flur das Licht aus", "Mach in beiden Räumen das Licht aus",
             "Wohnzimmer aus, dann Küche an", "Licht bunt", "Küche rot und Flur blau",
         )) assertTrue(said, VoiceCommands.needsAi(said, home))
         for (said in listOf(
@@ -500,6 +507,146 @@ class VoiceCommandsTest {
             "Stopp den Timer" to "timer ab",
             "Timer aus" to "timer ab",
             "Alle Timer löschen" to "timer alle ab",
+        ),
+    )
+
+    private val full = home.copy(
+        devices = home.devices + listOf(
+            Catalog.Device("cover.wz", "Rollladen Wohnzimmer", "wz", isLight = false, kind = Catalog.Kind.Cover),
+            Catalog.Device("cover.terrasse", "Rollladen Terrassentür", "wz", isLight = false, kind = Catalog.Kind.Cover),
+            Catalog.Device("cover.kue", "Jalousie", "kue", isLight = false, kind = Catalog.Kind.Cover),
+            Catalog.Device("cover.markise", "Markise", null, isLight = false, kind = Catalog.Kind.Cover),
+            Catalog.Device("climate.bad", "Heizung", "bad", isLight = false, kind = Catalog.Kind.Climate),
+            Catalog.Device("climate.kue", "Thermostat Küche", "kue", isLight = false, kind = Catalog.Kind.Climate),
+            Catalog.Device("switch.kaffee", "Kaffeemaschine", "kue", isLight = false, kind = Catalog.Kind.Switch),
+            Catalog.Device("fan.sz", "Ventilator", "sz", isLight = false, kind = Catalog.Kind.Switch),
+        ),
+        scenes = home.scenes + listOf(Catalog.Scene("morgen", "Guten Morgen"), Catalog.Scene("gemuetlich", "Gemütlich")),
+    )
+
+    @Test fun colorTemperature() = check(
+        listOf(
+            "Licht warm" to "farbe warmweiss $kue",
+            "Mach das Licht kalt" to "farbe kaltweiss $kue",
+            "Licht im Wohnzimmer wärmer" to "farbe warmweiss $wz",
+            "Mach es gemütlich" to "farbe warmweiss 40% $kue",
+            "Wohnzimmer gemütlich" to "farbe warmweiss 40% $wz",
+        ),
+    )
+
+    @Test fun scenesByExactName() = check(
+        listOf(
+            "Gemütlich" to "szene gemuetlich",
+            "Guten Morgen" to "szene morgen",
+            "Aktiviere Szene Filmabend" to "szene filmabend",
+            "Filmabend" to "szene filmabend",
+        ),
+        full,
+    )
+
+    @Test fun covers() = check(
+        listOf(
+            "Rollladen auf" to "rollo open cover.kue",
+            "Rollläden im Wohnzimmer runter" to "rollo close cover.wz,cover.terrasse",
+            "Jalousie zu" to "rollo close cover.kue",
+            "Rollo im Wohnzimmer auf 50 Prozent" to "rollo position 50 cover.wz,cover.terrasse",
+            "Rollladen Terrassentür hoch" to "rollo open cover.terrasse",
+            "Markise ausfahren" to "rollo open cover.markise",
+            "Markise einfahren" to "rollo close cover.markise",
+            "Rollladen stopp" to "rollo stop cover.kue",
+            "Alle Rollläden zu" to "rollo close cover.wz,cover.terrasse,cover.kue,cover.markise",
+            "Rollladen halb" to "rollo position 50 cover.kue",
+        ),
+        full,
+    )
+
+    @Test fun climate() = check(
+        listOf(
+            "Heizung im Bad auf 22 Grad" to "heizung 22.0 climate.bad",
+            "Stell die Heizung auf 21" to "heizung 21.0 climate.kue",
+            "Thermostat Küche 19 Grad" to "heizung 19.0 climate.kue",
+            "Mach es wärmer" to "heizung + climate.kue",
+            "Heizung im Bad kälter" to "heizung - climate.bad",
+            "Heizung aus" to "heizung off climate.kue",
+            "Heizung im Bad an" to "heizung heat climate.bad",
+        ),
+        full,
+    )
+
+    @Test fun roomClimateQuestions() = check(
+        listOf(
+            "Wie warm ist es im Wohnzimmer?" to "temperatur? wz",
+            "Wie ist die Temperatur im Bad" to "temperatur? bad",
+            "Wie warm ist es hier" to "temperatur? kue",
+            "Wie kalt ist es" to "temperatur? kue",
+            "Wie hoch ist die Luftfeuchtigkeit im Schlafzimmer" to "feuchte? sz",
+            "Luftfeuchtigkeit" to "feuchte? kue",
+            // Draußen und morgen ist Wetter.
+            "Wie warm ist es draußen" to "wetter 0",
+            "Wie warm wird es morgen" to "wetter 1",
+            "Brauche ich eine Jacke" to "wetter 0",
+            "Regnet es heute" to "wetter 0",
+        ),
+        full,
+    )
+
+    @Test fun switches() = check(
+        listOf(
+            "Kaffeemaschine an" to "an switch.kaffee",
+            "Schalte die Kaffeemaschine aus" to "aus switch.kaffee",
+            "Ventilator an" to "an fan.sz",
+            // Raumbefehle bleiben beim Licht.
+            "Küche aus" to "aus $kue",
+            "Alle Lichter aus" to "aus $all",
+            "Licht im Wohnzimmer aus" to "aus $wz",
+        ),
+        full,
+    )
+
+    @Test fun media() = check(
+        listOf(
+            "Pause" to "musik pause",
+            "Musik pausieren" to "musik pause",
+            "Musik aus" to "musik pause",
+            "Weiter" to "musik resume",
+            "Musik weiter" to "musik resume",
+            "Spiel weiter" to "musik resume",
+            "Nächstes Lied" to "musik next",
+            "Nächster Titel" to "musik next",
+            "Vorheriges Lied" to "musik previous",
+            "Lauter" to "musik louder",
+            "Etwas leiser" to "musik quieter",
+            "Lautstärke auf 30" to "musik volume(percent=30)",
+            "Lautstärke 30 Prozent" to "musik volume(percent=30)",
+            "Stumm" to "musik mute",
+            // Etwas Bestimmtes abspielen kann nur die KI.
+            "Spiel Musik von Queen" to "-",
+        ),
+    )
+
+    @Test fun clock() = check(
+        listOf(
+            "Wie spät ist es?" to "uhrzeit?",
+            "Wie viel Uhr ist es" to "uhrzeit?",
+            "Uhrzeit" to "uhrzeit?",
+            "Welcher Tag ist heute?" to "datum?",
+            "Den Wievielten haben wir heute" to "datum?",
+            "Welches Datum ist heute" to "datum?",
+        ),
+    )
+
+    @Test fun dismissals() = check(
+        listOf(
+            "Stopp" to "schluss",
+            "Danke" to "schluss",
+            "Danke schön" to "schluss",
+            "Nichts" to "schluss",
+            "Vergiss es" to "schluss",
+            "Abbrechen" to "schluss",
+            "Nein danke" to "schluss",
+            "Das wars" to "schluss",
+            "Stopp den Timer" to "timer ab",
+            "Saugroboter stopp" to "sauger pause robbi",
         ),
     )
 }
