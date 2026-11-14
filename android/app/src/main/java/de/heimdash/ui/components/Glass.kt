@@ -7,7 +7,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.isOutOfBounds
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -27,12 +29,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Path
@@ -112,6 +117,32 @@ fun Modifier.frostedBackground(tint: Color = FrostTint): Modifier {
 }
 
 /**
+ * Wie weit ein [pressable] gerade gedrückt ist, damit Teile darin mitreagieren können, etwa ein Icon,
+ * das sich wie bei Apple abdunkelt ([pressDim]). Nur beim Zeichnen lesen, dann komponiert nichts neu.
+ */
+@Stable
+class PressFeedback {
+    internal val scale = Animatable(1f)
+    internal var pressedScale = 0.95f
+
+    /** 0 = losgelassen, 1 = ganz eingedrückt. Das Nachfedern über 1 hinaus zählt als losgelassen. */
+    val progress: Float get() = ((1f - scale.value) / (1f - pressedScale).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+}
+
+@Composable
+fun rememberPressFeedback(): PressFeedback = remember { PressFeedback() }
+
+/**
+ * Dunkelt den Inhalt ab, solange der Finger auf dem zugehörigen [pressable] liegt, wie Icons auf dem iPhone.
+ * Hinter einem Clip angewendet folgt die Tönung dessen Form.
+ */
+fun Modifier.pressDim(feedback: PressFeedback, maxAlpha: Float = 0.35f): Modifier = drawWithContent {
+    drawContent()
+    val p = feedback.progress
+    if (p > 0f) drawRect(Color.Black.copy(alpha = maxAlpha * p))
+}
+
+/**
  * Antippbar mit Einfedern und Haptik, ohne Ripple.
  *
  * Das Einfedern beginnt sofort beim Aufsetzen des Fingers. Compose meldet „gedrückt“ in scrollbaren Flächen erst
@@ -125,10 +156,13 @@ fun Modifier.pressable(
     pressedScale: Float = 0.95f,
     onLongClick: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
+    feedback: PressFeedback? = null,
     onClick: () -> Unit,
 ): Modifier {
     val source = interactionSource ?: remember { MutableInteractionSource() }
-    val scale = remember { Animatable(1f) }
+    val pressFeedback = feedback ?: remember { PressFeedback() }
+    pressFeedback.pressedScale = pressedScale
+    val scale = pressFeedback.scale
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     return this
@@ -139,11 +173,27 @@ fun Modifier.pressable(
         .pointerInput(pressedScale) {
             awaitEachGesture {
                 // Nur mitlesen, nichts verbrauchen: Klick und Scrollen laufen weiter wie gehabt.
-                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                 val press = scope.launch { scale.animateTo(pressedScale, tween(90, easing = FastOutSlowInEasing)) }
-                val up = waitForUpOrCancellation()
+                // Nicht waitForUpOrCancellation(): Das Antippen darunter verbraucht schon das Aufsetzen und das Loslassen,
+                // das hielt es für einen Abbruch, und das Einfedern endete nach einem Frame. Hier zählt nur, ob der
+                // Finger losgelassen wurde, die Fläche verlassen hat oder ein Scrollen die Bewegung übernommen hat.
+                var released: Boolean? = null
+                while (released == null) {
+                    val change = awaitPointerEvent(PointerEventPass.Final).changes.firstOrNull { it.id == down.id }
+                    released = when {
+                        change == null -> false
+                        change.changedToUpIgnoreConsumed() -> true
+                        change.changedToDownIgnoreConsumed() -> null
+                        !change.pressed -> true
+                        change.isOutOfBounds(size, extendedTouchPadding) -> false
+                        change.isConsumed -> false
+                        else -> null
+                    }
+                }
+                val up = released
                 scope.launch {
-                    if (up != null) press.join() else press.cancel()
+                    if (up) press.join() else press.cancel()
                     scale.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
                 }
             }
@@ -181,40 +231,53 @@ fun Modifier.liquidRim(corner: Dp, width: Dp = 8.dp): Modifier {
         .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.glassOrigin(frame) } else Modifier)
         .drawWithCache {
             val key = RimKey(size, corner.toPx(), width.toPx(), origin.value, backdrop?.blurred)
-            val image = rimCache?.takeIf { it.first == key }?.second ?: renderRim(key, backdrop).also { rimCache = key to it }
-            // Das Bild ist nur am Rand sichtbar: Innen bleibt es durchsichtig, kostete aber als Ganzes gezeichnet jedes Frame
-            // einen bildschirmgroßen Durchgang. Gezeichnet werden deshalb nur die vier Randbänder. Breit genug für den
-            // weichen Saum (bis ~3 × width nach innen) und die Rundung (ein Bogen reicht höchstens 0,3 × Radius in beide
-            // Richtungen hinein).
-            val band = (0.3f * key.corner + 4f * key.width).roundToInt() + 2
-            val iw = image.width
-            val ih = image.height
+            val rim = rimCache?.takeIf { it.first == key }?.second ?: renderRim(key, backdrop).also { rimCache = key to it }
             onDrawWithContent {
                 drawContent()
-                if (band * 2 >= iw || band * 2 >= ih) {
-                    drawImage(image)
-                } else {
-                    fun part(x: Int, y: Int, w: Int, h: Int) =
-                        drawImage(image, IntOffset(x, y), IntSize(w, h), IntOffset(x, y), IntSize(w, h))
-                    part(0, 0, iw, band)
-                    part(0, ih - band, iw, band)
-                    part(0, band, band, ih - 2 * band)
-                    part(iw - band, band, band, ih - 2 * band)
-                }
+                rim.parts.forEach { (at, image) -> drawImage(image, at) }
             }
         }
 }
 
 private data class RimKey(val size: Size, val corner: Float, val width: Float, val origin: Offset, val blurred: ImageBitmap?)
 
-// Es gibt nur eine große Scheibe (den Startbildschirm); sie behält ihr Bild auch, wenn sie neu aufgebaut wird.
-private var rimCache: Pair<RimKey, ImageBitmap>? = null
+/** Der fertige Rand als einzelne Bilder samt Lage: die vier Randbänder oder, bei sehr kleinen Flächen, das ganze Bild. */
+private class RimImages(val parts: List<Pair<Offset, ImageBitmap>>)
 
-private fun CacheDrawScope.renderRim(key: RimKey, backdrop: Backdrop?): ImageBitmap {
-    val image = ImageBitmap(key.size.width.roundToInt().coerceAtLeast(1), key.size.height.roundToInt().coerceAtLeast(1))
+// Es gibt nur eine große Scheibe (den Startbildschirm); sie behält ihr Bild auch, wenn sie neu aufgebaut wird.
+private var rimCache: Pair<RimKey, RimImages>? = null
+
+private fun CacheDrawScope.renderRim(key: RimKey, backdrop: Backdrop?): RimImages {
+    val iw = key.size.width.roundToInt().coerceAtLeast(1)
+    val ih = key.size.height.roundToInt().coerceAtLeast(1)
+    val image = ImageBitmap(iw, ih)
     CanvasDrawScope().draw(this, layoutDirection, Canvas(image), key.size) { drawRim(key, backdrop) }
-    image.asAndroidBitmap().prepareToDraw()
-    return image
+    val drawn = image.asAndroidBitmap()
+    // Das Bild ist nur am Rand sichtbar, innen bleibt es durchsichtig. Behalten werden deshalb nur die vier Randbänder,
+    // als eigene, unveränderliche Bilder: breit genug für den weichen Saum (bis ~3 × width nach innen) und die Rundung
+    // (ein Bogen reicht höchstens 0,3 × Radius in beide Richtungen hinein). Als ein bildschirmgroßes Bild (8 MB), von
+    // dem nur Ausschnitte gezeichnet wurden, lud Android es beim Öffnen von Apps in jedem Frame neu in den
+    // Grafikspeicher (gemessen ~1,8 ms pro Frame). Die Bänder sind zusammen etwa ein Fünftel davon.
+    val band = (0.3f * key.corner + 4f * key.width).roundToInt() + 2
+    if (band * 2 >= iw || band * 2 >= ih) {
+        val whole = drawn.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: drawn
+        if (whole !== drawn) drawn.recycle()
+        whole.prepareToDraw()
+        return RimImages(listOf(Offset.Zero to whole.asImageBitmap()))
+    }
+    fun part(x: Int, y: Int, w: Int, h: Int): Pair<Offset, ImageBitmap> {
+        val piece = android.graphics.Bitmap.createBitmap(drawn, x, y, w, h)
+        piece.prepareToDraw()
+        return Offset(x.toFloat(), y.toFloat()) to piece.asImageBitmap()
+    }
+    val parts = listOf(
+        part(0, 0, iw, band),
+        part(0, ih - band, iw, band),
+        part(0, band, band, ih - 2 * band),
+        part(iw - band, band, band, ih - 2 * band),
+    )
+    drawn.recycle()
+    return RimImages(parts)
 }
 
 private fun DrawScope.drawRim(key: RimKey, backdrop: Backdrop?) {

@@ -120,6 +120,9 @@ import de.heimdash.ui.components.glassOrigin
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.liquidRim
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.components.PressFeedback
+import de.heimdash.ui.components.pressDim
+import de.heimdash.ui.components.rememberPressFeedback
 import de.heimdash.ui.faces.rememberNow
 import de.heimdash.ui.theme.HdColors
 import de.heimdash.ui.theme.InterDisplay
@@ -471,7 +474,8 @@ private fun AppIcon(
     animatedScope: AnimatedVisibilityScope,
 ) {
     val shape = SquircleShape(size * 0.25f)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.9f, onClick = { onOpen(app) })) {
+    val press = rememberPressFeedback()
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.9f, feedback = press, onClick = { onOpen(app) })) {
         with(sharedScope) {
             Box(
                 Modifier
@@ -482,7 +486,9 @@ private fun AppIcon(
                         boundsTransform = appBoundsTransform,
                     )
                     .softShadow(corner = size * 0.25f, blur = 10.dp, alpha = 0.42f)
-                    .squircleClip(shape),
+                    .squircleClip(shape)
+                    // Wie auf dem iPhone: Das Icon dunkelt ab, solange der Finger darauf liegt.
+                    .pressDim(press),
                 contentAlignment = Alignment.Center,
             ) {
                 AppArtwork(app, size)
@@ -597,8 +603,9 @@ private fun PlasticGlyph(@DrawableRes icon: Int, size: Dp) {
 @Composable
 private fun NativeAppIcon(app: NativeApp, size: Dp, onClick: () -> Unit) {
     val shape = SquircleShape(size * 0.25f)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.9f, onClick = onClick)) {
-        NativeAppImage(app, size, shape)
+    val press = rememberPressFeedback()
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.9f, feedback = press, onClick = onClick)) {
+        NativeAppImage(app, size, shape, press)
         Spacer(Modifier.height(7.dp))
         Text(
             app.label,
@@ -614,12 +621,13 @@ private fun NativeAppIcon(app: NativeApp, size: Dp, onClick: () -> Unit) {
 
 /** Rund-eckiges App-Bild; ältere Icons ohne eigenen Hintergrund liegen auf einer weißen Fläche. */
 @Composable
-fun NativeAppImage(app: NativeApp, size: Dp, shape: Shape = SquircleShape(size * 0.25f)) {
+fun NativeAppImage(app: NativeApp, size: Dp, shape: Shape = SquircleShape(size * 0.25f), press: PressFeedback? = null) {
     Box(
         Modifier
             .size(size)
             .softShadow(corner = size * 0.25f, blur = 10.dp, alpha = 0.42f)
             .squircleClip(shape)
+            .then(if (press != null) Modifier.pressDim(press) else Modifier)
             .background(Color.White),
         contentAlignment = Alignment.Center,
     ) {
@@ -635,11 +643,13 @@ fun NativeAppImage(app: NativeApp, size: Dp, shape: Shape = SquircleShape(size *
 @Composable
 private fun AddIcon(size: Dp, onClick: () -> Unit) {
     val shape = SquircleShape(size * 0.25f)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.9f, onClick = onClick)) {
+    val press = rememberPressFeedback()
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.9f, feedback = press, onClick = onClick)) {
         Box(
             Modifier
                 .size(size)
                 .squircleClip(shape)
+                .pressDim(press)
                 .background(Color.White.copy(alpha = 0.12f))
                 .border(1.5.dp, Color.White.copy(alpha = 0.35f), shape),
             contentAlignment = Alignment.Center,
