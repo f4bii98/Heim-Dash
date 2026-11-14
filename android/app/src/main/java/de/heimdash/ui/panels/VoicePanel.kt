@@ -1051,6 +1051,7 @@ private fun CapsulePreview(state: AssistantState, activity: VoiceActivity, light
             onChoose = {},
             onApprove = {},
             onCancel = {},
+            onCard = {},
             modifier = Modifier.fillMaxWidth(),
         )
     }
