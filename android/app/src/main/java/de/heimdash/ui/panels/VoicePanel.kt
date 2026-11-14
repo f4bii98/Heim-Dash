@@ -10,7 +10,11 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -54,6 +58,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -122,6 +127,8 @@ import de.heimdash.R
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.AutoClose
 import de.heimdash.assistant.AssistantState
+import de.heimdash.assistant.VoiceActivity
+import de.heimdash.assistant.VoiceActivity.Phase
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.data.Profile
 import de.heimdash.data.ProfileStore
@@ -184,6 +191,21 @@ private val WarnColors = longArrayOf(0xFFFF5A4F, 0xFFFF9A4F, 0xFFFF3D7F, 0xFFFFB
 
 /** Kurzes grünliches Aufleuchten bei einer Bestätigung. */
 private val OkColor = Color(0xFF5BE3A0)
+
+/** Zuhören: helles Blau für Pulsring und Statuswort, passend zur roten Mikrofon-Marke. */
+private val ListenAccent = Color(0xFF5AB4FF)
+
+/** Denken: ruhiges Indigo. */
+private val ThinkColor = Color(0xFF8C86FF)
+
+/** Sprechen: Türkis, deutlich anders als Zuhören. */
+private val SpeakColor = Color(0xFF4FE0C8)
+
+/** Dauer eines Pulsrings beim Zuhören, in Sekunden. */
+private const val RipplePeriod = 1.6f
+
+/** So lange bleibt „spricht“ stehen, wenn zwischen zwei Sätzen kurz nichts zu hören ist. */
+private const val SpeakingHold = 450L
 
 /**
  * Sprach-Overlay nach dem Vorbild von Siri auf dem Mac: Beim Herunterziehen gleitet eine dunkle Glaskapsel vom oberen
@@ -263,10 +285,15 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
                 .let { if (it is AssistantState.Listening) it.copy(level = 0f) else it }
         }
     }
-    // Solange nach einem Ergebnis noch gesprochen wird, ist der Assistent aktiv.
-    val speaking by remember(assistant) {
-        derivedStateOf { assistant.active && assistant.state.let { it is AssistantState.Done || it is AssistantState.Answer || it is AssistantState.Choose || it is AssistantState.NotUnderstood || it is AssistantState.Failed } }
+    // Hört zu, denkt, spricht, wartet auf Antwort. Zwischen zwei Sätzen einer KI-Antwort ist kurz Stille; damit
+    // Anzeige und Statuswort dann nicht flackern, hält „spricht“ einen Moment nach.
+    val rawActivity by remember(assistant) { derivedStateOf { assistant.activity } }
+    var activity by remember { mutableStateOf(rawActivity) }
+    LaunchedEffect(rawActivity) {
+        if (activity.phase == Phase.Speaking && rawActivity.phase == Phase.Thinking) delay(SpeakingHold)
+        activity = rawActivity
     }
+    val speaking = activity.phase == Phase.Speaking
     LaunchedEffect(assistant) {
         snapshotFlow { (assistant.state as? AssistantState.Listening)?.level ?: 0f }.collectLatest {
             motion.level.animateTo(it, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMedium))
@@ -278,7 +305,9 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
             motion.confirm.snapTo(1f)
             motion.confirm.animateTo(0f, tween(900))
         }
-        motion.settle(state.mood(), if (reducedMotion) snap() else tween(600))
+    }
+    LaunchedEffect(state::class, activity) {
+        motion.settle(mood(state, activity), if (reducedMotion) snap() else tween(600))
     }
     LaunchedEffect(reducedMotion) { if (!reducedMotion) motion.run() }
     // Wer die Blase berührt (lesen, scrollen), will sie noch sehen: Das Schließen zählt dann von vorn.
@@ -322,6 +351,7 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
         Spacer(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = progress().coerceIn(0f, 1f)) })
         VoiceCapsule(
             state = state,
+            activity = activity,
             speaker = speaker,
             motion = motion,
             animate = !reducedMotion,
@@ -358,7 +388,27 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
  * [speed]: Tempo, mit dem die Farben kreisen, [warn]: Anteil der warmen Töne, [think]: Wellenform als
  * nacheinander pulsierende Punkte (Nachdenken).
  */
-private data class Mood(val energy: Float, val breath: Float, val speed: Float, val warn: Float = 0f, val think: Float = 0f)
+private data class Mood(
+    val energy: Float,
+    val breath: Float,
+    val speed: Float,
+    val warn: Float = 0f,
+    val think: Float = 0f,
+    /** Anteil der ruhigen Sprechfarbe (Mikrofon zu, Stimme läuft). */
+    val speak: Float = 0f,
+    /** Pulsierender Ring um die Kapsel: 1 = Mikrofon offen, weniger = gleich wieder offen. */
+    val ripple: Float = 0f,
+)
+
+/** Wirkung je Ablauf-Phase; ein fertiges Ergebnis behält seine Stimmung (Fehler warm, Bestätigung …). */
+private fun mood(state: AssistantState, activity: VoiceActivity): Mood = when (activity.phase) {
+    Phase.Listening -> Mood(energy = 1f, breath = 0f, speed = 1f, ripple = 1f)
+    Phase.Thinking -> Mood(energy = 0.7f, breath = 1f, speed = 0.45f, think = 1f)
+    Phase.Speaking -> state.mood().copy(energy = 0.75f, breath = 0.15f, speed = 0.6f, speak = 1f)
+    // Rückfrage gestellt: schon in der Zuhörfarbe, ruhig atmend, der Ring kündigt das offene Mikrofon an.
+    Phase.AwaitingReply -> Mood(energy = 0.85f, breath = 1f, speed = 0.8f, ripple = 0.55f)
+    Phase.Idle, Phase.Finished -> state.mood()
+}
 
 private fun AssistantState.mood(): Mood = when (this) {
     // Zuhören: lebhaft, der Pegel kommt obendrauf.
@@ -373,22 +423,29 @@ private fun AssistantState.mood(): Mood = when (this) {
 }
 
 /** Animationswerte von Wellenform und Rand. Gelesen werden sie nur beim Zeichnen, damit pro Frame nichts neu komponiert. */
-private class VoiceMotion {
+private class VoiceMotion(initial: Mood = Mood(energy = 0.35f, breath = 0.4f, speed = 0.5f), talking: Float = 0f) {
     val level = Animatable(0f)
-    val talk = Animatable(0f)
+    val talk = Animatable(talking)
     val confirm = Animatable(0f)
-    val energy = Animatable(0.35f)
-    val breath = Animatable(0.4f)
-    val speed = Animatable(0.5f)
-    val warn = Animatable(0f)
-    val think = Animatable(0f)
+    val energy = Animatable(initial.energy)
+    val breath = Animatable(initial.breath)
+    val speed = Animatable(initial.speed)
+    val warn = Animatable(initial.warn)
+    val think = Animatable(initial.think)
+    val speak = Animatable(initial.speak)
+    val ripple = Animatable(initial.ripple)
     var spin by mutableFloatStateOf(0f)
     var clock by mutableFloatStateOf(0f)
 
     suspend fun settle(mood: Mood, spec: AnimationSpec<Float>) = coroutineScope {
-        listOf(energy to mood.energy, breath to mood.breath, speed to mood.speed, warn to mood.warn, think to mood.think)
-            .forEach { (value, target) -> launch { value.animateTo(target, spec) } }
+        listOf(
+            energy to mood.energy, breath to mood.breath, speed to mood.speed, warn to mood.warn, think to mood.think,
+            speak to mood.speak, ripple to mood.ripple,
+        ).forEach { (value, target) -> launch { value.animateTo(target, spec) } }
     }
+
+    /** Phase 0..1 des Pulsrings, der von der Kante nach außen läuft. */
+    fun ripplePhase() = (clock / RipplePeriod) % 1f
 
     /** Pseudo-Sprachpegel beim Antworten: Silbentakt mit langsamer Hüllkurve, damit es nicht maschinell wirkt. */
     fun talkPulse(): Float {
@@ -417,9 +474,11 @@ private class VoiceMotion {
 }
 
 /** Farbe [i] der Wellenform: Grundfarbe, bei Fehlern warm, bei Bestätigung kurz grün. */
-private fun waveColor(i: Int, warn: Float, confirm: Float): Color {
+private fun waveColor(i: Int, warn: Float, confirm: Float, think: Float = 0f, speak: Float = 0f): Color {
     val base = lerp(Color(VoiceColors[i % VoiceColors.size]), Color(WarnColors[i % WarnColors.size]), warn)
-    return lerp(base, OkColor, confirm * 0.8f)
+    // Denken: ruhiges Indigo statt Regenbogen. Sprechen: Türkis-Weiß. Zuhören behält die volle Farbigkeit.
+    val calm = lerp(lerp(base, ThinkColor, think * 0.75f), SpeakColor, speak * (1f - warn) * 0.7f)
+    return lerp(calm, OkColor, confirm * 0.8f)
 }
 
 /**
@@ -445,6 +504,7 @@ private fun VoiceWave(motion: VoiceMotion, modifier: Modifier = Modifier) {
                 val think = motion.think.value
                 val warn = motion.warn.value
                 val confirm = motion.confirm.value
+                val speak = motion.speak.value
                 val breathe = motion.breathe()
                 for (i in 0 until bars) {
                     // Mitte am höchsten, außen flacher, wie bei einer Stimme.
@@ -456,7 +516,7 @@ private fun VoiceWave(motion: VoiceMotion, modifier: Modifier = Modifier) {
                     val fraction = lerp((idle + speaking).coerceIn(0.14f, 1f), 0.12f + 0.1f * pulse, think)
                     val h = maxOf(bw, fraction * maxH)
                     val x = left + i * (bw + gap)
-                    val c = waveColor(i, warn, confirm)
+                    val c = waveColor(i, warn, confirm, think, speak)
                     val a = (0.55f + 0.45f * energy) * lerp(1f, 0.55f + 0.45f * pulse, think)
                     // Weicher Schein hinter dem Balken, dann der Balken selbst.
                     drawRoundRect(c, Offset(x - bw * 0.35f, cy - h / 2f - bw * 0.35f), Size(bw * 1.7f, h + bw * 0.7f), CornerRadius(bw), alpha = 0.22f * a, blendMode = BlendMode.Plus)
@@ -510,8 +570,25 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
                 )
             }
         }
-        ring(coolBrush, glow * (1f - warn))
+        val calm = maxOf(motion.think.value * 0.6f, motion.speak.value * 0.55f)
+        ring(coolBrush, glow * (1f - warn) * (1f - calm))
         ring(warmBrush, glow * warn)
+        // Denken und Sprechen: einfarbiger, ruhiger Rand statt kreisendem Regenbogen.
+        if (calm > 0.01f) {
+            val tint = lerp(ThinkColor, SpeakColor, motion.speak.value / (motion.think.value + motion.speak.value + 1e-3f))
+            ring(androidx.compose.ui.graphics.SolidColor(tint), glow * (1f - warn) * calm)
+        }
+        // Mikrofon offen: ein Ring läuft immer wieder von der Kante nach außen und verblasst.
+        val ripple = motion.ripple.value
+        if (ripple > 0.01f) {
+            // Ohne Bewegung ein stehender Ring.
+            val phase = if (animate) motion.ripplePhase() else 0.3f
+            val o = hair * (2f + 22f * phase)
+            drawRoundRect(
+                ListenAccent, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(r + o),
+                alpha = (ripple * 0.55f * (1f - phase) * (1f - phase)).coerceIn(0f, 1f), style = Stroke(hair * (2.5f - 1.5f * phase)),
+            )
+        }
     }
 }
 
@@ -574,6 +651,8 @@ private fun AssistantState.textKey(title: String): String = when (this) {
 @Composable
 private fun VoiceCapsule(
     state: AssistantState,
+    /** Hört zu, denkt, spricht, wartet auf Antwort; bestimmt Statuswort und Mikrofon-Symbol. */
+    activity: VoiceActivity,
     /** Mit wem HeimDash spricht; das Haus heißt: nur allgemeine Befehle, nichts Persönliches. */
     speaker: Profile?,
     motion: VoiceMotion,
@@ -675,6 +754,7 @@ private fun VoiceCapsule(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
+                StatusLine(activity, animate)
                 if (waiting) {
                     Row(Modifier.height(SymbolSize), verticalAlignment = Alignment.CenterVertically) {
                         Cursor(animate)
@@ -701,10 +781,15 @@ private fun VoiceCapsule(
                     }
                 }
             }
-            // Offenes Mikrofon deutlich zeigen (Datenschutz): weiß mit pulsierendem roten Punkt.
+            // Offenes Mikrofon deutlich zeigen (Datenschutz): weiß mit pulsierendem roten Punkt. Beim Sprechen
+            // durchgestrichen, damit klar ist, dass gerade niemand zuhört; vor einer Rückfrage mit offenem Ring.
             MicGlyph(
-                if (listening) Color.White else Placeholder,
-                live = listening,
+                mode = when {
+                    listening -> MicMode.Live
+                    activity.phase == Phase.AwaitingReply -> MicMode.Soon
+                    activity.phase == Phase.Speaking || activity.phase == Phase.Thinking -> MicMode.Muted
+                    else -> MicMode.Off
+                },
                 animate = animate,
                 modifier = Modifier.align(Alignment.Top).padding(top = (SymbolSize - 26.dp) / 2),
             )
@@ -746,6 +831,58 @@ private fun VoiceCapsule(
     }
 }
 
+/** Statuswort über dem Text: Farbpunkt und kurzer Hinweis, was gerade passiert. */
+internal fun VoiceActivity.status(): String? = when (phase) {
+    Phase.Listening -> if (followUp) "Du bist dran" else "Ich höre"
+    Phase.Thinking -> "Moment"
+    Phase.Speaking -> if (followUp) "Rückfrage" else "Ich spreche"
+    Phase.AwaitingReply -> "Gleich bist du dran"
+    Phase.Idle, Phase.Finished -> null
+}
+
+private fun Phase.color(): Color = when (this) {
+    Phase.Listening, Phase.AwaitingReply -> ListenAccent
+    Phase.Thinking -> ThinkColor
+    Phase.Speaking -> SpeakColor
+    Phase.Idle, Phase.Finished -> Placeholder
+}
+
+/**
+ * Kleine Statuszeile: Punkt in der Phasenfarbe und ein Wort. Beim Zuhören pulsiert der Punkt, beim Denken atmet er,
+ * beim Sprechen steht er. Wechsel blenden weich über; ist nichts mehr im Gange, klappt die Zeile weg.
+ */
+@Composable
+private fun StatusLine(activity: VoiceActivity, animate: Boolean) {
+    val shown = activity.status()?.let { it to activity.phase }
+    AnimatedContent(
+        shown,
+        transitionSpec = { if (animate) fadeIn(tween(250, delayMillis = 90)) togetherWith fadeOut(tween(160)) else fadeIn(snap()) togetherWith fadeOut(snap()) },
+        contentKey = { it?.first },
+        label = "status",
+    ) { current ->
+        if (current == null) return@AnimatedContent
+        val (word, phase) = current
+        val color = phase.color()
+        val beat = if (animate && phase != Phase.Speaking) rememberInfiniteTransition(label = "statusDot").animateFloat(
+            1f, 0.3f,
+            infiniteRepeatable(tween(if (phase == Phase.Listening) 700 else 1100, easing = LinearEasing), RepeatMode.Reverse),
+            label = "beat",
+        ) else null
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .graphicsLayer { alpha = beat?.value ?: 1f }
+                    .background(color, RoundedCornerShape(50)),
+            )
+            Text(
+                word,
+                style = TextStyle(fontFamily = Inter, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = color, letterSpacing = 0.3.sp),
+            )
+        }
+    }
+}
+
 /** Blinkender Textcursor; das Blinken wird nur in der Ebene gelesen. */
 @Composable
 private fun Cursor(animate: Boolean) {
@@ -763,21 +900,48 @@ private fun Cursor(animate: Boolean) {
     )
 }
 
-/** Mikrofon-Symbol, gezeichnet statt als Icon-Bibliothek. [live]: Mikrofon offen, mit pulsierendem roten Punkt. */
+/** Zustand des Mikrofon-Symbols. */
+private enum class MicMode {
+    /** Offen: weiß, roter Punkt pulsiert. */
+    Live,
+    /** Gleich wieder offen (Rückfrage gestellt): weiß, roter Ring atmet. */
+    Soon,
+    /** Zu, während gesprochen oder nachgedacht wird: gedimmt und durchgestrichen. */
+    Muted,
+    /** Fertig: gedimmt. */
+    Off,
+}
+
+/** Mikrofon-Symbol, gezeichnet statt als Icon-Bibliothek. Wechsel zwischen den Zuständen werden weich überblendet. */
 @Composable
-private fun MicGlyph(color: Color, live: Boolean, animate: Boolean, modifier: Modifier = Modifier) {
-    val pulse = if (live && animate) rememberInfiniteTransition(label = "mic").animateFloat(
+private fun MicGlyph(mode: MicMode, animate: Boolean, modifier: Modifier = Modifier) {
+    val pulse = if ((mode == MicMode.Live || mode == MicMode.Soon) && animate) rememberInfiniteTransition(label = "mic").animateFloat(
         1f, 0.35f,
-        infiniteRepeatable(tween(700, easing = LinearEasing), RepeatMode.Reverse),
+        infiniteRepeatable(tween(if (mode == MicMode.Live) 700 else 1100, easing = LinearEasing), RepeatMode.Reverse),
         label = "micPulse",
     ) else null
+    val spec = if (animate) tween<Float>(300) else snap()
+    val bright by androidx.compose.animation.core.animateFloatAsState(if (mode == MicMode.Live || mode == MicMode.Soon) 1f else 0f, spec, label = "micBright")
+    val slash by androidx.compose.animation.core.animateFloatAsState(if (mode == MicMode.Muted) 1f else 0f, spec, label = "micSlash")
+    val dot by androidx.compose.animation.core.animateFloatAsState(if (mode == MicMode.Live) 1f else 0f, spec, label = "micDot")
+    val ring by androidx.compose.animation.core.animateFloatAsState(if (mode == MicMode.Soon) 1f else 0f, spec, label = "micRing")
     Canvas(modifier.size(26.dp)) {
         val w = size.width
         val line = 1.8.dp.toPx()
+        val color = lerp(Placeholder, Color.White, bright)
         drawRoundRect(color, Offset(w * 0.35f, w * 0.04f), Size(w * 0.3f, w * 0.52f), CornerRadius(w * 0.15f))
         drawArc(color, 0f, 180f, false, Offset(w * 0.2f, w * 0.2f), Size(w * 0.6f, w * 0.52f), style = Stroke(line, cap = StrokeCap.Round))
         drawLine(color, Offset(w / 2f, w * 0.72f), Offset(w / 2f, w * 0.94f), line, cap = StrokeCap.Round)
-        if (live) drawCircle(MicLive, radius = w * 0.13f, center = Offset(w * 0.9f, w * 0.1f), alpha = pulse?.value ?: 1f)
+        if (slash > 0.01f) {
+            // Strich wächst von oben links nach unten rechts, mit dunklem Rand, damit er sich vom Mikrofon abhebt.
+            val from = Offset(w * 0.12f, w * 0.06f)
+            val to = Offset(lerp(from.x, w * 0.88f, slash), lerp(from.y, w * 0.94f, slash))
+            drawLine(CapsuleFill.copy(alpha = 1f), from, to, line * 2.6f, cap = StrokeCap.Round)
+            drawLine(color, from, to, line, cap = StrokeCap.Round)
+        }
+        val a = pulse?.value ?: 1f
+        if (dot > 0.01f) drawCircle(MicLive, radius = w * 0.13f, center = Offset(w * 0.9f, w * 0.1f), alpha = dot * a)
+        if (ring > 0.01f) drawCircle(MicLive, radius = w * 0.11f, center = Offset(w * 0.9f, w * 0.1f), alpha = ring * a, style = Stroke(line))
     }
 }
 
@@ -856,3 +1020,75 @@ private fun ActionTag(label: String) {
 }
 
 private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+
+// --- Vorschauen: ein Bild pro Ablauf-Phase ---
+
+/** Kapsel in [state] und [activity], mit eingeschwungener Bewegung, aber ohne Animation; auf hellem oder dunklem Grund. */
+@Composable
+private fun CapsulePreview(state: AssistantState, activity: VoiceActivity, light: Boolean = false) {
+    val motion = remember { VoiceMotion(mood(state, activity), talking = if (activity.phase == Phase.Speaking) 1f else 0f) }
+    Box(
+        Modifier
+            .width(820.dp)
+            .background(if (light) Color(0xFFD9E4EA) else Color(0xFF0E1F26))
+            .padding(32.dp),
+    ) {
+        VoiceCapsule(
+            state = state,
+            activity = activity,
+            speaker = null,
+            motion = motion,
+            animate = false,
+            maxTextHeight = 400.dp,
+            onTap = {},
+            onTouch = {},
+            onChoose = {},
+            onApprove = {},
+            onCancel = {},
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private val PreviewChoose = AssistantState.Choose(
+    "Licht an", "In welchem Raum?",
+    listOf(
+        Interpretation.Option("Küche", de.heimdash.assistant.intent.Command.SetPower(listOf("l1"), true)),
+        Interpretation.Option("Büro", de.heimdash.assistant.intent.Command.SetPower(listOf("l2"), true)),
+    ),
+)
+
+@Preview(name = "1 Hört zu")
+@Composable
+private fun PreviewListening() = CapsulePreview(AssistantState.Listening(partial = "Mach das Licht in der"), VoiceActivity(Phase.Listening))
+
+@Preview(name = "1 Hört zu (heller Hintergrund)")
+@Composable
+private fun PreviewListeningLight() = CapsulePreview(AssistantState.Listening(), VoiceActivity(Phase.Listening), light = true)
+
+@Preview(name = "2 Denkt")
+@Composable
+private fun PreviewThinking() = CapsulePreview(AssistantState.Working("Wie wird das Wetter morgen?"), VoiceActivity(Phase.Thinking))
+
+@Preview(name = "3 Spricht")
+@Composable
+private fun PreviewSpeaking() = CapsulePreview(
+    AssistantState.Answer("Wie wird das Wetter morgen?", "Morgen wird es sonnig bei bis zu 18 Grad.", finished = true),
+    VoiceActivity(Phase.Speaking),
+)
+
+@Preview(name = "4a Stellt Rückfrage")
+@Composable
+private fun PreviewAsking() = CapsulePreview(PreviewChoose, VoiceActivity(Phase.Speaking, followUp = true))
+
+@Preview(name = "4b Wartet auf Antwort")
+@Composable
+private fun PreviewAwaitingReply() = CapsulePreview(PreviewChoose, VoiceActivity(Phase.AwaitingReply, followUp = true))
+
+@Preview(name = "4c Hört Antwort zu")
+@Composable
+private fun PreviewReplyListening() = CapsulePreview(AssistantState.Listening(prompt = "In welchem Raum?"), VoiceActivity(Phase.Listening, followUp = true))
+
+@Preview(name = "5 Fertig")
+@Composable
+private fun PreviewFinished() = CapsulePreview(AssistantState.Done("Licht aus", "Küche aus"), VoiceActivity(Phase.Finished))

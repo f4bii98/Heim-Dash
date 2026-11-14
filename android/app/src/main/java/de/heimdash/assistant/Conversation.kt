@@ -132,3 +132,42 @@ object FollowUp {
         return Reply.Other
     }
 }
+
+/**
+ * Was die Sprachblase über den Ablauf zeigt, abgeleitet aus Zustand, laufendem Ablauf, Sprachausgabe und Rückfrage.
+ * Reine Logik, damit die Zuordnung ohne Oberfläche testbar ist.
+ */
+data class VoiceActivity(val phase: Phase, val followUp: Boolean = false) {
+    enum class Phase {
+        /** Nichts läuft oder es wartet auf eine Handlung (Mikrofon erlauben, Sprachpaket laden). */
+        Idle,
+        /** Mikrofon offen: man darf sprechen. Mit [followUp] als Antwort auf eine Rückfrage. */
+        Listening,
+        /** Mikrofon zu, er wertet aus oder fragt die KI. */
+        Thinking,
+        /** Die Sprachausgabe läuft, es wird nicht zugehört. Mit [followUp] ist es eine Rückfrage. */
+        Speaking,
+        /** Rückfrage gestellt, gleich geht das Mikrofon wieder auf. */
+        AwaitingReply,
+        /** Ergebnis steht, das Gespräch ist vorbei (oder wartet nur noch auf ein Antippen). */
+        Finished,
+    }
+
+    companion object {
+        fun of(state: AssistantState, active: Boolean, speaking: Boolean, replyExpected: Boolean): VoiceActivity = when (state) {
+            AssistantState.Idle, AssistantState.NeedsPermission, is AssistantState.Unavailable -> VoiceActivity(Phase.Idle)
+            is AssistantState.Listening -> VoiceActivity(Phase.Listening, followUp = state.prompt != null)
+            is AssistantState.Working -> VoiceActivity(Phase.Thinking)
+            is AssistantState.Closing -> VoiceActivity(Phase.Finished)
+            is AssistantState.Permission -> VoiceActivity(Phase.Finished)
+            else -> when {
+                !active -> VoiceActivity(Phase.Finished)
+                speaking -> VoiceActivity(Phase.Speaking, followUp = replyExpected)
+                // Die KI schreibt noch weiter (zwischen zwei Sätzen oder während eines Werkzeugs).
+                state is AssistantState.Answer && !state.finished -> VoiceActivity(Phase.Thinking)
+                replyExpected -> VoiceActivity(Phase.AwaitingReply, followUp = true)
+                else -> VoiceActivity(Phase.Finished)
+            }
+        }
+    }
+}

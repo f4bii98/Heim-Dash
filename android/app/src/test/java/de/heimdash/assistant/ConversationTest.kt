@@ -177,6 +177,54 @@ class ConversationTest {
         assertTrue("tone" in speech.events.subList(question, reopened))
     }
 
+    // --- Anzeige: hört zu, denkt, spricht, wartet auf Antwort ---
+
+    @Test fun activityTellsListeningThinkingSpeakingAndWaitingApart() {
+        assertEquals(VoiceActivity.Phase.Listening, VoiceActivity.of(AssistantState.Listening(), true, false, false).phase)
+        assertEquals(VoiceActivity(VoiceActivity.Phase.Listening, followUp = true), VoiceActivity.of(AssistantState.Listening(prompt = "Welcher Raum?"), true, false, false))
+        assertEquals(VoiceActivity.Phase.Thinking, VoiceActivity.of(AssistantState.Working("Licht an"), true, false, false).phase)
+        val done = AssistantState.Done("Licht aus", "Küche aus")
+        assertEquals(VoiceActivity(VoiceActivity.Phase.Speaking), VoiceActivity.of(done, true, speaking = true, replyExpected = false))
+        assertEquals(VoiceActivity.Phase.Finished, VoiceActivity.of(done, true, speaking = false, replyExpected = false).phase)
+        assertEquals(VoiceActivity.Phase.Finished, VoiceActivity.of(done, false, speaking = false, replyExpected = false).phase)
+        val choose = AssistantState.Choose("Licht an", "In welchem Raum?", emptyList())
+        assertEquals(VoiceActivity(VoiceActivity.Phase.Speaking, followUp = true), VoiceActivity.of(choose, true, speaking = true, replyExpected = true))
+        // Zwischen Ende der Rückfrage und offenem Mikrofon: klar „gleich wieder zuhören“, nicht „fertig“.
+        assertEquals(VoiceActivity(VoiceActivity.Phase.AwaitingReply, followUp = true), VoiceActivity.of(choose, true, speaking = false, replyExpected = true))
+        // Eine wachsende KI-Antwort zwischen zwei Sätzen denkt noch.
+        assertEquals(VoiceActivity.Phase.Thinking, VoiceActivity.of(AssistantState.Answer("t", "Moment."), true, false, false).phase)
+        assertEquals(VoiceActivity.Phase.Finished, VoiceActivity.of(AssistantState.Closing(choose), false, false, false).phase)
+        assertEquals(VoiceActivity.Phase.Idle, VoiceActivity.of(AssistantState.NeedsPermission, false, false, false).phase)
+    }
+
+    @Test fun questionIsMarkedAsFollowUpWhileItIsSpoken() {
+        val seen = mutableListOf<VoiceActivity>()
+        lateinit var c: AssistantCoordinator
+        val output = object : VoiceOutput {
+            override suspend fun beginListening() { seen += c.activity }
+            override suspend fun respond(cue: Cue, text: String) { seen += c.activity; delay(20) }
+            override fun speaks(cue: Cue) = true
+            override fun end() = Unit
+        }
+        runBlocking {
+            c = AssistantCoordinator(
+                HomeState(), Turns("Licht an", "im Büro"), this, output = output,
+                silenceLimit = 300, listenLimit = 800, firstAnswerLimit = 500, followUpSilence = 200,
+            )
+            c.start(micAllowed = true)
+            withTimeout(5_000) {
+                delay(20)
+                while (c.active) delay(10)
+            }
+        }
+        // Startton, Rückfrage (spricht, Folgerunde), Startton (wartet auf Antwort), Startton…, Ergebnis (spricht, Ende).
+        assertTrue(VoiceActivity(VoiceActivity.Phase.Speaking, followUp = true) in seen)
+        assertTrue(VoiceActivity(VoiceActivity.Phase.AwaitingReply, followUp = true) in seen)
+        assertEquals(VoiceActivity(VoiceActivity.Phase.Speaking), seen.last())
+        assertFalse(c.speaking)
+        assertFalse(c.replyExpected)
+    }
+
     @Test fun silenceAfterAQuestionClosesQuietly() {
         val speech = Turns("Licht an")
         val c = converse(speech)

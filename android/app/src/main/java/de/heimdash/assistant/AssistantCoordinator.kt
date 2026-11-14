@@ -47,6 +47,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 interface ExternalTurn {
     fun show(state: AssistantState)
     suspend fun startTone()
+    /**
+     * Die Antwort wird gerade hörbar ausgegeben ([on]); [replyNext]: Es ist eine Rückfrage, danach wird wieder
+     * zugehört. Nur für die Anzeige.
+     */
+    fun speaking(on: Boolean, replyNext: Boolean = false) = Unit
 }
 
 /** Was die Sprachblase gerade zeigt. */
@@ -142,6 +147,23 @@ class AssistantCoordinator(
     var identity by mutableStateOf<ConversationIdentity?>(null)
         private set
 
+    /** Die Sprachausgabe spricht gerade hörbar (nicht bei reinen Tönen oder „Nur Text“). */
+    var speaking by mutableStateOf(false)
+        private set
+
+    /**
+     * Das gerade gezeigte Ergebnis ist eine Rückfrage: Nach der Sprachausgabe geht das Mikrofon ohne Wakeword wieder
+     * auf. Bleibt bis zum Beginn des erneuten Zuhörens gesetzt.
+     */
+    var replyExpected by mutableStateOf(false)
+        private set
+
+    /** Was die Blase über den Zustand zeigt: hört zu, denkt, spricht, wartet auf Antwort, fertig. */
+    val activity: VoiceActivity get() = VoiceActivity.of(state, active, speaking, replyExpected)
+
+    /** Runde der laufenden Rückfragen-Folge; `null`, wenn nach diesem Ablauf nicht wieder zugehört wird. */
+    private var followUpRound: Int? = null
+
     private val dispatcher = ActionDispatcher(home)
     private var job: Job? = null
     private var nextRequest = 1L
@@ -172,8 +194,16 @@ class AssistantCoordinator(
         cancel()
         identity = null
         val turn = object : ExternalTurn {
-            override fun show(state: AssistantState) { this@AssistantCoordinator.state = state }
+            override fun show(state: AssistantState) {
+                // Neues Zuhören oder Verarbeiten: Die vorige Rückfrage ist beantwortet.
+                if (state is AssistantState.Listening || state is AssistantState.Working) replyExpected = false
+                this@AssistantCoordinator.state = state
+            }
             override suspend fun startTone() = output.beginListening()
+            override fun speaking(on: Boolean, replyNext: Boolean) {
+                speaking = on
+                replyExpected = replyNext
+            }
         }
         track(scope.launch {
             try {
@@ -181,6 +211,8 @@ class AssistantCoordinator(
                 output.beginQuietly()
                 turn.block()
             } finally {
+                speaking = false
+                replyExpected = false
                 output.end()
             }
         }.also { job ->
@@ -281,6 +313,8 @@ class AssistantCoordinator(
      */
     private suspend fun converse(first: suspend () -> Unit) {
         aiThread = null
+        // Nicht im finally zurücksetzen: Ein abgebrochener Ablauf räumt erst auf, wenn der nächste schon läuft.
+        followUpRound = 0
         withFeedback(first)
         var round = 0
         while (true) {
@@ -289,6 +323,7 @@ class AssistantCoordinator(
             aiThread = null
             if (!FollowUp.expectsReply(asked, thread?.expectsReply == true, round, followUps)) return
             round++
+            followUpRound = round
             val prompt = when (asked) {
                 is AssistantState.Choose -> asked.question
                 is AssistantState.Answer -> asked.text
@@ -300,6 +335,7 @@ class AssistantCoordinator(
                 // Startton wie beim Herunterziehen: Er zeigt hörbar, dass das Mikrofon wieder offen ist.
                 output.beginListening()
                 state = AssistantState.Listening(prompt = prompt)
+                replyExpected = false
                 val heard = listen(silence = followUpSilence, prompt = prompt)
                 when (heard) {
                     is Hearing.Final -> if (heard.text.isNotBlank()) reply(asked, thread, heard.text)
@@ -361,15 +397,18 @@ class AssistantCoordinator(
     private suspend fun <T> withFeedbackResult(block: suspend () -> T): T {
         try {
             val result = block()
+            // Vor dem Sprechen festlegen, ob danach wieder zugehört wird; dieselbe Regel wie in [conversation].
+            replyExpected = mayFollowUp(state, aiThread?.expectsReply == true)
             when (val s = state) {
-                is AssistantState.Done -> boundedSpeech(s.text) { output.respond(if (s.answer) Cue.Answer else Cue.Done, s.text) }
-                is AssistantState.Choose -> boundedSpeech(s.question) { output.respond(Cue.Question, s.question) }
-                is AssistantState.NotUnderstood -> boundedSpeech(AutoClose.NotUnderstoodText) { output.respond(Cue.Problem, AutoClose.NotUnderstoodText) }
-                is AssistantState.Failed -> boundedSpeech(s.text) { output.respond(Cue.Problem, s.text) }
+                is AssistantState.Done -> (if (s.answer) Cue.Answer else Cue.Done).let { cue -> boundedSpeech(s.text, cue) { output.respond(cue, s.text) } }
+                is AssistantState.Choose -> boundedSpeech(s.question, Cue.Question) { output.respond(Cue.Question, s.question) }
+                is AssistantState.NotUnderstood -> boundedSpeech(AutoClose.NotUnderstoodText, Cue.Problem) { output.respond(Cue.Problem, AutoClose.NotUnderstoodText) }
+                is AssistantState.Failed -> boundedSpeech(s.text, Cue.Problem) { output.respond(Cue.Problem, s.text) }
                 else -> Unit
             }
             return result
         } finally {
+            speaking = false
             output.end()
         }
     }
@@ -378,12 +417,24 @@ class AssistantCoordinator(
      * Auch bei fehlendem TTS-Endsignal das Gespräch und die Musik wieder freigeben: nach der großzügig geschätzten
      * Sprechdauer von [text] plus Puffer, höchstens [speechOutputLimit].
      */
-    private suspend fun boundedSpeech(text: String, block: suspend () -> Unit) {
+    private suspend fun boundedSpeech(text: String, cue: Cue, block: suspend () -> Unit) {
         val limit = (AutoClose.speakingTime(text) * 2 + 8_000L).coerceAtMost(speechOutputLimit)
-        if (withTimeoutOrNull(limit) { block(); true } == null) {
-            log { Log.w(TimingTag, "Sprachausgabe hat nach $limit ms kein Ende gemeldet") }
-            output.end()
+        // Nur echte Sprache zählt als „spricht“; ein kurzer Ton nicht.
+        speaking = output.speaks(cue)
+        try {
+            if (withTimeoutOrNull(limit) { block(); true } == null) {
+                log { Log.w(TimingTag, "Sprachausgabe hat nach $limit ms kein Ende gemeldet") }
+                output.end()
+            }
+        } finally {
+            speaking = false
         }
+    }
+
+    /** Ob nach [shown] im laufenden Gespräch wieder zugehört wird. */
+    private fun mayFollowUp(shown: AssistantState, explicit: Boolean): Boolean {
+        val round = followUpRound ?: return false
+        return FollowUp.expectsReply(shown, explicit, round, followUps)
     }
 
     /** Antwort auf eine Rückfrage. */
@@ -402,6 +453,7 @@ class AssistantCoordinator(
     fun askText(text: String) {
         cancel()
         identity = null
+        followUpRound = null
         // Ohne Rückfrage-Zuhören: askText läuft auch ohne sichtbare Blase (Rezepte), dann darf das Mikrofon nicht
         // von selbst aufgehen.
         track(scope.launch { aiThread = null; withFeedback { understand(text) } })
@@ -417,6 +469,8 @@ class AssistantCoordinator(
         job = null
         active = false
         fromWake = false
+        speaking = false
+        replyExpected = false
         // Sofort still, nicht erst wenn der abgebrochene Ablauf aufgeräumt hat.
         output.end()
         state = AssistantState.Idle
@@ -598,7 +652,7 @@ class AssistantCoordinator(
                         show()
                     }
                 } else null
-                boundedSpeech(sentence) { output.speakAnswer(sentence, first) { audible.complete(Unit) } }
+                boundedSpeech(sentence, Cue.Answer) { output.speakAnswer(sentence, first) { audible.complete(Unit) } }
                 reveal?.cancel()
                 if (synced) {
                     spoken = joinSentences(before, sentence)
@@ -634,6 +688,8 @@ class AssistantCoordinator(
             if (round.stop != AiStop.ToolUse || round.calls.isEmpty()) break
             val calls = round.calls.distinctBy { it.id }
             if (calls.any { it.name == ExpectsReplyTool.Name }) expectsReply = true
+            // Die Anzeige soll schon während der Sprachausgabe zeigen, dass gleich wieder zugehört wird.
+            if (expectsReply && followUpRound.let { it != null && it < followUps }) replyExpected = true
             if (calls.all { it.name == ExpectsReplyTool.Name }) {
                 // Nur „ich warte auf Antwort“: keine weitere Runde, die Antwort der Person setzt den Verlauf fort.
                 awaiting = calls.map { AiToolResult(it.id, ExpectsReplyTool.Result) }
@@ -701,6 +757,8 @@ class AssistantCoordinator(
             }
             else -> {
                 val cut = failure != null || stop == AiStop.Truncated
+                // Der Text steht fest, die Stimme liest noch: Schon jetzt zeigen, ob eine Rückfrage folgt.
+                if (!cut) replyExpected = mayFollowUp(AssistantState.Answer(transcript, text.trim(), finished = true), expectsReply)
                 if (synced) speaker.join()
                 state = AssistantState.Answer(transcript, text.trim() + if (cut) " …" else "", finished = true, actions = actions.toList(), sources = sources.toList())
                 if (!synced) speaker.join()
