@@ -48,3 +48,19 @@ Neue Vorlagen kommen bei Bedarf dazu. Die KI kennt immer nur die vorhandenen Typ
 ## Gesprächskontext
 
 Die KI bekommt bei jeder Anfrage kurz mit, welche Ansicht offen ist und in welchem Zustand (z. B. „Rezept X, Schritt 3 von 7, Timer läuft noch 12 min“). So versteht sie Fragen wie „Wie lange noch?“ oder „Was kommt als Nächstes?“ ohne lange Erklärung.
+
+## Passende App hinter der Sprachblase (Stand 14.11.2026)
+
+Zu einer Antwort geht die passende App dezent hinter der Blase auf; schließt sich die Blase, sieht man sie. Eine Karte in der Blase („Wetter öffnen ›“, beim Rezept die Rezept-Karte) holt sie dauerhaft nach vorn. Die Zuordnung steht an einer Stelle: `assistant/AnswerApps.kt`.
+
+| Auslöser | App |
+| --- | --- |
+| Wetter (lokal `QueryWeather`, KI `get_weather`) | Wetter |
+| Timer stellen oder abfragen (lokal, KI `timer` start/status), Wecker und Erinnerungen (`schedule` create/list) | Timer |
+| Musik abspielen oder Status (`music` play/status) | Musik |
+| Termine lesen oder anlegen (`calendar`), erst nach der Freigabe | Kalender |
+| Rezept (`recipe_show`) | Rezepte, mit eigener Karte |
+
+Nicht geöffnet wird bei reinen Schaltbefehlen (Licht, Rollläden, Heizung, Saugen, Pause, lauter, Timer abbrechen): Die Blase schließt dort weiter nach `AutoClose.QuickLinger`. Kameras und Einkaufsliste haben noch kein passendes Werkzeug bzw. keine fertige Ansicht.
+
+Wie die App aufgeht, regelt `HeimDashApp` (`showBehindVoice`): Ist eine selbst geöffnete App gerade in Benutzung (Berührung in den letzten 30 s), bleibt sie vorn. Sonst ersetzt die Antwort-App sie (auch nach dem Wakeword) und kehrt nach zwei Minuten ohne Bedienung zur vorigen App bzw. zum Face zurück. Im schwarzen Nacht-Fenster wird nichts geöffnet.

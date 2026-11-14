@@ -1,6 +1,7 @@
 package de.heimdash.assistant.ai
 
 import de.heimdash.assistant.ActionDispatcher
+import de.heimdash.assistant.AnswerApps
 import de.heimdash.assistant.Outcome
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
@@ -192,7 +193,26 @@ class AiToolbox(
     private fun aliases(list: List<String>) = if (list.isEmpty()) "" else ", auch: ${list.joinToString(", ")}"
 
     /** Führt einen Aufruf aus; [run] ist der Dispatcher des laufenden Gesprächs (mit eigener Anfrage-ID). */
-    suspend fun execute(call: AiEvent.ToolCall, run: suspend (Command) -> Outcome): ToolOutcome = when (call.name) {
+    suspend fun execute(call: AiEvent.ToolCall, run: suspend (Command) -> Outcome): ToolOutcome = withApp(call, executeTool(call, run))
+
+    /**
+     * Passt zum Ergebnis eine App (Wetter, Timer, Kalender …), geht sie hinter der Blase auf und die Antwort bekommt
+     * eine Karte, die sie nach vorn holt. Bei Freigaben erst, wenn die Person zugestimmt hat.
+     */
+    private fun withApp(call: AiEvent.ToolCall, outcome: ToolOutcome): ToolOutcome = when (outcome) {
+        is ToolOutcome.Result -> withApp(call, outcome)
+        is ToolOutcome.Consent -> outcome.copy(proceed = { withApp(call, outcome.proceed()) })
+        is ToolOutcome.Ask -> outcome
+    }
+
+    private fun withApp(call: AiEvent.ToolCall, result: ToolOutcome.Result): ToolOutcome.Result {
+        if (result.isError) return result
+        val app = AnswerApps.forTool(call.name, call.input) ?: return result
+        showApp(app.key)
+        return if (result.card == null) result.copy(card = AnswerCard.App(app)) else result
+    }
+
+    private suspend fun executeTool(call: AiEvent.ToolCall, run: suspend (Command) -> Outcome): ToolOutcome = when (call.name) {
         "get_home" -> ToolOutcome.Result(state())
         "set_climate" -> controlHome(call.input, DeviceKind.Climate)
         "set_covers" -> controlHome(call.input, DeviceKind.Blinds)
@@ -202,9 +222,9 @@ class AiToolbox(
             if (home.scenes.none { it.id == id }) error("Unbekannte Szene „$id“. Nur IDs aus dem Katalog.")
             else command(Command.ActivateScene(id), run)
         }
-        "timer" -> timer(call.input).then(run).also { if (!it.isError()) showApp("timer") }
+        "timer" -> timer(call.input).then(run)
         "get_weather" -> weather(call.input.optString("place").trim().ifEmpty { null })
-        "music" -> music(call.input).also { if (!it.isError() && call.input.optString("action") in setOf("play", "status")) showApp("music") }
+        "music" -> music(call.input)
         "open_app" -> {
             val app = call.input.optString("app")
             if (app !in apps) error("Unbekannte App „$app“.")
@@ -219,12 +239,10 @@ class AiToolbox(
     }
 
     private fun error(text: String) = ToolOutcome.Result(text, isError = true)
-    private fun ToolOutcome.isError() = this is ToolOutcome.Result && isError
 
     private suspend fun weather(place: String?): ToolOutcome {
         val report = runCatching { weather.invoke(place) }.getOrNull()
             ?: return if (place != null) error("Kein Wetter für „$place“ gefunden.") else error("Keine Wetterdaten verfügbar.")
-        showApp("weather")
         return ToolOutcome.Result(weatherText(report))
     }
 

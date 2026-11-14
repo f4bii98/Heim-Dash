@@ -808,7 +808,8 @@ private fun VoiceCapsule(
                 state.actions.forEach { ActionTag(it) }
             }
         }
-        if (state is AssistantState.Answer && state.cards.isNotEmpty()) AnswerCards(state.cards, CapsuleFill, onCard)
+        val cards = state.answerCards()
+        if (cards.isNotEmpty()) AnswerCards(cards, CapsuleFill, onCard)
         if (state is AssistantState.Answer && state.sources.isNotEmpty()) {
             val context = LocalContext.current
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1099,3 +1100,10 @@ private fun PreviewReplyListening() = CapsulePreview(AssistantState.Listening(pr
 @Preview(name = "5 Fertig")
 @Composable
 private fun PreviewFinished() = CapsulePreview(AssistantState.Done("Licht aus", "Küche aus"), VoiceActivity(Phase.Finished))
+
+/** Karten unter der Antwort: aus Tool-Ergebnissen der KI oder die App zu einem lokal ausgeführten Befehl. */
+private fun AssistantState.answerCards(): List<AnswerCard> = when (this) {
+    is AssistantState.Answer -> cards
+    is AssistantState.Done -> listOfNotNull(app?.let(AnswerCard::App))
+    else -> emptyList()
+}

@@ -147,6 +147,7 @@ import de.heimdash.ui.launcher.ComingSoon
 import de.heimdash.ui.weather.WeatherApp
 import de.heimdash.ui.panels.ControlCenter
 import de.heimdash.ui.panels.VoiceOverlay
+import de.heimdash.ui.panels.appId
 import de.heimdash.assistant.AssistantState
 import de.heimdash.ui.panels.VoiceCapsuleArea
 import de.heimdash.assistant.stt.SherpaSpeechToText
@@ -363,7 +364,7 @@ private fun HeimDashContent(homePresses: Int) {
                 tempo = { VoicePrefs.tts(appContext).tempo },
             ),
             identify = { PersonIdentity.resolve(appContext) },
-            onExecuted = { command -> showBehindVoice(command.shownApp()) },
+            onExecuted = { command -> showBehindVoice(de.heimdash.assistant.AnswerApps.forCommand(command)?.appId()) },
             local = { text -> de.heimdash.data.recipes.CookingReplies.handle(text) },
             weather = { WeatherService.current(LocalDateTime.now()) },
             music = AssistantMusic,
@@ -572,6 +573,8 @@ private fun HeimDashContent(homePresses: Int) {
         appFromAssistant?.let { request ->
             val current = openApp
             when {
+                // Im schwarzen Nacht-Fenster bleibt es dunkel; die Karte in der Blase holt die App bei Bedarf.
+                request.behindAnswer && black -> Unit
                 current == request.app -> if (!request.behindAnswer) appBehindVoice = false
                 // Eine selbst geöffnete App, mit der gerade jemand arbeitet, bleibt vorn. Ruht sie seit einer Weile
                 // (z. B. Rezept beim Kochen), zeigt HeimDash die Antwort-App und kehrt danach zu ihr zurück.
@@ -718,6 +721,8 @@ private fun HeimDashContent(homePresses: Int) {
 
     // Rezepte-App: Knöpfe fragen die KI wie per Sprache, und die KI öffnet die App, wenn sie etwas zeigt.
     de.heimdash.data.recipes.RecipeHub.open = { appFromAssistant = AssistantAppRequest(AppId.Recipes) }
+    // Karte in der Sprachblase angetippt: die App zur Antwort nach vorn, sie schließt sich dann nicht mehr von selbst.
+    de.heimdash.assistant.ai.AnswerCardActions.openApp = { app -> appFromAssistant = AssistantAppRequest(app.appId()) }
     // Ein Rezept aus der Antwort liegt hinter der Blase; die Rezept-Karte darin holt es nach vorn.
     de.heimdash.data.recipes.RecipeHub.peek = { showBehindVoice(AppId.Recipes) }
     // „Frage stellen“ in der Rezepte-App: Sprachblase öffnen und zuhören, wie beim Herunterziehen.
@@ -1768,12 +1773,6 @@ private fun PageDots(count: Int, current: Int, color: Color, modifier: Modifier 
 /** Wunsch der Sprachsteuerung, eine App zu öffnen. [behindAnswer]: zum Thema einer Antwort statt auf Wunsch. */
 private data class AssistantAppRequest(val app: AppId, val behindAnswer: Boolean = false)
 
-/** App zu einem lokal ausgeführten Befehl, z. B. die Timer zu „Timer 5 Minuten“. */
-private fun Command.shownApp(): AppId? = when (this) {
-    is Command.StartTimer, is Command.QueryTimer -> AppId.Timer
-    is Command.QueryWeather -> AppId.Weather
-    else -> null
-}
 
 /** Apps, die die KI öffnen darf: nur fertige, keine Platzhalter. */
 private val AssistantApps = listOf(AppId.Home, AppId.Weather, AppId.Timer, AppId.Music, AppId.Calendar, AppId.WorldClock, AppId.Cameras, AppId.Recipes)

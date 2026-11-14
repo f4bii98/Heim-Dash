@@ -1,5 +1,6 @@
 package de.heimdash.assistant.ai
 
+import de.heimdash.assistant.AnswerApp
 import de.heimdash.data.recipes.RecipeHub
 import de.heimdash.data.recipes.minutesLabel
 
@@ -25,6 +26,16 @@ sealed interface AnswerCard {
     ) : AnswerCard {
         override val label get() = title
     }
+
+    /** Die App zum Thema der Antwort (Wetter, Timer, Kalender …), die hinter der Blase aufgegangen ist. */
+    data class App(val app: AnswerApp) : AnswerCard {
+        override val label get() = app.label
+    }
+}
+
+/** Von der Oberfläche gesetzt: holt eine App aus einer Antwort-Karte nach vorn. */
+object AnswerCardActions {
+    var openApp: (AnswerApp) -> Unit = {}
 }
 
 /** Kennzahlen unter dem Titel der Rezept-Karte: „25 min · 8 Zutaten · 2 Portionen“. */
@@ -40,4 +51,8 @@ fun AnswerCard.Recipe.facts(): String = listOfNotNull(
  */
 fun AnswerCard.open(hub: RecipeHub = RecipeHub): Boolean = when (this) {
     is AnswerCard.Recipe -> hub.reveal(recipeId).also { if (it) hub.open() }
+    is AnswerCard.App -> {
+        AnswerCardActions.openApp(app)
+        true
+    }
 }

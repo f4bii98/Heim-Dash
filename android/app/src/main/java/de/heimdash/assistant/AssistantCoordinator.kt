@@ -75,7 +75,8 @@ sealed interface AssistantState {
     ) : AssistantState
     data class Working(val transcript: String) : AssistantState
     /** [answer]: eine Auskunft („Noch 3 Minuten“) statt einer ausgeführten Aktion. */
-    data class Done(val transcript: String, val text: String, val answer: Boolean = false) : AssistantState
+    /** [app]: passende App, die hinter der Blase aufgeht; die Blase zeigt dazu eine Karte, die sie nach vorn holt. */
+    data class Done(val transcript: String, val text: String, val answer: Boolean = false, val app: AnswerApp? = null) : AssistantState
     data class Choose(val transcript: String, val question: String, val options: List<Interpretation.Option>) : AssistantState
     data class Permission(val transcript: String, val question: String) : AssistantState
     data class NotUnderstood(val transcript: String) : AssistantState
@@ -773,14 +774,14 @@ class AssistantCoordinator(
                 speaker.join()
                 state = AssistantState.Choose(transcript, asked.question, asked.options)
             }
-            text.isBlank() && cards.isNotEmpty() -> {
+            text.isBlank() && cards.any { it !is AnswerCard.App } -> {
                 // Die Karte zeigt das Ergebnis; ohne Satz der KI bleibt sie mit ihrem Titel stehen.
                 speaker.cancel()
                 state = AssistantState.Answer(transcript, (actions + cards.map { it.label }).joinToString(" · "), finished = true, actions = actions.toList(), cards = cards.toList())
             }
             text.isBlank() && actions.isNotEmpty() -> {
                 speaker.cancel()
-                state = AssistantState.Done(transcript, actions.joinToString(" · "))
+                state = AssistantState.Done(transcript, actions.joinToString(" · "), app = cards.filterIsInstance<AnswerCard.App>().firstOrNull()?.app)
             }
             text.isBlank() -> {
                 speaker.cancel()
@@ -878,7 +879,7 @@ class AssistantCoordinator(
     private suspend fun execute(transcript: String, command: Command) {
         state = AssistantState.Working(transcript)
         state = when (val outcome = dispatcher.run(command, nextRequest++)) {
-            is Outcome.Done -> AssistantState.Done(transcript, outcome.text, outcome.answer).also { onExecuted(command) }
+            is Outcome.Done -> AssistantState.Done(transcript, outcome.text, outcome.answer, app = AnswerApps.forCommand(command)).also { onExecuted(command) }
             is Outcome.Failed -> AssistantState.Failed(transcript, outcome.text)
             is Outcome.Confirm -> AssistantState.Choose(
                 transcript, outcome.question, listOf(Interpretation.Option("Ja", outcome.command)),

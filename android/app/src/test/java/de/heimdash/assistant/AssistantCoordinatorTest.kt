@@ -93,7 +93,7 @@ class AssistantCoordinatorTest {
 
     @Test fun partialCountsWhenTimeRunsOut() {
         val c = run(FakeSpeech(script = listOf(10L to Hearing.Partial("Timer 5 Minuten"), 0L to null)))
-        assertEquals(AssistantState.Done("Timer 5 Minuten", "Timer 5 Minuten"), c.state)
+        assertEquals(AssistantState.Done("Timer 5 Minuten", "Timer 5 Minuten", app = AnswerApp.Timer), c.state)
     }
 
     @Test fun partialCountsWhenRecognizerGivesUp() {
@@ -141,7 +141,7 @@ class AssistantCoordinatorTest {
             c.choose(confirm.options.single())
             settle(c)
         }
-        assertEquals(AssistantState.Done(said, "Pizza-Timer 10 Minuten"), c.state)
+        assertEquals(AssistantState.Done(said, "Pizza-Timer 10 Minuten", app = AnswerApp.Timer), c.state)
         assertEquals(1, home.timers.entries.size)
     }
 
