@@ -13,14 +13,14 @@ enum class Nearness(val label: String) {
     /** Bewegung im Raum, aber kein Gesicht nah vor dem Tablet. */
     Room("Im Raum"),
 
-    /** Ein Gesicht ist nah vor dem Tablet (etwa unter 70 cm) oder eine Hand kommt auf das Tablet zu. */
+    /** Ein Gesicht ist nah vor dem Tablet (etwa unter 50 cm) oder eine Hand kommt auf das Tablet zu. */
     Near("Nah dran"),
 }
 
 /**
  * [reaching]: Etwas Großes bewegt sich dicht vor der Kamera, meist eine Hand auf dem Weg zum Bildschirm.
  * [approach]: Wie weit jemand auf dem Weg von „Im Raum“ zu „Nah dran“ ist, 0..1 in Schritten von 1/50. 0 heißt kein
- * Gesicht oder weiter als etwa 1,1 m, 1 heißt die Schwelle zu [Nearness.Near] ist erreicht.
+ * Gesicht oder weiter als etwa 80 cm, 1 heißt die Schwelle zu [Nearness.Near] ist erreicht.
  */
 data class ProximityState(val nearness: Nearness = Nearness.Away, val reaching: Boolean = false, val approach: Float = 0f) {
     val label get() = if (reaching) "Hand kommt" else nearness.label
@@ -46,13 +46,14 @@ object Proximity {
  *   dicht an der Kamera vorbeigeht, löst es ebenso aus.
  */
 class ProximityTracker(
-    private val nearEnter: Float = 0.16f,
-    // Ab etwa 1,1 m; vorher begann der Übergang schon bei 1,5 m und wirkte zu früh.
-    private val approachFrom: Float = 0.10f,
+    // Etwa 50 cm. Mit 0,16 (rechnerisch 70 cm) schaltete das Tablet schon aus deutlich größerer Entfernung um.
+    private val nearEnter: Float = 0.22f,
+    // Ab etwa 80 cm; vorher 0,10 (rechnerisch 1,1 m), davor 1,5 m – beides wirkte zu früh.
+    private val approachFrom: Float = 0.14f,
     // Die Kamera liefert im Ruhemodus etwa ein Bild pro Sekunde; ein einzelnes verpasstes Gesicht darf den Übergang
     // nicht auf 0 zurückwerfen.
     private val approachHoldMs: Long = 2_500,
-    private val nearLeave: Float = 0.12f,
+    private val nearLeave: Float = 0.17f,
     private val nearHoldMs: Long = 2_500,
     private val roomHoldMs: Long = 3 * 60_000L,
     private val reachShare: Float = 0.3f,

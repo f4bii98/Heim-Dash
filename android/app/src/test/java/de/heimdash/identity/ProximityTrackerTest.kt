@@ -7,7 +7,7 @@ import org.junit.Test
 
 class ProximityTrackerTest {
     private fun tracker() = ProximityTracker(
-        nearEnter = 0.16f, nearLeave = 0.12f, nearHoldMs = 2_000, roomHoldMs = 60_000,
+        nearEnter = 0.16f, approachFrom = 0.10f, nearLeave = 0.12f, nearHoldMs = 2_000, roomHoldMs = 60_000,
         reachShare = 0.3f, reachHits = 2, reachHoldMs = 1_000,
     )
 
