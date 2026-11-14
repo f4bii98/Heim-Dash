@@ -1139,8 +1139,11 @@ private fun HeimDashContent(homePresses: Int) {
                     // am Rand ein ungefilterter Streifen des Hintergrunds hervor.
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         val (dx, dy) = if (dimmed) BurnInShift[burnInStep % BurnInShift.size] else 0 to 0
+                        // Hochwischen zum Startbildschirm: Das Face dahinter weicht angedeutet nach oben zurück und blendet aus.
+                        val lift = if (launcherAxis == Axis.Vertical && !(appFromFace && openApp != null)) launcher.value else 0f
                         translationX = dx.dp.toPx()
-                        translationY = dy.dp.toPx()
+                        translationY = dy.dp.toPx() - lift * size.height * 0.06f
+                        alpha = 1f - lift
                     },
                 ) { page ->
                     Box(Modifier.fillMaxSize()) {
