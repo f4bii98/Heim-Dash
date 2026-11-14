@@ -264,6 +264,13 @@ Nach dem ersten Ausprobieren:
 - **Wiederholung:** Ohne Treffer oder bei Fehlern wird nach 10 min, 1 h, dann alle 6 h erneut gesucht (`RetryGate`), nie für immer gesperrt. Suchfehler gehen ins Log (`RecipeImages`).
 - **Ergebnis mit den Beispieltiteln** (lokal nachgestellt am 07.11.2026): Aglio e Olio → Commons „Spaghetti aglio e olio KB“; Ofen-Lachs → Commons „Graved Lachs Kartoffeln Senfsosse“ (Lachs mit Kartoffeln, aber gebeizt statt aus dem Ofen); Gemüse-Curry → Commons „Basmati-Reis mit einem Mango-Curry“.
 
+## 10d. Rezeptwunsch an den Assistenten (14.11.2026)
+
+- Ein bestimmtes Gericht („mach mir Spaghetti Carbonara“, „ich will Pfannkuchen backen“, „zeig mir ein Rezept für Linsensuppe“) geht direkt an `recipe_show`, ohne Moodboard und ohne Rückfrage: gespeichertes Rezept per `saved_id`, sonst ein echtes Rezept aus dem Netz. `recipe_ideas` nur, wenn noch offen ist, was es geben soll.
+- `recipe_show` öffnet die Rezepte-App **hinter der Antwort** (`RecipeHub.peek`, wie Wetter oder Timer) statt sie nach vorn zu reißen, und legt eine Karte in die Sprachblase (`ToolOutcome.Result.card` → `AssistantState.Answer.cards`, `assistant/ai/AnswerCard.kt`, `ui/panels/AnswerCards.kt`): Bild, Titel, Dauer, Zutaten, Portionen, Quelle.
+- Tipp auf die Karte: `RecipeHub.reveal` holt genau dieses Rezept auf die Detailseite und die App nach vorn, die Blase schließt. Ohne Tipp bleibt das Rezept auf der Detailseite liegen; beim nächsten Öffnen der Rezepte-App ist es da.
+- Die KI sagt dazu nur einen kurzen Satz („Hier ist Spaghetti Carbonara, in 25 Minuten fertig.“). Diese Antwort landet nicht als Zwischenfrage im Rezept.
+
 ## 11. Offene Entscheidungen
 
 - Generierte Bilder für erfundene Rezepte: ja (wenige Cent pro Bild) oder nur Platzhalter?

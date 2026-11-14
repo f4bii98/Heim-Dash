@@ -77,8 +77,13 @@ object RecipeHub {
     var listen: () -> Unit = {}
     /** Nach „Frage stellen“: Die nächste Antwort gehört ins Rezept, auch wenn sie lokal kam („Wie viel Mehl?“). */
     private var voiceQuestion = false
-    /** Öffnet die Rezepte-App, etwa wenn die KI ein Rezept zeigt. */
+    /** Öffnet die Rezepte-App vorn, etwa für das Moodboard oder den Kochmodus. */
     var open: () -> Unit = {}
+    /**
+     * Zeigt die Rezepte-App hinter der Antwort des Assistenten, wenn er ein Rezept geöffnet hat. Antippt man die
+     * Rezept-Karte in der Blase, holt [reveal] es nach vorn; sonst bleibt es auf der Detailseite liegen.
+     */
+    var peek: () -> Unit = {}
     var vision: VisionReader? = null
         private set
 
@@ -227,6 +232,20 @@ object RecipeHub {
         shownServings = servings ?: if (recipe.saved) prefs.servings else recipe.servings
         loadingIdea = null
         screen = RecipeScreen.Detail
+    }
+
+    /**
+     * Holt das Rezept [id] auf die Detailseite, etwa nach einem Tipp auf die Rezept-Karte. Ein laufender Kochmodus
+     * bleibt vorn. Liefert `false`, wenn das Rezept weder offen noch gespeichert ist.
+     */
+    fun reveal(id: String): Boolean {
+        if (screen == RecipeScreen.Cooking && session != null) return true
+        val r = shown?.takeIf { it.id == id } ?: recipe(id) ?: return false
+        if (shown?.id == r.id) {
+            loadingIdea = null
+            screen = RecipeScreen.Detail
+        } else showRecipe(r)
+        return true
     }
 
     fun closeDetail() {
