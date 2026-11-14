@@ -621,7 +621,12 @@ object HaSatellite {
                     val onSpeaker = remote?.let { confirmed(it) } == true
                     // Auf dem Lautsprecher: ungefähr abwarten, bis die Antwort gesprochen ist, sonst hörte eine
                     // Rückfrage schon während der Ansage zu.
-                    if (onSpeaker) delay(speakingMs(speech)) else playUrl(answer)
+                    ui.speaking(true, replyNext = again)
+                    try {
+                        if (onSpeaker) delay(speakingMs(speech)) else playUrl(answer)
+                    } finally {
+                        ui.speaking(false, replyNext = again)
+                    }
                     send(EspMsg.VoiceAssistantAnnounceFinished, EspCodec.announceFinished(true))
                 }
                 return Turn(transcript, nextConversation, again)

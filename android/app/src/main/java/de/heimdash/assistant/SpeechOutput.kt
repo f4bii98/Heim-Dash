@@ -74,6 +74,9 @@ interface VoiceOutput {
     /** Ob KI-Antworten vorgelesen werden; dann läuft der Text in der Anzeige mit der Stimme mit. */
     fun speaksAnswers(): Boolean = false
 
+    /** Ob bei [cue] gesprochen wird (statt nur eines Tons oder gar nichts); für die Anzeige „spricht“. */
+    fun speaks(cue: Cue): Boolean = if (cue == Cue.Answer) speaksAnswers() else false
+
     /** Wie schnell die Stimme ungefähr vorankommt, in Zeichen pro Sekunde. */
     val charsPerSecond: Double get() = 15.0
     /** Ausgabe sofort beenden, Musik wieder laut. */
@@ -212,6 +215,8 @@ class AndroidVoiceOutput(
     }
 
     override fun speaksAnswers() = Reaction.of(mode(), Cue.Answer).speak
+
+    override fun speaks(cue: Cue) = Reaction.of(mode(), cue).speak
 
     override val charsPerSecond get() = tempo().charsPerSecond
 
