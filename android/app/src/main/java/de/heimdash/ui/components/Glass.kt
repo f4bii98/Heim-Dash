@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -78,17 +79,21 @@ fun Modifier.glass(
     fill: Color = HdColors.GlassFill,
     useBackdrop: Boolean = true,
     edge: Boolean = true,
+    backdropBelow: () -> Boolean = { false },
 ): Modifier {
     val backdrop = if (useBackdrop) LocalBackdrop.current else null
     val frame = LocalGlassFrame.current
     val origin = remember { mutableStateOf(Offset.Zero) }
+    // Tönung und Glanz in einem Verlauf statt zwei bildfüllender Flächen übereinander.
+    val top = Color.White.copy(alpha = 0.06f).compositeOver(fill)
     return this
         .then(if (backdrop != null) Modifier.onGloballyPositioned { origin.value = it.glassOrigin(frame) } else Modifier)
         .clip(shape)
         .drawBehind {
-            if (backdrop != null) with(backdrop) { drawBlurredAt(origin.value.x, origin.value.y) }
-            drawRect(fill)
-            drawRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f), Color.Transparent)))
+            // Liegt derselbe unscharfe Hintergrund schon deckungsgleich darunter ([backdropBelow]), wäre er hier nur
+            // ein zweites Mal gezeichnet. Bei der Scheibe des Startbildschirms ist das eine ganze Bildschirmfläche.
+            if (backdrop != null && !backdropBelow()) with(backdrop) { drawBlurredAt(origin.value.x, origin.value.y) }
+            drawRect(Brush.verticalGradient(listOf(top, fill)))
         }
         .then(
             if (edge) {

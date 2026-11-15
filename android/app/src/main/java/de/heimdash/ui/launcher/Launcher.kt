@@ -205,6 +205,8 @@ fun AppGrid(
     animatedScope: AnimatedVisibilityScope,
     modifier: Modifier = Modifier,
     onScrolling: (Boolean) -> Unit = {},
+    /** Liegt der unscharfe Hintergrund gerade deckungsgleich unter der Scheibe? Dann zeichnet sie ihn nicht noch einmal. */
+    backdropBelow: () -> Boolean = { false },
 ) {
     val now by rememberNow()
     val playback = de.heimdash.ui.music.rememberDevicePlayback()
@@ -229,7 +231,7 @@ fun AppGrid(
                 .fillMaxSize()
                 // Vorberechnetes Milchglas statt Liquid Glass: Die bildschirmgroße Scheibe neu zu rechnen, kostete bei jedem
                 // Hochziehen sichtbare Hänger (siehe docs/DESIGN.md, „Liquid Glass“).
-                .glass(panel, panelFill, edge = false)
+                .glass(panel, panelFill, edge = false, backdropBelow = backdropBelow)
                 // Schmale, helle Glaskante wie beim Home-Bildschirm von Apple statt eines flachen Farbrands.
                 .liquidRim(corner)
                 .nestedScroll(pull),
