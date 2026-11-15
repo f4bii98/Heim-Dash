@@ -1707,11 +1707,18 @@ private fun HeimDashContent(homePresses: Int) {
         // Gegensprechen (Durchsage) als Vollbild; geöffnet über Intercom.open() (Sprachbefehl „Durchsage“, Knöpfe).
         de.heimdash.ui.intercom.IntercomOverlay(home)
 
+        // Live-Aktivitäten aus Home Assistant: im Ruhezustand als große Karten unten (auch über der Foto-Uhr), während
+        // das Tablet bedient wird in der Ecke oben links bei den Timern. Bei offenem Panel, Türklingel,
+        // Face-Bearbeitung oder klingelndem Timer bleiben sie dort weg, damit sie nichts verdecken.
+        val liveResting = !black && (ambientShown || sceneIdle && !launcherVisible && (phase == DisplayPhase.Sleep || phase == DisplayPhase.Room))
+        val liveInteractive = !black && !panelVisible && !ringing && !editingFaces && !timerRinging && !coaching
+
         // Laufende Timer als Bubble oben links über allem, außer in der Timer-App selbst und im Kochmodus, der sie
         // selbst groß zeigt.
         val inApp = launcherVisible && openApp != null
         TimerOverlay(
             timers,
+            live = liveInteractive && !liveResting,
             appOpen = inApp && (openApp == AppId.Timer ||
                 openApp == AppId.Recipes && de.heimdash.data.recipes.RecipeHub.screen == de.heimdash.data.recipes.RecipeScreen.Cooking),
             chrome = inApp,
@@ -1724,12 +1731,7 @@ private fun HeimDashContent(homePresses: Int) {
             },
         )
 
-        // Live-Aktivitäten aus Home Assistant: im Ruhezustand als Karten unten (auch über der Foto-Uhr), während das
-        // Tablet bedient wird als Pille oben. Bei offenem Panel, Türklingel, Face-Bearbeitung oder klingelndem Timer
-        // bleibt die Pille weg, damit sie nichts verdeckt.
-        val liveResting = !black && (ambientShown || sceneIdle && !launcherVisible && (phase == DisplayPhase.Sleep || phase == DisplayPhase.Room))
-        val liveInteractive = !black && !panelVisible && !ringing && !editingFaces && !timerRinging && !coaching
-        de.heimdash.ui.live.LiveActivityLayer(resting = liveResting, interactive = liveInteractive, dimmed = dimmed)
+        de.heimdash.ui.live.LiveActivityLayer(resting = liveResting, dimmed = dimmed)
 
         if (coaching) CoachMarks(onDone = {
             SetupPrefs.markCoached(appContext)

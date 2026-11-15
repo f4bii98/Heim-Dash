@@ -2,12 +2,14 @@
 
 HeimDash zeigt laufende Dinge aus Home Assistant wie Live-Aktivitäten unter iOS:
 
-- **Ruhezustand** (abgedunkelt oder jemand im Raum): Karten im Stil des Sperrbildschirms unten in der Mitte, über
-  allen Faces und über der Foto-Uhr. Sie driften langsam um ein paar Punkte, damit nichts einbrennt. Antippen zeigt
-  die `details`.
-- **Bedienung**: eine schwarze Pille oben in der Mitte, ähnlich der Dynamic Island. Sie zeigt die wichtigste Aktivität
-  und einen Zähler (`+1`). Antippen oder Herunterwischen klappt sie zur großen Karte mit Timeline, Ankunft und
-  `details` auf. Hochwischen oder Tippen daneben klappt sie wieder ein.
+- **Ruhezustand** (abgedunkelt oder jemand im Raum): große, fast deckende Karten unten in der Mitte, von weitem
+  lesbar, über allen Faces und über der Foto-Uhr. Links eine Symbolkachel wie ein App-Symbol (bei der Müllabfuhr
+  gezeichnete Tonnen in ihren Farben, deren Deckel ab und zu aufklappt), darüber eine kleine farbige Zeile aus dem
+  Titel („Morgen: Restmüll“ → „MORGEN“ / „Restmüll“). Sie driften langsam um ein paar Punkte, damit nichts einbrennt.
+  Antippen zeigt die `details`.
+- **Bedienung**: in der schwarzen Ecke oben links, unter den laufenden Timern. Die Symbolkachel ist so groß wie das
+  Timer-Zifferblatt. Antippen klappt eine Aktivität mit Timeline und `details` auf, nochmal Antippen oder 30 Sekunden
+  warten klappt sie zu. Höchstens drei stehen untereinander, weitere als „und n weitere“.
 
 Ein- und ausschalten lässt sich das unter **Einstellungen → Anzeige → Live-Aktivitäten**. Dort gibt es auch die
 Müllabfuhr und eine Vorschau ohne Home Assistant.
@@ -240,5 +242,5 @@ Aufgeklappt zeigt sie die nächsten Termine. Der Kalender wird alle 30 Minuten u
 
 - `android/app/src/main/java/de/heimdash/data/LiveActivity.kt`: Modell, Parser des Vertrags und Zeitfenster der Müllabfuhr
 - `android/app/src/main/java/de/heimdash/data/LiveActivities.kt`: Quellen, Speicher der Events, Einstellungen, Vorschau
-- `android/app/src/main/java/de/heimdash/ui/live/LiveActivityViews.kt`: Karten, Pille, Timeline
+- `android/app/src/main/java/de/heimdash/ui/live/LiveActivityViews.kt`: Karten, Ecke, Symbole, Timeline
 - Eingehängt in `ui/HeimDashApp.kt` über `LiveActivityLayer`, direkt über dem Timer-Overlay

@@ -72,6 +72,16 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.em
+import de.heimdash.data.WasteSchedule
+import kotlinx.coroutines.launch
 import de.heimdash.R
 import de.heimdash.data.LiveActivity
 import de.heimdash.ui.components.LocalReducedMotion
@@ -276,70 +286,216 @@ private fun ProgressRing(fraction: Float, accent: Color, modifier: Modifier = Mo
 }
 
 // ----------------------------------------------------------------------------------------------------------------
-// Karte
+// Symbol
 // ----------------------------------------------------------------------------------------------------------------
 
+/** Ob [activity] die Müllabfuhr ist; dann die Tonnen („Gelber Sack“, „Papier“) aus dem Titel, sonst null. */
+private fun wasteKinds(activity: LiveActivity): List<String>? {
+    val isWaste = activity.id.endsWith("waste") || activity.id == WasteSchedule.Id ||
+        activity.icon?.let { "trash" in it || "recycle" in it } == true
+    if (!isWaste) return null
+    val main = splitTitle(activity.title).second
+    return main.split(", ", " und ").map { it.trim() }.filter { it.isNotEmpty() }.take(3).ifEmpty { listOf(main) }
+}
+
+/** „Morgen: Restmüll“ → („Morgen“, „Restmüll“). Kurze Vorsilben werden zur kleinen Zeile darüber. */
+private fun splitTitle(title: String): Pair<String?, String> {
+    val i = title.indexOf(": ")
+    return if (i in 1..16 && i + 2 < title.length) title.substring(0, i) to title.substring(i + 2) else null to title
+}
+
+/** Akzentfarbe, die auf Schwarz sicher lesbar ist (das Grau vom Restmüll wird etwas heller). */
+private val LiveActivity.readableAccent: Color
+    get() = accentColor.let { if (it.luminance() < 0.35f) lerp(it, Color.White, 0.35f) else it }
+
+/**
+ * Symbol als Kachel wie ein App-Symbol: Verlauf in der Akzentfarbe mit weißem Zeichen. Die Müllabfuhr bekommt
+ * gezeichnete Tonnen in ihren Farben, deren Deckel ab und zu kurz aufklappt.
+ */
 @Composable
-private fun IconBadge(activity: LiveActivity, size: Dp) {
-    val accent = activity.accentColor
-    Box(Modifier.size(size).clip(CircleShape).background(accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-        Icon(painterResource(liveIcon(activity.icon)), null, tint = accent, modifier = Modifier.size(size * 0.56f))
+fun LiveIconTile(activity: LiveActivity, size: Dp, animate: Boolean = true) {
+    val shape = RoundedCornerShape(size * 0.28f)
+    val kinds = remember(activity.id, activity.title, activity.icon) { wasteKinds(activity) }
+    if (kinds != null) {
+        Box(
+            Modifier.size(size).clip(shape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF48484A), Color(0xFF242426))))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            WasteBins(kinds.map { Color(WasteSchedule.accentFor(listOf(it))) }, animate, Modifier.size(size * 0.8f))
+        }
+    } else {
+        val accent = activity.accentColor
+        val light = accent.luminance() > 0.55f
+        Box(
+            Modifier.size(size).clip(shape).background(Brush.verticalGradient(listOf(lerp(accent, Color.White, 0.28f), accent))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(liveIcon(activity.icon)), null,
+                tint = if (light) Color.Black.copy(alpha = 0.78f) else Color.White,
+                modifier = Modifier.size(size * 0.56f),
+            )
+        }
     }
 }
 
 /**
- * Inhalt einer Live-Aktivität im Stil des Sperrbildschirms: Symbol, Titel, Untertitel, rechts Ankunft und
- * Countdown, darunter die Timeline. [expanded] zeigt zusätzlich `details`.
+ * Eine bis drei Mülltonnen nebeneinander. Alle paar Sekunden hebt sich nacheinander kurz ihr Deckel; dazwischen
+ * steht alles still, damit nichts dauerhaft Frames kostet.
  */
 @Composable
-fun LiveActivityContent(activity: LiveActivity, now: Instant, expanded: Boolean, modifier: Modifier = Modifier, scale: Float = 1f) {
-    val accent = activity.accentColor
+private fun WasteBins(colors: List<Color>, animate: Boolean, modifier: Modifier) {
+    val reduced = LocalReducedMotion.current
+    val lids = remember(colors.size) { List(colors.size) { Animatable(0f) } }
+    if (animate && !reduced) {
+        LaunchedEffect(lids) {
+            delay(1_200)
+            while (true) {
+                kotlinx.coroutines.coroutineScope {
+                    lids.forEachIndexed { i, lid ->
+                        launch {
+                            delay(i * 220L)
+                            lid.animateTo(-34f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+                            delay(260)
+                            lid.animateTo(0f, spring(dampingRatio = 0.32f, stiffness = Spring.StiffnessMediumLow))
+                        }
+                    }
+                }
+                delay(7_000)
+            }
+        }
+    }
+    Canvas(modifier) {
+        val n = colors.size
+        val gap = size.width * 0.04f
+        val bw = ((size.width - gap * (n - 1)) / n).coerceAtMost(size.height * 0.72f)
+        val bh = bw / 0.72f
+        val total = bw * n + gap * (n - 1)
+        val x0 = (size.width - total) / 2
+        val y0 = (size.height - bh) / 2 + bh * 0.04f
+        colors.forEachIndexed { i, c ->
+            val left = x0 + i * (bw + gap)
+            val dark = lerp(c, Color.Black, 0.32f)
+            // Räder
+            val wheel = bw * 0.1f
+            drawCircle(Color(0xFF111113), wheel, Offset(left + bw * 0.26f, y0 + bh * 0.92f))
+            drawCircle(Color(0xFF111113), wheel, Offset(left + bw * 0.74f, y0 + bh * 0.92f))
+            drawCircle(Color(0xFF8E8E93), wheel * 0.38f, Offset(left + bw * 0.26f, y0 + bh * 0.92f))
+            drawCircle(Color(0xFF8E8E93), wheel * 0.38f, Offset(left + bw * 0.74f, y0 + bh * 0.92f))
+            // Korpus: oben etwas breiter, leicht gerundet
+            val body = Path().apply {
+                val top = y0 + bh * 0.25f
+                val bottom = y0 + bh * 0.88f
+                val r = bw * 0.08f
+                moveTo(left + bw * 0.08f, top)
+                lineTo(left + bw * 0.92f, top)
+                lineTo(left + bw * 0.84f, bottom - r)
+                quadraticTo(left + bw * 0.83f, bottom, left + bw * 0.84f - r * 1.6f, bottom)
+                lineTo(left + bw * 0.16f + r * 1.6f, bottom)
+                quadraticTo(left + bw * 0.17f, bottom, left + bw * 0.16f, bottom - r)
+                close()
+            }
+            drawPath(body, Brush.verticalGradient(listOf(lerp(c, Color.White, 0.12f), lerp(c, Color.Black, 0.12f)), y0 + bh * 0.25f, y0 + bh * 0.88f))
+            // Rippen und Glanzkante
+            listOf(0.38f, 0.62f).forEach { f ->
+                drawLine(dark.copy(alpha = 0.55f), Offset(left + bw * f, y0 + bh * 0.36f), Offset(left + bw * (0.5f + (f - 0.5f) * 0.9f), y0 + bh * 0.78f), strokeWidth = bw * 0.045f, cap = StrokeCap.Round)
+            }
+            drawLine(Color.White.copy(alpha = 0.35f), Offset(left + bw * 0.19f, y0 + bh * 0.34f), Offset(left + bw * 0.24f, y0 + bh * 0.76f), strokeWidth = bw * 0.04f, cap = StrokeCap.Round)
+            // Deckel mit Griff, dreht um das hintere (rechte) Scharnier
+            rotate(lids.getOrNull(i)?.value ?: 0f, pivot = Offset(left + bw * 0.96f, y0 + bh * 0.24f)) {
+                drawRoundRect(dark, Offset(left + bw * 0.02f, y0 + bh * 0.15f), Size(bw * 0.96f, bh * 0.1f), CornerRadius(bw * 0.05f))
+                drawRoundRect(dark, Offset(left + bw * 0.4f, y0 + bh * 0.1f), Size(bw * 0.2f, bh * 0.06f), CornerRadius(bw * 0.03f))
+                drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(left + bw * 0.06f, y0 + bh * 0.155f), Size(bw * 0.88f, bh * 0.025f), CornerRadius(bw * 0.02f))
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------
+// Karte
+// ----------------------------------------------------------------------------------------------------------------
+
+/** Maße einer Karte: groß für den Ruhebildschirm (von weitem lesbar), kompakt für die Ecke beim Bedienen. */
+private class CardSpec(
+    val tile: Dp, val gap: Dp, val eyebrow: Int, val title: Int, val subtitle: Int,
+    val etaLabel: Int, val eta: Int, val countdown: Int, val percent: Int, val detail: Int, val large: Boolean,
+)
+
+private val RestSpec = CardSpec(tile = 112.dp, gap = 26.dp, eyebrow = 21, title = 44, subtitle = 25, etaLabel = 18, eta = 50, countdown = 21, percent = 42, detail = 22, large = true)
+private val CornerSpec = CardSpec(tile = 76.dp, gap = 14.dp, eyebrow = 13, title = 22, subtitle = 15, etaLabel = 12, eta = 26, countdown = 14, percent = 22, detail = 16, large = false)
+
+private fun CardSpec.scaled(f: Float) = if (f == 1f) this else CardSpec(
+    tile * f, gap * f, (eyebrow * f).roundToInt(), (title * f).roundToInt(), (subtitle * f).roundToInt(),
+    (etaLabel * f).roundToInt(), (eta * f).roundToInt(), (countdown * f).roundToInt(), (percent * f).roundToInt(), (detail * f).roundToInt(), large,
+)
+
+/**
+ * Inhalt einer Live-Aktivität im Stil des Sperrbildschirms: Symbolkachel, kleine farbige Zeile („MORGEN“), großer
+ * Titel, Untertitel, rechts Ankunft und Countdown, darunter die Timeline. [expanded] zeigt zusätzlich `details`.
+ */
+@Composable
+private fun LiveActivityContent(activity: LiveActivity, now: Instant, expanded: Boolean, spec: CardSpec, modifier: Modifier = Modifier) {
+    val accent = activity.readableAccent
     val zone = remember { ZoneId.systemDefault() }
+    val (eyebrow, main) = remember(activity.title) { splitTitle(activity.title) }
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(activity, (52 * scale).dp)
-            Spacer(Modifier.width((16 * scale).dp))
+            LiveIconTile(activity, spec.tile)
+            Spacer(Modifier.width(spec.gap))
             Column(Modifier.weight(1f)) {
+                eyebrow?.let {
+                    Text(
+                        it.uppercase(), fontSize = spec.eyebrow.sp, fontWeight = FontWeight.Bold, color = accent,
+                        letterSpacing = 0.06.em, maxLines = 1,
+                    )
+                }
                 Text(
-                    activity.title, fontSize = (25 * scale).sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                    maxLines = if (expanded) 2 else 1, overflow = TextOverflow.Ellipsis,
+                    main, fontSize = spec.title.sp, lineHeight = (spec.title * 1.08f).sp, fontFamily = InterDisplay,
+                    fontWeight = FontWeight.SemiBold, color = Color.White, letterSpacing = (-0.01).em,
+                    maxLines = if (expanded || spec.large) 2 else 1, overflow = TextOverflow.Ellipsis,
                 )
                 activity.subtitle?.let {
-                    Text(it, fontSize = (17 * scale).sp, color = Secondary, maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        it, fontSize = spec.subtitle.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.7f),
+                        maxLines = if (expanded) 3 else 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = (spec.subtitle * 0.15f).dp),
+                    )
                 }
             }
             val eta = activity.eta
             if (eta != null) {
-                Spacer(Modifier.width((16 * scale).dp))
+                Spacer(Modifier.width(spec.gap))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Ankunft", fontSize = (14 * scale).sp, color = Secondary)
+                    Text("Ankunft", fontSize = spec.etaLabel.sp, color = Secondary)
                     Text(
-                        clock.format(eta.atZone(zone)), fontSize = (32 * scale).sp, fontWeight = FontWeight.Bold,
+                        clock.format(eta.atZone(zone)), fontSize = spec.eta.sp, fontWeight = FontWeight.Bold,
                         fontFamily = InterDisplay, color = Color.White, maxLines = 1,
                     )
-                    countdown(eta, now)?.let { Text(it, fontSize = (15 * scale).sp, fontWeight = FontWeight.SemiBold, color = accent, maxLines = 1) }
+                    countdown(eta, now)?.let { Text(it, fontSize = spec.countdown.sp, fontWeight = FontWeight.SemiBold, color = accent, maxLines = 1) }
                 }
             } else {
                 activity.fraction?.takeIf { activity.steps.isEmpty() }?.let { f ->
-                    Spacer(Modifier.width((16 * scale).dp))
-                    Text("${(f * 100).roundToInt()} %", fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold, fontFamily = InterDisplay, color = accent)
+                    Spacer(Modifier.width(spec.gap))
+                    Text("${(f * 100).roundToInt()} %", fontSize = spec.percent.sp, fontWeight = FontWeight.Bold, fontFamily = InterDisplay, color = accent)
                 }
             }
         }
         if (activity.fraction != null) {
-            Spacer(Modifier.height((18 * scale).dp))
-            LiveTimeline(activity, large = scale >= 1f)
+            Spacer(Modifier.height(if (spec.large) 22.dp else 12.dp))
+            LiveTimeline(activity, large = spec.large)
         }
         if (expanded && activity.details.isNotEmpty()) {
-            Spacer(Modifier.height((16 * scale).dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-            Spacer(Modifier.height((12 * scale).dp))
-            Column(verticalArrangement = Arrangement.spacedBy((6 * scale).dp)) {
+            Spacer(Modifier.height(if (spec.large) 18.dp else 12.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
+            Spacer(Modifier.height(if (spec.large) 14.dp else 10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy((spec.detail * 0.4f).dp)) {
                 activity.details.forEach { line ->
                     Row(verticalAlignment = Alignment.Top) {
-                        Box(Modifier.padding(top = (8 * scale).dp).size((6 * scale).dp).clip(CircleShape).background(accent.copy(alpha = 0.8f)))
-                        Spacer(Modifier.width((10 * scale).dp))
-                        Text(line, fontSize = (17 * scale).sp, color = Color.White.copy(alpha = 0.86f))
+                        Box(Modifier.padding(top = (spec.detail * 0.45f).dp).size((spec.detail * 0.32f).dp).clip(CircleShape).background(accent))
+                        Spacer(Modifier.width((spec.detail * 0.55f).dp))
+                        Text(line, fontSize = spec.detail.sp, color = Color.White.copy(alpha = 0.88f))
                     }
                 }
             }
@@ -352,8 +508,9 @@ fun LiveActivityContent(activity: LiveActivity, now: Instant, expanded: Boolean,
 // ----------------------------------------------------------------------------------------------------------------
 
 /**
- * Karten im Stil des Sperrbildschirms unten in der Mitte, über Faces und Foto-Uhr. Gegen Einbrennen driften sie
- * langsam um einige Punkte; abgedunkelt werden sie etwas zurückgenommen. Antippen klappt `details` auf.
+ * Große Karten im Stil des Sperrbildschirms unten in der Mitte, über Faces und Foto-Uhr, von weitem lesbar. Gegen
+ * Einbrennen driften sie langsam um einige Punkte; abgedunkelt werden sie etwas zurückgenommen. Antippen klappt
+ * `details` auf.
  */
 @Composable
 fun LiveActivityRestCards(activities: List<LiveActivity>, now: Instant, visible: Boolean, dimmed: Boolean, modifier: Modifier = Modifier) {
@@ -362,49 +519,52 @@ fun LiveActivityRestCards(activities: List<LiveActivity>, now: Instant, visible:
     val slot = now.epochSecond / 120
     val driftX by animateFloatAsState(if (reduced) 0f else 14f * sin(slot * 0.9).toFloat(), tween(30_000, easing = LinearEasing), label = "driftX")
     val driftY by animateFloatAsState(if (reduced) 0f else 8f * sin(slot * 0.55 + PI / 3).toFloat(), tween(30_000, easing = LinearEasing), label = "driftY")
-    val alpha by animateFloatAsState(if (dimmed) 0.78f else 1f, tween(2_000), label = "liveDim")
+    val alpha by animateFloatAsState(if (dimmed) 0.8f else 1f, tween(2_000), label = "liveDim")
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(visible) { if (!visible) expandedId = null }
 
     Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
             visible = visible && activities.isNotEmpty(),
-            enter = fadeIn(tween(700)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)) { it / 3 },
+            enter = fadeIn(tween(700)) + slideInVertically(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)) { it / 3 } +
+                scaleIn(spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow), initialScale = 0.9f, transformOrigin = TransformOrigin(0.5f, 1f)),
             exit = fadeOut(tween(400)) + slideOutVertically(tween(400)) { it / 4 },
         ) {
             var shown by remember { mutableStateOf(activities) }
             if (activities.isNotEmpty()) shown = activities
             Column(
                 Modifier
-                    .padding(bottom = 40.dp)
+                    .padding(bottom = 36.dp)
                     .graphicsLayer {
                         translationX = driftX.dp.toPx()
                         translationY = driftY.dp.toPx()
                         this.alpha = alpha
                     }
-                    .widthIn(max = 680.dp)
+                    .widthIn(max = 820.dp)
                     .fillMaxWidth(0.62f)
                     .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 val top = shown.take(MaxRestCards)
                 top.forEach { a ->
                     val expanded = expandedId == a.id
+                    val shape = RoundedCornerShape(44.dp)
                     LiveActivityContent(
                         a, now, expanded,
+                        if (top.size > 1 && !expanded) RestSpec.scaled(0.82f) else RestSpec,
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(34.dp))
-                            .background(Color.Black.copy(alpha = 0.52f))
-                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(34.dp))
+                            .clip(shape)
+                            // Fast deckend, damit die Karte auch auf hellen Fotos lesbar bleibt.
+                            .background(Brush.verticalGradient(listOf(Color(0xE61C1C1E), Color(0xF00A0A0B))))
+                            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
                             .pointerInput(a.id) { detectTapGestures { expandedId = if (expanded) null else a.id } }
-                            .padding(horizontal = 26.dp, vertical = 22.dp),
-                        scale = if (top.size > 1 && !expanded) 0.9f else 1f,
+                            .padding(horizontal = 30.dp, vertical = 26.dp),
                     )
                 }
                 if (shown.size > MaxRestCards) {
                     Text(
-                        "und ${shown.size - MaxRestCards} weitere", fontSize = 15.sp, color = Secondary,
+                        "und ${shown.size - MaxRestCards} weitere", fontSize = 19.sp, color = Secondary,
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                 }
@@ -416,148 +576,61 @@ fun LiveActivityRestCards(activities: List<LiveActivity>, now: Instant, visible:
 private const val MaxRestCards = 2
 
 // ----------------------------------------------------------------------------------------------------------------
-// Pille oben (wie die Dynamic Island)
+// Ecke oben links (zusammen mit den Timern)
 // ----------------------------------------------------------------------------------------------------------------
 
-/**
- * Kompakte schwarze Pille oben in der Mitte, solange das Tablet bedient wird. Sie zeigt die wichtigste Aktivität
- * und einen Zähler für weitere. Antippen klappt sie zur großen Karte mit Timeline, Ankunft und `details` auf;
- * Hochwischen oder Tippen daneben klappt sie wieder ein.
- */
-@Composable
-fun LiveActivityIsland(activities: List<LiveActivity>, now: Instant, visible: Boolean, modifier: Modifier = Modifier) {
-    val reduced = LocalReducedMotion.current
-    var expanded by remember { mutableStateOf(false) }
-    var focusId by remember { mutableStateOf<String?>(null) }
-    val show = visible && activities.isNotEmpty()
-    LaunchedEffect(show) { if (!show) expanded = false }
+/** Wie viele Aktivitäten die Ecke höchstens untereinander zeigt; der Rest steht als „+n“ darunter. */
+const val MaxCornerActivities = 3
 
-    Box(modifier.fillMaxSize()) {
-        // Tippen außerhalb klappt ein. Nur aufgeklappt vorhanden, damit die Pille sonst nichts abfängt.
-        AnimatedVisibility(expanded && show, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.28f))
-                    .pointerInput(Unit) { detectTapGestures { expanded = false } },
-            )
-        }
-        AnimatedVisibility(
-            visible = show,
-            modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 10.dp),
-            enter = if (reduced) fadeIn(tween(120)) else fadeIn(tween(160)) +
-                scaleIn(spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.4f, transformOrigin = TransformOrigin(0.5f, 0f)),
-            exit = if (reduced) fadeOut(tween(120)) else fadeOut(tween(180)) + scaleOut(tween(220), targetScale = 0.5f, transformOrigin = TransformOrigin(0.5f, 0f)),
-        ) {
-            var shown by remember { mutableStateOf(activities) }
-            if (activities.isNotEmpty()) shown = activities
-            val primary = shown.firstOrNull { it.id == focusId } ?: shown.first()
-            val corner by animateDpAsState(if (expanded) 44.dp else 30.dp, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "islandCorner")
-            AnimatedContent(
-                targetState = expanded,
-                transitionSpec = {
-                    (fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)))
-                        .using(SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow) })
-                },
-                modifier = Modifier
-                    .clip(RoundedCornerShape(corner))
-                    .background(Color.Black)
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(corner))
-                    .pointerInput(Unit) {
-                        var drag = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { drag = 0f },
-                            onDragEnd = { if (drag < -40.dp.toPx()) expanded = false else if (drag > 40.dp.toPx()) expanded = true },
-                        ) { change, dy ->
-                            change.consume()
-                            drag += dy
-                        }
-                    },
-                label = "island",
-            ) { open ->
-                if (open) {
-                    IslandExpanded(shown, primary, now, onFocus = { focusId = it }, onCollapse = { expanded = false })
-                } else {
-                    IslandCompact(primary, shown.size, now, Modifier.pressable(pressedScale = 0.96f) { expanded = true })
-                }
-            }
-        }
-    }
+/** Sichtbare Live-Aktivitäten für die Ecke; aktualisiert sich selbst alle zwei Sekunden. Leer, wenn ausgeschaltet. */
+@Composable
+fun rememberCornerActivities(enabled: Boolean): Pair<List<LiveActivity>, Instant> {
+    if (!enabled || !de.heimdash.data.LiveActivities.settings.enabled) return emptyList<LiveActivity>() to Instant.EPOCH
+    val now by rememberLiveNow()
+    return de.heimdash.data.LiveActivities.current(now) to now
 }
 
+/**
+ * Live-Aktivitäten in der schwarzen Ecke oben links, unter den laufenden Timern: links die Symbolkachel so groß wie
+ * das Timer-Zifferblatt, daneben Titel und Untertitel. Antippen klappt die Aktivität mit Timeline und `details`
+ * auf, nochmal Antippen (oder 30 Sekunden warten) klappt sie zu. Der Hintergrund gehört zur Ecke selbst und wächst
+ * mit, er kann beim Auf- und Zuklappen nicht verschwinden.
+ */
 @Composable
-private fun IslandCompact(activity: LiveActivity, count: Int, now: Instant, modifier: Modifier) {
-    val accent = activity.accentColor
-    Row(
-        modifier.height(52.dp).padding(start = 12.dp, end = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(liveIcon(activity.icon)), null, tint = accent, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(
-            activity.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 300.dp),
+fun ColumnScope.LiveCornerRows(activities: List<LiveActivity>, now: Instant) {
+    var expandedId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(expandedId) {
+        if (expandedId != null) {
+            delay(30_000)
+            expandedId = null
+        }
+    }
+    activities.take(MaxCornerActivities).forEach { a ->
+        val expanded = expandedId == a.id
+        val width by animateDpAsState(if (expanded) 500.dp else 380.dp, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow), label = "cornerWidth")
+        LiveActivityContent(
+            a, now, expanded, CornerSpec,
+            Modifier
+                .width(width)
+                .pressable(pressedScale = 0.97f) { expandedId = if (expanded) null else a.id }
+                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
         )
-        val trailing = shortCountdown(activity.eta, now)
-        val fraction = activity.fraction
-        if (trailing != null || fraction != null) Spacer(Modifier.width(14.dp))
-        if (trailing != null) {
-            Text(trailing, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = accent, maxLines = 1)
-            if (fraction != null) Spacer(Modifier.width(10.dp))
-        }
-        if (fraction != null) ProgressRing(fraction, accent, Modifier.size(24.dp))
-        if (count > 1) {
-            Spacer(Modifier.width(10.dp))
-            Box(
-                Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).padding(horizontal = 8.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("+${count - 1}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-            }
-        }
     }
-}
-
-@Composable
-private fun IslandExpanded(all: List<LiveActivity>, primary: LiveActivity, now: Instant, onFocus: (String) -> Unit, onCollapse: () -> Unit) {
-    Column(
-        Modifier
-            .width(640.dp)
-            .pointerInput(Unit) { detectTapGestures { onCollapse() } }
-            .padding(horizontal = 26.dp, vertical = 24.dp),
-    ) {
-        LiveActivityContent(primary, now, expanded = true)
-        val others = all.filter { it.id != primary.id }
-        if (others.isNotEmpty()) {
-            Spacer(Modifier.height(18.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-            Spacer(Modifier.height(8.dp))
-            others.forEach { a ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .pressable(pressedScale = 0.97f) { onFocus(a.id) }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(liveIcon(a.icon)), null, tint = a.accentColor, modifier = Modifier.size(24.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(a.title, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    shortCountdown(a.eta, now)?.let { Text(it, fontSize = 16.sp, color = a.accentColor, fontWeight = FontWeight.SemiBold) }
-                }
-            }
-        }
+    if (activities.size > MaxCornerActivities) {
+        Text(
+            "und ${activities.size - MaxCornerActivities} weitere", fontSize = 15.sp, color = Secondary,
+            modifier = Modifier.padding(start = CornerSpec.tile + CornerSpec.gap),
+        )
     }
 }
 
 /**
- * Die gesamte Ebene der Live-Aktivitäten, über Faces, Foto-Uhr und Apps. Eigener Composable, damit der Takt von
- * [rememberLiveNow] nur hier neu zusammensetzt und nicht die ganze App.
- * [resting]: Ruhebildschirm (Karten unten), [interactive]: das Tablet wird bedient (Pille oben).
+ * Die Ebene der Live-Aktivitäten für den Ruhebildschirm, über Faces und Foto-Uhr. Eigener Composable, damit der
+ * Takt von [rememberLiveNow] nur hier neu zusammensetzt und nicht die ganze App. Beim Bedienen zeigt
+ * [de.heimdash.ui.timer.TimerOverlay] die Aktivitäten in der Ecke oben links.
  */
 @Composable
-fun LiveActivityLayer(resting: Boolean, interactive: Boolean, dimmed: Boolean) {
+fun LiveActivityLayer(resting: Boolean, dimmed: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     remember(context) { de.heimdash.data.LiveActivities.load(context.applicationContext) }
     val settings = de.heimdash.data.LiveActivities.settings
@@ -569,5 +642,4 @@ fun LiveActivityLayer(resting: Boolean, interactive: Boolean, dimmed: Boolean) {
     LaunchedEffect(now) { de.heimdash.data.LiveActivities.prune(now) }
     val activities = de.heimdash.data.LiveActivities.current(now)
     LiveActivityRestCards(activities, now, visible = resting, dimmed = dimmed)
-    LiveActivityIsland(activities, now, visible = interactive && !resting)
 }

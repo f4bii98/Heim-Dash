@@ -1,6 +1,7 @@
 package de.heimdash.ui.timer
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -61,23 +62,28 @@ import de.heimdash.data.Timers
 import de.heimdash.ui.components.LocalReducedMotion
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.TimerOrange
+import de.heimdash.ui.live.LiveCornerRows
 
 private val BubbleSize = 76.dp
 private val BubbleFill = Color.Black
 private const val MaxBubbles = 3
 
-/** Laufende Timer wachsen aus der linken oberen Ecke; abgelaufene Timer erscheinen zentral über jeder App. */
+/**
+ * Laufende Timer und, beim Bedienen, die Live-Aktivitäten (Müllabfuhr, Heimfahrt) wachsen gemeinsam aus der linken
+ * oberen Ecke; abgelaufene Timer erscheinen zentral über jeder App. [live]: Live-Aktivitäten in der Ecke zeigen.
+ */
 @Composable
-fun TimerOverlay(timers: Timers, appOpen: Boolean, chrome: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun TimerOverlay(timers: Timers, appOpen: Boolean, chrome: Boolean, live: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val clock = rememberTimerClock()
     val reduced = LocalReducedMotion.current
     val ringing = timers.entries.firstOrNull { it.phase == TimerPhase.Ringing }
     val active = timers.entries.filter { it.phase != TimerPhase.Ringing }
     val top = if (chrome) 84.dp else 0.dp
+    val (activities, liveNow) = de.heimdash.ui.live.rememberCornerActivities(live && !appOpen)
 
     Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         AnimatedVisibility(
-            visible = !appOpen && active.isNotEmpty() && ringing == null,
+            visible = !appOpen && (active.isNotEmpty() || activities.isNotEmpty()) && ringing == null,
             modifier = Modifier.align(Alignment.TopStart).padding(top = top),
             enter = if (reduced) fadeIn(tween(100)) else fadeIn(tween(180)) +
                 slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { -it } +
@@ -88,10 +94,15 @@ fun TimerOverlay(timers: Timers, appOpen: Boolean, chrome: Boolean, onOpen: () -
         ) {
             // Beim Ausblenden bleibt die letzte Liste stehen.
             var shown by remember { mutableStateOf(active) }
-            if (active.isNotEmpty()) shown = active
+            var shownLive by remember { mutableStateOf(activities) }
+            if (active.isNotEmpty() || activities.isNotEmpty()) {
+                shown = active
+                shownLive = activities
+            }
             Column(
-                Modifier.clip(RoundedCornerShape(bottomEnd = 28.dp)).background(Color.Black)
-                    .padding(start = 4.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
+                Modifier.clip(RoundedCornerShape(bottomEnd = 32.dp)).background(Color.Black)
+                    .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+                    .padding(start = 4.dp, end = 20.dp, top = 10.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 shown.take(MaxBubbles).forEach { entry ->
@@ -108,6 +119,10 @@ fun TimerOverlay(timers: Timers, appOpen: Boolean, chrome: Boolean, onOpen: () -
                     ) {
                         Text("+${shown.size - MaxBubbles}", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = TimerOrange)
                     }
+                }
+                if (shownLive.isNotEmpty()) {
+                    if (shown.isNotEmpty()) Box(Modifier.padding(start = 6.dp).width(BubbleSize * 4).height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+                    LiveCornerRows(shownLive, liveNow)
                 }
             }
         }
