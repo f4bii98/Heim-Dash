@@ -55,6 +55,14 @@ import kotlin.math.roundToInt
  */
 val LocalCamerasLive = compositionLocalOf { true }
 
+/**
+ * Wann je Kamera zuletzt ein Bild ankam (SystemClock.elapsedRealtime). Die Live-Ansicht zeigt daraus
+ * „Zuletzt aktualisiert vor 4 s“; gelesen wird nur in den Texten, die das anzeigen.
+ */
+object CameraFrames {
+    val loadedAt = androidx.compose.runtime.mutableStateMapOf<String, Long>()
+}
+
 /** Zuletzt geladenes Bild je Kamera, damit Face, Vorschau und Vollansicht nicht leer anfangen. */
 private val latest = ConcurrentHashMap<String, ImageBitmap>()
 
@@ -97,7 +105,7 @@ fun CameraSnapshot(entityId: String, modifier: Modifier = Modifier, refreshMs: L
     val available = HomeAssistant.cameras.firstOrNull { it.id == entityId }?.available != false
     val holder = remember(entityId) { SnapshotHolder(latest[entityId]) }
 
-    LaunchedEffect(entityId, live, running, available) {
+    LaunchedEffect(entityId, live, running, available, refreshMs, maxSize) {
         holder.fade.snapTo(1f)
         if (!available) {
             holder.status = SnapshotStatus.Offline
@@ -110,6 +118,7 @@ fun CameraSnapshot(entityId: String, modifier: Modifier = Modifier, refreshMs: L
             if (next != null) {
                 failures = 0
                 latest[entityId] = next
+                CameraFrames.loadedAt[entityId] = android.os.SystemClock.elapsedRealtime()
                 holder.show(next, animate)
             } else {
                 failures++

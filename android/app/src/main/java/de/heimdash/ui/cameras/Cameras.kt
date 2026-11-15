@@ -75,6 +75,19 @@ import de.heimdash.ui.home.DeviceGlyph
 import de.heimdash.ui.theme.HdColors
 import de.heimdash.ui.theme.HeimDashTheme
 import kotlinx.coroutines.delay
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import de.heimdash.ui.components.SquircleShape
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 import java.time.format.DateTimeFormatter
 import kotlin.math.PI
 import kotlin.math.sin
@@ -99,19 +112,25 @@ data class Camera(
     val lightId: String?,
     val lamp: Offset,
     val shortcuts: List<CameraShortcut>,
+    /** Kann Gegensprechen; nur dann erscheint der gelbe Mikrofon-Knopf. */
+    val talk: Boolean = false,
 ) {
     /** Echte Kamera: das Bild kommt über `camera_proxy` statt gemalt. */
     val isHomeAssistant get() = id.startsWith("camera.")
 }
 
 val DemoCameras = listOf(
-    Camera("door", "Haustür", CameraScene.Porch, "l8", Offset(0.9f, 0.2f), listOf(CameraShortcut.Device("l8"), CameraShortcut.Buzzer, CameraShortcut.Device("k1"))),
+    Camera("door", "Haustür", CameraScene.Porch, "l8", Offset(0.9f, 0.2f), listOf(CameraShortcut.Device("l8"), CameraShortcut.Buzzer, CameraShortcut.Device("k1")), talk = true),
     Camera("drive", "Einfahrt", CameraScene.Driveway, "l8", Offset(0.18f, 0.3f), listOf(CameraShortcut.Device("l8"), CameraShortcut.Device("k1"))),
     Camera("garden", "Garten", CameraScene.Garden, "l9", Offset(0.78f, 0.36f), listOf(CameraShortcut.Device("l9"), CameraShortcut.Device("s1"))),
     Camera("terrace", "Terrasse", CameraScene.Terrace, "l9", Offset(0.5f, 0.12f), listOf(CameraShortcut.Device("l9"), CameraShortcut.Device("b1"))),
 )
 
-private fun haCamera(c: HaCamera) = Camera(c.id, c.name, CameraScene.Porch, null, Offset.Zero, emptyList())
+private fun haCamera(c: HaCamera) =
+    Camera(c.id, c.name, CameraScene.Porch, null, Offset.Zero, HomeAssistant.cameraShortcutIds(c.id).map { CameraShortcut.Device(it) })
+
+/** Die Kamera an der Haustür, die beim Klingeln erscheint: mit Home Assistant die passende Kamera, sonst die Demo. */
+fun doorbellCamera(): Camera = HomeAssistant.doorbellCameraId()?.let(::camera) ?: DemoCameras.first()
 
 /** Kameras für Kacheln und Raster: mit Home Assistant dessen Kameras, sonst die Demo. */
 fun cameraList(): List<Camera> = if (HomeAssistant.configured) HomeAssistant.cameras.map(::haCamera) else DemoCameras
@@ -349,21 +368,23 @@ fun CamerasFace(home: HomeState, onOpen: (Camera) -> Unit, modifier: Modifier = 
 }
 
 /**
- * Kamera-App und Overlay: ohne gewählte Kamera das Raster, sonst die Vollansicht.
- * Das Schließen-Kreuz der Vollansicht führt zurück zum Raster, wenn es von dort kam.
+ * Kamera-App und Overlay: ohne gewählte Kamera das Raster, sonst die Live-Ansicht, aus der der Listen-Knopf
+ * die Ereignisliste öffnet. Das Kreuz der Live-Ansicht führt zurück zum Raster, wenn es von dort kam.
  */
 @Composable
 fun CameraBrowser(home: HomeState, initial: String?, onClose: () -> Unit, modifier: Modifier = Modifier) {
     var selected by rememberSaveable { mutableStateOf(initial) }
+    var events by rememberSaveable { mutableStateOf(false) }
     val cameFromGrid = remember { initial == null }
     Box(modifier.fillMaxSize().background(Navy)) {
         AnimatedContent(
-            targetState = selected,
+            targetState = selected to events,
             transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.96f)) togetherWith fadeOut(tween(160)) },
+            contentKey = { (id, list) -> if (id == null) "grid" else if (list) "events" else "live" },
             label = "camera",
-        ) { id ->
-            if (id == null) {
-                Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
+        ) { (id, showEvents) ->
+            when {
+                id == null -> Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RoundButton(R.drawable.ic_close, "Schließen", onClick = onClose)
                         Spacer(Modifier.width(18.dp))
@@ -376,23 +397,27 @@ fun CameraBrowser(home: HomeState, initial: String?, onClose: () -> Unit, modifi
                     Spacer(Modifier.height(18.dp))
                     CameraGrid(home, onOpen = { selected = it.id }, Modifier.weight(1f).padding(bottom = 18.dp))
                 }
-            } else {
-                CameraView(
+                showEvents -> CameraEventList(camera(id), onClose = { events = false })
+                else -> CameraView(
                     camera(id), home,
                     onClose = { if (cameFromGrid) selected = null else onClose() },
                     onShowAll = { selected = null },
+                    onShowEvents = { events = true },
+                    onCameraChange = { selected = it },
                 )
             }
         }
     }
 }
 
-// ---------------------------------------------------------------- Vollansicht
+// ---------------------------------------------------------------- Live-Ansicht
 
 /**
- * Vollansicht einer Kamera wie bei HomeView: oben Schließen, Name und Ton, in der Mitte das Live-Bild,
- * unten links alle Kameras, rechts Gegensprechen. Dazwischen Kurzbefehle für verknüpfte Geräte,
- * z. B. Außenlicht, Türsummer und Türschloss. [header] ersetzt den Titel, etwa beim Klingeln.
+ * Live-Ansicht wie bei HomeView: oben Schließen, Kameraname mit „Live“ bzw. „Zuletzt aktualisiert vor 4 s“ und Ton.
+ * In der Mitte das Bild als Squircle-Karte, die Nachbarkameras links und rechts angeschnitten; seitlich wischen
+ * wechselt die Kamera und rastet mit einer Feder ein. Unten links alle Kameras, mittig der gelbe Knopf zum
+ * Gegensprechen (nur wenn die Kamera das kann), rechts die Ereignisliste. Kurzbefehle für verknüpfte Geräte
+ * (Außenlicht, Summer, Türschloss) stehen links und rechts neben dem Mikrofon.
  */
 @Composable
 fun CameraView(
@@ -401,46 +426,146 @@ fun CameraView(
     onClose: () -> Unit,
     onShowAll: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    header: String? = null,
-    footer: @Composable (Modifier) -> Unit = {},
+    onShowEvents: (() -> Unit)? = null,
+    onCameraChange: (String) -> Unit = {},
 ) {
+    val cameras = remember(camera.id) { cameraList().ifEmpty { listOf(camera) }.let { if (it.none { c -> c.id == camera.id }) listOf(camera) + it else it } }
+    val pager = rememberPagerState(initialPage = cameras.indexOfFirst { it.id == camera.id }.coerceAtLeast(0)) { cameras.size }
+    val current = cameras[pager.currentPage.coerceIn(cameras.indices)]
+    val change by rememberUpdatedState(onCameraChange)
+    // Erst nach dem Einrasten melden: so bleibt der Pager stehen, statt mit der neuen Startkamera neu aufgebaut zu werden.
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { change(cameras[it].id) } }
     var muted by remember { mutableStateOf(false) }
-    var talking by remember { mutableStateOf(false) }
-    Box(modifier.fillMaxSize().background(Navy).padding(horizontal = 28.dp, vertical = 20.dp)) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth()) {
-                RoundButton(R.drawable.ic_close, "Schließen", Modifier.align(Alignment.CenterStart), onClick = onClose)
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(header ?: "${camera.name}-Kamera", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text(if (talking) "Gegensprechen aktiv" else "Live", fontSize = 17.sp, color = if (talking) Color(0xFFFFD60A) else HdColors.TextSecondary)
-                }
-                RoundButton(R.drawable.ic_speaker, if (muted) "Ton an" else "Ton aus", Modifier.align(Alignment.CenterEnd), crossed = muted) { muted = !muted }
+    var talking by remember(current.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val reduced = LocalReducedMotion.current
+
+    Column(modifier.fillMaxSize().background(Navy).padding(vertical = 20.dp)) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
+            RoundButton(R.drawable.ic_close, "Schließen", Modifier.align(Alignment.CenterStart), onClick = onClose)
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(current.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (talking) Text("Gegensprechen aktiv", fontSize = 17.sp, color = Yellow)
+                else CameraFreshness(current, fontSize = 17.sp)
             }
-            Spacer(Modifier.height(18.dp))
-            Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(32.dp))) {
-                CameraFeed(camera, home, Modifier.fillMaxSize())
-                LiveBadge(Modifier.align(Alignment.TopStart).padding(18.dp))
-                val wave by animateFloatAsState(if (talking) 1f else 0f, tween(250), label = "wave")
-                if (wave > 0f) TalkWave(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).graphicsLayer { alpha = wave })
-            }
-            Spacer(Modifier.height(18.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onShowAll != null) {
-                    RoundButton(R.drawable.ic_videocam, "Alle Kameras", size = 76.dp, grid = true, onClick = onShowAll)
-                } else {
-                    Spacer(Modifier.size(76.dp))
-                }
-                Row(
-                    Modifier.weight(1f).padding(horizontal = 18.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            RoundButton(R.drawable.ic_speaker, if (muted) "Ton an" else "Ton aus", Modifier.align(Alignment.CenterEnd), crossed = muted) { muted = !muted }
+        }
+        Spacer(Modifier.height(18.dp))
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            // Karte im Seitenverhältnis 16:9, so groß wie möglich, aber mit sichtbaren Nachbarn.
+            val cardWidth = minOf(maxWidth * 0.78f, maxHeight * 16f / 9f)
+            val side = (maxWidth - cardWidth) / 2
+            HorizontalPager(
+                state = pager,
+                contentPadding = PaddingValues(horizontal = side),
+                pageSpacing = 22.dp,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    pager,
+                    snapAnimationSpec = if (reduced) tween(1) else spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+                ),
+                key = { cameras[it].id },
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                val cam = cameras[page]
+                val settled = pager.settledPage == page
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            // Nachbarn etwas kleiner und dunkler; gelesen nur hier, damit Wischen nicht neu komponiert.
+                            val off = abs(pager.currentPage - page + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                            val s = 1f - 0.08f * off
+                            scaleX = s
+                            scaleY = s
+                            alpha = 1f - 0.45f * off
+                        }
+                        .then(
+                            if (settled) Modifier
+                            else Modifier.pressable(pressedScale = 0.97f) { scope.launch { pager.animateScrollToPage(page) } },
+                        )
+                        .clip(CardShape),
                 ) {
-                    camera.shortcuts.forEach { ShortcutChip(it, home) }
+                    CameraFeed(cam, home, Modifier.fillMaxSize(), showStamp = settled)
+                    if (settled) {
+                        CameraLiveBadge(cam, Modifier.align(Alignment.TopStart).padding(18.dp))
+                        val wave by animateFloatAsState(if (talking) 1f else 0f, tween(250), label = "wave")
+                        if (wave > 0f) TalkWave(Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).graphicsLayer { alpha = wave })
+                    }
                 }
-                TalkButton(talking) { talking = !talking }
             }
-            footer(Modifier.padding(top = 14.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        val shortcuts = current.shortcuts.filter { it !is CameraShortcut.Device || home.device(it.id) != null }
+        Box(Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 28.dp)) {
+            if (onShowAll != null) {
+                RoundButton(R.drawable.ic_videocam, "Alle Kameras", Modifier.align(Alignment.CenterStart), size = 72.dp, grid = true, onClick = onShowAll)
+            }
+            Row(
+                Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Mit Mikrofon: Kurzbefehle zu beiden Seiten, das Mikrofon genau in der Mitte.
+                val left = if (current.talk) shortcuts.take(shortcuts.size / 2) else shortcuts
+                val right = if (current.talk) shortcuts.drop(shortcuts.size / 2) else emptyList()
+                left.forEach { ShortcutChip(it, home) }
+                if (current.talk) TalkButton(talking) { talking = !talking }
+                right.forEach { ShortcutChip(it, home) }
+            }
+            if (onShowEvents != null) {
+                RoundButton(R.drawable.ic_list, "Ereignisse", Modifier.align(Alignment.CenterEnd), size = 72.dp, onClick = onShowEvents)
+            }
         }
     }
+}
+
+private val CardShape = SquircleShape(36.dp)
+private val Yellow = Color(0xFFFFD60A)
+
+/**
+ * „Live“ bei gemalten Demo-Bildern, bei Standbildern aus Home Assistant „Zuletzt aktualisiert vor 4 s“.
+ * Tickt einmal pro Sekunde und komponiert dabei nur diesen Text neu.
+ */
+@Composable
+fun CameraFreshness(camera: Camera, modifier: Modifier = Modifier, fontSize: androidx.compose.ui.unit.TextUnit = 17.sp, color: Color = HdColors.TextSecondary) {
+    if (!camera.isHomeAssistant) {
+        Text("Live", modifier, fontSize = fontSize, color = color)
+        return
+    }
+    val available = HomeAssistant.cameras.firstOrNull { it.id == camera.id }?.available != false
+    val loaded = CameraFrames.loadedAt[camera.id]
+    val now by produceState(SystemClock.elapsedRealtime(), loaded) {
+        while (true) {
+            value = SystemClock.elapsedRealtime()
+            delay(1_000)
+        }
+    }
+    val text = when {
+        !available -> "Offline"
+        loaded == null -> "Lädt …"
+        else -> "Zuletzt aktualisiert " + agoText(((now - loaded) / 1_000).coerceAtLeast(0))
+    }
+    Text(text, modifier, fontSize = fontSize, color = color, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+}
+
+/** „vor 4 s“, „vor 3 min“, „vor 2 h“. */
+internal fun agoText(seconds: Long): String = when {
+    seconds < 60 -> "vor $seconds s"
+    seconds < 3600 -> "vor ${seconds / 60} min"
+    else -> "vor ${seconds / 3600} h"
+}
+
+/** „● LIVE“, solange das Bild frisch ist; bei Standbildern, die länger als 10 s nicht kamen, verschwindet die Plakette. */
+@Composable
+private fun CameraLiveBadge(camera: Camera, modifier: Modifier = Modifier) {
+    if (!camera.isHomeAssistant) return LiveBadge(modifier)
+    val loaded = CameraFrames.loadedAt[camera.id] ?: return
+    val fresh by produceState(true, loaded) {
+        value = true
+        delay((10_000 - (SystemClock.elapsedRealtime() - loaded)).coerceAtLeast(0))
+        value = false
+    }
+    if (fresh) LiveBadge(modifier)
 }
 
 @Composable
@@ -531,10 +656,10 @@ private fun BuzzerGlyph(buzzing: Boolean, tint: Color) {
 private fun TalkButton(talking: Boolean, onClick: () -> Unit) {
     val fill by animateColorAsState(if (talking) Color(0xFFFF453A) else Color(0xFFFFD60A), tween(200), label = "talk")
     Box(
-        Modifier.size(76.dp).pressable(pressedScale = 0.9f, onClick = onClick).clip(CircleShape).background(fill),
+        Modifier.size(84.dp).pressable(pressedScale = 0.9f, onClick = onClick).clip(CircleShape).background(fill),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(R.drawable.ic_mic), if (talking) "Gegensprechen beenden" else "Gegensprechen", tint = if (talking) Color.White else Color(0xFF2B2300), modifier = Modifier.size(36.dp))
+        Icon(painterResource(R.drawable.ic_mic), if (talking) "Gegensprechen beenden" else "Gegensprechen", tint = if (talking) Color.White else Color(0xFF2B2300), modifier = Modifier.size(40.dp))
     }
 }
 
@@ -605,7 +730,7 @@ fun RoundButton(
 @Preview(name = "Kamera", device = "spec:width=1280dp,height=800dp,dpi=320")
 @Composable
 private fun CameraViewPreview() {
-    HeimDashTheme { CameraView(DemoCameras.first(), HomeState(), onClose = {}, onShowAll = {}) }
+    HeimDashTheme { CameraView(DemoCameras.first(), HomeState(), onClose = {}, onShowAll = {}, onShowEvents = {}) }
 }
 
 @Preview(name = "Kameras", device = "spec:width=1280dp,height=800dp,dpi=320")

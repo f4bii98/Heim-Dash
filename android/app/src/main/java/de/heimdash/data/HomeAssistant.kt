@@ -110,6 +110,7 @@ object HomeAssistant : HomeRemote {
         LiveActivities.load(context.applicationContext)
         HaMusic.init(context)
         TabletAudio.init(context)
+        CameraEventShots.init(context)
         // Eine geänderte Freigabe gilt sofort; beim schnellen Abhaken vieler Häkchen nur einmal neu aufbauen.
         scope.launch {
             EntityAccess.rules.drop(1).collectLatest {
@@ -354,6 +355,45 @@ object HomeAssistant : HomeRemote {
         )
         val response = result.optJSONObject("result")?.optJSONObject("response") ?: error("Kalenderantwort fehlt")
         return entityIds.associateWith { response.optJSONObject(it)?.optJSONArray("events") ?: error("Kalender nicht geladen") }
+    }
+
+    /** Entitäten am Gerät der Kamera, aus deren Verlauf die Ereignisliste entsteht (Bewegung, Person, Klingel). */
+    fun cameraEventSources(cameraId: String): List<CameraEventSource> = session?.eventSources?.get(cameraId).orEmpty()
+
+    /** Lichter, Schalter und Schlösser am Gerät der Kamera; die Live-Ansicht zeigt sie als Kurzbefehle. */
+    fun cameraShortcutIds(cameraId: String): List<String> = session?.siblings(cameraId).orEmpty()
+        .filter { it.substringBefore('.') in setOf("light", "switch", "lock") }
+
+    /**
+     * Die Kamera an der Haustür: die erste mit Klingel-Entität am Gerät, sonst die erste, deren Name nach Tür oder
+     * Klingel klingt, sonst die erste überhaupt.
+     */
+    fun doorbellCameraId(): String? {
+        val list = cameras
+        return list.firstOrNull { c -> cameraEventSources(c.id).any { it.kind == CameraEventKind.Doorbell } }?.id
+            ?: list.firstOrNull { c -> listOf("tür", "tuer", "door", "klingel", "bell", "eingang").any { it in c.name.lowercase(Locale.ROOT) } }?.id
+            ?: list.firstOrNull()?.id
+    }
+
+    /**
+     * Ereignisse einer Kamera der letzten [CameraEvents.DAYS] Tage aus der History von Home Assistant.
+     * Leer, wenn am Gerät keine passenden Sensoren hängen; Fehler gehen an den Aufrufer.
+     */
+    suspend fun cameraEvents(cameraId: String): List<CameraEvent> {
+        val sources = cameraEventSources(cameraId)
+        if (sources.isEmpty()) return emptyList()
+        val since = java.time.Instant.now().minus(java.time.Duration.ofDays(CameraEvents.DAYS))
+        val result = musicRequest(
+            JSONObject()
+                .put("type", "history/history_during_period")
+                .put("start_time", since.toString())
+                .put("entity_ids", JSONArray(sources.map { it.entityId }))
+                .put("include_start_time_state", true)
+                .put("significant_changes_only", false)
+                .put("minimal_response", true)
+                .put("no_attributes", true),
+        )
+        return withContext(Dispatchers.Default) { CameraEvents.parse(result.optJSONObject("result") ?: JSONObject(), sources, since) }
     }
 
     suspend fun musicArtwork(path: String): ImageBitmap? = image(path, maxSize = 512, maxBytes = 4 * 1024 * 1024)
@@ -991,6 +1031,37 @@ object HomeAssistant : HomeRemote {
                 .map { HaCamera(it.getString("entity_id"), friendlyName(it), it.optString("state") != "unavailable") }
                 .sortedBy { it.name }
             if (list != cameras) cameras = list
+            val sources = list.associate { cam ->
+                cam.id to registry.siblings(cam.id).mapNotNull { id ->
+                    val state = states[id] ?: return@mapNotNull null
+                    if (!registry.enabled(id)) return@mapNotNull null
+                    val attrs = state.optJSONObject("attributes")
+                    CameraEvents.classify(id, attrs?.optStringOrNull("device_class"), attrs?.optString("friendly_name"))?.let { CameraEventSource(id, it) }
+                }
+            }
+            eventSources = sources
+            camerasBySource = buildMap<String, MutableList<String>> {
+                sources.forEach { (cam, list) -> list.forEach { getOrPut(it.entityId) { mutableListOf() }.add(cam) } }
+            }
+        }
+
+        fun siblings(entityId: String) = registry.siblings(entityId)
+
+        /** Ereignis-Entitäten je Kamera und umgekehrt die Kameras je Entität. */
+        var eventSources: Map<String, List<CameraEventSource>> = emptyMap()
+            private set
+        private var camerasBySource: Map<String, List<String>> = emptyMap()
+
+        /** Ein Ereignis an einer Kamera beginnt: Vorschaubild für die Ereignisliste festhalten. */
+        private fun captureEventShot(id: String, old: JSONObject?, new: JSONObject) {
+            val cams = camerasBySource[id] ?: return
+            val state = new.optString("state")
+            val starts = if (id.startsWith("event.")) state != old?.optString("state") && state != "unavailable" && state != "unknown"
+            else state == "on" && old?.optString("state") != "on"
+            if (!starts) return
+            // Hauptstrom und Nebenstrom hängen am selben Gerät; ein Bild reicht, vom ersten verfügbaren.
+            val cam = cams.firstOrNull { c -> cameras.any { it.id == c && it.available } } ?: return
+            CameraEventShots.capture(cam) { cameraSnapshot(cam, CameraEventShots.SIZE) }
         }
 
         private fun onStateChanged(data: JSONObject) {
@@ -1002,7 +1073,9 @@ object HomeAssistant : HomeRemote {
                 return
             }
             val known = states.containsKey(id)
+            val oldState = states[id]
             states[id] = newState
+            captureEventShot(id, oldState, newState)
             if (LiveActivityContract.isLive(newState) || LiveActivityContract.isInputText(id) || LiveActivities.knows(id)) LiveActivities.onHomeAssistant(states.values)
             if (!EntityAccess.isAllowed(id)) return
             // Die Zahl offener Einträge hat sich geändert, etwa vom iPhone aus: Einkaufsliste neu laden.
@@ -1043,11 +1116,18 @@ object HomeAssistant : HomeRemote {
 
         val platforms = entries.mapValues { it.value.optString("platform") }
 
+        /** Andere Entitäten am selben Gerät, etwa die Bewegungsmelder einer Kamera. */
+        fun siblings(entityId: String): List<String> =
+            entries[entityId]?.optStringOrNull("device_id")?.let(entitiesByDevice::get).orEmpty().filter { it != entityId }
+
         /** Einträge mit dem Label „Favorit“; sie erscheinen auf dem Home-Face. */
         val favoriteIds: Set<String> = entries.values
             .filter { e -> e.optJSONArray("labels").strings().any { it in favoriteLabels } }
             .map { it.getString("entity_id") }
             .toSet()
+
+        /** Nicht deaktiviert; ausgeblendete Sensoren (etwa die Bewegungsmelder einer Kamera) zählen mit. */
+        fun enabled(entityId: String): Boolean = entries[entityId]?.isNull("disabled_by") ?: true
 
         /** Ausgeblendete, deaktivierte und Einstellungs-Entitäten (z. B. „Firmware aktualisieren“) gehören nicht in die Kacheln. */
         fun visible(entityId: String): Boolean {
