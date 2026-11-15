@@ -290,7 +290,7 @@ private fun TimerWidget(home: HomeState, accent: Color, h: Float) {
     val timer = home.timers.entries.minByOrNull { if (it.phase == TimerPhase.Ringing) Long.MIN_VALUE else it.remaining(Instant.now()).toMillis() }
     val now by rememberNow(everySecond = timer?.phase == TimerPhase.Running)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Text(timer?.name ?: "Timer", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
+        Text(timer?.name?.let(de.heimdash.data.TimerEmoji::label) ?: "Timer", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
         if (timer == null) {
             Text("Kein Timer aktiv", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f))
         } else {

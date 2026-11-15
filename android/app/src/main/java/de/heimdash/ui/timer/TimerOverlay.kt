@@ -141,10 +141,15 @@ private fun TimerCornerRow(entry: TimerEntry, clock: State<Long>, modifier: Modi
         Spacer(Modifier.width(10.dp))
         Column(Modifier.widthIn(max = 200.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    painterResource(if (entry.kind == de.heimdash.data.TimerKind.Timer) de.heimdash.ui.recipes.timerIcon(entry.name) else R.drawable.ic_schedule),
-                    null, tint = TimerOrange, modifier = Modifier.size(20.dp),
-                )
+                val emoji = if (entry.kind == de.heimdash.data.TimerKind.Timer) de.heimdash.data.TimerEmoji.of(entry.name) else null
+                if (emoji != null) {
+                    Text(emoji, fontSize = 18.sp)
+                } else {
+                    Icon(
+                        painterResource(if (entry.kind == de.heimdash.data.TimerKind.Timer) de.heimdash.ui.recipes.timerIcon(entry.name) else R.drawable.ic_schedule),
+                        null, tint = TimerOrange, modifier = Modifier.size(20.dp),
+                    )
+                }
                 Spacer(Modifier.width(6.dp))
                 Text(
                     entry.name ?: if (entry.kind == de.heimdash.data.TimerKind.Timer) "Timer" else entry.title,
@@ -195,7 +200,7 @@ private fun RingingBubble(entry: TimerEntry, timers: Timers, extra: Int, onOpen:
                 Icon(painterResource(R.drawable.ic_timer), null, tint = Color.Black, modifier = Modifier.size(32.dp))
             }
             Column {
-                Text(if (entry.kind == de.heimdash.data.TimerKind.Timer) entry.name ?: "Timer" else entry.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (entry.kind == de.heimdash.data.TimerKind.Timer) entry.name?.let(de.heimdash.data.TimerEmoji::label) ?: "Timer" else entry.title, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when (entry.kind) {
                         de.heimdash.data.TimerKind.Alarm -> "Weckzeit erreicht"
