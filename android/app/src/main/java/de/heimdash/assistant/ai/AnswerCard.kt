@@ -31,7 +31,45 @@ sealed interface AnswerCard {
     data class App(val app: AnswerApp) : AnswerCard {
         override val label get() = app.label
     }
+
+    /**
+     * Großes Bild zur Antwort, z. B. das Foto aus einem Wikipedia-Artikel. Die KI liefert eine Bild-Adresse
+     * ([imageUrl]) oder eine Seite ([pageUrl]), deren Vorschaubild die Oberfläche lädt (Wikipedia-Zusammenfassung,
+     * sonst `og:image`). Nur öffentliche https-Adressen; geladen wird erst beim Anzeigen (siehe `AnswerImages`).
+     */
+    data class Image(
+        val imageUrl: String? = null,
+        val pageUrl: String? = null,
+        /** Was zu sehen ist; für Screenreader und als Titel, wenn die KI keinen Satz sagt. */
+        val caption: String? = null,
+    ) : AnswerCard {
+        override val label get() = caption ?: "Bild"
+        /** Kurzname der Quelle für die Pille unter dem Bild („Wikipedia“). */
+        val sourceName get() = (pageUrl ?: imageUrl)?.let(::siteName)
+    }
 }
+
+/**
+ * Kurzer Name einer Website für die graue Quellen-Pille: „Wikipedia“ statt „de.wikipedia.org“, sonst der Host ohne
+ * „www.“. `null` bei ungültigen Adressen.
+ */
+fun siteName(url: String): String? {
+    val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removePrefix("www.")?.removePrefix("m.") ?: return null
+    if (host.isBlank()) return null
+    KnownSites.entries.firstOrNull { (domain, _) -> host == domain || host.endsWith(".$domain") }?.let { return it.value }
+    return host
+}
+
+private val KnownSites = linkedMapOf(
+    "wikipedia.org" to "Wikipedia",
+    "wikimedia.org" to "Wikimedia",
+    "wikidata.org" to "Wikidata",
+    "youtube.com" to "YouTube",
+    "youtu.be" to "YouTube",
+    "tagesschau.de" to "tagesschau",
+    "chefkoch.de" to "Chefkoch",
+    "dwd.de" to "DWD",
+)
 
 /** Von der Oberfläche gesetzt: holt eine App aus einer Antwort-Karte nach vorn. */
 object AnswerCardActions {
@@ -55,4 +93,6 @@ fun AnswerCard.open(hub: RecipeHub = RecipeHub): Boolean = when (this) {
         AnswerCardActions.openApp(app)
         true
     }
+    // Das Bild öffnet die Oberfläche selbst (Seite im Browser); hier gibt es nichts nach vorn zu holen.
+    is AnswerCard.Image -> false
 }

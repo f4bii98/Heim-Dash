@@ -138,6 +138,19 @@ class AiToolbox(
                 properties = mapOf("place" to mapOf("type" to "string", "description" to "Ortsname, z. B. „Stuttgart“; weglassen für hier")),
             ),
         )
+        add(
+            AiTool(
+                ShowImage.Name,
+                "Zeigt unter der Antwort ein großes Bild, wenn es die Antwort anschaulicher macht (Tier, Bauwerk, Person, Ort, Gericht). " +
+                    "image_url: direkte https-Adresse eines Bildes; oder page_url: https-Seite (z. B. Wikipedia-Artikel), deren Vorschaubild gezeigt wird. " +
+                    "Nur Adressen, die du sicher kennst oder aus der Websuche hast; nie erfinden. Höchstens ein Bild pro Antwort.",
+                properties = mapOf(
+                    "image_url" to mapOf("type" to "string", "description" to "Direkte Bildadresse (https)"),
+                    "page_url" to mapOf("type" to "string", "description" to "Seite mit Vorschaubild, z. B. https://de.wikipedia.org/wiki/Eiffelturm"),
+                    "caption" to mapOf("type" to "string", "description" to "Kurz, was zu sehen ist"),
+                ),
+            ),
+        )
         if (music != null) add(
             AiTool(
                 "music",
@@ -225,6 +238,7 @@ class AiToolbox(
         "timer" -> timer(call.input).then(run)
         "get_weather" -> weather(call.input.optString("place").trim().ifEmpty { null })
         "music" -> music(call.input)
+        ShowImage.Name -> ShowImage.execute(call.input)
         "open_app" -> {
             val app = call.input.optString("app")
             if (app !in apps) error("Unbekannte App „$app“.")
@@ -470,4 +484,28 @@ class AiToolbox(
             DeviceKind.Alarm -> "Alarmanlage"
         }
     }
+}
+
+/** Werkzeug `show_image`: legt eine [AnswerCard.Image] unter die Antwort. Prüft nur die Adressen; geladen wird beim Anzeigen. */
+internal object ShowImage {
+    const val Name = "show_image"
+
+    fun execute(input: JSONObject): ToolOutcome.Result {
+        fun url(key: String) = input.optString(key).trim().takeIf { it.isNotEmpty() }
+        val image = url("image_url")
+        val page = url("page_url")
+        if (image == null && page == null) return ToolOutcome.Result("image_url oder page_url fehlt.", isError = true)
+        val bad = listOfNotNull(image, page).firstOrNull { !publicHttps(it) }
+        if (bad != null) return ToolOutcome.Result("„$bad“ ist keine öffentliche https-Adresse.", isError = true)
+        val caption = input.optString("caption").trim().takeIf { it.isNotEmpty() }?.take(80)
+        return ToolOutcome.Result("Bild wird unter der Antwort gezeigt. Nicht beschreiben, dass ein Bild erscheint.", card = AnswerCard.Image(image, page, caption))
+    }
+
+    /** https mit Host, der nach einem öffentlichen Namen aussieht; private Ziele sperrt zusätzlich der Lader. */
+    fun publicHttps(url: String): Boolean = runCatching {
+        val uri = java.net.URI(url)
+        val host = uri.host?.lowercase() ?: return false
+        uri.scheme == "https" && '.' in host && !host.endsWith(".local") && !host.endsWith(".lan") && !host.endsWith(".home") &&
+            !host.endsWith(".internal") && !Regex("""^[0-9.]+$|:""").containsMatchIn(host)
+    }.getOrDefault(false)
 }

@@ -200,6 +200,37 @@ Flüssigkeit hat Vorrang vor Effekten. Ziel: auf 120-Hz-Displays durchgehend 120
   - Zustandsänderungen aus Home Assistant aktualisieren nur die betroffene Kachel
   - Messung mit Macrobenchmark (Frame-Zeiten) in der CI
 
+## Sprachantwort und Gegensprechen
+
+### Antwortkarte
+
+Sobald die KI antwortet, wird aus der dunklen Sprachkapsel eine helle Antwortkarte (`AnswerSheet` in `ui/panels/VoicePanel.kt`). Zuhören und Denken bleiben in der Kapsel.
+
+- Heller, deckender Grund (`#F8F8FA`), Squircle-Ecken, Schatten. Kein Glas und kein Weichzeichner, weil der Text länger stehen bleibt (Leistung).
+- Oben links die Sprachblase als kleine dunkle Kugel (Wellenform oder Profilbild), oben rechts das Mikrofon-Symbol, damit sichtbar bleibt, ob gleich wieder zugehört wird.
+- Darunter die Antwort groß (30 sp, halbfett), höchstens etwa 640 dp breit, damit die Zeilen lesbar bleiben. Etwa 4 Zeilen stehen ohne Scrollen, längere Antworten scrollen in der Karte.
+- Darunter kleine graue Pillen: Erledigtes mit Haken und je Website eine Quelle mit Kurznamen („Wikipedia“ statt „de.wikipedia.org“, `siteName()`). Antippen öffnet die Seite.
+- Bild: Zeigt die KI eines (`show_image`, Karte `AnswerCard.Image`), steht es im Querformat **rechts neben dem Text** als Squircle-Karte (440 dp breit); die Karte wird dafür bis 1180 dp breit. Das Tablet ist größer als HomeView und 16:10, deshalb nebeneinander statt untereinander. Findet sich kein Bild, verschwindet der Platz wieder.
+- Rezept- und App-Karten folgen darunter in heller Variante (`CardColors.Light`).
+
+Bilder lädt `AnswerImages`: direkte Bildadresse oder Vorschaubild einer Seite (Wikipedia über die REST-Zusammenfassung, sonst `og:image`), nur öffentliche https-Ziele, höchstens 8 MB, verkleinert auf 1200 px.
+
+### Gegensprechen (Durchsage)
+
+Vollbild in Orange (`ui/intercom/IntercomScreen.kt`):
+
+- Oben die Pille „Schritt 1 von 2“, darunter groß das Ziel „An alle ⌄“. Antippen öffnet die Auswahl: an alle, Räume mit Lautsprechern, einzelne Lautsprecher und andere HeimDash-Tablets.
+- Die Aufnahme startet sofort. Mittig eine große weiße Wellenform mit dem Live-Pegel (neueste Balken rechts), darunter die Dauer. Höchstens 30 Sekunden.
+- Unten links ein gelber Rückgängig-Knopf (neu aufnehmen), unten rechts ein roter Senden-Knopf. Oben links Schließen.
+- Nach „Senden“: „Schritt 2 von 2“, „Wird gesendet …“, dann ein Haken mit „Gesendet“; die Ansicht schließt von selbst.
+
+**Einstieg für andere Teile der App:** `de.heimdash.intercom.Intercom.open()` öffnet das Gegensprechen, optional mit Vorwahl: `Intercom.open(Intercom.Preset.Room("kitchen"))` oder `Intercom.open(Intercom.Preset.Speaker("media_player.kueche"))`. Mehr braucht ein Knopf im Kontrollzentrum oder bei den Kameras nicht; `HeimDashApp` hängt `IntercomOverlay` einmal über allem ein. Per Sprache: „Durchsage“, „Mach eine Durchsage in der Küche“, „Gegensprechen“ (`IntercomCommand`, lokal, ohne KI).
+
+Technik:
+- Aufgenommen wird über den einen Wakeword-Recorder (`WakeWordEngine.capture`); liefert er nicht, öffnet die Aufnahme nach 1,5 s selbst ein Mikrofon.
+- Ziele sind die `media_player` aus Home Assistant ohne Fernseher, YouTube-Music-Steuerung und Alexa. Andere Tablets erscheinen über den HeimDash Tablet Player; das eigene Tablet erkennt HeimDash am Attribut `tablet_id`.
+- Versand (`IntercomSender`): WAV unter „Meine Medien“ in HA hochladen (braucht Admin-Rechte), signierte Adresse über `media_source/resolve_media` holen und per `media_player.play_media` abspielen, mit `announce` bei Lautsprechern, die das können. Ohne Admin-Rechte liefert das Tablet die Datei selbst im Heimnetz aus (Port 6056, zufälliges Kürzel, 10 Minuten gültig). Hochgeladene Dateien löscht HeimDash nach 10 Minuten wieder.
+
 ## Zielgeräte
 
 Kaufentscheidung offen. Alle infrage kommenden Honor-Tablets laufen mit **Android** (Honors Oberfläche heißt Magic UI bzw. MagicOS) und Google-Diensten – nicht zu verwechseln mit Huawei, dessen Tablets HarmonyOS ohne Google nutzen.

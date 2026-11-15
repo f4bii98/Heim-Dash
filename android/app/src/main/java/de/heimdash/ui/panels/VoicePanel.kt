@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -138,6 +139,7 @@ import de.heimdash.data.Profile
 import de.heimdash.data.ProfileStore
 import de.heimdash.identity.ConversationIdentity
 import de.heimdash.ui.components.LocalReducedMotion
+import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.launcher.ProfileAvatar
 import de.heimdash.ui.theme.HdColors
@@ -388,7 +390,8 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
                 .align(Alignment.TopCenter)
                 .offset { IntOffset(0, top.roundToPx()) }
                 .padding(horizontal = 32.dp)
-                .widthIn(max = 760.dp)
+                // Antwort mit Bild: Text und Bild nebeneinander, das Querformat nutzen.
+                .widthIn(max = if (state.hasAnswerImage()) 1180.dp else 760.dp)
                 .graphicsLayer {
                     // Gleitet beim Ziehen vom Rand herein, rastet dann federnd ein; beim Wegwischen folgt sie dem Finger.
                     // Beide Zustände werden überblendet, damit beim Einrasten und Lösen nichts springt oder flackert.
@@ -838,6 +841,19 @@ private fun VoiceCapsule(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (state is AssistantState.Answer) {
+            AnswerSheet(
+                state = state,
+                activity = activity,
+                speaker = speaker,
+                motion = motion,
+                animate = animate,
+                maxTextHeight = maxTextHeight,
+                onTap = onTap,
+                onCard = onCard,
+            )
+            return@Column
+        }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -914,27 +930,8 @@ private fun VoiceCapsule(
                 modifier = Modifier.align(Alignment.Top).padding(top = (SymbolSize - 26.dp) / 2),
             )
         }
-        // Was die KI ausgeführt hat, als ruhige Marken unter der Antwort.
-        if (state is AssistantState.Answer && state.actions.isNotEmpty()) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                state.actions.forEach { ActionTag(it) }
-            }
-        }
         val cards = state.answerCards()
         if (cards.isNotEmpty()) AnswerCards(cards, CapsuleFill, onCard)
-        if (state is AssistantState.Answer && state.sources.isNotEmpty()) {
-            val context = LocalContext.current
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                state.sources.forEach { source ->
-                    Chip(source.title, primary = false) {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(source.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }
-                }
-            }
-        }
         if (state is AssistantState.Permission) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Chip("Erlauben", primary = true) { onApprove(true) }
@@ -949,6 +946,188 @@ private fun VoiceCapsule(
                 state.options.forEach { option -> Chip(option.label, primary = true) { onChoose(option) } }
                 Chip("Abbrechen", primary = false, onClick = onCancel)
             }
+        }
+    }
+}
+
+/** Heller Grund der Antwortkarte, deckend statt Glas: kein Weichzeichner hinter Text, der lange stehen bleibt. */
+private val SheetFill = Color(0xFFF8F8FA)
+private val SheetText = Color(0xFF111114)
+private val SheetSecondary = Color(0xFF6E6E73)
+private val SheetPill = Color(0xFFE9E9EE)
+private val SheetShape = SquircleShape(34.dp)
+private val OrbSize = 44.dp
+private val AnswerLine = 38.sp
+
+/** So viele Zeilen der Antwort stehen ohne Scrollen da. */
+private const val AnswerLines = 4
+
+/**
+ * Antwortkarte wie bei HomeView: heller Grund, oben links die Sprachblase klein als dunkle Kugel (mit der
+ * Wellenform bzw. dem Profilbild), darunter groß die Antwort (etwa [AnswerLines] Zeilen, längere scrollen), darunter
+ * graue Quellen-Pillen („Wikipedia“), darunter ein großes Bild als Squircle-Karte, wenn die KI eins zeigt, und
+ * zuletzt die übrigen Karten (Rezept, App). Ersetzt die dunkle Kapsel, sobald die KI antwortet; Zuhören und Denken
+ * bleiben in der Kapsel.
+ */
+@Composable
+private fun AnswerSheet(
+    state: AssistantState.Answer,
+    activity: VoiceActivity,
+    speaker: Profile?,
+    motion: VoiceMotion,
+    animate: Boolean,
+    maxTextHeight: Dp,
+    onTap: () -> Unit,
+    onCard: (AnswerCard) -> Unit,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    // Weich einblenden, wenn die Kapsel zur Karte wird.
+    val shown = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) }
+    fun open(url: String) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                alpha = shown.value
+                val k = 0.96f + 0.04f * shown.value
+                scaleX = k
+                scaleY = k
+                transformOrigin = TransformOrigin(0.5f, 0f)
+            }
+            .shadow(24.dp, SheetShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+            .then(if (animate) Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) else Modifier)
+            .clip(SheetShape)
+            .background(SheetFill)
+            .clickable(interactionSource = null, indication = null, onClick = onTap)
+            .padding(start = 26.dp, end = 26.dp, top = 18.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(OrbSize)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(Color(0xFF0C0C12))
+                    .semantics {
+                        contentDescription = "Sprachassistent"
+                        stateDescription = activity.description()
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Crossfade(speaker, animationSpec = if (animate) tween(450) else snap(), label = "who") { who ->
+                    if (who != null) ProfileAvatar(who, OrbSize) else VoiceWave(motion, Modifier.fillMaxSize().padding(7.dp))
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            // Auch auf der hellen Karte bleibt sichtbar, ob das Mikrofon gleich wieder aufgeht (Datenschutz).
+            Box(Modifier.size(OrbSize).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xFF0C0C12)), contentAlignment = Alignment.Center) {
+                MicGlyph(
+                    mode = when (activity.phase) {
+                        Phase.AwaitingReply -> MicMode.Soon
+                        Phase.Speaking, Phase.Thinking -> MicMode.Muted
+                        else -> MicMode.Off
+                    },
+                    animate = animate,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+        val image = state.cards.filterIsInstance<AnswerCard.Image>().lastOrNull()
+        val lines = with(density) { (AnswerLine * AnswerLines).toDp() }
+        // Text und Quellen; die Zeilenlänge bleibt begrenzt, damit die große Schrift gut lesbar bleibt.
+        val text: @Composable (Modifier) -> Unit = { m ->
+            Column(m.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(max = minOf(lines, maxTextHeight)).verticalScroll(rememberScrollState())) {
+                    key("answer") {
+                        WordReveal(
+                            state.text,
+                            animate = animate,
+                            cursor = false,
+                            style = TextStyle(fontFamily = Inter, fontSize = 30.sp, lineHeight = AnswerLine, fontWeight = FontWeight.SemiBold, color = SheetText),
+                        )
+                    }
+                }
+                // Erledigtes und Quellen als kleine graue Pillen; eine Quelle pro Website.
+                val sites = remember(state.sources) {
+                    state.sources.mapNotNull { s -> de.heimdash.assistant.ai.siteName(s.url)?.let { it to s.url } }.distinctBy { it.first }.take(3)
+                }
+                if (state.actions.isNotEmpty() || sites.isNotEmpty()) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.actions.forEach { SheetPill(it, check = true) }
+                        sites.forEach { (name, url) -> SheetPill(name) { open(url) } }
+                    }
+                }
+            }
+        }
+        if (image != null) {
+            // Querformat: Text links, Bild rechts statt untereinander.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                text(Modifier.weight(1f))
+                Box(Modifier.width(440.dp)) {
+                    AnswerImage(image, animate) { (image.pageUrl ?: image.imageUrl)?.let(::open) }
+                }
+            }
+        } else text(Modifier)
+        val others = state.cards.filter { it !is AnswerCard.Image }
+        if (others.isNotEmpty()) AnswerCards(others, CardColors.Light, onCard)
+    }
+}
+
+/** Kleine graue Pille auf der Antwortkarte: Quelle (antippbar) oder Erledigtes mit Haken. */
+@Composable
+private fun SheetPill(label: String, check: Boolean = false, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(SheetPill)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(start = if (check) 10.dp else 14.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (check) Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = Color(0xFF34A853), modifier = Modifier.size(16.dp))
+        Text(label, fontFamily = Inter, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = SheetSecondary, maxLines = 1)
+    }
+}
+
+/**
+ * Großes Bild zur Antwort als Squircle-Karte. Bis es da ist, steht eine ruhige graue Fläche; findet sich keins,
+ * verschwindet die Karte wieder, statt einen Fehler zu zeigen.
+ */
+@Composable
+private fun AnswerImage(card: AnswerCard.Image, animate: Boolean, onClick: () -> Unit) {
+    var failed by remember(card) { mutableStateOf(false) }
+    val bitmap by androidx.compose.runtime.produceState(AnswerImages.cached(card), card) {
+        if (value == null) value = AnswerImages.load(card).also { if (it == null) failed = true }
+    }
+    if (failed) return
+    val shape = SquircleShape(28.dp)
+    val image = bitmap
+    val ratio = image?.let { (it.width.toFloat() / it.height).coerceIn(0.75f, 1.9f) } ?: 1.5f
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = 340.dp)
+            .aspectRatio(ratio)
+            .clip(shape)
+            .background(SheetPill)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = card.caption ?: "Bild zur Antwort" },
+    ) {
+        if (image != null) {
+            val alpha = remember { Animatable(if (animate) 0f else 1f) }
+            LaunchedEffect(Unit) { alpha.animateTo(1f, tween(250)) }
+            androidx.compose.foundation.Image(
+                image,
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { this.alpha = alpha.value },
+            )
         }
     }
 }
@@ -1082,23 +1261,6 @@ private fun Chip(label: String, primary: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** Erledigte Aktion mit Haken, nicht antippbar. */
-@Composable
-private fun ActionTag(label: String) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(CapsuleFill)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
-            .padding(start = 14.dp, end = 18.dp, top = 9.dp, bottom = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = HdColors.Lock, modifier = Modifier.size(18.dp))
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
-    }
-}
-
 private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
 
 // --- Vorschauen: ein Bild pro Ablauf-Phase, jeweils vor dunklem und hellem Hintergrund ---
@@ -1185,6 +1347,8 @@ private fun PreviewFinished() = CapsulePreview(AssistantState.Done("Licht aus", 
 @Preview(name = "6 Nicht verstanden")
 @Composable
 private fun PreviewNotUnderstood() = CapsulePreview(AssistantState.NotUnderstood("Mach mal was Schönes"), VoiceActivity(Phase.Finished))
+
+private fun AssistantState.hasAnswerImage() = this is AssistantState.Answer && cards.any { it is AnswerCard.Image }
 
 /** Karten unter der Antwort: aus Tool-Ergebnissen der KI oder die App zu einem lokal ausgeführten Befehl. */
 private fun AssistantState.answerCards(): List<AnswerCard> = when (this) {

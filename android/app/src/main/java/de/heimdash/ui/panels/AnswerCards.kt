@@ -36,15 +36,30 @@ import de.heimdash.ui.launcher.AppId
 import de.heimdash.ui.recipes.FoodPicture
 import de.heimdash.ui.theme.HdColors
 
-/** Karten aus Tool-Ergebnissen unter der Antwort in der Sprachblase. [onOpen]: Karte angetippt. */
+/** Farben der Karten: hell auf dunklem Glas (Kapsel) oder dunkel auf der hellen Antwortkarte. */
+internal data class CardColors(val fill: Color, val content: Color, val secondary: Color, val edge: Color) {
+    companion object {
+        fun dark(fill: Color) = CardColors(fill, Color.White, HdColors.TextSecondary, Color.White.copy(alpha = 0.14f))
+        val Light = CardColors(Color(0xFFF2F2F5), Color(0xFF1C1C1E), Color(0xFF6E6E73), Color.Black.copy(alpha = 0.06f))
+    }
+}
+
+/**
+ * Karten aus Tool-Ergebnissen unter der Antwort in der Sprachblase. [onOpen]: Karte angetippt. Bilder
+ * ([AnswerCard.Image]) zeigt die Antwortkarte selbst groß unter der Quelle, hier fallen sie weg.
+ */
 @Composable
-internal fun AnswerCards(cards: List<AnswerCard>, fill: Color, onOpen: (AnswerCard) -> Unit) {
+internal fun AnswerCards(cards: List<AnswerCard>, fill: Color, onOpen: (AnswerCard) -> Unit) = AnswerCards(cards, CardColors.dark(fill), onOpen)
+
+@Composable
+internal fun AnswerCards(cards: List<AnswerCard>, colors: CardColors, onOpen: (AnswerCard) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // Mehrfach dasselbe Rezept (geändert erneut gezeigt): nur die neueste Fassung.
         cards.asReversed().distinctBy { (it as? AnswerCard.Recipe)?.recipeId ?: it }.asReversed().forEach { card ->
             when (card) {
-                is AnswerCard.Recipe -> RecipeCard(card, fill) { onOpen(card) }
-                is AnswerCard.App -> AppCard(card.app, fill) { onOpen(card) }
+                is AnswerCard.Recipe -> RecipeCard(card, colors) { onOpen(card) }
+                is AnswerCard.App -> AppCard(card.app, colors) { onOpen(card) }
+                is AnswerCard.Image -> Unit
             }
         }
     }
@@ -52,15 +67,15 @@ internal fun AnswerCards(cards: List<AnswerCard>, fill: Color, onOpen: (AnswerCa
 
 /** Das geöffnete Rezept: Bild, Titel, Dauer, Zutaten; antippen holt die Rezepte-App nach vorn. */
 @Composable
-private fun RecipeCard(card: AnswerCard.Recipe, fill: Color, onClick: () -> Unit) {
+private fun RecipeCard(card: AnswerCard.Recipe, colors: CardColors, onClick: () -> Unit) {
     val shape = RoundedCornerShape(26.dp)
     Row(
         Modifier
             .widthIn(max = 620.dp)
             .fillMaxWidth()
             .clip(shape)
-            .background(fill)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+            .background(colors.fill)
+            .border(1.dp, colors.edge, shape)
             .clickable(onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -69,24 +84,24 @@ private fun RecipeCard(card: AnswerCard.Recipe, fill: Color, onClick: () -> Unit
         val request = remember(card) { ImageRequest(card.title, card.imageFile, card.imageUrl, card.sourceUrl) }
         FoodPicture(request, Modifier.size(92.dp).clip(RoundedCornerShape(18.dp)))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(card.title, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(card.title, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, color = colors.content, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val facts = card.facts()
-            if (facts.isNotEmpty()) Text(facts, fontSize = 16.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            card.sourceName?.let { Text(it, fontSize = 14.sp, color = HdColors.TextSecondary.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            if (facts.isNotEmpty()) Text(facts, fontSize = 16.sp, color = colors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            card.sourceName?.let { Text(it, fontSize = 14.sp, color = colors.secondary.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = "Rezept öffnen", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.padding(end = 6.dp).size(26.dp))
+        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = "Rezept öffnen", tint = colors.content.copy(alpha = 0.7f), modifier = Modifier.padding(end = 6.dp).size(26.dp))
     }
 }
 
 /** App zum Thema der Antwort, schlicht als Kapsel: Symbol, „Wetter öffnen“, Pfeil. */
 @Composable
-private fun AppCard(app: AnswerApp, fill: Color, onClick: () -> Unit) {
+private fun AppCard(app: AnswerApp, colors: CardColors, onClick: () -> Unit) {
     val id = app.appId()
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(fill)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(50))
+            .background(colors.fill)
+            .border(1.dp, colors.edge, RoundedCornerShape(50))
             .clickable(onClick = onClick)
             .padding(start = 8.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -100,8 +115,8 @@ private fun AppCard(app: AnswerApp, fill: Color, onClick: () -> Unit) {
             val light = id.top.luminance() > 0.7f
             Icon(painterResource(id.icon), contentDescription = null, tint = if (light) Color(0xFF1C1C1E) else Color.White, modifier = Modifier.size(20.dp))
         }
-        Text("${app.label} öffnen", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = Color.White, maxLines = 1)
-        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
+        Text("${app.label} öffnen", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = colors.content, maxLines = 1)
+        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = colors.content.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
     }
 }
 
