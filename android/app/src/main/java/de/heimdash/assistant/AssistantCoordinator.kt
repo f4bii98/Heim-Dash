@@ -131,6 +131,10 @@ class AssistantCoordinator(
     private val local: (String) -> String? = { null },
     /** Setzt Artikel auf die Einkaufsliste; wirft [ShoppingUnavailable] mit einem fertigen Satz, wenn das nicht geht. */
     private val addToShoppingList: suspend (List<String>) -> Unit = { ShoppingList.add(it) },
+    /** Offene Einträge der Einkaufsliste; wirft [ShoppingUnavailable] wie [addToShoppingList]. */
+    private val readShoppingList: suspend () -> List<String> = { ShoppingList.openItems().second.map { it.summary } },
+    /** Eine lokale Antwort hat eine App, die hinter der Blase aufgehen soll (etwa die Einkaufsliste). */
+    private val onAnswerApp: (AnswerApp) -> Unit = {},
     /** Höchstens so viele Rückfragen hintereinander mit erneutem Zuhören ohne Wakeword; 0 schaltet es ab. */
     private val followUps: Int = FollowUp.MaxRounds,
     /** Stille nach einer Rückfrage, bis das Zuhören endet. */
@@ -386,7 +390,7 @@ class AssistantCoordinator(
     }
 
     private fun standsAlone(heard: String): Boolean =
-        requiresExtendedTools(heard) || ShoppingCommands.parse(heard) != null ||
+        requiresExtendedTools(heard) || ShoppingCommands.parse(heard) != null || ShoppingCommands.query(heard) != null ||
             VoiceCommands.interpret(heard, home.voiceCatalog(hereRoomId())) is Interpretation.Run
 
     private fun track(running: Job) {
@@ -605,6 +609,7 @@ class AssistantCoordinator(
             return
         }
         // „Setz Milch auf die Einkaufsliste“ braucht keine KI; was der Schnellpfad nicht sicher erkennt, geht weiter.
+        ShoppingCommands.query(transcript)?.let { query -> return readShopping(transcript, query) }
         ShoppingCommands.parse(transcript)?.let { items -> return shop(transcript, items) }
         if (requiresExtendedTools(transcript)) {
             val assistant = ai(identity)
@@ -863,10 +868,22 @@ class AssistantCoordinator(
     private fun Command.isQuickDomain() = this is Command.Cover || this is Command.Climate || this is Command.QueryClimate ||
         this is Command.Media || this is Command.QueryTime || this is Command.Vacuum || this is Command.CleanRooms || this is Command.QueryWeather
 
-    private suspend fun shop(transcript: String, items: List<String>) {
+    private suspend fun shop(transcript: String, items: List<String>) = shopping(transcript) {
+        addToShoppingList(items)
+        ShoppingCommands.reply(items)
+    }
+
+    private suspend fun readShopping(transcript: String, query: ShoppingCommands.Query) = shopping(transcript) {
+        val items = readShoppingList()
+        if (query == ShoppingCommands.Query.Show) ShoppingCommands.showReply(items.size) else ShoppingCommands.readReply(items)
+    }
+
+    /** Einkaufsliste lokal: [work] liefert den Satz; die Liste geht dazu hinter der Blase auf. */
+    private suspend fun shopping(transcript: String, work: suspend () -> String) {
         state = try {
-            addToShoppingList(items)
-            AssistantState.Done(transcript, ShoppingCommands.reply(items))
+            val text = work()
+            onAnswerApp(AnswerApp.Shopping)
+            AssistantState.Done(transcript, text, app = AnswerApp.Shopping)
         } catch (e: CancellationException) {
             throw e
         } catch (e: ShoppingUnavailable) {

@@ -13,7 +13,8 @@ enum class AnswerApp(val key: String, val label: String) {
     Calendar("calendar", "Kalender"),
     Timer("timer", "Timer"),
     Music("music", "Musik"),
-    Recipes("recipes", "Rezepte");
+    Recipes("recipes", "Rezepte"),
+    Shopping("shopping", "Einkaufsliste");
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key }
@@ -44,6 +45,7 @@ object AnswerApps {
         "schedule" -> if (input.optString("action") in setOf("create", "list")) AnswerApp.Timer else null
         "music" -> if (input.optString("action") in setOf("play", "status")) AnswerApp.Music else null
         "calendar" -> if (input.optString("action") in setOf("read", "create")) AnswerApp.Calendar else null
+        "shopping_list" -> AnswerApp.Shopping
         else -> null
     }
 }

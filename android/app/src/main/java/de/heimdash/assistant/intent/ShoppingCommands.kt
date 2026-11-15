@@ -85,6 +85,37 @@ object ShoppingCommands {
         return t
     }
 
+    /** Was jemand über die Liste wissen will, ohne etwas daraufzusetzen. */
+    enum class Query { Show, Read }
+
+    /**
+     * „Zeig die Einkaufsliste“ ([Query.Show]) oder „Was steht auf der Einkaufsliste?“, „Was müssen wir noch
+     * einkaufen?“ ([Query.Read]); sonst `null`.
+     */
+    fun query(text: String): Query? {
+        val t = clean(text).replace(" , ", " ")
+        return when {
+            ShowList.matches(t) -> Query.Show
+            ReadList.matches(t) || ToBuy.matches(t) -> Query.Read
+            else -> null
+        }
+    }
+
+    /** Antwort auf [Query.Read]: alles bis acht Einträge, sonst die ersten sechs und wie viele noch. */
+    fun readReply(items: List<String>): String = when {
+        items.isEmpty() -> "Die Einkaufsliste ist leer."
+        items.size == 1 -> "Auf der Einkaufsliste steht nur ${items[0]}."
+        items.size <= 8 -> "Auf der Einkaufsliste: ${items.dropLast(1).joinToString(", ")} und ${items.last()}."
+        else -> "Auf der Einkaufsliste stehen ${items.size} Sachen, unter anderem ${items.take(6).joinToString(", ")}."
+    }
+
+    /** Antwort auf [Query.Show]: kurz, die Liste ist ja zu sehen. */
+    fun showReply(count: Int): String = when (count) {
+        0 -> "Die Einkaufsliste ist leer."
+        1 -> "Eine Sache steht drauf."
+        else -> "$count Sachen stehen drauf."
+    }
+
     /** „Milch und Eier“, „Milch, Eier und Butter“ */
     fun reply(items: List<String>): String {
         val names = when (items.size) {
@@ -119,6 +150,17 @@ object ShoppingCommands {
             "(?:mit\\s+)?(?:(?:auf|in|an)\\s+(?:(?:die|unsere|meine|deine|eure)\\s+)?|zur\\s+|zu\\s+(?:(?:der|unserer|meiner|deiner|eurer)\\s+)?)" +
             "(?<list>einkaufsliste|einkaufszettel|shoppingliste|liste)(?<tail>(?:\\s+[a-zäöüß]+)*)$",
     )
+    private const val ListWord = "(?:einkaufsliste|einkaufszettel|shoppingliste)"
+    private const val Owner = "(?:(?:die|der|unsere|unserer|meine|meiner)\\s+)?"
+    private val ShowList = regex(
+        "^(?:(?:zeig|zeige|zeigt|öffne|öffnen|öffnet|mach|zeigen)\\s+)(?:(?:mir|uns|mal|bitte|doch)\\s+)*$Owner$ListWord(?:\\s+(?:an|auf|bitte))*$|" +
+            "^$Owner$ListWord(?:\\s+(?:zeigen|öffnen|anzeigen|bitte))*$",
+    )
+    private val ReadList = regex(
+        "^(?:(?:was|welche sachen|wie viel|wieviel)\\s+)(?:steht|stehen|ist)\\s+(?:(?:alles|noch|gerade|denn|so|da)\\s+)*(?:auf|in)\\s+$Owner(?:$ListWord|liste)(?:\\s+(?:drauf|drin))?$|" +
+            "^(?:lies|lese|lest)\\s+(?:(?:mir|uns|mal|bitte|doch)\\s+)*$Owner$ListWord\\s+vor$",
+    )
+    private val ToBuy = regex("^was\\s+(?:muss|müssen|soll|sollen|brauche|brauchen)\\s+(?:ich|wir)\\s+(?:(?:noch|alles|heute|morgen)\\s+)*(?:einkaufen|kaufen|besorgen|holen)(?:\\s+gehen)?$")
     private val Need = regex("^(?:wir|ich)\\s+(?:brauchen|brauche|benötigen|benötige)\\s+(?:(?:noch|dringend|mal|wieder|unbedingt|bitte)\\s+)*(?<items>.+)$")
     private val Empty = regex("^(?<items>.+?)\\s+(?:ist|sind)\\s+(?:alle|aufgebraucht)$")
     private val Separator = regex("\\s*(?:,|\\bund\\b|\\bsowie\\b|\\bplus\\b)\\s*")

@@ -58,7 +58,9 @@ class AnswerAppsTest {
         assertNull(app("music", """{"action":"pause"}"""))
         assertNull(app("music", """{"action":"volume"}"""))
         assertEquals(AnswerApp.Calendar, app("calendar", """{"action":"read"}"""))
-        listOf("set_lights", "set_covers", "set_climate", "activate_scene", "get_home", "control_vacuum", "shopping_list", "recipe_show")
+        assertEquals(AnswerApp.Shopping, app("shopping_list", """{"action":"add"}"""))
+        assertEquals(AnswerApp.Shopping, app("shopping_list", """{"action":"list"}"""))
+        listOf("set_lights", "set_covers", "set_climate", "activate_scene", "get_home", "control_vacuum", "recipe_show")
             .forEach { assertNull(it, app(it)) }
     }
 

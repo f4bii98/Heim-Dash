@@ -20,7 +20,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 /** Seiten der Rezepte-App. */
-enum class RecipeScreen { Library, Ideas, Compare, Detail, Cooking, Finish, Pantry }
+enum class RecipeScreen { Library, Ideas, Compare, Detail, Cooking, Finish, Pantry, Shopping }
 
 data class RecipePrefs(
     val servings: Int = 2,
@@ -466,6 +466,16 @@ object RecipeHub {
     }
 
     /** Setzt Einträge auf die Einkaufsliste in Home Assistant; liefert eine Meldung. */
+    /**
+     * Für eine Antwort zur Einkaufsliste: die Liste zeigen, außer beim Kochen oder Abschließen, das bleibt stehen.
+     * Liefert, ob umgeschaltet wurde.
+     */
+    fun focusShopping(): Boolean {
+        if (screen == RecipeScreen.Cooking || screen == RecipeScreen.Finish) return false
+        screen = RecipeScreen.Shopping
+        return true
+    }
+
     suspend fun addToShoppingList(items: List<String>): String {
         return try {
             val list = de.heimdash.data.ShoppingList.add(items)
@@ -521,6 +531,7 @@ object RecipeHub {
                 RecipeScreen.Cooking -> "Kochmodus"
                 RecipeScreen.Finish -> "Abschluss nach dem Kochen (Bewertung)"
                 RecipeScreen.Pantry -> "Vorrat"
+                RecipeScreen.Shopping -> "Einkaufsliste"
             } + ". Fragen wie „wie lange noch?“, „was ist das?“ oder „kann ich das ersetzen?“ beziehen sich auf das, was dort zu sehen ist.",
         )
         when (screen) {

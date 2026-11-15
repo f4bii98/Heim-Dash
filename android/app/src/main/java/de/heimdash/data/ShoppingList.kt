@@ -89,13 +89,100 @@ object ShoppingList {
     fun notAllowed(list: TodoList) =
         "Die Liste „${list.name}“ ist für das Tablet nicht freigegeben. Unter Einstellungen › Home Assistant › Einkaufsliste lässt sie sich freigeben."
 
-    suspend fun add(items: List<String>): TodoList = target().also { HomeAssistant.addTodoItems(it.id, items) }
+    suspend fun add(items: List<String>): TodoList = target().also {
+        HomeAssistant.addTodoItems(it.id, items)
+        refreshQuietly()
+    }
 
     /** Offene Einträge der Liste. */
     suspend fun openItems(): Pair<TodoList, List<TodoEntry>> {
         val list = target()
-        return list to HomeAssistant.todoItems(list.id).filter { !it.done }
+        return list to HomeAssistant.todoItems(list.id).also { show(list, it) }.filter { !it.done }
     }
+
+    // region Anzeige auf dem Tablet
+
+    /** Alle Einträge der Liste, wie zuletzt geladen; offene und erledigte. */
+    var entries by mutableStateOf<List<TodoEntry>>(emptyList())
+        private set
+
+    /** Name der angezeigten Liste, `null` vor dem ersten Laden. */
+    var shownName by mutableStateOf<String?>(null)
+        private set
+
+    /** Warum die Liste nicht geladen werden konnte, als fertiger Satz; `null`, wenn alles stimmt. */
+    var problem by mutableStateOf<String?>(null)
+        private set
+
+    var loading by mutableStateOf(false)
+        private set
+
+    private var shownId: String? = null
+
+    val openCount: Int get() = entries.count { !it.done }
+
+    private fun show(list: TodoList, items: List<TodoEntry>) {
+        shownId = list.id
+        shownName = list.name
+        entries = items
+        problem = null
+    }
+
+    /** Liste aus Home Assistant neu laden; Fehler landen in [problem]. */
+    suspend fun refresh() {
+        loading = true
+        try {
+            val list = target()
+            show(list, HomeAssistant.todoItems(list.id))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: ShoppingUnavailable) {
+            problem = e.message
+        } catch (_: Exception) {
+            problem = "Die Einkaufsliste hat nicht geantwortet."
+        } finally {
+            loading = false
+        }
+    }
+
+    private suspend fun refreshQuietly() {
+        runCatching { refresh() }.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+    }
+
+    /** Hat sich [entityId] in Home Assistant geändert, und ist das die angezeigte Liste? */
+    fun concerns(entityId: String) = entityId == shownId || shownId == null
+
+    /** Abhaken bzw. wieder öffnen; die Anzeige wechselt sofort, bei einem Fehler wird neu geladen. */
+    suspend fun setDone(entry: TodoEntry, done: Boolean) {
+        val id = shownId ?: return
+        entries = entries.map { if (it === entry) it.copy(done = done) else it }
+        try {
+            HomeAssistant.setTodoDone(id, entry.uid ?: entry.summary, done)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            refreshQuietly()
+            problem = problem ?: "„${entry.summary}“ ließ sich nicht ändern."
+        }
+    }
+
+    /** Erledigte Einträge ganz löschen. */
+    suspend fun clearDone() {
+        val id = shownId ?: return
+        val done = entries.filter { it.done }
+        if (done.isEmpty()) return
+        entries = entries - done.toSet()
+        try {
+            HomeAssistant.removeTodoItems(id, done.map { it.uid ?: it.summary })
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            refreshQuietly()
+            problem = problem ?: "Die erledigten Einträge ließen sich nicht löschen."
+        }
+    }
+
+    // endregion
 
     /** Hakt ab ([remove] = false) oder löscht; liefert die gefundenen Einträge und was nicht auf der Liste stand. */
     suspend fun finish(spoken: List<String>, remove: Boolean): Pair<List<String>, List<String>> {
@@ -106,6 +193,7 @@ object ShoppingList {
         if (found.isNotEmpty()) {
             if (remove) HomeAssistant.removeTodoItems(list.id, found.map { it.uid ?: it.summary })
             else found.forEach { HomeAssistant.completeTodoItem(list.id, it.uid ?: it.summary) }
+            refreshQuietly()
         }
         return found.map { it.summary } to missing
     }

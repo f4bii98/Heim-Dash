@@ -61,4 +61,31 @@ class ShoppingCommandsTest {
         assertEquals("Milch und Eier stehen auf der Einkaufsliste.", ShoppingCommands.reply(listOf("Milch", "Eier")))
         assertEquals("Milch, Eier und Butter stehen auf der Einkaufsliste.", ShoppingCommands.reply(listOf("Milch", "Eier", "Butter")))
     }
+
+    @Test fun listeZeigenUndVorlesen() {
+        val show = ShoppingCommands.Query.Show
+        val read = ShoppingCommands.Query.Read
+        assertEquals(show, ShoppingCommands.query("Zeig die Einkaufsliste"))
+        assertEquals(show, ShoppingCommands.query("Zeig mir mal unsere Einkaufsliste"))
+        assertEquals(show, ShoppingCommands.query("Öffne die Einkaufsliste."))
+        assertEquals(show, ShoppingCommands.query("Einkaufsliste"))
+        assertEquals(read, ShoppingCommands.query("Was steht auf der Einkaufsliste?"))
+        assertEquals(read, ShoppingCommands.query("Was steht alles auf der Liste?"))
+        assertEquals(read, ShoppingCommands.query("Was müssen wir noch einkaufen?"))
+        assertEquals(read, ShoppingCommands.query("Lies mir die Einkaufsliste vor"))
+        assertNull(ShoppingCommands.query("Setz Milch auf die Einkaufsliste"))
+        assertNull(ShoppingCommands.query("Zeig mir ein Rezept"))
+        assertNull(ShoppingCommands.query("Was steht heute im Kalender?"))
+        assertNull(items("Was steht auf der Einkaufsliste?"))
+    }
+
+    @Test fun antwortenZurListe() {
+        assertEquals("Die Einkaufsliste ist leer.", ShoppingCommands.readReply(emptyList()))
+        assertEquals("Auf der Einkaufsliste: Milch, Eier und Butter.", ShoppingCommands.readReply(listOf("Milch", "Eier", "Butter")))
+        assertEquals(
+            "Auf der Einkaufsliste stehen 9 Sachen, unter anderem A, B, C, D, E, F.",
+            ShoppingCommands.readReply(listOf("A", "B", "C", "D", "E", "F", "G", "H", "I")),
+        )
+        assertEquals("3 Sachen stehen drauf.", ShoppingCommands.showReply(3))
+    }
 }

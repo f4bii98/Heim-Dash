@@ -151,6 +151,7 @@ import de.heimdash.ui.weather.WeatherApp
 import de.heimdash.ui.panels.ControlCenter
 import de.heimdash.ui.panels.VoiceOverlay
 import de.heimdash.ui.panels.appId
+import de.heimdash.ui.panels.prepare
 import de.heimdash.assistant.AssistantState
 import de.heimdash.ui.panels.VoiceCapsuleArea
 import de.heimdash.assistant.stt.SherpaSpeechToText
@@ -368,6 +369,7 @@ private fun HeimDashContent(homePresses: Int) {
             ),
             identify = { PersonIdentity.resolve(appContext) },
             onExecuted = { command -> showBehindVoice(de.heimdash.assistant.AnswerApps.forCommand(command)?.appId()) },
+            onAnswerApp = { app -> showBehindVoice(app.prepare()) },
             local = { text -> de.heimdash.data.recipes.CookingReplies.handle(text) },
             weather = { WeatherService.current(LocalDateTime.now()) },
             music = AssistantMusic,
@@ -385,7 +387,7 @@ private fun HeimDashContent(homePresses: Int) {
                                 calendar = de.heimdash.assistant.ai.DeviceAssistantCalendar(appContext, (who as? ConversationIdentity.Identified)?.profileId)),
                             apps = AssistantApps.associate { it.name.lowercase() to it.label },
                             openApp = { key -> appFromAssistant = AssistantApps.firstOrNull { it.name.lowercase() == key }?.let { AssistantAppRequest(it) } },
-                            showApp = { key -> showBehindVoice(AssistantApps.firstOrNull { it.name.lowercase() == key }) },
+                            showApp = { key -> showBehindVoice(de.heimdash.assistant.AnswerApp.of(key)?.prepare() ?: AssistantApps.firstOrNull { it.name.lowercase() == key }) },
                             recipes = de.heimdash.assistant.ai.RecipeTools(),
                         ),
                         speaker = { (who as? ConversationIdentity.Identified)?.let { ProfileStore.of(appContext).byId(it.profileId)?.displayName } },
@@ -730,7 +732,7 @@ private fun HeimDashContent(homePresses: Int) {
     // Rezepte-App: Knöpfe fragen die KI wie per Sprache, und die KI öffnet die App, wenn sie etwas zeigt.
     de.heimdash.data.recipes.RecipeHub.open = { appFromAssistant = AssistantAppRequest(AppId.Recipes) }
     // Karte in der Sprachblase angetippt: die App zur Antwort nach vorn, sie schließt sich dann nicht mehr von selbst.
-    de.heimdash.assistant.ai.AnswerCardActions.openApp = { app -> appFromAssistant = AssistantAppRequest(app.appId()) }
+    de.heimdash.assistant.ai.AnswerCardActions.openApp = { app -> appFromAssistant = AssistantAppRequest(app.prepare()) }
     // Ein Rezept aus der Antwort liegt hinter der Blase; die Rezept-Karte darin holt es nach vorn.
     de.heimdash.data.recipes.RecipeHub.peek = { showBehindVoice(AppId.Recipes) }
     // „Frage stellen“ in der Rezepte-App: Sprachblase öffnen und zuhören, wie beim Herunterziehen.

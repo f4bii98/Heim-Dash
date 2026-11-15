@@ -93,6 +93,7 @@ fun RecipesApp(modifier: Modifier = Modifier) {
         hub.visible = true
         onDispose { hub.visible = false }
     }
+    ShoppingSync()
     Box(modifier.fillMaxSize()) {
         AnimatedContent(
             hub.screen.page(),
@@ -115,7 +116,7 @@ fun RecipesApp(modifier: Modifier = Modifier) {
 private enum class Page { Home, Compare, Detail, Cooking, Finish }
 
 private fun RecipeScreen.page() = when (this) {
-    RecipeScreen.Library, RecipeScreen.Ideas, RecipeScreen.Pantry -> Page.Home
+    RecipeScreen.Library, RecipeScreen.Ideas, RecipeScreen.Pantry, RecipeScreen.Shopping -> Page.Home
     RecipeScreen.Compare -> Page.Compare
     RecipeScreen.Detail -> Page.Detail
     RecipeScreen.Cooking -> Page.Cooking
@@ -152,6 +153,8 @@ private fun HomeTabs(onSettings: () -> Unit) {
                 SelectionChip("Meine Rezepte", hub.screen == RecipeScreen.Library, R.drawable.ic_bookmark) { hub.screen = RecipeScreen.Library }
                 SelectionChip(if (hub.ideas.isEmpty()) "Ideen" else "Ideen · ${hub.ideas.size}", hub.screen == RecipeScreen.Ideas, R.drawable.ic_sparkle) { hub.screen = RecipeScreen.Ideas }
                 SelectionChip(if (urgent > 0) "Vorrat · $urgent bald weg" else "Vorrat", hub.screen == RecipeScreen.Pantry, R.drawable.ic_receipt) { hub.screen = RecipeScreen.Pantry }
+                val open = de.heimdash.data.ShoppingList.openCount
+                SelectionChip(if (open > 0) "Einkaufsliste · $open" else "Einkaufsliste", hub.screen == RecipeScreen.Shopping, R.drawable.ic_shopping_cart) { hub.screen = RecipeScreen.Shopping }
             }
         },
         actions = {
@@ -171,6 +174,7 @@ private fun HomeTabs(onSettings: () -> Unit) {
         when (hub.screen) {
             RecipeScreen.Ideas -> IdeasPage(padding)
             RecipeScreen.Pantry -> PantryPage(padding)
+            RecipeScreen.Shopping -> ShoppingPage(padding)
             else -> LibraryPage(padding)
         }
     }

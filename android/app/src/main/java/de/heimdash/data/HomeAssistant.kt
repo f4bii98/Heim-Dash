@@ -252,6 +252,9 @@ object HomeAssistant : HomeRemote {
         return (session ?: error("Home Assistant ist nicht verbunden.")).request(message)
     }
 
+    /** `todo.*`-Entitäten, deren Zustand sich geändert hat (Zahl offener Einträge); für die Einkaufsliste. */
+    val todoChanges = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 16)
+
     /** Aktueller Zustand einer Entität, solange die Verbindung steht und sie freigegeben ist (der Sonnenstand immer). */
     fun entityState(entityId: String): JSONObject? =
         if (entityId == SUN || EntityAccess.isAllowed(entityId)) session?.state(entityId) else null
@@ -314,9 +317,12 @@ object HomeAssistant : HomeRemote {
     }
 
     /** Einen Eintrag ([item]: UID oder Text) abhaken, über `todo.update_item`. */
-    suspend fun completeTodoItem(entityId: String, item: String) {
+    suspend fun completeTodoItem(entityId: String, item: String) = setTodoDone(entityId, item, true)
+
+    /** Einen Eintrag ([item]: UID oder Text) abhaken oder wieder öffnen, über `todo.update_item`. */
+    suspend fun setTodoDone(entityId: String, item: String, done: Boolean) {
         requireTodo(entityId)
-        callAndWait("todo", "update_item", listOf(entityId), JSONObject().put("item", item).put("status", "completed"))
+        callAndWait("todo", "update_item", listOf(entityId), JSONObject().put("item", item).put("status", if (done) "completed" else "needs_action"))
     }
 
     /** Einträge ([items]: UIDs oder Texte) löschen, über `todo.remove_item`. */
@@ -999,6 +1005,8 @@ object HomeAssistant : HomeRemote {
             states[id] = newState
             if (LiveActivityContract.isLive(newState) || LiveActivityContract.isInputText(id) || LiveActivities.knows(id)) LiveActivities.onHomeAssistant(states.values)
             if (!EntityAccess.isAllowed(id)) return
+            // Die Zahl offener Einträge hat sich geändert, etwa vom iPhone aus: Einkaufsliste neu laden.
+            if (id.startsWith("todo.")) todoChanges.tryEmit(id)
             if (id.startsWith("media_player.")) HaMusic.publish(allowedStates(), registry.platforms)
             // Kameras melden sich hier ab und wieder an; das Bild selbst holt die Kachel.
             if (id.startsWith("camera.") && known) publishCameras()

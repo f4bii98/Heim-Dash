@@ -112,4 +112,12 @@ internal fun AnswerApp.appId(): AppId = when (this) {
     AnswerApp.Timer -> AppId.Timer
     AnswerApp.Music -> AppId.Music
     AnswerApp.Recipes -> AppId.Recipes
+    // Die Liste lebt in der Rezepte-App.
+    AnswerApp.Shopping -> AppId.Recipes
+}
+
+/** Wie [appId], stellt aber vorher die richtige Seite ein: bei der Einkaufsliste deren Reiter, außer beim Kochen. */
+internal fun AnswerApp.prepare(): AppId {
+    if (this == AnswerApp.Shopping) de.heimdash.data.recipes.RecipeHub.focusShopping()
+    return appId()
 }

@@ -145,7 +145,7 @@ Bleibt: Sammlung, Favoriten, Verlauf (`CookLog`), Rezept vom Foto, Diktat, Bilde
 
 ## 9. Reihenfolge
 
-1. **Einkaufsliste als eigene Ansicht** (größter Alltagsnutzen, unabhängig vom Rest). Fertig, wenn Liste gruppiert angezeigt, abgehakt und per Sprache ergänzt werden kann und Änderungen vom iPhone ankommen.
+1. **Einkaufsliste als eigene Ansicht** (größter Alltagsnutzen, unabhängig vom Rest). Fertig, wenn Liste gruppiert angezeigt, abgehakt und per Sprache ergänzt werden kann und Änderungen vom iPhone ankommen. **Gebaut 15.11.2026:** Reiter „Einkaufsliste“ in der Rezepte-App (`ui/recipes/ShoppingPage.kt`), Laden-Bereiche über Wortteile (`data/ShoppingAisles.kt`, das zuletzt endende Wortglied entscheidet), Abhaken und wieder Öffnen per Tipp, „Erledigte löschen“, Hinzufügen per Feld. Neu geladen beim Öffnen und bei jedem `state_changed` der Liste (`HomeAssistant.todoChanges`). Per Sprache lokal: „Zeig die Einkaufsliste“, „Was steht auf der Einkaufsliste?“, „Was müssen wir noch einkaufen?“; nach diesen Sätzen und nach dem Hinzufügen geht die Liste hinter der Sprachblase auf (`AnswerApp.Shopping`), außer im Kochmodus. Die Liste `todo.einkaufsliste` (Integration „Shopping List“) kann kein `description`, der Vermerk „für …“ muss also in den Namen.
 2. **Zustand neu zuschneiden** (`RecipeHub`), Vorrat, Moodboard und Vergleich ausbauen.
 3. **Prüfliste** mit Grundzutaten und „Fehlende auf die Liste“.
 4. **Start und Rezeptgespräch**: zwei Wege, Vorschlagskarten mit „fehlt …“, Prompt-Regeln, Kontext.
