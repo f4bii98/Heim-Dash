@@ -18,6 +18,7 @@ import de.heimdash.assistant.ai.SentenceChunker
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.assistant.intent.NameCorrector
+import de.heimdash.assistant.intent.IntercomCommand
 import de.heimdash.assistant.intent.ShoppingCommands
 import de.heimdash.data.ShoppingList
 import de.heimdash.data.ShoppingUnavailable
@@ -592,6 +593,13 @@ class AssistantCoordinator(
             return
         }
         val catalog = home.voiceCatalog(hereRoomId())
+        // „Durchsage (in der Küche)“: Gegensprechen öffnen; die Blase geht sofort zu, damit das Mikrofon frei wird.
+        IntercomCommand.parse(transcript, catalog.rooms)?.let { request ->
+            output.end()
+            state = AssistantState.Closing(AssistantState.Done(transcript, "Durchsage"))
+            de.heimdash.intercom.Intercom.open(request.roomId?.let { de.heimdash.intercom.Intercom.Preset.Room(it) } ?: de.heimdash.intercom.Intercom.Preset.Everywhere)
+            return
+        }
         val meaning = VoiceCommands.interpret(transcript, catalog)
         if (meaning is Interpretation.Run) {
             val command = meaning.command

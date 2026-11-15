@@ -668,6 +668,8 @@ private fun HeimDashContent(homePresses: Int) {
         }
     }
     LaunchedEffect(wake, assistant) { snapshotFlow { assistant.active || HaSatellite.busy }.collect(wake::setAssistantBusy) }
+    // Gegensprechen nimmt über den einen Wakeword-Recorder auf, statt ein zweites Mikrofon zu öffnen.
+    LaunchedEffect(wake) { de.heimdash.intercom.Intercom.capture = wake::capture }
     // Wakeword in Home Assistant: hört erst, sobald die Verbindung steht.
     LaunchedEffect(wake) { snapshotFlow { de.heimdash.data.HomeAssistant.status }.collect { wake.refresh() } }
     // Für /info im Entwickler-Log: die Einstellungen, nach denen man bei Fehlern als Erstes fragt.
@@ -1674,6 +1676,9 @@ private fun HeimDashContent(homePresses: Int) {
         ) {
             DoorbellView(home, onClose = { ringing = false })
         }
+
+        // Gegensprechen (Durchsage) als Vollbild; geöffnet über Intercom.open() (Sprachbefehl „Durchsage“, Knöpfe).
+        de.heimdash.ui.intercom.IntercomOverlay(home)
 
         // Laufende Timer als Bubble oben links über allem, außer in der Timer-App selbst und im Kochmodus, der sie
         // selbst groß zeigt.

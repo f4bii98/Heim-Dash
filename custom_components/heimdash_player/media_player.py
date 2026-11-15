@@ -61,7 +61,8 @@ class TabletPlayer(MediaPlayerEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"playback_error": self.tablet.state["error"]}
+        # tablet_id lets a HeimDash tablet skip its own player (e.g. for intercom announcements).
+        return {"playback_error": self.tablet.state["error"], "tablet_id": self.tablet.tablet_id}
 
     async def async_play_media(self, media_type, media_id, **kwargs):
         title = kwargs.get("extra", {}).get("metadata", {}).get("title", "")

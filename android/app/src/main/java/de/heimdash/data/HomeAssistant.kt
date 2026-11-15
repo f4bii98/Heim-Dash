@@ -24,7 +24,9 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
@@ -365,6 +367,26 @@ object HomeAssistant : HomeRemote {
      */
     suspend fun cameraSnapshot(entityId: String, maxSize: Int): ImageBitmap? =
         image("/api/camera_proxy/$entityId?width=$maxSize", maxSize, maxBytes = 8 * 1024 * 1024, opaque = true)
+
+    /**
+     * Legt eine Datei unter „Meine Medien“ von Home Assistant ab (`/api/media_source/local_source/upload`) und liefert
+     * ihre Media-Source-ID. Braucht in HA Admin-Rechte; ohne sie wirft der Aufruf, und der Aufrufer nimmt einen anderen
+     * Weg (Durchsagen: das Tablet liefert die Datei selbst aus).
+     */
+    suspend fun uploadLocalMedia(fileName: String, bytes: ByteArray, mime: String): String {
+        val creds = freshCredentials() ?: error("Home Assistant ist nicht verbunden.")
+        val url = creds.url.toHttpUrlOrNull()?.resolve("/api/media_source/local_source/upload") ?: error("Ungültige Adresse")
+        val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+            .addFormDataPart("media_content_id", "media-source://media_source/local/.")
+            .addFormDataPart("file", fileName, bytes.toRequestBody(mime.toMediaTypeOrNull()))
+            .build()
+        return withContext(Dispatchers.IO) {
+            http.newCall(Request.Builder().url(url).header("Authorization", "Bearer ${creds.accessToken}").post(body).build()).execute().use { r ->
+                check(r.isSuccessful) { "Hochladen abgelehnt (${r.code})" }
+                JSONObject(r.body.string()).getString("media_content_id")
+            }
+        }
+    }
 
     /** Lädt ein Bild von Home Assistant und dekodiert es verkleinert; [opaque] spart bei JPEGs die Hälfte des Speichers. */
     private suspend fun image(path: String, maxSize: Int, maxBytes: Int, opaque: Boolean = false): ImageBitmap? {
