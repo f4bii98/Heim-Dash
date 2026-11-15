@@ -595,7 +595,7 @@ fun AppPicker(nativeApps: NativeApps, widgets: HostedWidgets, onDone: () -> Unit
  * dann ggf. die Einrichtungsseite der App zeigen (z. B. welches Postfach).
  */
 @Composable
-private fun rememberWidgetAdder(widgets: HostedWidgets, onAdded: () -> Unit): (WidgetProvider) -> Unit {
+internal fun rememberWidgetAdder(widgets: HostedWidgets, onAdded: () -> Unit): (WidgetProvider) -> Unit {
     val activity = LocalActivity.current
     var awaitingBind by remember { mutableStateOf<Int?>(null) }
     fun finish(id: Int) {
