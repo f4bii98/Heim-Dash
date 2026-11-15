@@ -46,6 +46,7 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
                     ),
                 ),
                 "question" to mapOf("type" to "string"),
+                "have" to mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to "Zutaten, die laut Gespräch da sind („Zucchini“, „Feta“); leer lassen, wenn nichts genannt wurde"),
             ),
             listOf("cards"),
         ),
@@ -131,11 +132,15 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         val raw = input.optJSONArray("cards") ?: JSONArray()
         val cards = (0 until raw.length()).mapNotNull { i -> raw.optJSONObject(i)?.let { IdeaReader.read(it, "k${System.nanoTime()}_$i", hub::recipe) } }
         if (cards.isEmpty()) return error("cards ist leer oder ohne Titel.")
-        hub.showIdeas(cards.take(10), input.optString("question").takeIf { it.isNotBlank() })
+        input.optJSONArray("have")?.let { a -> hub.setHave((0 until a.length()).map { a.optString(it) }) }
+        // Mit genannten Zutaten zuerst, was am wenigsten fehlt.
+        val sorted = if (hub.activeHave().isEmpty()) cards else cards.sortedBy { hub.missingFor(it)?.size ?: Int.MAX_VALUE }
+        hub.showIdeas(sorted.take(10), input.optString("question").takeIf { it.isNotBlank() })
         hub.open()
         return ToolOutcome.Result(
-            "Ideen zeigen: " + hub.ideas.mapIndexed { i, c -> "${i + 1}. ${c.title}" }.joinToString("; ") +
-                ". Sag kurz, dass die Ideen zu sehen sind; keine Liste vorlesen.",
+            "Ideen zeigen: " + hub.ideas.mapIndexed { i, c ->
+                "${i + 1}. ${c.title}" + (hub.missingFor(c)?.let { m -> if (m.isEmpty()) " (alles da)" else " (fehlt: ${m.joinToString(", ")})" } ?: "")
+            }.joinToString("; ") + ". Sag kurz, dass die Ideen zu sehen sind; keine Liste vorlesen.",
             shown = "${hub.ideas.size} Ideen",
         )
     }
@@ -258,7 +263,12 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         val Rules = """
             - Rezepte und Kochen laufen über die Rezepte-App. Rezepte nie im Text ausschreiben, sondern zeigen.
             - Steht das Gericht fest („mach mir Spaghetti Carbonara“, „ich will Pfannkuchen backen“, „zeig mir ein Rezept für Linsensuppe“, „das dritte“, „das nehm ich“): sofort recipe_show, ohne Ideen und ohne Rückfrage. Gibt es in „Meine Rezepte“ ein passendes, dessen saved_id; sonst ein echtes Rezept im Internet suchen und vollständig mit source_url und image_url senden. Danach genau ein kurzer Satz wie „Hier ist Spaghetti Carbonara, in 25 Minuten fertig.“ Nummern beziehen sich auf die Ideen im Kontext.
-            - Ist noch offen, was es geben soll („was koche ich heute?“, „was mit Hähnchen?“): Ideen mit recipe_ideas zeigen, statt sie aufzuzählen. Danach sehr kurz antworten und höchstens eine Frage stellen.
+            - Ist noch offen, was es geben soll („was koche ich heute?“, „was mit Hähnchen?“), führe ein kurzes Gespräch mit Sinn und Verstand:
+              · Fehlt Wichtiges, genau eine Rückfrage, die mit „?“ endet, z. B. „Hast du noch was da, das weg soll, oder gehst du eh einkaufen?“. Nennt jemand schon Zutaten oder sagt, dass er einkaufen geht, keine Rückfrage, sofort recipe_ideas.
+              · Genannte Zutaten immer als have an recipe_ideas geben und Gerichte bevorzugen, die damit auskommen; die App zeigt pro Karte „Alles da“ oder was fehlt. main_ingredients vollständig angeben (ohne Salz, Pfeffer, Öl).
+              · Auf das Ergebnis reagieren: Fehlt fürs beste Gericht nur eine Kleinigkeit, fragen, ob er noch losgeht oder lieber etwas ohne will. Passt mit dem Vorhandenen nichts Vernünftiges, das ehrlich sagen und etwas mit kurzer Einkaufsliste anbieten. „Lieber was anderes“ heißt eine andere Richtung, nicht dieselben Gerichte.
+              · Wissen aus dem Kontext nutzen statt fragen: Uhrzeit (abends nichts, was 90 Minuten dauert, außer gewünscht), zuletzt gekocht (nicht dreimal dasselbe), Vorlieben, für heute vorgemerktes Rezept („Bleibt es beim Ofen-Lachs?“).
+              · Vorschläge immer zeigen statt aufzählen; gesprochen nur ein kurzer Satz, höchstens eine Frage pro Runde.
             - Gespeicherte Rezepte mit ihrer saved_id einbeziehen. Für neue Ideen und Rezepte darfst und sollst du im Internet suchen: echte Rezepte mit source_url und, wo die Suchergebnisse eins zeigen, image_url, damit die Karten Bilder haben. Vorlieben und „heute nicht“ aus dem Kontext beachten.
             - Zutatenlisten und Schritte nie vorlesen, außer auf ausdrückliche Nachfrage. Zwischenfragen zum offenen oder laufenden Rezept (Ersatz, Garprobe, Vorbereiten) kurz und praktisch beantworten, mit Zutaten und Schritt aus dem Kontext; die Antwort steht auch im Rezept.
             - „Ändere das Rezept: …“ oder Änderungswünsche beim Kochen: recipe_show mit dem vollständigen geänderten Rezept und gleichem Titel. Im Kochmodus übernimmt das laufende Rezept die Änderung, der Fortschritt bleibt; Schritte möglichst in derselben Reihenfolge lassen.

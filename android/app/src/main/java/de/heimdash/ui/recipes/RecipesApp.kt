@@ -113,7 +113,7 @@ fun RecipesApp(modifier: Modifier = Modifier) {
 private enum class Page { Home, Detail, Cooking, Finish }
 
 private fun RecipeScreen.page() = when (this) {
-    RecipeScreen.Library, RecipeScreen.Ideas, RecipeScreen.Shopping -> Page.Home
+    RecipeScreen.Library, RecipeScreen.Shopping -> Page.Home
     RecipeScreen.Detail -> Page.Detail
     RecipeScreen.Cooking -> Page.Cooking
     RecipeScreen.Finish -> Page.Finish
@@ -145,8 +145,7 @@ private fun HomeTabs(onSettings: () -> Unit) {
         if (hub.session == null) "Rezepte" else null,
         leading = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SelectionChip("Meine Rezepte", hub.screen == RecipeScreen.Library, R.drawable.ic_bookmark) { hub.screen = RecipeScreen.Library }
-                SelectionChip(if (hub.ideas.isEmpty()) "Ideen" else "Ideen · ${hub.ideas.size}", hub.screen == RecipeScreen.Ideas, R.drawable.ic_sparkle) { hub.screen = RecipeScreen.Ideas }
+                SelectionChip("Kochen", hub.screen == RecipeScreen.Library, R.drawable.ic_restaurant) { hub.screen = RecipeScreen.Library }
                 val open = de.heimdash.data.ShoppingList.openCount
                 SelectionChip(if (open > 0) "Einkaufsliste · $open" else "Einkaufsliste", hub.screen == RecipeScreen.Shopping, R.drawable.ic_shopping_cart) { hub.screen = RecipeScreen.Shopping }
             }
@@ -156,17 +155,11 @@ private fun HomeTabs(onSettings: () -> Unit) {
                 PillButton("Weiterkochen", icon = R.drawable.ic_restaurant, color = CookGreen) { hub.screen = RecipeScreen.Cooking }
                 Spacer(Modifier.width(10.dp))
             }
-            PillButton("Was koche ich heute?", icon = R.drawable.ic_sparkle) {
-                hub.screen = RecipeScreen.Ideas
-                hub.ask("Was koche ich heute? Zeig mir passende Ideen.")
-            }
-            Spacer(Modifier.width(10.dp))
             RoundIcon(R.drawable.ic_settings, onClick = onSettings)
             Spacer(Modifier.width(8.dp))
         },
     ) { padding ->
         when (hub.screen) {
-            RecipeScreen.Ideas -> IdeasPage(padding)
             RecipeScreen.Shopping -> ShoppingPage(padding)
             else -> LibraryPage(padding)
         }
@@ -197,8 +190,15 @@ private fun LibraryPage(padding: PaddingValues) {
         horizontalArrangement = Arrangement.spacedBy(22.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
+        hub.todayPlan()?.let { plan -> item(span = { GridItemSpan(maxLineSpan) }, key = "today") { TodayCard(plan, Modifier.animateItem()) } }
+        item(span = { GridItemSpan(maxLineSpan) }, key = "ask") { AskBlock() }
+        if (hub.ideas.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "ideas") { IdeasHeader() }
+            items(hub.ideas, key = { it.id }) { card -> IdeaTile(card, Modifier.animateItem()) }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }, key = "library") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Meine Rezepte", Modifier.padding(top = 10.dp), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SearchField(query, { query = it }, Modifier.width(320.dp))
                     LibrarySection.entries.forEach { sct ->
@@ -335,96 +335,134 @@ private fun RecipeTile(r: Recipe, modifier: Modifier, onClick: () -> Unit) {
 
 // endregion
 
-// region Ideen
-
-private val Moods = listOf(
-    "Schnell & einfach" to "Zeig mir schnelle, einfache Ideen unter 30 Minuten.",
-    "Etwas Deftiges" to "Ich hab Lust auf etwas Deftiges. Zeig mir Ideen.",
-    "Leicht & frisch" to "Ich hab Lust auf etwas Leichtes und Frisches.",
-    "Vegetarisch" to "Zeig mir vegetarische Ideen.",
-    "Aus meinen Rezepten" to "Schlag mir etwas aus meinen gespeicherten Rezepten vor, am liebsten was ich länger nicht gekocht habe.",
-    "Was Neues" to "Überrasch mich mit etwas Neuem, das ich noch nie gekocht habe. Such im Netz nach echten Rezepten mit Bild.",
-    "Für Gäste" to "Ich bekomme Gäste. Zeig mir Ideen, die gut ankommen und sich vorbereiten lassen.",
-)
-
-private val MoodIcons = listOf(
-    R.drawable.ic_bolt, R.drawable.ic_flame, R.drawable.ic_wb_sunny, R.drawable.ic_eco,
-    R.drawable.ic_bookmark, R.drawable.ic_sparkle, R.drawable.ic_person,
-)
+// region Start und Vorschläge
 
 private val Refine = listOf(
     "Schneller" to "Andere Ideen, aber schneller.",
     "Weniger Aufwand" to "Andere Ideen mit weniger Aufwand und weniger Zutaten.",
-    "Mehr Gemüse" to "Andere Ideen mit mehr Gemüse.",
+    "Vegetarisch" to "Andere Ideen, vegetarisch.",
+    "Aus meinen Rezepten" to "Schlag mir etwas aus meinen gespeicherten Rezepten vor, am liebsten was ich länger nicht gekocht habe.",
     "Ganz andere" to "Zeig mir ganz andere Ideen.",
 )
 
+/** „Heute: Ofen-Lachs“: das vorgemerkte Rezept mit Kochen, Rezept ansehen und Verwerfen. */
 @Composable
-private fun IdeasPage(padding: PaddingValues) {
+private fun TodayCard(plan: de.heimdash.data.recipes.TodayPlan, modifier: Modifier) {
     val hub = RecipeHub
-    val today = LocalDate.now()
-    Box(Modifier.fillMaxSize()) {
-        if (hub.ideas.isEmpty()) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(horizontal = 60.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                Text("Worauf hast du Lust?", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                Spacer(Modifier.height(10.dp))
-                Text("Tipp eine Stimmung an oder sag einfach: „Hey Jarvis, was koche ich heute?“", fontSize = 19.sp, color = SoftWhite)
-                Spacer(Modifier.height(30.dp))
-                androidx.compose.foundation.layout.FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Moods.zip(MoodIcons).forEach { (mood, icon) -> SelectionChip(mood.first, false, icon) { hub.ask(mood.second) } }
-                }
+    val r = plan.recipe
+    val ready = java.time.LocalTime.now().plusMinutes(r.totalMinutes.toLong()).format(RecipeHub.TimeFormat)
+    Row(modifier.fillMaxWidth().glass(CardShape).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+        FoodPicture(ImageRequest(r.title, r.imageFile, r.imageUrl, r.source.url), Modifier.size(132.dp, 100.dp).clip(RoundedCornerShape(20.dp)))
+        Spacer(Modifier.width(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text("HEUTE", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CookGreen, letterSpacing = 1.sp)
+            Text(r.title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${minutesLabel(r.totalMinutes)} · fertig um $ready, wenn du jetzt anfängst · ${plan.servings} Portionen", fontSize = 15.sp, color = SoftWhite, maxLines = 1)
+        }
+        Spacer(Modifier.width(12.dp))
+        PillButton("Rezept", filled = false, color = Color.White) { hub.showRecipe(r, plan.servings) }
+        Spacer(Modifier.width(10.dp))
+        PillButton("Kochen", icon = R.drawable.ic_restaurant, color = CookGreen, big = true) { hub.startCooking(r, plan.servings) }
+        Spacer(Modifier.width(10.dp))
+        RoundIcon(R.drawable.ic_close, size = 40.dp) { hub.clearToday() }
+    }
+}
+
+/**
+ * „Was koche ich?“ mit zwei Wegen: mit dem, was da ist (Zutaten eintippen, dann Vorschläge mit „fehlt …“), oder
+ * einkaufen gehen (Vorschläge ohne Rücksicht auf Vorhandenes). Per Sprache führt HeimDash dasselbe als Gespräch.
+ */
+@Composable
+private fun AskBlock() {
+    val hub = RecipeHub
+    var withHave by rememberSaveable { mutableStateOf(false) }
+    var text by rememberSaveable { mutableStateOf("") }
+    fun submit() {
+        val items = text.split(',', '\n').flatMap { it.split(Regex("\\bund\\b")) }.map { it.trim() }.filter { it.isNotEmpty() }
+        if (items.isEmpty()) return
+        hub.setHave(items)
+        hub.ask("Ich hab noch da: ${items.joinToString(", ")}. Was kann ich damit kochen? Bevorzuge Gerichte, für die kaum etwas fehlt.")
+        withHave = false
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text("Was koche ich?", Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Oder sag: „Hey Jarvis, was koche ich heute?“", fontSize = 15.sp, color = SoftWhite)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            WayTile("Mit dem, was da ist", "Sag oder tipp, was weg soll", R.drawable.ic_eco, withHave, Modifier.weight(1f)) { withHave = !withHave }
+            WayTile("Ich kauf noch ein", "Vorschläge, das Fehlende kommt auf die Liste", R.drawable.ic_shopping_cart, false, Modifier.weight(1f)) {
+                hub.setHave(emptyList())
+                hub.ask("Was koche ich heute? Ich gehe noch einkaufen, was da ist, ist egal. Zeig mir passende Ideen.")
             }
-        } else {
-            LazyVerticalGrid(
-                GridCells.Adaptive(270.dp),
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 90.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        hub.ideaQuestion?.let { q ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(RecipeAccent.copy(alpha = 0.18f)).padding(horizontal = 22.dp, vertical = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(painterResource(R.drawable.ic_sparkle), null, tint = RecipeAccent, modifier = Modifier.size(24.dp))
-                                Spacer(Modifier.width(12.dp))
-                                Text(q, fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Medium)
-                            }
-                            Spacer(Modifier.height(14.dp))
-                        }
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Refine.forEach { (label, prompt) -> SelectionChip(label, false) { hub.ask(prompt) } }
-                            Moods.take(5).forEach { (label, prompt) -> SelectionChip(label, false) { hub.ask(prompt) } }
-                        }
-                    }
-                }
-                items(hub.ideas, key = { it.id }) { card ->
-                    IdeaTile(card, today, Modifier.animateItem())
-                }
-            }
+        }
+        if (withHave) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FieldBox(text, { text = it }, "z. B. Zucchini, Feta, Reis", Modifier.weight(1f), size = 19, onDone = ::submit)
+            PillButton("Vorschläge", icon = R.drawable.ic_sparkle, enabled = text.isNotBlank(), onClick = ::submit)
+        }
+        val have = hub.activeHave()
+        if (have.isNotEmpty() && !withHave) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Da: ${have.joinToString(", ")}", Modifier.weight(1f, fill = false), fontSize = 16.sp, color = SoftWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            PillButton("Vergessen", filled = false, color = Color.White) { hub.setHave(emptyList()) }
         }
     }
 }
 
 @Composable
-private fun IdeaTile(card: IdeaCard, today: LocalDate, modifier: Modifier) {
+private fun WayTile(title: String, hint: String, icon: Int, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(104.dp).clip(RoundedCornerShape(26.dp))
+            .background(Brush.linearGradient(listOf(RecipeAccent.copy(alpha = if (active) 0.75f else 0.5f), RecipeAccentDark.copy(alpha = 0.35f))))
+            .border(if (active) 2.dp else 1.dp, Color.White.copy(alpha = if (active) 0.7f else 0.18f), RoundedCornerShape(26.dp))
+            .pressable(pressedScale = 0.96f, onClick = onClick)
+            .padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(icon), null, tint = Color.White, modifier = Modifier.size(34.dp))
+        Spacer(Modifier.width(18.dp))
+        Column {
+            Text(title, fontSize = 23.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(hint, fontSize = 15.sp, color = Color.White.copy(alpha = 0.75f))
+        }
+    }
+}
+
+@Composable
+private fun IdeasHeader() {
+    val hub = RecipeHub
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Vorschläge", Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            PillButton("Ausblenden", filled = false, color = Color.White) { hub.showIdeas(emptyList(), null) }
+        }
+        hub.ideaQuestion?.let { q ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(RecipeAccent.copy(alpha = 0.18f)).padding(horizontal = 22.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_sparkle), null, tint = RecipeAccent, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(q, fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.Medium)
+            }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Refine.forEach { (label, prompt) -> SelectionChip(label, false) { hub.ask(prompt) } }
+        }
+    }
+}
+
+/** Vorschlagskarte: Bild, Herkunft, Titel, Zeit; mit genannten Zutaten „Alles da“ oder was fehlt. */
+@Composable
+private fun IdeaTile(card: IdeaCard, modifier: Modifier) {
     val hub = RecipeHub
     val loading = hub.loadingIdea == card.id
     val number = hub.ideas.indexOf(card) + 1
+    val missing = hub.missingFor(card)
     Column(
         modifier.glass(CardShape)
             .pressable(pressedScale = 0.97f) { hub.choose(card) },
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.35f)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.5f)) {
             FoodPicture(
                 ImageRequest(card.title, card.imageFile, card.imageUrl, card.sourceUrl),
                 Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
@@ -433,9 +471,17 @@ private fun IdeaTile(card: IdeaCard, today: LocalDate, modifier: Modifier) {
                 "$number", Modifier.align(Alignment.TopStart).padding(12.dp).size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).padding(top = 5.dp),
                 fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RoundIcon(R.drawable.ic_close, size = 42.dp, color = Color.Black.copy(alpha = 0.45f)) { hub.dismiss(card) }
-            }
+            RoundIcon(R.drawable.ic_close, Modifier.align(Alignment.TopEnd).padding(10.dp), size = 42.dp, color = Color.Black.copy(alpha = 0.45f)) { hub.dismiss(card) }
+            if (missing != null) Text(
+                when {
+                    missing.isEmpty() -> "Alles da"
+                    missing.size <= 2 -> "Fehlt: ${missing.joinToString(", ")}"
+                    else -> "Fehlen ${missing.size}"
+                },
+                Modifier.align(Alignment.BottomStart).padding(12.dp).clip(CircleShape)
+                    .background(if (missing.isEmpty()) CookGreen else Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 6.dp),
+                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (missing.isEmpty()) Color(0xFF0B2A12) else OvenOrange, maxLines = 1,
+            )
             if (loading) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                 Text("Rezept wird geschrieben …", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
             }
@@ -451,11 +497,7 @@ private fun IdeaTile(card: IdeaCard, today: LocalDate, modifier: Modifier) {
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 card.minutes?.let { Fact(R.drawable.ic_schedule, minutesLabel(it) + (card.activeMinutes?.let { a -> " · $a aktiv" } ?: "")) }
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Difficulty(card.difficulty)
-                card.ingredientCount?.let { Text("$it Zutaten", fontSize = 15.sp, color = SoftWhite, fontWeight = FontWeight.Medium) }
             }
         }
     }

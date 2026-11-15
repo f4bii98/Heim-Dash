@@ -23,7 +23,7 @@ class RecipeToolsTest {
             {"title": ""}], "question": "Eher mit Ei oder ohne?"}""")
         assertFalse(ideas.isError)
         assertEquals(2, RecipeHub.ideas.size)
-        assertEquals(RecipeScreen.Ideas, RecipeHub.screen)
+        assertEquals(RecipeScreen.Library, RecipeHub.screen)
         assertEquals("Eher mit Ei oder ohne?", RecipeHub.ideaQuestion)
         assertTrue(RecipeHub.contextLine()!!.contains("1. Shakshuka"))
 
@@ -49,5 +49,35 @@ class RecipeToolsTest {
     @Test fun rejectsBrokenRecipe() {
         val r = call("recipe_show", """{"title": "Leer", "ingredients": [], "steps": []}""")
         assertTrue(r.isError)
+    }
+
+    @Test fun namedIngredientsSortIdeasAndShowWhatIsMissing() {
+        RecipeHub.saved.clear()
+        val r = call("recipe_ideas", """{"have": ["Zucchini", "Feta"], "cards": [
+            {"title": "Lachs mit Sahne", "main_ingredients": ["Lachs", "Sahne", "Zitrone"]},
+            {"title": "Zucchini-Feta-Pfanne", "main_ingredients": ["Zucchini", "Feta", "Olivenöl", "Salz"]}]}""")
+        assertFalse(r.isError)
+        assertEquals("Zucchini-Feta-Pfanne", RecipeHub.ideas.first().title)
+        assertEquals(emptyList<String>(), RecipeHub.missingFor(RecipeHub.ideas.first()))
+        assertEquals(listOf("Lachs", "Sahne", "Zitrone"), RecipeHub.missingFor(RecipeHub.ideas[1]))
+        assertTrue(r.content, r.content.contains("Zucchini-Feta-Pfanne (alles da)"))
+        assertTrue(RecipeHub.contextLine()!!.contains("Genannt, ist da: Zucchini, Feta"))
+        RecipeHub.setHave(emptyList())
+        assertEquals(null, RecipeHub.missingFor(RecipeHub.ideas.first()))
+    }
+
+    @Test fun todayPlanEndsWhenCooked() {
+        RecipeHub.saved.clear()
+        call("recipe_show", """{"title": "Rührei", "servings": 1, "ingredients": [{"name": "Eier", "amount": 3, "unit": "Stück"}],
+            "steps": [{"text": "Eier verquirlen und stocken lassen", "minutes": 5, "active": true}]}""")
+        val recipe = RecipeHub.shown!!
+        RecipeHub.planToday(recipe, 1)
+        assertEquals("Rührei", RecipeHub.todayPlan()!!.recipe.title)
+        assertTrue(RecipeHub.contextLine()!!.contains("Für heute vorgemerkt: Rührei"))
+        assertEquals(null, RecipeHub.todayPlan(java.time.LocalDate.now().plusDays(1)))
+        RecipeHub.startCooking(recipe, 1)
+        RecipeHub.finishCooking()
+        RecipeHub.completeFinish(null, null, null, keep = false)
+        assertEquals(null, RecipeHub.todayPlan())
     }
 }

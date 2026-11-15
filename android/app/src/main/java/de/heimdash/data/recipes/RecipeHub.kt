@@ -20,7 +20,10 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 /** Seiten der Rezepte-App. */
-enum class RecipeScreen { Library, Ideas, Detail, Cooking, Finish, Shopping }
+enum class RecipeScreen { Library, Detail, Cooking, Finish, Shopping }
+
+/** Für heute vorgemerktes Rezept („Heute: Ofen-Lachs“), bis es gekocht oder verworfen ist; gilt nur an [date]. */
+data class TodayPlan(val recipe: Recipe, val servings: Int, val date: LocalDate)
 
 data class RecipePrefs(
     val servings: Int = 2,
@@ -88,13 +91,49 @@ object RecipeHub {
     private val checked = androidx.compose.runtime.mutableStateMapOf<String, Set<String>>()
 
     /**
-     * Im Gespräch genannte Zutaten („Ich hab noch Zucchini und Feta“); gelten in der Prüfliste anfangs als da.
-     * Nicht gespeichert.
+     * Im Gespräch genannte Zutaten („Ich hab noch Zucchini und Feta“); gelten in der Prüfliste anfangs als da und
+     * steuern, was den Vorschlägen fehlt. Nicht gespeichert, verfällt nach [HaveLifetime].
      */
     var have by mutableStateOf<List<String>>(emptyList())
+        private set
+    private var haveSince: Instant = Instant.EPOCH
+
+    /** Genannte Zutaten setzen (leer: vergessen). */
+    fun setHave(items: List<String>, now: Instant = Instant.now()) {
+        have = items.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(20)
+        haveSince = now
+    }
+
+    /** [have], solange es nicht älter als [HaveLifetime] ist. */
+    fun activeHave(now: Instant = Instant.now()): List<String> =
+        if (have.isNotEmpty() && Duration.between(haveSince, now) > HaveLifetime) emptyList() else have
 
     /** Was in der Prüfliste als da gilt; ohne eigene Auswahl Grundzutaten und [have] (siehe [Checklist.defaults]). */
-    fun checkedIngredients(recipe: Recipe): Set<String> = checked[recipe.id] ?: Checklist.defaults(recipe, have)
+    fun checkedIngredients(recipe: Recipe): Set<String> = checked[recipe.id] ?: Checklist.defaults(recipe, activeHave())
+
+    /** Was einer Vorschlagskarte fehlt, gemessen an [have]; `null`, solange nichts genannt ist. */
+    fun missingFor(card: IdeaCard): List<String>? {
+        val present = activeHave().takeIf { it.isNotEmpty() } ?: return null
+        val names = card.savedId?.let(::recipe)?.ingredients?.map { it.name } ?: card.mainIngredients
+        if (names.isEmpty()) return null
+        return names.filter { n -> !Checklist.isStaple(n) && present.none { FoodNames.matches(it, n) } }
+    }
+
+    /** Für heute vorgemerkt; `null`, wenn nichts oder nur von einem früheren Tag. */
+    var today by mutableStateOf<TodayPlan?>(null)
+        private set
+
+    fun todayPlan(day: LocalDate = LocalDate.now()): TodayPlan? = today?.takeIf { it.date == day }
+
+    fun planToday(recipe: Recipe, servings: Int, day: LocalDate = LocalDate.now()) {
+        today = TodayPlan(recipe(recipe.id) ?: recipe, servings, day)
+        persist()
+    }
+
+    fun clearToday() {
+        today = null
+        persist()
+    }
 
     fun toggleIngredient(recipe: Recipe, id: String) {
         val now = checkedIngredients(recipe)
@@ -142,6 +181,9 @@ object RecipeHub {
             saved.addAll(data.optJSONArray("saved").objects().mapNotNull { runCatching { RecipeCodec.decode(it) }.getOrNull() })
             history.addAll(CookLogCodec.decode(data.optJSONArray("history")))
             session = data.optJSONObject("session")?.let(CookingSessionCodec::decode)
+            today = data.optJSONObject("today")?.let { t ->
+                runCatching { TodayPlan(RecipeCodec.decode(t.getJSONObject("recipe")), t.optInt("servings", 2), LocalDate.parse(t.getString("date"))) }.getOrNull()
+            }?.takeIf { it.date == LocalDate.now() }
             data.optJSONObject("prefs")?.let { p ->
                 prefs = RecipePrefs(p.optInt("servings", 2).coerceIn(1, 12), p.optString("likes"))
             }
@@ -211,7 +253,7 @@ object RecipeHub {
         ideas.addAll(cards.filter { c -> dismissed.none { it.equals(c.title, ignoreCase = true) } })
         ideaQuestion = question?.trim()?.takeIf { it.isNotEmpty() }
         loadingIdea = null
-        screen = RecipeScreen.Ideas
+        screen = RecipeScreen.Library
     }
 
     fun dismiss(card: IdeaCard) {
@@ -254,7 +296,7 @@ object RecipeHub {
     }
 
     fun closeDetail() {
-        screen = if (ideas.isNotEmpty() && shown?.saved != true) RecipeScreen.Ideas else RecipeScreen.Library
+        screen = RecipeScreen.Library
     }
 
     // endregion
@@ -384,6 +426,7 @@ object RecipeHub {
         if (keep || recipe(r.id) != null) save(updated)
         val stored = recipe(r.id)
         history.add(0, CookLog(newId("c"), r.id, r.title, today, s.servings, rating, photo ?: updated.imageFile, recipe = if (stored == null) updated else null))
+        if (this.today?.recipe?.id == r.id) this.today = null
         persist()
         finished = null
         shown = if (keep || recipe(r.id) != null) recipe(r.id) else null
@@ -472,6 +515,8 @@ object RecipeHub {
         val factor = servings.toDouble() / recipe.servings.coerceAtLeast(1)
         val entries = fresh.map { Checklist.entry(it, factor, recipe.title) }
         if (entries.isNotEmpty()) de.heimdash.data.ShoppingList.add(entries)
+        // Wer für ein Rezept einkauft, will es heute kochen: auf dem Start als „Heute: …“.
+        planToday(recipe, servings)
         return ShoppingAdd(fresh.map { it.name }, already.map { it.name })
     }
 
@@ -495,7 +540,11 @@ object RecipeHub {
 
     /** Eine kurze Beschreibung des Stands für die KI, bei jeder Anfrage neu. */
     fun contextLine(now: Instant = Instant.now(), today: LocalDate = LocalDate.now()): String? = buildString {
+        appendLine("Uhrzeit: ${now.atZone(ZoneId.systemDefault()).format(TimeFormat)}")
         if (prefs.likes.isNotBlank()) appendLine("Essensvorlieben im Haushalt: ${prefs.likes.trim()}")
+        todayPlan(today)?.let { appendLine("Für heute vorgemerkt: ${it.recipe.title}" + (if (it.recipe.saved) " [${it.recipe.id}]" else "")) }
+        if (history.isNotEmpty()) appendLine("Zuletzt gekocht: " + history.take(5).joinToString("; ") { "${it.title} (${it.date.format(DateFormat)})" })
+        activeHave(now).takeIf { it.isNotEmpty() }?.let { appendLine("Genannt, ist da: ${it.joinToString(", ")}") }
         appendLine("Standardportionen: ${prefs.servings}")
         if (saved.isNotEmpty()) appendLine("Meine Rezepte: " + saved.take(40).joinToString("; ") { r ->
             "${r.title} [${r.id}]" + (r.rating?.let { ", $it★" } ?: "") + (r.lastCooked?.let { ", zuletzt ${it.format(DateFormat)}" } ?: "")
@@ -514,8 +563,7 @@ object RecipeHub {
         }
         if (visible) appendLine(
             "Bildschirm: Rezepte-App, " + when (screen) {
-                RecipeScreen.Library -> "Seite „Meine Rezepte“"
-                RecipeScreen.Ideas -> "Seite „Ideen“"
+                RecipeScreen.Library -> "Startseite mit „Was koche ich?“, Vorschlägen und Sammlung"
                 RecipeScreen.Detail -> "Detailseite eines Rezepts"
                 RecipeScreen.Cooking -> "Kochmodus"
                 RecipeScreen.Finish -> "Abschluss nach dem Kochen (Bewertung)"
@@ -523,7 +571,7 @@ object RecipeHub {
             } + ". Fragen wie „wie lange noch?“, „was ist das?“ oder „kann ich das ersetzen?“ beziehen sich auf das, was dort zu sehen ist.",
         )
         when (screen) {
-            RecipeScreen.Ideas -> if (ideas.isNotEmpty()) appendLine("Ideen zeigen: " + ideas.mapIndexed { i, c -> "${i + 1}. ${c.title}" }.joinToString("; "))
+            RecipeScreen.Library -> if (ideas.isNotEmpty()) appendLine("Ideen zeigen: " + ideas.mapIndexed { i, c -> "${i + 1}. ${c.title}" }.joinToString("; "))
             RecipeScreen.Detail -> shown?.let {
                 appendLine("Rezept offen: ${it.title} [${it.id}], ${shownServings} Portionen" + if (it.saved) ", gespeichert" else ", noch nicht gespeichert")
                 appendLine(recipeBrief(it, shownServings.toDouble() / it.servings.coerceAtLeast(1)))
@@ -556,6 +604,7 @@ object RecipeHub {
             .put("saved", JSONArray(saved.map(RecipeCodec::encode)))
             .put("history", CookLogCodec.encode(history.take(300)))
             .putOpt("session", session?.let(CookingSessionCodec::encode))
+            .putOpt("today", today?.let { JSONObject().put("recipe", RecipeCodec.encode(it.recipe)).put("servings", it.servings).put("date", it.date.toString()) })
             .put("prefs", JSONObject().put("version", 2).put("servings", prefs.servings).put("likes", prefs.likes))
             .toString()
         writer.execute {
@@ -568,5 +617,6 @@ object RecipeHub {
     }
 
     private val DateFormat = DateTimeFormatter.ofPattern("d.M.")
+    private val HaveLifetime: Duration = Duration.ofHours(2)
     val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 }
