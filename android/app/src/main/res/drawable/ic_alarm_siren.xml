@@ -1,0 +1,19 @@
+<!-- Eigenes Symbol: Sirene (Kuppel auf Sockel mit Strahlen). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+  <path
+      android:fillColor="@android:color/white"
+      android:fillType="evenOdd"
+      android:pathData="M280,740L280,560Q280,477 338.5,418.5Q397,360 480,360Q563,360 621.5,418.5Q680,477 680,560L680,740ZM400,740L460,740L460,560Q460,527 470,505Q480,483 500,470Q470,468 446,481Q422,494 411,517Q400,540 400,570Z"/>
+  <path
+      android:fillColor="@android:color/white"
+      android:pathData="M240,780L720,780Q745,780 762.5,797.5Q780,815 780,840L780,840Q780,865 762.5,882.5Q745,900 720,900L240,900Q215,900 197.5,882.5Q180,865 180,840L180,840Q180,815 197.5,797.5Q215,780 240,780Z"/>
+  <path
+      android:strokeColor="@android:color/white"
+      android:strokeWidth="60"
+      android:strokeLineCap="round"
+      android:pathData="M480,100L480,220M250,190L320,270M710,190L640,270M100,540L190,540M770,540L860,540"/>
+</vector>

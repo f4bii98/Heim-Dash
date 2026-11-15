@@ -29,6 +29,7 @@ object HdColors {
     val Plug = Color(0xFF2F7CF5)
     val Media = Color(0xFFA94FE0)
     val Vacuum = Color(0xFF30C8B4)
+    val Alarm = Color(0xFF34C77B)
     val Accent = Color(0xFFE5484D)
 }
 

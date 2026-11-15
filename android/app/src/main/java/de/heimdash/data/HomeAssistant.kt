@@ -478,7 +478,23 @@ object HomeAssistant : HomeRemote {
                 VacuumCommand.Start -> call("vacuum", "start", id)
                 else -> Unit
             }
+            // Alarmanlagen schalten nur über ihr Vollbild ([alarmCommand]).
+            DeviceKind.Alarm -> Unit
             else -> call(id.substringBefore('.'), "toggle", id)
+        }
+    }
+
+    override suspend fun alarmCommand(id: String, mode: AlarmMode?, code: String?) {
+        require(id.startsWith("alarm_control_panel.") && EntityAccess.isAllowed(id)) { "Diese Alarmanlage ist für das Tablet nicht freigegeben." }
+        val info = home?.device(id)?.alarm ?: error("Alarmanlage nicht erreichbar")
+        require(mode == null || mode in info.modes) { "Dieser Modus wird nicht unterstützt" }
+        val data = JSONObject()
+        if (!code.isNullOrEmpty()) data.put("code", code)
+        try {
+            callAndWait("alarm_control_panel", mode?.service ?: "alarm_disarm", listOf(id), data)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            throw IllegalStateException(if (info.needsCode(mode)) "Code falsch oder Befehl abgelehnt." else "Die Alarmanlage hat den Befehl nicht angenommen.", e)
         }
     }
 
@@ -1108,6 +1124,7 @@ object HomeAssistant : HomeRemote {
                 "switch", "input_boolean" -> DeviceKind.Plug
                 "media_player" -> if (attrs.optString("device_class") == "tv") DeviceKind.Tv else DeviceKind.Speaker
                 "vacuum" -> DeviceKind.Vacuum
+                "alarm_control_panel" -> DeviceKind.Alarm
                 else -> return null
             }
             if (!visible(id)) return null
@@ -1138,6 +1155,9 @@ object HomeAssistant : HomeRemote {
                 )
                 DeviceKind.Vacuum -> vacuum(id, value, attrs, stateOf).let { v -> Device(id, name, room, kind, isOn = v.busy, vacuum = v) }
                 DeviceKind.Lock -> Device(id, name, room, kind, isOn = value == "locked")
+                DeviceKind.Alarm -> AlarmInfo.of(
+                    value, attrs.optInt("supported_features"), attrs.optStringOrNull("code_format"), attrs.optBoolean("code_arm_required", true),
+                ).let { a -> Device(id, name, room, kind, isOn = a.armed, alarm = a) }
                 DeviceKind.Tv, DeviceKind.Speaker -> Device(id, name, room, kind, isOn = value !in setOf("off", "standby", "unavailable", "unknown"))
                 else -> Device(id, name, room, kind, isOn = value == "on")
             }.copy(aliases = aliases(id))

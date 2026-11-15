@@ -116,6 +116,7 @@ fun AccessType.icon(): Int = when (this) {
     AccessType.Media -> R.drawable.ic_speaker
     AccessType.Lock -> R.drawable.ic_lock
     AccessType.Vacuum -> R.drawable.ic_robot_vacuum
+    AccessType.Alarm -> R.drawable.ic_alarm_siren
     AccessType.Scene -> R.drawable.ic_wb_twilight
     AccessType.RoomClimate -> R.drawable.ic_device_thermostat
     AccessType.Motion -> R.drawable.ic_motion_sensor_active

@@ -467,6 +467,7 @@ class AiToolbox(
             DeviceKind.Tv -> "Fernseher"
             DeviceKind.Speaker -> "Lautsprecher"
             DeviceKind.Vacuum -> "Saugroboter"
+            DeviceKind.Alarm -> "Alarmanlage"
         }
     }
 }
