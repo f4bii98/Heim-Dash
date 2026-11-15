@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -145,6 +146,7 @@ fun HomeModularFace(
                     ModularSlot(
                         tileKey = tiles.getOrNull(index),
                         big = cell.big,
+                        wide = cell.wide,
                         tint = tint,
                         home = home,
                         toast = toast,
@@ -169,6 +171,7 @@ fun HomeModularFace(
 private fun ModularSlot(
     tileKey: String?,
     big: Boolean,
+    wide: Boolean,
     tint: ModularTint,
     home: HomeState,
     toast: MutableState<FaceToast?>,
@@ -193,7 +196,7 @@ private fun ModularSlot(
         tileKey == null -> EmptySlot(editing, shape, m, s, onEdit)
         tileKey == ModularKeys.Home -> IconTile(R.drawable.ic_home, null, null, tint, shape, m, s, editing, onEdit) { onOpenApp(AppId.Home) }
         tileKey == ModularKeys.ClockNumbers || tileKey == ModularKeys.ClockTicks ->
-            ClockSlot(tileKey == ModularKeys.ClockNumbers, tint, shape, m, editing, onEdit) { onOpenApp(AppId.WorldClock) }
+            ClockSlot(tileKey == ModularKeys.ClockNumbers, wide, tint, shape, m, s, editing, onEdit) { onOpenApp(AppId.WorldClock) }
         tileKey.startsWith(ModularKeys.CameraPrefix) -> {
             val id = tileKey.removePrefix(ModularKeys.CameraPrefix)
             val camera = cameraList().firstOrNull { it.id == id }
@@ -206,13 +209,13 @@ private fun ModularSlot(
             val device by remember(home, tileKey) { derivedStateOf { home.device(tileKey) } }
             val d = device
             if (d != null) {
-                DeviceSlot(d, big, home, tint, shape, m, s, editing, onEdit, onOpenLevel) { toast.value = it }
+                DeviceSlot(d, big, wide, home, tint, shape, m, s, editing, onEdit, onOpenLevel) { toast.value = it }
                 return
             }
             val scene by remember(home, tileKey) { derivedStateOf { home.scenes.firstOrNull { it.id == tileKey } } }
             val sc = scene
             if (sc == null) EmptySlot(editing, shape, m, s, onEdit)
-            else IconTile(sc.icon, sc.name, "Szene", tint, shape, m, s, editing, onEdit) {
+            else IconTile(sc.icon, sc.name, "Szene", tint, shape, m, s, editing, onEdit, wide) {
                 home.activate(sc)
                 toast.value = FaceToast(sc.name, "Aktiviert", sc.icon, Color(0xFFFFD60A), on = true)
             }
@@ -245,12 +248,19 @@ private fun IconTile(
     s: Float,
     editing: Boolean,
     onEdit: () -> Unit,
+    wide: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
         modifier.pressable(pressedScale = 0.95f) { if (editing) onEdit() else onClick() }.tileSurface(tint, tint.fill, shape),
         contentAlignment = Alignment.Center,
     ) {
+        if (wide && title != null) {
+            WideContent(s, { Icon(painterResource(icon), title, tint = tint.ink, modifier = Modifier.size((64 * s).dp)) }) {
+                TileTitle(title, subtitle, tint.ink, tint.secondary, s * 1.1f, TextAlign.Start)
+            }
+            return@Box
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = (12 * s).dp)) {
             Icon(painterResource(icon), title, tint = tint.ink, modifier = Modifier.size(((if (title == null) 72 else 56) * s).dp))
             if (title != null) {
@@ -262,17 +272,49 @@ private fun IconTile(
 }
 
 @Composable
-private fun TileTitle(title: String, subtitle: String?, ink: Color, secondary: Color, s: Float) {
-    Text(title, color = ink, fontSize = (22 * s).sp, lineHeight = (26 * s).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+private fun TileTitle(title: String, subtitle: String?, ink: Color, secondary: Color, s: Float, align: TextAlign = TextAlign.Center) {
+    Text(title, color = ink, fontSize = (22 * s).sp, lineHeight = (26 * s).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
     if (subtitle != null) {
-        Text(subtitle, color = secondary, fontSize = (19 * s).sp, lineHeight = (23 * s).sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(subtitle, color = secondary, fontSize = (19 * s).sp, lineHeight = (23 * s).sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = align)
+    }
+}
+
+/** Inhalt einer breiten Kachel (2×1): Symbol links, Name und Zustand daneben, links ausgerichtet. */
+@Composable
+private fun WideContent(s: Float, glyph: @Composable () -> Unit, text: @Composable () -> Unit) {
+    Row(Modifier.fillMaxSize().padding(horizontal = (28 * s).dp), verticalAlignment = Alignment.CenterVertically) {
+        glyph()
+        Spacer(Modifier.width((22 * s).dp))
+        Column(Modifier.weight(1f)) { text() }
     }
 }
 
 /** Uhr I mit Minutenteilung, Uhr II nur mit Stundenstrichen. */
 @Composable
-private fun ClockSlot(minutes: Boolean, tint: ModularTint, shape: Shape, modifier: Modifier, editing: Boolean, onEdit: () -> Unit, onClick: () -> Unit) {
+private fun ClockSlot(minutes: Boolean, wide: Boolean, tint: ModularTint, shape: Shape, modifier: Modifier, s: Float, editing: Boolean, onEdit: () -> Unit, onClick: () -> Unit) {
     Box(modifier.pressable(pressedScale = 0.95f) { if (editing) onEdit() else onClick() }.tileSurface(tint, tint.fill, shape), contentAlignment = Alignment.Center) {
+        if (wide) {
+            // Breit: Zifferblatt links, Uhrzeit und Wochentag daneben.
+            val now by rememberNow()
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                ClockDial(
+                    Modifier.fillMaxHeight().aspectRatio(1f).padding(10.dp),
+                    style = if (minutes) DialStyle.Minutes else DialStyle.Ticks, tickColor = tint.ink, handColor = tint.ink,
+                )
+                Column(Modifier.weight(1f).padding(end = (20 * s).dp)) {
+                    Text(
+                        now.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")), color = tint.ink, fontFamily = InterDisplay,
+                        fontWeight = FontWeight.SemiBold, fontSize = (60 * s).sp, lineHeight = (64 * s).sp, maxLines = 1,
+                        style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
+                    )
+                    Text(
+                        now.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.GERMAN) + ", ${now.dayOfMonth}.",
+                        color = tint.secondary, fontSize = (20 * s).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            return@Box
+        }
         ClockDial(
             Modifier.fillMaxSize().padding(10.dp),
             style = if (minutes) DialStyle.Minutes else DialStyle.Ticks,
@@ -297,6 +339,7 @@ internal fun Device.toastState(turningOn: Boolean): String = when (kind) {
 private fun DeviceSlot(
     d: Device,
     big: Boolean,
+    wide: Boolean,
     home: HomeState,
     tint: ModularTint,
     shape: Shape,
@@ -346,6 +389,9 @@ private fun DeviceSlot(
         val room = home.roomName(d.roomId).ifEmpty { null }
         if (d.kind == DeviceKind.Climate) {
             if (big) BigThermostat(d, room, home, ink, secondary, s, editing)
+            else if (wide) WideContent(s, { TemperatureText(d.target, (64 * s).sp, ink) }) {
+                TileTitle(d.name, listOfNotNull(room, d.current?.let { formatTemp(it) + "°" }).joinToString(" · ").ifEmpty { null }, ink, secondary, s * 1.1f, TextAlign.Start)
+            }
             else Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = (12 * s).dp)) {
                 TemperatureText(d.target, (64 * s).sp, ink)
                 Spacer(Modifier.height((10 * s).dp))
@@ -354,6 +400,12 @@ private fun DeviceSlot(
             return@Box
         }
         val subtitle = if (d.kind == DeviceKind.Light && d.isOn) "${d.level} %" else room ?: d.statusText()
+        if (wide) {
+            WideContent(s, { DeviceGlyph(d.kind, d.isOn, iconTint, (64 * s).dp, d.level) }) {
+                TileTitle(d.name, subtitle, ink, secondary, s * 1.1f, TextAlign.Start)
+            }
+            return@Box
+        }
         val scale = if (big) 1.6f else 1f
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = (12 * s).dp)) {
             DeviceGlyph(d.kind, d.isOn, iconTint, (60 * s * scale).dp, d.level)
