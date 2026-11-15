@@ -282,7 +282,11 @@ private fun OwnPhotoFace(files: List<File>, modifier: Modifier, style: Int, colo
                 val (dstOffset, dstSize) = cover(photo)
                 drawImage(photo.photo, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High)
                 if (!depth) return@Canvas
-                drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.25f), 0.5f to Color.Transparent))
+                // Nur die obere Hälfte: Darunter ist der Verlauf ohnehin durchsichtig, kostete aber eine halbe Bildschirmfläche GPU.
+                drawRect(
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent), endY = size.height * 0.5f),
+                    size = size.copy(height = size.height * 0.5f),
+                )
                 val tint = color?.base ?: Color.White
                 val text = measurer.measure(
                     now.format(photoTime),

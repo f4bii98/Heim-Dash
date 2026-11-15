@@ -278,6 +278,15 @@ object WallpaperRenderer {
 
 /** Hält den gerenderten Hintergrund und seine unscharfe Kopie für alle Glasflächen. */
 @Stable
+/**
+ * Ob HeimDash den ganzen Bildschirm gerade selbst deckend bemalt. Nur dann lässt MainActivity ihre Grundfarbe weg. Der
+ * Fensterhintergrund lag sonst bei jedem Frame unsichtbar unter allem, auf dem Honor Pad eine ganze Bildschirmfläche
+ * GPU-Arbeit pro Frame (2508 × 1504 px).
+ */
+object WindowCover {
+    var opaque by mutableStateOf(false)
+}
+
 class Backdrop(kind: WallpaperKind) {
     var kind by mutableStateOf(kind)
     /** Abgedunkelt für die Nacht, siehe [WallpaperChoice.dimmed]. */

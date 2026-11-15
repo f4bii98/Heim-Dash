@@ -13,6 +13,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import de.heimdash.data.FaceKind
+import de.heimdash.ui.components.WindowCover
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -430,6 +433,11 @@ private fun HeimDashContent(homePresses: Int) {
     val appCovers by remember {
         derivedStateOf { appSettled && openApp != null && appDismiss.value == 0f && appPull == 0f && appEnter.value == 0f && launcher.value > 0.999f }
     }
+    // Die Faces-Ebene malt den Bildschirm mit dem Hintergrund deckend, außer eine offene App verdeckt sie ganz (dann
+    // ist sie unsichtbar). Solange sie deckt, braucht MainActivity keine Grundfarbe darunter.
+    val screenCovered = backdrop.sharp != null && backdrop.blurred != null && !appCovers
+    SideEffect { WindowCover.opaque = screenCovered }
+    DisposableEffect(Unit) { onDispose { WindowCover.opaque = false } }
     // Unschärfe hinter einer weggezogenen App, ohne sie je Frame zu rechnen: Steht eine App still, wird die App-Übersicht
     // einmal abgezeichnet und einmal weichgezeichnet. Beim Wegziehen werden nur diese zwei fertigen Bilder von
     // unscharf nach scharf überblendet, erst danach erscheint die echte Übersicht. Skalieren oder eine Live-Unschärfe
@@ -1097,7 +1105,12 @@ private fun HeimDashContent(homePresses: Int) {
                         val p = if (appFromFace && openApp != null) 0f else launcher.value
                         // Ganz geöffnet verdeckt der Startbildschirm die Faces samt scharfem Hintergrund: dann gar nicht erst zeichnen.
                         if (p < 0.999f) {
-                            backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) }
+                            // Ein Foto-Face malt den ganzen Bildschirm selbst schwarz und mit Foto. Steht es still vorne, liegt
+                            // der Hintergrund nur unsichtbar darunter: weglassen, das spart eine Bildschirmfläche GPU pro Frame.
+                            // Beim Wischen, Bearbeiten, Abdunkeln (Einbrennschutz verschiebt das Face) oder Hochziehen bleibt er.
+                            val photoCovers = p == 0f && !dimmed && edit == 0f && pager.currentPageOffsetFraction == 0f &&
+                                faces.getOrNull(pager.currentPage)?.kind == FaceKind.Photos
+                            if (!photoCovers) backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) }
                             drawContent()
                         }
                         if (p > 0f) {

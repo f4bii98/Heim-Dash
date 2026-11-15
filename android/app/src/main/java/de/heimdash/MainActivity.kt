@@ -22,6 +22,12 @@ import de.heimdash.data.HostedWidgets
 import de.heimdash.data.Kiosk
 import de.heimdash.data.TimerAlarm
 import de.heimdash.ui.HeimDashApp
+import de.heimdash.ui.components.WindowCover
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import de.heimdash.ui.theme.HeimDashTheme
 
 class MainActivity : ComponentActivity() {
@@ -69,9 +75,14 @@ class MainActivity : ComponentActivity() {
                     withoutSystemBars(insets)
             },
         )
+        // Kein Fensterhintergrund: Er würde bei jedem Frame unter dem deckenden Hintergrund von HeimDash mitgezeichnet.
+        // Die Grundfarbe kommt nur dann, wenn HeimDash den Bildschirm nicht selbst füllt (siehe WindowCover).
+        window.setBackgroundDrawable(null)
         setContent {
             HeimDashTheme {
-                HeimDashApp(homePresses = homePresses.intValue)
+                Box(Modifier.fillMaxSize().drawBehind { if (!WindowCover.opaque) drawRect(WindowBackground) }) {
+                    HeimDashApp(homePresses = homePresses.intValue)
+                }
             }
         }
     }
@@ -166,3 +177,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/** Grundfarbe aus dem Theme (android:windowBackground), solange HeimDash den Bildschirm nicht selbst füllt. */
+private val WindowBackground = Color(0xFF0B0E14)
