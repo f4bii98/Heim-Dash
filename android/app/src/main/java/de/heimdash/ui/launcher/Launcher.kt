@@ -1,6 +1,24 @@
 package de.heimdash.ui.launcher
 
 import kotlin.math.abs
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
+import de.heimdash.data.GridPacking
+import de.heimdash.data.LauncherKeys
+import de.heimdash.data.LauncherLayouts
+import de.heimdash.ui.components.GlassButton
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.rememberSplineBasedDecay
@@ -172,18 +190,14 @@ val appBoundsTransform = BoundsTransform { _, _ ->
 
 private val labelShadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 6f)
 
-private sealed interface GridItem {
-    data class App(val app: AppId) : GridItem
-    data class Native(val app: NativeApp) : GridItem
-    data class Hosted(val id: Int) : GridItem
-    data object Add : GridItem
-    data object Weather : GridItem
-    data object NowPlaying : GridItem
-    data object Events : GridItem
-    data object HomeSummary : GridItem
+/** Grundanordnung, solange ein Profil nichts umsortiert hat: Musik oben, Wetter weiter unten, Termine und Zuhause am Ende der eigenen Apps. */
+private val defaultOrder: List<String> = run {
+    val apps = AppId.entries.map { LauncherKeys.app(it.name) }
+    apps.take(2) + LauncherKeys.Music + apps.drop(2).take(6) + LauncherKeys.Weather + apps.drop(8) + LauncherKeys.Events + LauncherKeys.Home
 }
 
-private data class Slot(val item: GridItem, val x: Int, val y: Int, val span: Int)
+/** Maße einer Zelle in Pixeln, für das Ziehen. */
+private data class CellGeometry(val stepX: Float, val stepY: Float, val inset: Float, val cellW: Float, val cellH: Float, val columns: Int, val headerH: Float)
 
 /**
  * Startbildschirm als große Glasfläche nahe am Bildschirmrand, dahinter der unscharfe Hintergrund.
@@ -191,6 +205,10 @@ private data class Slot(val item: GridItem, val x: Int, val y: Int, val span: In
  * Profile auf. Icons (1×1) und Widgets (2×2) teilen sich ein ruhiges Raster: Widgets schließen bündig mit
  * den Icon-Kanten ab. Alles scrollt frei, auch die Begrüßung, und blendet am Glasrand weich aus.
  * [pull] bekommt das Ziehen nach unten auf der ersten Zeile und schließt damit den Startbildschirm.
+ *
+ * Bearbeiten wie bei HomeView: Langer Druck auf ein Icon oder Widget startet den Bearbeiten-Modus und zieht es gleich
+ * mit; die anderen weichen mit Feder aus. Langer Druck auf freie Fläche öffnet zusätzlich das Menü „Widget hinzufügen“ /
+ * „Anpassen“. Die Anordnung und der Icon-Stil gelten pro Profil ([LauncherLayouts]).
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -212,7 +230,36 @@ fun AppGrid(
     val playback = de.heimdash.ui.music.rememberDevicePlayback()
     val context = LocalContext.current
     val profiles = remember { ProfileStore.of(context) }
+    val layouts = remember { LauncherLayouts.of(context) }
+    val profileId = profiles.active.id
+    val currentProfile by rememberUpdatedState(profileId)
     var choosingProfile by remember { mutableStateOf(false) }
+    val edit = remember { GridEditState() }
+    LaunchedEffect(profileId) { edit.close() }
+    BackHandler(enabled = edit.editing || edit.overlayOpen) {
+        when {
+            edit.choosingWidget -> edit.choosingWidget = false
+            edit.customizing -> edit.customizing = false
+            edit.menuAt != null -> edit.menuAt = null
+            else -> edit.close()
+        }
+    }
+    // Nur solange bearbeitet wird, läuft eine Uhr fürs Zittern; gelesen wird sie nur im Zeichenschritt.
+    LaunchedEffect(edit.editing) {
+        if (!edit.editing) return@LaunchedEffect
+        val start = withFrameNanos { it }
+        while (true) withFrameNanos { edit.clock.floatValue = (it - start) / 1_000_000_000f }
+    }
+    val auto = AppId.entries.map { LauncherKeys.app(it.name) } +
+        nativeApps.pinned.map { LauncherKeys.native(it.packageName) } +
+        widgets.ids.map { LauncherKeys.hosted(it) } +
+        LauncherKeys.Add
+    val stored = layouts.stored(profileId)
+    val baseOrder = remember(stored, auto) { GridPacking.merge(stored, defaultOrder, auto) }
+    val currentBase by rememberUpdatedState(baseOrder)
+    val look = layouts.look(profileId)
+    val style = look.effective(now.hour)
+    val iconFilter = remember(style, profiles.active.color) { iconFilter(style, profiles.active.color) }
     // Die Scheibe sitzt knapp im Display und läuft konzentrisch zu dessen Rundung (Radius des Displays minus Abstand),
     // wie Apples ConcentricRectangle; siehe docs/DESIGN.md, „Ecken“.
     val inset = 6.dp
@@ -246,23 +293,99 @@ fun AppGrid(
             val cellH = ((gridH - gapY * (rows - 1)) / rows).coerceAtLeast(0.dp)
             val columns = ((gridW + gapX) / (cellH * 0.85f + gapX)).toInt().coerceIn(4, 8)
             val cellW = (gridW - gapX * (columns - 1)) / columns
-            val pages = layoutPages(columns, rows, nativeApps.pinned, widgets.ids)
+            val order = edit.dragOrder ?: baseOrder
+            val placed = remember(order, columns) { GridPacking.pack(order, columns) }
             val iconSize = min(min(cellW * 0.84f, cellH - labelH - 8.dp), 160.dp).coerceAtLeast(0.dp)
             // Icon samt Beschriftung sitzt mittig in der Zelle.
             val inset = ((cellH - iconSize - labelH) / 2).coerceAtLeast(0.dp)
-            val usedRows = (pages.size - 1) * rows + (pages.last().maxOfOrNull { it.y + it.span } ?: 0)
+            val usedRows = placed.maxOfOrNull { it.y + it.span } ?: 1
+            // Echte Größe eines 2×2-Widgets; die Widget-Auswahl zeigt ihre Vorschauen darin.
+            val widgetW = cellW + gapX + iconSize
+            val widgetH = cellH + gapY + iconSize
             val scroll = rememberScrollState()
+            val scope = rememberCoroutineScope()
+            val haptic = LocalHapticFeedback.current
+            val density = LocalDensity.current
+            val geo by rememberUpdatedState(
+                with(density) {
+                    CellGeometry(
+                        (cellW + gapX).toPx(), (cellH + gapY).toPx(), inset.toPx(), cellW.toPx(), cellH.toPx(), columns, headerH.toPx(),
+                    )
+                },
+            )
             // Meldet Anfang und Ende des Scrollens (samt Schwung und Zurückfedern) nach außen, ohne hier neu zu komponieren.
             // Das Ende erst, wenn der Scrollbalken ausgeblendet ist (siehe ScrollBar): Bis dahin zeichnet sich ohnehin jedes Frame neu.
+            // Im Bearbeiten-Modus zeichnet das Zittern jedes Frame neu; dann ebenfalls direkt statt über die Zwischenebene.
             LaunchedEffect(scroll) {
-                snapshotFlow { scroll.isScrollInProgress }.collectLatest { scrolling ->
+                snapshotFlow { scroll.isScrollInProgress || edit.editing }.collectLatest { scrolling ->
                     if (!scrolling) delay(1_300)
                     onScrolling(scrolling)
                 }
             }
-            // Während der Profilwahl tritt alles dahinter unscharf zurück. Erst im Layer gelesen: Die Animation
-            // komponiert das Raster nicht neu, und geschlossen kostet sie keinen Blur.
-            val fanBlur = animateDpAsState(if (choosingProfile) 28.dp else 0.dp, tween(320), label = "fanBlur")
+
+            /** Über welcher Zelle liegt das gezogene Element? Neue Zelle → neue Reihenfolge, die anderen weichen aus. */
+            fun updateDragTarget() {
+                val key = edit.dragKey ?: return
+                val current = edit.dragOrder ?: return
+                val g = geo
+                val span = if (LauncherKeys.isWidget(key)) 2 else 1
+                val col = kotlin.math.floor((edit.dragPos.x + g.cellW / 2) / g.stepX).toInt().coerceIn(0, (g.columns - span).coerceAtLeast(0))
+                val row = kotlin.math.floor((edit.dragPos.y - g.inset + g.cellH / 2) / g.stepY).toInt().coerceAtLeast(0)
+                val cell = IntOffset(col, row)
+                if (cell == edit.dragCell) return
+                edit.dragCell = cell
+                val next = GridPacking.reorder(current, GridPacking.pack(current, g.columns), key, col, row)
+                if (next != current) edit.dragOrder = next
+            }
+
+            fun startDrag(key: String, origin: IntOffset) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                edit.editing = true
+                edit.menuAt = null
+                edit.dragOrder = currentBase
+                edit.dragPos = Offset(origin.x.toFloat(), origin.y.toFloat())
+                edit.dragCell = null
+                edit.dragKey = key
+                updateDragTarget()
+            }
+
+            fun saveOrder(newOrder: List<String>) = layouts.save(currentProfile, newOrder)
+
+            fun removeWidget(key: String) {
+                LauncherKeys.hostedId(key)?.let(widgets::remove)
+                saveOrder(currentBase - key)
+            }
+
+            // Am oberen oder unteren Rand scrollt das Raster unter dem gezogenen Element mit.
+            LaunchedEffect(edit.dragKey) {
+                val key = edit.dragKey ?: return@LaunchedEffect
+                val edge = with(density) { 72.dp.toPx() }
+                val maxSpeed = with(density) { 16.dp.toPx() }
+                val viewport = constraints.maxHeight.toFloat()
+                while (true) {
+                    withFrameNanos { }
+                    val g = geo
+                    val top = g.headerH + edit.dragPos.y - scroll.value
+                    val bottom = top + if (LauncherKeys.isWidget(key)) g.stepY * 2 else g.stepY
+                    val v = when {
+                        top < edge -> -maxSpeed * ((edge - top) / edge).coerceIn(0f, 1f)
+                        bottom > viewport - edge -> maxSpeed * ((bottom - viewport + edge) / edge).coerceIn(0f, 1f)
+                        else -> 0f
+                    }
+                    if (v != 0f) {
+                        val used = scroll.dispatchRawDelta(v)
+                        if (used != 0f) {
+                            edit.dragPos += Offset(0f, used)
+                            updateDragTarget()
+                        }
+                    }
+                }
+            }
+
+            // Während der Profilwahl und der Widget-Auswahl tritt alles dahinter unscharf zurück. Erst im Layer gelesen:
+            // Die Animation komponiert das Raster nicht neu, und geschlossen kostet sie keinen Blur.
+            val fanBlur = animateDpAsState(if (choosingProfile || edit.choosingWidget) 28.dp else 0.dp, tween(320), label = "fanBlur")
+            CompositionLocalProvider(LocalIconFilter provides iconFilter) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -273,7 +396,18 @@ fun AppGrid(
                     }
                     // Schmaler Saum dicht am Rand: Inhalt bleibt bis kurz davor scharf und läuft beim Scrollen trotzdem weich aus.
                     .softEdges(fadeStart = 4.dp, fadeEnd = 22.dp, bottom = 16.dp, fill = panelFill)
-                    .verticalScroll(scroll, flingBehavior = rememberShortTailFling()),
+                    .verticalScroll(scroll, flingBehavior = rememberShortTailFling())
+                    // Freie Fläche: lange drücken → Bearbeiten samt Menü, antippen → Bearbeiten beenden.
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onLongPress = { p ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                edit.editing = true
+                                edit.menuAt = Offset(p.x, p.y - scroll.value)
+                            },
+                            onTap = { if (edit.editing) edit.close() },
+                        )
+                    },
             ) {
                 // Begrüßung und Avatar gehören zur ersten Seite und scrollen mit nach oben weg.
                 Greeting(now, profiles.active, Modifier.padding(start = padX, end = padX + avatarSize, top = padTop + (avatarSize - 30.dp) / 2))
@@ -282,8 +416,10 @@ fun AppGrid(
                     Modifier
                         .align(Alignment.TopEnd)
                         .padding(end = padX - 8.dp, top = padTop)
+                        // Im Bearbeiten-Modus sitzt dort das Häkchen.
+                        .graphicsLayer { alpha = if (edit.editing) 0f else 1f }
                         // Mit nur einer Person gibt es nichts zu wechseln.
-                        .then(if (profiles.profiles.any { it.id != profiles.active.id }) Modifier.pressable(pressedScale = 0.9f) { choosingProfile = true } else Modifier),
+                        .then(if (profiles.profiles.any { it.id != profiles.active.id }) Modifier.pressable(pressedScale = 0.9f) { if (!edit.editing) choosingProfile = true } else Modifier),
                 )
                 Box(
                     Modifier
@@ -291,44 +427,210 @@ fun AppGrid(
                         .fillMaxWidth()
                         .height(cellH * usedRows + gapY * (usedRows - 1).coerceAtLeast(0)),
                 ) {
-                    pages.forEachIndexed { page, slots ->
-                        slots.forEach { slot ->
+                    val editing = edit.editing
+                    val isEditing = { edit.editing }
+                    placed.forEach { slot ->
+                        key(slot.key) {
                             // Widgets reichen von der linken bis zur rechten Icon-Kante und bis zur Unterkante
                             // der Icons in ihrer letzten Zeile; die Beschriftung steht auf Höhe der Icon-Beschriftungen.
                             val w = (cellW + gapX) * (slot.span - 1) + iconSize
                             val h = (cellH + gapY) * (slot.span - 1) + iconSize
+                            val boxW = cellW * slot.span + gapX * (slot.span - 1)
+                            val target = with(density) {
+                                IntOffset(((cellW + gapX) * slot.x).roundToPx(), ((cellH + gapY) * slot.y + inset).roundToPx())
+                            }
+                            val currentTarget by rememberUpdatedState(target)
+                            // Eigene Position mit Feder: Beim Umsortieren gleiten die anderen an ihren neuen Platz.
+                            val anim = remember { Animatable(target, IntOffset.VectorConverter) }
+                            LaunchedEffect(target, editing) {
+                                if (editing) anim.animateTo(target, spring(dampingRatio = 0.78f, stiffness = 380f)) else anim.snapTo(target)
+                            }
+                            val dragged = edit.dragKey == slot.key
+                            val widget = LauncherKeys.isWidget(slot.key)
+                            val draggable = slot.key != LauncherKeys.Add
                             Box(
                                 Modifier
-                                    .offset(x = (cellW + gapX) * slot.x, y = (cellH + gapY) * (page * rows + slot.y) + inset)
-                                    .size(cellW * slot.span + gapX * (slot.span - 1), h + labelH),
+                                    .zIndex(if (dragged) 1f else 0f)
+                                    // Erst beim Platzieren gelesen: Ziehen und Ausweichen komponieren nichts neu.
+                                    .offset {
+                                        when {
+                                            dragged -> IntOffset(edit.dragPos.x.roundToInt(), edit.dragPos.y.roundToInt())
+                                            anim.isRunning -> anim.value
+                                            else -> target
+                                        }
+                                    }
+                                    .size(boxW, h + labelH)
+                                    // Nur im Bearbeiten-Modus eine eigene Ebene fürs Zittern; sonst kostet es nichts.
+                                    .then(
+                                        if (editing) Modifier.graphicsLayer {
+                                            if (dragged) {
+                                                scaleX = 1.07f
+                                                scaleY = 1.07f
+                                            } else {
+                                                rotationZ = jiggleRotation(edit.clock.floatValue, slot.key, widget)
+                                            }
+                                        } else Modifier,
+                                    )
+                                    .then(
+                                        if (!draggable) Modifier else Modifier.pointerInput(slot.key) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = { startDrag(slot.key, if (anim.isRunning) anim.value else currentTarget) },
+                                                onDrag = { change, delta ->
+                                                    change.consume()
+                                                    edit.dragPos += delta
+                                                    updateDragTarget()
+                                                },
+                                                onDragEnd = {
+                                                    val finalOrder = edit.dragOrder
+                                                    if (finalOrder != null && finalOrder != currentBase) saveOrder(finalOrder)
+                                                    val from = IntOffset(edit.dragPos.x.roundToInt(), edit.dragPos.y.roundToInt())
+                                                    scope.launch {
+                                                        anim.snapTo(from)
+                                                        edit.dragKey = null
+                                                        edit.dragOrder = null
+                                                        anim.animateTo(currentTarget, spring(dampingRatio = 0.78f, stiffness = 380f))
+                                                    }
+                                                },
+                                                onDragCancel = {
+                                                    val from = IntOffset(edit.dragPos.x.roundToInt(), edit.dragPos.y.roundToInt())
+                                                    scope.launch {
+                                                        anim.snapTo(from)
+                                                        edit.dragKey = null
+                                                        edit.dragOrder = null
+                                                        anim.animateTo(currentTarget, spring(dampingRatio = 0.78f, stiffness = 380f))
+                                                    }
+                                                },
+                                            )
+                                        },
+                                    ),
                                 contentAlignment = Alignment.TopCenter,
                             ) {
-                                when (val item = slot.item) {
-                                    is GridItem.App -> AppIcon(item.app, iconSize, onOpen, sharedScope, animatedScope)
-                                    is GridItem.Native -> NativeAppIcon(item.app, iconSize, onClick = { nativeApps.launch(item.app) })
-                                    GridItem.Add -> AddIcon(iconSize, onAddApps)
-                                    is GridItem.Hosted -> HostedWidgetFrame(widgets, item.id, w, h)
-                                    GridItem.Weather -> WidgetFrame("Wetter", w, h, onClick = { onOpen(AppId.Weather) }) { WeatherWidget(it) }
-                                    GridItem.NowPlaying -> WidgetFrame(
-                                        "Musik", w, h,
-                                        onClick = { onOpen(AppId.Music) },
-                                    ) { NowPlayingWidget(it) }
-                                    GridItem.Events -> WidgetFrame("Kalender", w, h, onClick = { onOpen(AppId.Calendar) }) { EventsWidget(it) }
-                                    GridItem.HomeSummary -> WidgetFrame("Home", w, h, onClick = { onOpen(AppId.Home) }) { HomeSummaryWidget(home, it) }
+                                GridEntry(
+                                    slot.key, home, iconSize, w, h, nativeApps, widgets, onOpen, onAddApps, isEditing,
+                                    sharedScope, animatedScope,
+                                )
+                                // Im Bearbeiten-Modus nimmt eine Fläche über fremden Widgets die Finger ab, damit sie sich ziehen lassen.
+                                if (editing && LauncherKeys.hostedId(slot.key) != null) {
+                                    Box(Modifier.width(w).height(h).pointerInput(Unit) { detectTapGestures { } })
+                                }
+                                if (editing && widget && !dragged) {
+                                    RemoveBadge(
+                                        onClick = { removeWidget(slot.key) },
+                                        Modifier.align(Alignment.TopStart).offset(x = (boxW - w) / 2 - 12.dp, y = (-12).dp),
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
+            }
             ScrollBar(scroll, track = maxHeight - padTop - padBottom, top = padTop, Modifier.align(Alignment.TopEnd))
 
-            val density = LocalDensity.current
+            // Häkchen oben rechts beendet das Bearbeiten.
+            if (edit.editing && !edit.overlayOpen) {
+                GlassButton(
+                    onClick = { edit.close() },
+                    Modifier.align(Alignment.TopEnd).padding(end = padX - 8.dp, top = padTop),
+                    size = avatarSize,
+                ) {
+                    Icon(painterResource(R.drawable.ic_check), contentDescription = "Fertig", tint = Color.White, modifier = Modifier.size(28.dp))
+                }
+            }
+
             ProfileFan(
                 profiles, choosingProfile, onClose = { choosingProfile = false },
                 anchorEnd = padX - 8.dp + avatarSize / 2, anchorTop = { padTop + avatarSize / 2 - with(density) { scroll.value.toDp() } }, avatarSize = avatarSize,
             )
+
+            edit.menuAt?.let { at ->
+                GridContextMenu(
+                    at, areaWidth = constraints.maxWidth.toFloat(),
+                    onAddWidget = {
+                        edit.menuAt = null
+                        edit.choosingWidget = true
+                    },
+                    onCustomize = {
+                        edit.menuAt = null
+                        edit.customizing = true
+                    },
+                    onDismiss = { edit.menuAt = null },
+                )
+            }
+            if (edit.customizing) {
+                CustomizePanel(
+                    look, profiles.active.color,
+                    onChange = { layouts.setLook(profileId, it) },
+                    onClose = { edit.customizing = false },
+                )
+            }
+            if (edit.choosingWidget) {
+                WidgetChooser(
+                    home, widgets, widgetW, widgetH,
+                    onPick = { key ->
+                        // Neue Widgets kommen nach oben, wie bei Apple; ein schon vorhandenes rückt dorthin.
+                        saveOrder(listOf(key) + (currentBase - key))
+                        edit.choosingWidget = false
+                        scope.launch { scroll.animateScrollTo(0) }
+                    },
+                    onHostedAdded = { edit.choosingWidget = false },
+                    onClose = { edit.choosingWidget = false },
+                )
+            }
         }
+    }
+}
+
+/** Ein Eintrag des Rasters nach seinem Schlüssel; unbekannte (etwa gerade entfernte Apps) zeichnen nichts. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun GridEntry(
+    key: String,
+    home: HomeState,
+    iconSize: Dp,
+    w: Dp,
+    h: Dp,
+    nativeApps: NativeApps,
+    widgets: HostedWidgets,
+    onOpen: (AppId) -> Unit,
+    onAddApps: () -> Unit,
+    isEditing: () -> Boolean,
+    sharedScope: SharedTransitionScope,
+    animatedScope: AnimatedVisibilityScope,
+) {
+    val guardedOpen: (AppId) -> Unit = { if (!isEditing()) onOpen(it) }
+    when {
+        key == LauncherKeys.Add -> AddIcon(iconSize) { if (!isEditing()) onAddApps() }
+        key.startsWith("app:") -> {
+            val app = AppId.entries.firstOrNull { "app:${it.name}" == key } ?: return
+            AppIcon(app, iconSize, guardedOpen, sharedScope, animatedScope)
+        }
+        key.startsWith("native:") -> {
+            val app = nativeApps.pinned.firstOrNull { LauncherKeys.native(it.packageName) == key } ?: return
+            NativeAppIcon(app, iconSize, onClick = { if (!isEditing()) nativeApps.launch(app) })
+        }
+        key.startsWith("hosted:") -> {
+            val id = LauncherKeys.hostedId(key) ?: return
+            HostedWidgetFrame(widgets, id, w, h)
+        }
+        key == LauncherKeys.Stack -> SmartStack(home, w, h, onOpen, isEditing)
+        else -> {
+            val info = builtInWidget(key) ?: return
+            WidgetFrame(info.app, w, h, onClick = { info.opens?.let(guardedOpen) }) { BuiltInWidgetContent(key, home, it, onOpen, isEditing) }
+        }
+    }
+}
+
+/** Inhalt eines eigenen Widgets in der Fläche [modifier] (Größe und Form gibt der Aufrufer vor). */
+@Composable
+internal fun BuiltInWidgetContent(key: String, home: HomeState, modifier: Modifier, onOpen: (AppId) -> Unit, isEditing: () -> Boolean) {
+    when (key) {
+        LauncherKeys.Music -> NowPlayingWidget(modifier)
+        LauncherKeys.Weather -> WeatherWidget(modifier)
+        LauncherKeys.Events -> EventsWidget(modifier)
+        LauncherKeys.Home -> HomeSummaryWidget(home, modifier)
+        LauncherKeys.Photos -> PhotosWidget(modifier)
+        else -> Box(modifier)
     }
 }
 
@@ -426,46 +728,6 @@ private fun ScrollBar(scroll: ScrollState, track: Dp, top: Dp, modifier: Modifie
     )
 }
 
-/**
- * Seite 1 und 2 haben eigene Widgets an festen Stellen (Musik und Wetter, Termine und Zuhause),
- * der Rest füllt die freien Zellen zeilenweise: eigene Apps, angeheftete Android-Apps, Widgets anderer
- * Apps (2×2), zuletzt das Plus. Passt etwas nicht mehr auf die Seite, beginnt eine neue.
- */
-private fun layoutPages(columns: Int, rows: Int, native: List<NativeApp>, widgetIds: List<Int>): List<List<Slot>> {
-    val pages = mutableListOf<MutableList<Slot>>()
-    var taken = Array(rows) { BooleanArray(columns) }
-    fun fits(x: Int, y: Int, span: Int) =
-        x + span <= columns && y + span <= rows && (y until y + span).all { yy -> (x until x + span).none { taken[yy][it] } }
-    fun put(item: GridItem, x: Int, y: Int, span: Int) {
-        if (x < 0 || y < 0 || !fits(x, y, span)) return
-        for (yy in y until y + span) for (xx in x until x + span) taken[yy][xx] = true
-        pages.last() += Slot(item, x, y, span)
-    }
-    fun newPage() {
-        pages += mutableListOf<Slot>()
-        taken = Array(rows) { BooleanArray(columns) }
-        if (pages.size == 2) {
-            put(GridItem.Events, 0, 0, 2)
-            put(GridItem.HomeSummary, columns - 2, rows - 2, 2)
-        }
-    }
-    fun add(item: GridItem, span: Int) {
-        repeat(2) {
-            for (y in 0 until rows) for (x in 0 until columns) if (fits(x, y, span)) return put(item, x, y, span)
-            newPage()
-        }
-    }
-    newPage()
-    put(GridItem.NowPlaying, 2, 0, 2)
-    put(GridItem.Weather, 0, rows - 2, 2)
-    AppId.entries.forEach { add(GridItem.App(it), 1) }
-    native.forEach { add(GridItem.Native(it), 1) }
-    widgetIds.forEach { add(GridItem.Hosted(it), 2) }
-    add(GridItem.Add, 1)
-    if (pages.size < 2) newPage()
-    return pages
-}
-
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun AppIcon(
@@ -513,37 +775,40 @@ private fun AppIcon(
 @Composable
 fun AppArtwork(app: AppId, size: Dp) {
     val shape = SquircleShape(size * 0.25f)
+    // Icon-Stil (Dunkel, Klar, Getönt): beim Zeichnen gefiltert bzw. vorher umgerechnete Farben, kein Zwischenpuffer.
+    val filter = LocalIconFilter.current
     if (app.art != null) {
         // Die Bilder haben schon abgerundete Ecken; leicht vergrößert, damit kein heller Saum bleibt.
         Image(
             painterResource(app.art), contentDescription = null, contentScale = ContentScale.Crop,
+            colorFilter = filter?.colorFilter,
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 scaleX = 1.04f
                 scaleY = 1.04f
             },
         )
-        if (app == AppId.Calendar) CalendarDay(size)
+        if (app == AppId.Calendar) CalendarDay(size, filter?.apply(Color(0xFF26282E)) ?: Color(0xFF26282E))
     } else {
         Box(
             Modifier
                 .fillMaxSize()
-                .plasticSurface(app)
+                .plasticSurface(filter?.apply(app.top) ?: app.top, filter?.apply(app.bottom) ?: app.bottom)
                 .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.7f), Color.White.copy(alpha = 0.08f))), shape),
             contentAlignment = Alignment.Center,
         ) {
-            PlasticGlyph(app.icon, size * 0.54f)
+            PlasticGlyph(app.icon, size * 0.54f, filter)
         }
     }
 }
 
 /** Heutiger Tag auf dem Kalender-Icon, zwischen rotem Band und Punktereihe. */
 @Composable
-private fun CalendarDay(size: Dp) {
+private fun CalendarDay(size: Dp, ink: Color) {
     val now by rememberNow()
     Box(Modifier.fillMaxSize().padding(top = size * 0.2f, bottom = size * 0.4f), contentAlignment = Alignment.Center) {
         Text(
             "${now.dayOfMonth}",
-            color = Color(0xFF26282E),
+            color = ink,
             fontFamily = InterDisplay,
             fontSize = (size.value * 0.34f).sp,
             fontWeight = FontWeight.Bold,
@@ -556,10 +821,10 @@ private fun CalendarDay(size: Dp) {
  * Plastische Icon-Fläche: Verlauf mit hellerer Oberkante und dunklerem Boden,
  * Lichtfleck oben links und eine weiche Glanzkuppe.
  */
-private fun Modifier.plasticSurface(app: AppId): Modifier = drawBehind {
-    val light = lerp(app.top, Color.White, 0.18f)
-    val deep = lerp(app.bottom, Color.Black, 0.12f)
-    drawRect(Brush.verticalGradient(0f to light, 0.45f to app.top, 1f to deep))
+private fun Modifier.plasticSurface(top: Color, bottom: Color): Modifier = drawBehind {
+    val light = lerp(top, Color.White, 0.18f)
+    val deep = lerp(bottom, Color.Black, 0.12f)
+    drawRect(Brush.verticalGradient(0f to light, 0.45f to top, 1f to deep))
     drawRect(
         Brush.radialGradient(
             listOf(Color.White.copy(alpha = 0.38f), Color.Transparent),
@@ -572,7 +837,7 @@ private fun Modifier.plasticSurface(app: AppId): Modifier = drawBehind {
 
 /** Weißes Symbol mit leichtem Verlauf und weichem Schatten darunter – wirkt erhaben. */
 @Composable
-private fun PlasticGlyph(@DrawableRes icon: Int, size: Dp) {
+private fun PlasticGlyph(@DrawableRes icon: Int, size: Dp, filter: IconFilter? = null) {
     Box(contentAlignment = Alignment.Center) {
         Icon(
             painterResource(icon),
@@ -593,7 +858,7 @@ private fun PlasticGlyph(@DrawableRes icon: Int, size: Dp) {
                 .drawWithContent {
                     drawContent()
                     drawRect(
-                        Brush.verticalGradient(listOf(Color.White, Color(0xFFE4E6EE))),
+                        Brush.verticalGradient(listOf(Color.White, Color(0xFFE4E6EE)).map { filter?.apply(it) ?: it }),
                         blendMode = BlendMode.SrcIn,
                     )
                 },
@@ -624,18 +889,20 @@ private fun NativeAppIcon(app: NativeApp, size: Dp, onClick: () -> Unit) {
 /** Rund-eckiges App-Bild; ältere Icons ohne eigenen Hintergrund liegen auf einer weißen Fläche. */
 @Composable
 fun NativeAppImage(app: NativeApp, size: Dp, shape: Shape = SquircleShape(size * 0.25f), press: PressFeedback? = null) {
+    val filter = LocalIconFilter.current
     Box(
         Modifier
             .size(size)
             .softShadow(corner = size * 0.25f, blur = 10.dp, alpha = 0.42f)
             .squircleClip(shape)
             .then(if (press != null) Modifier.pressDim(press) else Modifier)
-            .background(Color.White),
+            .background(filter?.apply(Color.White) ?: Color.White),
         contentAlignment = Alignment.Center,
     ) {
         Image(
             app.icon,
             contentDescription = null,
+            colorFilter = filter?.colorFilter,
             modifier = if (app.fullBleed) Modifier.fillMaxSize() else Modifier.size(size * 0.78f),
         )
     }
