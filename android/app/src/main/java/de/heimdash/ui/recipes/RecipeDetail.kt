@@ -96,16 +96,14 @@ fun RecipeDetailPage() {
                             Text("Notiz: $it", fontSize = 16.sp, color = Color.White, modifier = Modifier.padding(bottom = 16.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f)).padding(14.dp))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SectionHeading("Zutaten", Modifier.weight(1f))
+                            SectionHeading("Hast du alles?", Modifier.weight(1f))
                             ServingsStepper(hub.shownServings, { hub.shownServings = it })
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Text("Antippen, was da ist. Oder sag: „Sahne fehlt“, „Hab ich alles“, „Rest auf die Liste“.", fontSize = 15.sp, color = SoftWhite)
+                        Spacer(Modifier.height(10.dp))
                         IngredientChecklist(recipe, factor, Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(vertical = 8.dp))
                         Spacer(Modifier.height(14.dp))
-                        val open = recipe.ingredients.filter { it.id !in hub.checkedIngredients(recipe) }
-                        if (open.isNotEmpty()) PillButton("${open.size} nicht abgehakte auf die Einkaufsliste", icon = R.drawable.ic_shopping_cart, filled = false, color = Color.White) {
-                            scope.launch { hub.notice = hub.addToShoppingList(open.map { it.label(factor) }) }
-                        }
+                        CheckActions(recipe, hub.shownServings)
                     }
                     Column(Modifier.weight(0.58f)) {
                         PlanAhead(recipe, plan.totalMinutes)

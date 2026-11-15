@@ -84,14 +84,37 @@ object RecipeHub {
 
     private var timers: Timers? = null
 
-    /** Abgehakte Zutaten je Rezept, nur bis die App neu startet. */
+    /** Prüfliste: Zutaten je Rezept, die da sind („hab ich“), nur bis die App neu startet. */
     private val checked = androidx.compose.runtime.mutableStateMapOf<String, Set<String>>()
 
-    fun checkedIngredients(recipe: Recipe): Set<String> = checked[recipe.id].orEmpty()
+    /**
+     * Im Gespräch genannte Zutaten („Ich hab noch Zucchini und Feta“); gelten in der Prüfliste anfangs als da.
+     * Nicht gespeichert.
+     */
+    var have by mutableStateOf<List<String>>(emptyList())
+
+    /** Was in der Prüfliste als da gilt; ohne eigene Auswahl Grundzutaten und [have] (siehe [Checklist.defaults]). */
+    fun checkedIngredients(recipe: Recipe): Set<String> = checked[recipe.id] ?: Checklist.defaults(recipe, have)
 
     fun toggleIngredient(recipe: Recipe, id: String) {
         val now = checkedIngredients(recipe)
         checked[recipe.id] = if (id in now) now - id else now + id
+    }
+
+    /** „Hab ich alles“: jede Zutat gilt als da. */
+    fun haveAll(recipe: Recipe) {
+        checked[recipe.id] = recipe.ingredients.map { it.id }.toSet()
+    }
+
+    /** „Sahne fehlt“ ([present] = false) bzw. „Sahne hab ich“; liefert die getroffenen Zutaten. */
+    fun mark(recipe: Recipe, names: List<String>, present: Boolean): List<Ingredient> {
+        val hit = Checklist.find(recipe, names)
+        if (hit.isNotEmpty()) {
+            val ids = hit.map { it.id }.toSet()
+            val now = checkedIngredients(recipe)
+            checked[recipe.id] = if (present) now + ids else now - ids
+        }
+        return hit
     }
 
     /** Laufende und klingelnde Küchen-Timer, für die Pillen im Kochmodus. */
@@ -420,12 +443,36 @@ object RecipeHub {
 
     // region Einkauf
 
-    /** Zutaten, die nicht abgehakt sind; Salz, Pfeffer und Wasser setzt niemand auf die Liste. */
+    /** Zutaten, die laut Prüfliste fehlen. */
     fun missing(recipe: Recipe): List<Ingredient> {
-        val have = checkedIngredients(recipe)
-        return recipe.ingredients.filter { i ->
-            i.id !in have && Basics.none { FoodNames.matches(i.name, it) && i.name.length <= it.length + 3 }
+        val present = checkedIngredients(recipe)
+        return recipe.ingredients.filter { it.id !in present }
+    }
+
+    /** Ergebnis von [addMissing]: was neu draufsteht und was dort schon stand. */
+    data class ShoppingAdd(val added: List<String>, val already: List<String>) {
+        /** Fertiger Satz für Hinweis und Sprachausgabe. */
+        val message: String get() = when {
+            added.isEmpty() && already.isEmpty() -> "Es fehlt nichts."
+            added.isEmpty() -> "Steht schon alles auf der Einkaufsliste."
+            else -> "${added.size} ${if (added.size == 1) "Zutat" else "Zutaten"} auf der Einkaufsliste" +
+                if (already.isEmpty()) "." else ", ${already.size} ${if (already.size == 1) "stand" else "standen"} schon drauf."
         }
+    }
+
+    /**
+     * Setzt die fehlenden Zutaten von [recipe] mit Menge und Vermerk auf die Einkaufsliste. Was dort schon offen steht
+     * (gleiche Zutat, auch ohne Menge), kommt nicht doppelt drauf. Wirft [de.heimdash.data.ShoppingUnavailable].
+     */
+    suspend fun addMissing(recipe: Recipe, servings: Int): ShoppingAdd {
+        val wanted = missing(recipe)
+        if (wanted.isEmpty()) return ShoppingAdd(emptyList(), emptyList())
+        val open = de.heimdash.data.ShoppingList.openItems().second.map { de.heimdash.data.ShoppingList.plain(it.summary) }
+        val (already, fresh) = wanted.partition { i -> open.any { FoodNames.matches(it, i.name) } }
+        val factor = servings.toDouble() / recipe.servings.coerceAtLeast(1)
+        val entries = fresh.map { Checklist.entry(it, factor, recipe.title) }
+        if (entries.isNotEmpty()) de.heimdash.data.ShoppingList.add(entries)
+        return ShoppingAdd(fresh.map { it.name }, already.map { it.name })
     }
 
     /**
@@ -436,16 +483,6 @@ object RecipeHub {
         if (screen == RecipeScreen.Cooking || screen == RecipeScreen.Finish) return false
         screen = RecipeScreen.Shopping
         return true
-    }
-
-    /** Setzt Einträge auf die Einkaufsliste in Home Assistant; liefert eine Meldung. */
-    suspend fun addToShoppingList(items: List<String>): String {
-        return try {
-            val list = de.heimdash.data.ShoppingList.add(items)
-            "${items.size} ${if (items.size == 1) "Eintrag" else "Einträge"} auf „${list.name}“"
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: de.heimdash.data.ShoppingUnavailable) { e.message.orEmpty() }
-        catch (_: Exception) { "Die Einkaufsliste hat nicht geantwortet" }
     }
 
     suspend fun readRecipePhoto(photo: Bitmap): RecipeParse {
@@ -530,7 +567,6 @@ object RecipeHub {
         }
     }
 
-    private val Basics = listOf("Salz", "Pfeffer", "Wasser")
     private val DateFormat = DateTimeFormatter.ofPattern("d.M.")
     val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 }

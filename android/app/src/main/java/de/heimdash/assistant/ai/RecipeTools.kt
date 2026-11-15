@@ -16,7 +16,7 @@ import java.time.LocalTime
  * Ansichten und rechnet Zeitplan, Portionen und Timer selbst (siehe docs/RECIPES.md).
  */
 class RecipeTools(private val hub: RecipeHub = RecipeHub) {
-    val names = setOf("recipe_ideas", "recipe_show", "recipe_save", "cooking")
+    val names = setOf("recipe_ideas", "recipe_show", "recipe_save", "recipe_check", "cooking")
 
     val tools: List<AiTool> = listOf(
         AiTool(
@@ -93,6 +93,16 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
                 ),
             ),
         ),
+        AiTool(
+            "recipe_check",
+            "Prüfliste des offenen Rezepts: welche Zutaten da sind und welche fehlen, z. B. „Tomaten hab ich, aber Sahne und Parmesan nicht“. " +
+                "have: Zutaten, die da sind; missing: Zutaten, die fehlen; all_present: alles da. Danach kurz sagen, was jetzt fehlt; auf die Einkaufsliste nur auf Wunsch (shopping_list mit missing=true).",
+            mapOf(
+                "have" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
+                "missing" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
+                "all_present" to mapOf("type" to "boolean"),
+            ),
+        ),
         AiTool("recipe_save", "Speichert das offene Rezept in „Meine Rezepte“. Für diktierte eigene Rezepte vorher recipe_show mit source own aufrufen."),
         AiTool(
             "cooking",
@@ -111,6 +121,7 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
             "recipe_ideas" -> ideas(call.input)
             "recipe_show" -> show(call.input)
             "recipe_save" -> save()
+            "recipe_check" -> check(call.input)
             "cooking" -> cooking(call.input)
             else -> error("Unbekanntes Werkzeug")
         }
@@ -223,6 +234,24 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         }
     }
 
+    private fun check(input: JSONObject): ToolOutcome {
+        val r = hub.shown ?: return error("Kein Rezept offen.")
+        fun list(key: String) = input.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } }.orEmpty()
+        if (input.optBoolean("all_present")) hub.haveAll(r)
+        val unknown = mutableListOf<String>()
+        list("have").forEach { n -> if (hub.mark(r, listOf(n), present = true).isEmpty()) unknown += n }
+        list("missing").forEach { n -> if (hub.mark(r, listOf(n), present = false).isEmpty()) unknown += n }
+        val factor = hub.shownServings.toDouble() / r.servings.coerceAtLeast(1)
+        val missing = hub.missing(r)
+        return ToolOutcome.Result(
+            buildString {
+                append(if (missing.isEmpty()) "Jetzt ist alles da." else "Es fehlt: ${missing.joinToString(", ") { it.label(factor) }}.")
+                if (unknown.isNotEmpty()) append(" Nicht im Rezept: ${unknown.joinToString(", ")}.")
+            },
+            shown = "Prüfliste · ${missing.size} fehlen",
+        )
+    }
+
     private fun error(text: String) = ToolOutcome.Result(text, isError = true)
 
     companion object {
@@ -234,6 +263,7 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
             - Zutatenlisten und Schritte nie vorlesen, außer auf ausdrückliche Nachfrage. Zwischenfragen zum offenen oder laufenden Rezept (Ersatz, Garprobe, Vorbereiten) kurz und praktisch beantworten, mit Zutaten und Schritt aus dem Kontext; die Antwort steht auch im Rezept.
             - „Ändere das Rezept: …“ oder Änderungswünsche beim Kochen: recipe_show mit dem vollständigen geänderten Rezept und gleichem Titel. Im Kochmodus übernimmt das laufende Rezept die Änderung, der Fortschritt bleibt; Schritte möglichst in derselben Reihenfolge lassen.
             - Diktierte eigene Rezepte mit recipe_show (source own) und recipe_save übernehmen.
+            - Ist ein Rezept offen und sagt jemand, was da ist oder fehlt: recipe_check. „Setz das Fehlende auf die Liste“: shopping_list mit missing=true.
         """.trimIndent()
     }
 }

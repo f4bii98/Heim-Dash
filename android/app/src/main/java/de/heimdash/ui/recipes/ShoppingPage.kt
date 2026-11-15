@@ -70,7 +70,7 @@ fun ShoppingPage(padding: PaddingValues) {
         entries.filter { !it.done }
             .groupBy { ShoppingAisles.of(it.summary) }
             .toSortedMap(compareBy { it.ordinal })
-            .map { (aisle, items) -> aisle to items.sortedBy { it.summary.lowercase(Locale.GERMAN) } }
+            .map { (aisle, items) -> aisle to items.sortedBy { ShoppingList.plain(it.summary).lowercase(Locale.GERMAN) } }
     }
     val done = entries.filter { it.done }
     fun submit() {
@@ -161,10 +161,13 @@ private fun EntryRow(entry: TodoEntry, onToggle: () -> Unit) {
             if (entry.done) Icon(painterResource(R.drawable.ic_check), null, tint = Color(0xFF1C1C1E), modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.width(16.dp))
-        Text(
-            entry.summary, Modifier.weight(1f), fontSize = 20.sp, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            textDecoration = if (entry.done) TextDecoration.LineThrough else null,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                ShoppingList.plain(entry.summary), fontSize = 20.sp, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                textDecoration = if (entry.done) TextDecoration.LineThrough else null,
+            )
+            ShoppingList.note(entry.summary)?.let { Text("für $it", fontSize = 14.sp, color = SoftWhite, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
     }
 }
 

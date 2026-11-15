@@ -23,6 +23,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,10 +34,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
+import de.heimdash.data.recipes.Checklist
 import de.heimdash.data.recipes.Recipe
 import de.heimdash.data.recipes.RecipeHub
 import de.heimdash.ui.components.glass
@@ -41,8 +45,9 @@ import de.heimdash.ui.components.pressable
 import kotlinx.coroutines.launch
 
 /**
- * Zutaten als Abhakliste wie bei Apple: Kreis antippen, die Zeile tritt zurück. Gleiche Liste auf der Rezeptseite
- * und im Kochmodus.
+ * Prüfliste: Kreis antippen heißt „hab ich“. Was fehlt, steht hell mit dem Hinweis „fehlt“, was da ist, tritt zurück.
+ * Grundzutaten sind anfangs schon abgehakt und tragen einen kleinen Vermerk. Gleiche Liste auf der Rezeptseite und
+ * im Kochmodus.
  */
 @Composable
 fun IngredientChecklist(recipe: Recipe, factor: Double, modifier: Modifier = Modifier) {
@@ -59,7 +64,7 @@ fun IngredientChecklist(recipe: Recipe, factor: Double, modifier: Modifier = Mod
                 }
             }
             val done = i.id in checked
-            val tint by animateColorAsState(if (done) Color.White.copy(alpha = 0.45f) else Color.White, label = "ingredient")
+            val tint by animateColorAsState(if (done) Color.White.copy(alpha = 0.55f) else Color.White, label = "ingredient")
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).pressable(pressedScale = 0.98f) { hub.toggleIngredient(recipe, i.id) }
                     .padding(horizontal = 20.dp, vertical = 8.dp),
@@ -68,10 +73,14 @@ fun IngredientChecklist(recipe: Recipe, factor: Double, modifier: Modifier = Mod
                 CheckCircle(done)
                 Spacer(Modifier.width(16.dp))
                 Text(i.amountLabel(factor) ?: "", Modifier.width(96.dp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = tint)
-                Text(
-                    i.name + (i.note?.let { ", $it" } ?: ""), Modifier.weight(1f), fontSize = 18.sp, color = tint,
-                    textDecoration = if (done) TextDecoration.LineThrough else null,
-                )
+                Text(i.name + (i.note?.let { ", $it" } ?: ""), Modifier.weight(1f), fontSize = 18.sp, color = tint)
+                when {
+                    !done -> Text(
+                        "fehlt", Modifier.clip(CircleShape).background(OvenOrange.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 4.dp),
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OvenOrange,
+                    )
+                    Checklist.isStaple(i.name) -> Text("Grundzutat", fontSize = 13.sp, color = SoftWhite)
+                }
             }
         }
     }
@@ -110,14 +119,46 @@ fun IngredientSheet(recipe: Recipe, servings: Int, onServings: (Int) -> Unit, on
             }
             Spacer(Modifier.height(10.dp))
             IngredientChecklist(recipe, factor, Modifier.weight(1f).verticalScroll(rememberScrollState()))
-            val open = recipe.ingredients.filter { it.id !in hub.checkedIngredients(recipe) }
-            if (open.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                PillButton(
-                    "${open.size} nicht abgehakte auf die Einkaufsliste", Modifier.padding(horizontal = 24.dp),
-                    icon = R.drawable.ic_shopping_cart, filled = false, color = Color.White,
-                ) { scope.launch { hub.notice = hub.addToShoppingList(open.map { it.label(factor) }) } }
+            Spacer(Modifier.height(12.dp))
+            CheckActions(recipe, servings, Modifier.padding(horizontal = 24.dp))
+        }
+    }
+}
+
+/**
+ * Unter der Prüfliste: fehlt etwas, „N Fehlende auf die Einkaufsliste“ und „Hab ich alles“; sonst „Alles da“.
+ * Dasselbe geht per Sprache („Rest auf die Liste“, „Hab ich alles“).
+ */
+@Composable
+fun CheckActions(recipe: Recipe, servings: Int, modifier: Modifier = Modifier) {
+    val hub = RecipeHub
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    val missing = hub.missing(recipe)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (missing.isEmpty()) {
+            Icon(painterResource(R.drawable.ic_check), null, tint = CookGreen, modifier = Modifier.size(22.dp))
+            Text("Alles da", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = CookGreen)
+        } else {
+            PillButton(
+                if (busy) "Wird eingetragen …" else "${missing.size} ${if (missing.size == 1) "Fehlende" else "Fehlende"} auf die Einkaufsliste",
+                icon = R.drawable.ic_shopping_cart, enabled = !busy,
+            ) {
+                busy = true
+                scope.launch {
+                    hub.notice = try {
+                        hub.addMissing(recipe, servings).message
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: de.heimdash.data.ShoppingUnavailable) {
+                        e.message
+                    } catch (_: Exception) {
+                        "Die Einkaufsliste hat nicht geantwortet."
+                    }
+                    busy = false
+                }
             }
+            PillButton("Hab ich alles", filled = false, color = Color.White) { hub.haveAll(recipe) }
         }
     }
 }

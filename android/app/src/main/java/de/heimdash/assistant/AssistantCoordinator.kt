@@ -128,7 +128,7 @@ class AssistantCoordinator(
      * Lokale Fachbefehle vor allem anderen, etwa „weiter“ im Kochmodus. Liefert die gesprochene Antwort oder `null`,
      * wenn der Satz nicht dazugehört.
      */
-    private val local: (String) -> String? = { null },
+    private val local: suspend (String) -> String? = { null },
     /** Setzt Artikel auf die Einkaufsliste; wirft [ShoppingUnavailable] mit einem fertigen Satz, wenn das nicht geht. */
     private val addToShoppingList: suspend (List<String>) -> Unit = { ShoppingList.add(it) },
     /** Offene Einträge der Einkaufsliste; wirft [ShoppingUnavailable] wie [addToShoppingList]. */

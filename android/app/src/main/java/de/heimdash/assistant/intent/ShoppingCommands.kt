@@ -101,13 +101,13 @@ object ShoppingCommands {
         }
     }
 
-    /** Antwort auf [Query.Read]: alles bis acht Einträge, sonst die ersten sechs und wie viele noch. */
-    fun readReply(items: List<String>): String = when {
+    /** Antwort auf [Query.Read]: alles bis acht Einträge, sonst die ersten sechs und wie viele noch; ohne Vermerke in Klammern. */
+    fun readReply(entries: List<String>): String = entries.map { de.heimdash.data.ShoppingList.plain(it) }.distinct().let { items -> when {
         items.isEmpty() -> "Die Einkaufsliste ist leer."
         items.size == 1 -> "Auf der Einkaufsliste steht nur ${items[0]}."
         items.size <= 8 -> "Auf der Einkaufsliste: ${items.dropLast(1).joinToString(", ")} und ${items.last()}."
         else -> "Auf der Einkaufsliste stehen ${items.size} Sachen, unter anderem ${items.take(6).joinToString(", ")}."
-    }
+    } }
 
     /** Antwort auf [Query.Show]: kurz, die Liste ist ja zu sehen. */
     fun showReply(count: Int): String = when (count) {

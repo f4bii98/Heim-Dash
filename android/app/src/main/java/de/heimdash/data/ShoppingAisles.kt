@@ -88,7 +88,7 @@ object ShoppingAisles {
      * „TK“, „tiefgekühlt“ oder „gefroren“ im Eintrag heißt immer Tiefkühl.
      */
     fun of(item: String): Aisle {
-        val text = " " + item.lowercase(Locale.GERMAN).replace(Regex("[^\\p{L}\\d ]"), " ").replace(Regex("\\s+"), " ").trim() + " "
+        val text = " " + ShoppingList.plain(item).lowercase(Locale.GERMAN).replace(Regex("[^\\p{L}\\d ]"), " ").replace(Regex("\\s+"), " ").trim() + " "
         if (FrozenMarkers.any { it in text }) return Aisle.Frozen
         var best: Aisle? = null
         var bestEnd = -1

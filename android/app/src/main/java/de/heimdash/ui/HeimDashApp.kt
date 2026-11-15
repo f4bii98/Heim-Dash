@@ -370,7 +370,7 @@ private fun HeimDashContent(homePresses: Int) {
             identify = { PersonIdentity.resolve(appContext) },
             onExecuted = { command -> showBehindVoice(de.heimdash.assistant.AnswerApps.forCommand(command)?.appId()) },
             onAnswerApp = { app -> showBehindVoice(app.prepare()) },
-            local = { text -> de.heimdash.data.recipes.CookingReplies.handle(text) },
+            local = { text -> de.heimdash.data.recipes.RecipeVoice.handle(text) },
             weather = { WeatherService.current(LocalDateTime.now()) },
             music = AssistantMusic,
             ai = { who ->

@@ -17,7 +17,7 @@ class ShoppingTools(private val hub: RecipeHub = RecipeHub) {
         AiTool(
             "shopping_list",
             "Einkaufsliste in Home Assistant (auch auf dem iPhone sichtbar). add: items daraufsetzen, ein Eintrag pro Artikel, " +
-                "großgeschrieben ohne Artikel („Milch“, „2 Liter Milch“); missing=true nimmt die fehlenden Zutaten des offenen Rezepts. " +
+                "großgeschrieben ohne Artikel („Milch“, „2 Liter Milch“); missing=true setzt die Zutaten, die in der Prüfliste des offenen Rezepts fehlen, mit Menge und Rezeptname drauf (nichts doppelt). " +
                 "list: offene Einträge lesen („Was steht auf der Einkaufsliste?“). complete: Einträge abhaken („Hak Milch ab“). " +
                 "remove: Einträge ganz löschen, nur wenn ausdrücklich gestrichen oder gelöscht werden soll.",
             mapOf(
@@ -47,13 +47,13 @@ class ShoppingTools(private val hub: RecipeHub = RecipeHub) {
 
     private suspend fun add(input: JSONObject): ToolOutcome {
         val explicit = strings(input)
-        val items = explicit.ifEmpty {
+        if (explicit.isEmpty()) {
             if (!input.optBoolean("missing")) return error("items oder missing angeben.")
             val r = hub.shown ?: return error("Kein Rezept offen.")
-            val factor = hub.shownServings.toDouble() / r.servings.coerceAtLeast(1)
-            hub.missing(r).map { it.label(factor) }
+            val result = hub.addMissing(r, hub.shownServings)
+            return ToolOutcome.Result(result.message, shown = result.added.takeIf { it.isNotEmpty() }?.let { "Einkaufsliste · ${it.joinToString(", ")}" })
         }
-        if (items.isEmpty()) return ToolOutcome.Result("Es fehlt nichts, alles ist abgehakt.")
+        val items = explicit
         val list = ShoppingList.add(items)
         return ToolOutcome.Result("${ShoppingCommands.reply(items)} (Liste „${list.name}“)", shown = "Einkaufsliste · ${items.joinToString(", ")}")
     }
@@ -62,7 +62,7 @@ class ShoppingTools(private val hub: RecipeHub = RecipeHub) {
         val (list, entries) = ShoppingList.openItems()
         return ToolOutcome.Result(
             if (entries.isEmpty()) "Die Liste „${list.name}“ ist leer."
-            else "Offen auf „${list.name}“: ${entries.joinToString(", ") { it.summary }}. Kurz vorlesen, ohne Nummern.",
+            else "Offen auf „${list.name}“: ${entries.joinToString(", ") { it.summary }}. Kurz vorlesen, ohne Nummern und ohne die Rezeptnamen in Klammern.",
         )
     }
 

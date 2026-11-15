@@ -206,6 +206,12 @@ object ShoppingList {
         return entries.filter { e -> e.summary.lowercase(Locale.GERMAN).let { s in it || (it.length >= 3 && it in s) } }.singleOrNull()
     }
 
+    /** Eintrag ohne Vermerk in Klammern: „200 ml Sahne (Ofen-Lachs)“ → „200 ml Sahne“. */
+    fun plain(summary: String): String = summary.replace(Regex("\\s*\\([^)]*\\)\\s*$"), "").trim().ifEmpty { summary.trim() }
+
+    /** Der Vermerk in Klammern am Ende, z. B. „Ofen-Lachs“; `null` ohne. */
+    fun note(summary: String): String? = Regex("\\(([^)]*)\\)\\s*$").find(summary)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+
     private val ExactNames = setOf("einkaufsliste", "einkaufszettel", "shopping list", "shopping-liste", "shoppingliste")
     private val ExactIds = setOf("einkaufsliste", "einkaufszettel", "shopping_list", "shoppingliste")
     private const val KEY_SELECTED = "selected"
