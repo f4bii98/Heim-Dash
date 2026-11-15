@@ -238,3 +238,59 @@ private fun TransportButton(@DrawableRes icon: Int, label: String, size: Dp, fil
         Icon(painterResource(icon), label, tint = Color.White, modifier = Modifier.size(size * 0.58f))
     }
 }
+
+/**
+ * Musik im Kontrollzentrum wie bei HomeView: oben kleines Cover, Titel, Interpret und der Ausgabe-Knopf, darunter
+ * Fortschritt und Zurück / Play / Weiter. Der Hintergrund (Glas) kommt vom Aufrufer.
+ */
+@Composable
+fun CompactNowPlaying(modifier: Modifier = Modifier) {
+    val service = ActiveMusic.service
+    if (service == MusicService.Spotify || (Spotify.connected && !DirectMusic.playing)) WatchSpotify()
+    if (service == MusicService.MusicAssistant) WatchMusicAssistant()
+    val track = ActiveMusic.track
+    var choosing by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val cover = Modifier.size(60.dp).clip(de.heimdash.ui.components.SquircleShape(12.dp))
+                if (track != null) DirectArtwork(track.artwork, cover) { CoverPlaceholder(service, Modifier.fillMaxSize()) }
+                else CoverPlaceholder(service, cover)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        track?.title ?: if (service != null) "Läuft noch nichts" else "Musik",
+                        fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        ActiveMusic.status, fontSize = 15.sp, lineHeight = 19.sp, color = Color.White.copy(alpha = 0.7f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                OutputButton(44.dp, onClick = { choosing = true })
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .drawBehind {
+                        drawRect(Color.White.copy(alpha = 0.22f))
+                        drawRect(Color.White.copy(alpha = 0.9f), size = Size(size.width * ActiveMusic.progress(), size.height))
+                    },
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                TransportButton(R.drawable.ic_skip_previous, "Vorheriger Titel", 52.dp, enabled = ActiveMusic.hasPrevious, onClick = ActiveMusic::previous)
+                TransportButton(
+                    if (ActiveMusic.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (ActiveMusic.playing) "Pause" else "Abspielen",
+                    60.dp, enabled = track != null, onClick = ActiveMusic::toggle,
+                )
+                TransportButton(R.drawable.ic_skip_next, "Nächster Titel", 52.dp, enabled = ActiveMusic.hasNext, onClick = ActiveMusic::next)
+            }
+        }
+        AnimatedVisibility(choosing, Modifier.matchParentSize(), enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
+            OutputChooser(service, onClose = { choosing = false }, Modifier.fillMaxSize())
+        }
+    }
+}

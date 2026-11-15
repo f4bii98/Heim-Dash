@@ -47,7 +47,7 @@ Nach den Hands-ons von HomeView (Oktober 2026). Alle Gesten folgen dem Finger un
 | In einer App vom unteren Rand nach oben wischen | App schließen, zurück zum Startbildschirm (der Griff unten zeigt das an) |
 | Vom oberen Rand herunterziehen (Mitte/links) | Sprach-Overlay (bei HomeView: Siri) |
 | Irgendwo auf den Faces nach unten wischen | Sprach-Overlay: vom oberen Rand wird Dunkelheit heruntergezogen, ein Tropfen reißt ab und wird zur Sprachblase; nach oben wischen oder Antippen schließt es |
-| Von der rechten oberen Ecke herunterziehen | Kontrollzentrum: Helligkeit, Lautstärke, Einstellungen, Faces anpassen |
+| Von der rechten oberen Ecke herunterziehen | Kontrollzentrum (siehe [Kontrollzentrum](#kontrollzentrum)); nach oben ziehen oder Tippen neben die Flächen schließt es |
 | Langer Druck auf ein Face | Face-Galerie: verkleinerte Faces durchwischen, Antippen wählt; Anpassen, Entfernen, Hinzufügen |
 | Im Kalender senkrecht wischen | voriger / nächster Monat; Tag antippen zeigt rechts seine Termine |
 | Zurück-Taste | schließt die oberste Ebene: Panel → Face-Auswahl → App → Startbildschirm |
@@ -128,6 +128,17 @@ Zwei Regeln von Apple, übers ganze Home-Layout:
 - **Display → Scheibe:** Die Scheibe des App-Rasters sitzt 6 dp im Display und hat dessen Radius minus 6 dp (mindestens 12 dp). Den Displayradius liefert `displayCornerRadius()`; das Honor-Tablet meldet keinen, dort gelten 18 dp.
 - **Display → Kacheln:** Jedes Face ist Behälter mit dem Displayradius, die Kacheln nutzen `liquidGlass(tileRadius)`. Weil der Rand der Faces breiter ist als der Displayradius, bekommen sie heute überall den Mindestradius; auf Geräten mit stärker gerundetem Display werden die Eckkacheln außen runder.
 - **Platz → Inhalt im Editor:** Inhalte in den Platzrahmen der Faces nutzen `SlotRadius − SlotInset`.
+
+## Kontrollzentrum
+
+Nach dem Kontrollzentrum von HomeView (`ui/panels/ControlCenter.kt`). Hinter ihm wird alles live unscharf und abgedunkelt; die Flächen sind helles, durchscheinendes Glas (`glass(…, useBackdrop = false)`), damit das unscharfe Face durchscheint und kein zweites Hintergrundbild gezeichnet wird. Die Spalte ist höchstens 640 dp breit und mittig, Tippen daneben schließt.
+
+- **Kopf:** links Wochentag und Datum in Großbuchstaben („SONNTAG 15 NOV“), darunter die Uhrzeit. Rechts die Profil-Pille: Avatar in der Profilfarbe (Initialen oder Bild) und Name. Antippen klappt darunter die Personen und „Zusammen“ (Haushaltsansicht) auf.
+- **Musik:** `CompactNowPlaying` (in `NowPlayingCard.kt`, gleiche Logik wie die Musikkachel): kleines Cover, Titel, Interpret, Ausgabe-Knopf (öffnet die Ausgabewahl über der Karte), Fortschritt, Zurück / Play / Weiter.
+- **Regler:** zwei hohe Kapseln für Bildschirmhelligkeit (gelbe Sonne) und Lautstärke (türkiser Lautsprecher), hellgrau von unten gefüllt. Ziehen folgt dem Finger, Tippen setzt den Wert. Die Füllung wird nur im Zeichnen gelesen, Ziehen komponiert nichts neu.
+- **Runde Knöpfe:** WLAN (weiß mit blauem Symbol, solange das Tablet im WLAN ist, sonst durchgestrichen; öffnet die Einstellungen), Nicht stören (System-„Nicht stören“; ohne Zugriff öffnet es die Systemseite zum Erteilen), Gegensprechen, Bildschirm abdunkeln, Faces anpassen, Einstellungen. Langer Druck auf Einstellungen: „Klingel testen“ und „Zum Android-Startbildschirm“.
+- **Geräte:** Feld mit Pillen in zwei Spalten, scrollbar: rundes Symbol (an: in Gerätefarbe, Pille hell; aus: grau auf Glas), Name, Zustand („Verriegelt“, „Aus“, „80 %“). Gezeigt werden die Lieblingsgeräte (Label „Favorit“ in Home Assistant), ohne Favoriten alle. Antippen schaltet, langes Drücken öffnet bei Licht, Rollladen und Saugroboter die Vollansicht.
+- **Raster-Knopf** unten links im Feld (gelb, wenn aktiv): zeigt alle Szenen und alle Geräte nach Räumen als Pillen. Dabei klappen Musik, Regler und Knöpfe weg, das Feld nutzt die ganze Höhe.
 
 ## Animationen und Flüssigkeit
 
