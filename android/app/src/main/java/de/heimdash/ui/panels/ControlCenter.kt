@@ -1,30 +1,55 @@
 package de.heimdash.ui.panels
 
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +58,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -42,67 +70,374 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
+import de.heimdash.data.Device
+import de.heimdash.data.HomeState
+import de.heimdash.data.HouseholdProfile
 import de.heimdash.data.Kiosk
 import de.heimdash.data.NativeApps
+import de.heimdash.data.ProfileStore
+import de.heimdash.data.Room
+import de.heimdash.data.Scene
+import de.heimdash.data.statusText
+import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.rememberNow
+import de.heimdash.ui.launcher.ProfileAvatar
+import de.heimdash.ui.music.CompactNowPlaying
 import de.heimdash.ui.theme.HdColors
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
 private val headerTime = DateTimeFormatter.ofPattern("HH:mm")
-private val headerDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+private val headerDate = DateTimeFormatter.ofPattern("EEEE d. MMM", Locale.GERMAN)
 
-/** Kontrollzentrum, von der rechten oberen Ecke heruntergezogen. Helligkeit und Lautstärke wirken sofort. */
+/** Glas der Flächen im Kontrollzentrum: hell durchscheinend über dem live unscharfen Face, ohne eigenes Hintergrundbild. */
+private val PanelFill = Color.White.copy(alpha = 0.14f)
+private val SunYellow = Color(0xFFFFC52E)
+private val SpeakerTeal = Color(0xFF2FB4C8)
+private val GridYellow = Color(0xFFFFD66B)
+
+/** Was das Kontrollzentrum außerhalb seiner selbst auslöst; jedes schließt das Panel vorher. */
+class ControlCenterActions(
+    val onOpenSettings: () -> Unit,
+    val onEditFaces: () -> Unit,
+    val onRingDoorbell: () -> Unit,
+    val onIntercom: () -> Unit,
+    val onSleep: () -> Unit,
+    /** Langes Drücken auf ein Gerät mit Regler (Licht, Rollladen, Saugroboter). */
+    val onOpenDevice: (String) -> Unit,
+)
+
+/**
+ * Kontrollzentrum wie bei HomeView, von der rechten oberen Ecke heruntergezogen: Glasflächen über dem unscharfen Face.
+ * Oben Datum, Uhrzeit und Profil-Pille, darunter Musik und die Regler für Helligkeit und Lautstärke, eine Reihe runder
+ * Knöpfe und die Lieblingsgeräte als Pillen (breit: rechts daneben in mehreren Spalten). Der Raster-Knopf zeigt
+ * stattdessen alle Szenen und Geräte.
+ */
 @Composable
-fun ControlCenter(onOpenSettings: () -> Unit, onEditFaces: () -> Unit, onRingDoorbell: () -> Unit, modifier: Modifier = Modifier) {
+fun ControlCenter(home: HomeState, actions: ControlCenterActions, modifier: Modifier = Modifier) {
     val now by rememberNow()
-    val brightness = rememberBrightness()
-    val volume = rememberVolume()
+    val context = LocalContext.current
+    val people = remember { ProfileStore.of(context) }
+    var showAll by remember { mutableStateOf(false) }
+    var choosingProfile by remember { mutableStateOf(false) }
+    BoxWithConstraints(modifier) {
+        // HomeView ist fast quadratisch; auf breiten Tablets (16:10 quer) stehen Musik, Regler und Knöpfe links und die
+        // Geräte rechts in so vielen Spalten, wie Platz ist. Schmal bleibt es eine Spalte wie bei HomeView.
+        val wide = maxWidth >= WideFrom
+        val width = maxWidth.coerceAtMost(if (wide) 1240.dp else 640.dp)
+        val gap = 16.dp
+        Column(Modifier.width(width).fillMaxHeight().align(Alignment.TopCenter)) {
+            Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        now.format(headerDate).uppercase(Locale.GERMAN).replace(".", ""),
+                        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.04.em, color = HdColors.TextSecondary,
+                    )
+                    Text(now.format(headerTime), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                }
+                ProfilePill(people.active.name, onClick = { choosingProfile = !choosingProfile }) { ProfileAvatar(people.active, 40.dp) }
+            }
+            Spacer(Modifier.height(gap))
+            val field = @Composable { m: Modifier, columns: GridCells ->
+                DeviceField(home, showAll, columns, onToggleAll = { showAll = !showAll }, onOpenDevice = actions.onOpenDevice, m)
+            }
+            if (wide) {
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    Column(Modifier.width((width * 0.4f).coerceIn(420.dp, 500.dp)).fillMaxHeight()) {
+                        MusicAndLevels(Modifier.fillMaxWidth().weight(1f).heightIn(max = 380.dp), gap)
+                        Spacer(Modifier.height(gap))
+                        ButtonRow(actions, Modifier.fillMaxWidth())
+                    }
+                    field(Modifier.weight(1f).fillMaxHeight(), GridCells.Adaptive(PillMinWidth))
+                }
+            } else {
+                AnimatedVisibility(!showAll, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Column {
+                        MusicAndLevels(Modifier.fillMaxWidth().height(232.dp), gap)
+                        Spacer(Modifier.height(gap))
+                        ButtonRow(actions, Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(gap))
+                    }
+                }
+                field(Modifier.fillMaxWidth().weight(1f), GridCells.Fixed(2))
+            }
+        }
+        if (choosingProfile) {
+            ProfileChooser(
+                people,
+                onClose = { choosingProfile = false },
+                Modifier.align(Alignment.TopEnd).padding(top = 62.dp, end = ((maxWidth - width) / 2)),
+            )
+        }
+    }
+}
+
+/** Ab dieser Breite stehen Musik, Regler und Knöpfe links und die Geräte rechts. */
+private val WideFrom = 900.dp
+
+/** Mindestbreite einer Geräte-Pille im breiten Layout; daraus ergibt sich die Zahl der Spalten. */
+private val PillMinWidth = 200.dp
+
+@Composable
+private fun MusicAndLevels(modifier: Modifier, gap: androidx.compose.ui.unit.Dp) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap)) {
+        CompactNowPlaying(Modifier.weight(1f).fillMaxHeight().glass(SquircleShape(30.dp), PanelFill, useBackdrop = false))
+        LevelSlider(rememberBrightness(), R.drawable.ic_wb_sunny, SunYellow, "Bildschirmhelligkeit", Modifier.width(96.dp).fillMaxHeight())
+        LevelSlider(rememberVolume(), R.drawable.ic_volume_up, SpeakerTeal, "Lautstärke", Modifier.width(96.dp).fillMaxHeight())
+    }
+}
+
+/** Kreis mit Initialen in der Profilfarbe und Name; Antippen wechselt die Person. */
+@Composable
+private fun ProfilePill(name: String, onClick: () -> Unit, avatar: @Composable () -> Unit) {
+    Row(
+        Modifier
+            .pressable(onClick = onClick)
+            .glass(CircleShape, PanelFill, useBackdrop = false)
+            .padding(start = 5.dp, end = 18.dp, top = 5.dp, bottom = 5.dp)
+            .semantics { contentDescription = "Person wechseln, angemeldet: $name" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        avatar()
+        Spacer(Modifier.width(10.dp))
+        Text(name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 180.dp))
+    }
+}
+
+/** Auswahl der Personen unter der Profil-Pille, dazu die Haushaltsansicht. */
+@Composable
+private fun ProfileChooser(people: ProfileStore, onClose: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier
+            .widthIn(min = 220.dp)
+            .glass(SquircleShape(26.dp), Color(0xE6303036), useBackdrop = false)
+            .padding(8.dp),
+    ) {
+        (people.profiles + HouseholdProfile).forEach { profile ->
+            val active = profile.id == people.active.id
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(CircleShape)
+                    .background(if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                    .pressable(pressedScale = 0.97f) {
+                        if (profile.id == HouseholdProfile.id) people.showHousehold() else people.signIn(profile)
+                        onClose()
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProfileAvatar(profile, 36.dp)
+                Spacer(Modifier.width(12.dp))
+                Text(profile.displayName, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** Runde Knöpfe wie bei HomeView; aktive (WLAN verbunden, Nicht stören an) sind weiß. */
+@Composable
+private fun ButtonRow(actions: ControlCenterActions, modifier: Modifier) {
+    val context = LocalContext.current
+    val wifi = rememberWifiConnected()
+    var quiet by remember { mutableStateOf(DoNotDisturb.isOn(context)) }
+    var more by remember { mutableStateOf(false) }
+    BoxWithConstraints(modifier) {
+        val count = 6
+        val size = ((maxWidth - 14.dp * (count - 1)) / count).coerceAtMost(88.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            RoundButton(R.drawable.ic_wifi, if (wifi) "WLAN verbunden, Einstellungen öffnen" else "Kein WLAN, Einstellungen öffnen", active = wifi,
+                activeTint = Color(0xFF2F7CF5), crossed = !wifi, onClick = actions.onOpenSettings, modifier = Modifier.size(size))
+            RoundButton(R.drawable.ic_notifications_active, if (quiet) "Nicht stören ist an" else "Nicht stören", active = quiet,
+                activeTint = Color(0xFF6E56CF), crossed = quiet, onClick = { quiet = DoNotDisturb.toggle(context) }, modifier = Modifier.size(size))
+            RoundButton(R.drawable.ic_graphic_eq, "Gegensprechen", onClick = actions.onIntercom, modifier = Modifier.size(size))
+            RoundButton(R.drawable.ic_bedtime, "Bildschirm abdunkeln", onClick = actions.onSleep, modifier = Modifier.size(size))
+            RoundButton(R.drawable.ic_faces, "Faces anpassen", onClick = actions.onEditFaces, modifier = Modifier.size(size))
+            RoundButton(R.drawable.ic_settings, "Einstellungen, lang drücken für mehr", onClick = actions.onOpenSettings,
+                onLongClick = { more = true }, modifier = Modifier.size(size))
+        }
+    }
+    if (more) MoreDialog(actions, onDismiss = { more = false })
+}
+
+/** Selten Gebrauchtes hinter langem Druck auf Einstellungen: Klingel testen und HeimDash verlassen. */
+@Composable
+private fun MoreDialog(actions: ControlCenterActions, onDismiss: () -> Unit) {
     val activity = LocalActivity.current
     val context = LocalContext.current
     var leaving by remember { mutableStateOf(false) }
-    // Raster wie im iOS-Kontrollzentrum: quadratische Zellen, runde Knöpfe, hohe Regler über zwei Zeilen.
-    val cell = 108.dp
-    val gap = 14.dp
-    Column(modifier.width(cell * 4 + gap * 3), verticalArrangement = Arrangement.spacedBy(gap)) {
-        Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.Bottom) {
-            Text(now.format(headerTime), fontSize = 34.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(12.dp))
-            Text(now.format(headerDate), Modifier.padding(bottom = 5.dp), fontSize = 17.sp, color = HdColors.TextSecondary)
-        }
-        Row(Modifier.height(cell * 2 + gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
-            Column(Modifier.width(cell * 2 + gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    RoundButton(R.drawable.ic_settings, "Einstellungen", onOpenSettings, Modifier.size(cell))
-                    RoundButton(R.drawable.ic_faces, "Faces anpassen", onEditFaces, Modifier.size(cell))
-                }
-                WideButton(R.drawable.ic_videocam, "Klingel testen", onRingDoorbell, Modifier.fillMaxWidth().height(cell))
-            }
-            LevelSlider(brightness, R.drawable.ic_wb_sunny, "Helligkeit", Modifier.width(cell).fillMaxHeight())
-            LevelSlider(volume, R.drawable.ic_speaker, "Lautstärke", Modifier.width(cell).fillMaxHeight())
-        }
-        WideButton(R.drawable.ic_logout, "Zum Android-Startbildschirm", { leaving = true }, Modifier.fillMaxWidth().height(cell * 0.75f))
-    }
-    if (leaving) {
-        AlertDialog(
-            onDismissRequest = { leaving = false },
-            title = { Text("HeimDash verlassen?") },
-            text = { Text("Der normale Android-Startbildschirm öffnet sich. Mit dem Home-Knopf geht es zurück zu HeimDash.") },
-            confirmButton = {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (leaving) "HeimDash verlassen?" else "Mehr") },
+        text = {
+            Text(
+                if (leaving) "Der normale Android-Startbildschirm öffnet sich. Mit dem Home-Knopf geht es zurück zu HeimDash."
+                else "Die Türklingel probeweise auslösen oder zum Android-Startbildschirm wechseln.",
+            )
+        },
+        confirmButton = {
+            if (leaving) {
                 TextButton(onClick = {
-                    leaving = false
+                    onDismiss()
                     activity?.let(Kiosk::suspend)
                     NativeApps(context).exitToAndroid()
                 }) { Text("Verlassen") }
-            },
-            dismissButton = { TextButton(onClick = { leaving = false }) { Text("Abbrechen") } },
+            } else {
+                TextButton(onClick = { leaving = true }) { Text("Zum Android-Startbildschirm") }
+            }
+        },
+        dismissButton = {
+            if (leaving) TextButton(onClick = onDismiss) { Text("Abbrechen") }
+            else TextButton(onClick = { onDismiss(); actions.onRingDoorbell() }) { Text("Klingel testen") }
+        },
+    )
+}
+
+/**
+ * Feld mit Geräte-Pillen in zwei Spalten: die Lieblingsgeräte, über den Raster-Knopf alle Szenen und Geräte nach Räumen.
+ * Antippen schaltet, langes Drücken öffnet bei Licht, Rollladen und Saugroboter die Vollansicht.
+ */
+@Composable
+private fun DeviceField(home: HomeState, showAll: Boolean, columns: GridCells, onToggleAll: () -> Unit, onOpenDevice: (String) -> Unit, modifier: Modifier) {
+    Box(modifier.glass(SquircleShape(30.dp), PanelFill, useBackdrop = false)) {
+        AnimatedContent(showAll, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "devices") { all ->
+            val sections = if (all) allSections(home.devices, home.rooms, home.scenes) else listOf(PillSection(null, favoriteDevices(home.devices).map(PillItem::Thing)))
+            LazyVerticalGrid(
+                columns,
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + 64.dp + 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                sections.forEach { section ->
+                    section.title?.let { title ->
+                        item(key = "h:$title", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
+                        }
+                    }
+                    items(section.items, key = { "${section.title}:${it.key}" }) { item ->
+                        when (item) {
+                            is PillItem.Thing -> {
+                                // Immer den aktuellen Zustand zeigen, nicht den beim Aufbau der Liste.
+                                val device = home.device(item.device.id) ?: item.device
+                                DevicePill(
+                                    device,
+                                    onClick = { home.toggle(device.id) },
+                                    onLongClick = if (device.kind.hasDetail) ({ onOpenDevice(device.id) }) else null,
+                                )
+                            }
+                            is PillItem.Action -> ScenePill(item.scene, onClick = { home.activate(item.scene) })
+                        }
+                    }
+                }
+                if (sections.all { it.items.isEmpty() }) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            "Noch keine Lieblingsgeräte. In Home Assistant das Label „Favorit“ vergeben oder über den Raster-Knopf alle zeigen.",
+                            fontSize = 15.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+            }
+        }
+        RoundButton(
+            R.drawable.ic_apps, if (showAll) "Nur Lieblingsgeräte zeigen" else "Alle Szenen und Geräte zeigen",
+            active = showAll, activeFill = GridYellow, activeTint = HdColors.TextOnLight, onClick = onToggleAll,
+            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).size(64.dp), fill = Color(0x66303036),
         )
+    }
+}
+
+internal sealed interface PillItem {
+    val key: String
+
+    data class Thing(val device: Device) : PillItem {
+        override val key get() = device.id
+    }
+
+    data class Action(val scene: Scene) : PillItem {
+        override val key get() = "scene:" + scene.id
+    }
+}
+
+internal data class PillSection(val title: String?, val items: List<PillItem>)
+
+/** Lieblingsgeräte für das Feld; ohne markierte Favoriten alle Geräte, damit das Feld nicht leer bleibt. */
+internal fun favoriteDevices(devices: List<Device>): List<Device> = devices.filter { it.favorite }.ifEmpty { devices }
+
+/** Alle Szenen, dann je Raum seine Geräte, Räume ohne Geräte fallen weg. */
+internal fun allSections(devices: List<Device>, rooms: List<Room>, scenes: List<Scene>): List<PillSection> = buildList {
+    if (scenes.isNotEmpty()) add(PillSection("Szenen", scenes.map(PillItem::Action)))
+    rooms.forEach { room ->
+        val inRoom = devices.filter { it.roomId == room.id }
+        if (inRoom.isNotEmpty()) add(PillSection(room.name, inRoom.map(PillItem::Thing)))
+    }
+    val known = rooms.map { it.id }.toSet()
+    val rest = devices.filter { it.roomId !in known }
+    if (rest.isNotEmpty()) add(PillSection("Weitere", rest.map(PillItem::Thing)))
+}
+
+/** Pille: rundes Symbol in Gerätefarbe, Name und Zustand. An = hell, aus = Glas. */
+@Composable
+private fun DevicePill(device: Device, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+    val on = device.isOn
+    val fill by animateColorAsState(if (on) HdColors.TileOn else Color.White.copy(alpha = 0.12f), tween(200), label = "fill")
+    Pill(
+        icon = device.kind.icon,
+        iconFill = if (on) device.kind.color else Color.White.copy(alpha = 0.16f),
+        title = device.name,
+        subtitle = device.statusText(),
+        fill = fill,
+        light = on,
+        onClick = onClick,
+        onLongClick = onLongClick,
+    )
+}
+
+@Composable
+private fun ScenePill(scene: Scene, onClick: () -> Unit) {
+    Pill(scene.icon, Color(0xFFFF9F0A), scene.name, "Szene", Color.White.copy(alpha = 0.12f), light = false, onClick = onClick, onLongClick = null)
+}
+
+@Composable
+private fun Pill(
+    @DrawableRes icon: Int,
+    iconFill: Color,
+    title: String,
+    subtitle: String,
+    fill: Color,
+    light: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(76.dp)
+            .pressable(pressedScale = 0.96f, onLongClick = onLongClick, onClick = onClick)
+            .clip(CircleShape)
+            .background(fill)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(48.dp).clip(CircleShape).background(iconFill), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (light) HdColors.TextOnLight else HdColors.TextPrimary)
+            Text(subtitle, fontSize = 15.sp, lineHeight = 19.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (light) HdColors.TextOnLightSecondary else HdColors.TextSecondary)
+        }
     }
 }
 
@@ -144,12 +479,66 @@ private fun rememberVolume(): Level {
     }
 }
 
-/** Senkrechter Regler wie im Kontrollzentrum von iOS: ziehen oder an die Stelle tippen. */
+/** Ob das Tablet gerade über WLAN im Netz ist; aktualisiert sich, solange das Kontrollzentrum offen ist. */
 @Composable
-private fun LevelSlider(level: Level, @DrawableRes icon: Int, label: String, modifier: Modifier) {
+private fun rememberWifiConnected(): Boolean {
+    val context = LocalContext.current
+    val manager = remember { context.getSystemService(ConnectivityManager::class.java) }
+    var connected by remember {
+        mutableStateOf(manager?.getNetworkCapabilities(manager.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true)
+    }
+    DisposableEffect(manager) {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                connected = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+            }
+
+            override fun onLost(network: Network) {
+                connected = false
+            }
+        }
+        val registered = runCatching { manager?.registerDefaultNetworkCallback(callback) }.isSuccess
+        onDispose { if (registered) runCatching { manager?.unregisterNetworkCallback(callback) } }
+    }
+    return connected
+}
+
+/**
+ * „Nicht stören“ des Systems. Dafür braucht HeimDash den Zugriff auf „Nicht stören“; fehlt er, öffnet das Antippen die
+ * Systemseite, auf der man ihn erteilt.
+ */
+private object DoNotDisturb {
+    fun isOn(context: Context): Boolean =
+        context.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter.let {
+            it != null && it != NotificationManager.INTERRUPTION_FILTER_ALL && it != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+        }
+
+    /** Schaltet um und gibt den neuen Zustand zurück. */
+    fun toggle(context: Context): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        if (!manager.isNotificationPolicyAccessGranted) {
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            return isOn(context)
+        }
+        val on = !isOn(context)
+        manager.setInterruptionFilter(if (on) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)
+        return on
+    }
+}
+
+/**
+ * Hohe Kapsel wie bei HomeView: weiß von unten gefüllt, unten das Symbol in seiner Farbe. Ziehen folgt dem Finger,
+ * Tippen setzt den Wert an die Stelle.
+ */
+@Composable
+private fun LevelSlider(level: Level, @DrawableRes icon: Int, iconColor: Color, label: String, modifier: Modifier) {
+    // Nur beim Überschreiten der Schwelle neu komponieren, nicht bei jedem Pixel des Ziehens.
+    val covered by remember(level) { derivedStateOf { level.value > 0.2f } }
     Box(
         modifier
-            .glass(RoundedCornerShape(50))
+            .glass(CircleShape, PanelFill, useBackdrop = false)
             .semantics {
                 contentDescription = label
                 progressBarRangeInfo = ProgressBarRangeInfo(level.value, 0f..1f)
@@ -160,55 +549,60 @@ private fun LevelSlider(level: Level, @DrawableRes icon: Int, label: String, mod
                     change.consume()
                     level.set(level.value - dy / size.height)
                 }
+            }
+            // Füllung nur im Zeichnen gelesen: Ziehen zeichnet neu, komponiert aber nichts.
+            .drawWithContent {
+                val h = size.height * level.value
+                drawRect(Color(0xFFE9E9EC), topLeft = Offset(0f, size.height - h), size = size.copy(height = h))
+                drawContent()
             },
     ) {
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(level.value)
-                .background(Color.White.copy(alpha = 0.92f)),
-        )
         Icon(
             painterResource(icon),
             contentDescription = null,
-            tint = if (level.value > 0.16f) HdColors.TextOnLight else Color.White,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp).size(32.dp),
+            tint = if (covered) iconColor else Color.White,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp).size(34.dp),
         )
     }
 }
 
-/** Runder Knopf ohne Beschriftung, wie die 1×1-Steuerelemente in iOS. */
+/** Runder Knopf ohne Beschriftung; [active] füllt ihn weiß (oder in [activeFill]) mit farbigem Symbol. */
 @Composable
-private fun RoundButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier) {
+private fun RoundButton(
+    @DrawableRes icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    active: Boolean = false,
+    activeFill: Color = Color(0xFFF2F2F4),
+    activeTint: Color = HdColors.TextOnLight,
+    crossed: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+    fill: Color = PanelFill,
+) {
+    val background by animateColorAsState(if (active) activeFill else fill, tween(200), label = "button")
+    val tint = if (active) activeTint else Color.White
     Box(
         modifier
-            .pressable(onClick = onClick)
-            .glass(CircleShape)
+            .pressable(pressedScale = 0.9f, onLongClick = onLongClick, onClick = onClick)
+            .glass(CircleShape, background, useBackdrop = false, edge = !active)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
-    }
-}
-
-/** Breites Steuerelement über zwei Zellen: Symbol im Kreis, daneben die Beschriftung. */
-@Composable
-private fun WideButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier) {
-    Row(
-        modifier
-            .pressable(onClick = onClick)
-            .glass(RoundedCornerShape(50))
-            .padding(horizontal = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-        }
-        Spacer(Modifier.width(14.dp))
-        Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+        Icon(
+            painterResource(icon), contentDescription = null, tint = tint,
+            modifier = Modifier
+                .size(34.dp)
+                .then(
+                    if (crossed) {
+                        Modifier.drawWithContent {
+                            drawContent()
+                            drawLine(tint, Offset(size.width * 0.12f, size.height * 0.12f), Offset(size.width * 0.88f, size.height * 0.88f), 2.4.dp.toPx(), StrokeCap.Round)
+                        }
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
     }
 }

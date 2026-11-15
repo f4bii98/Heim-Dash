@@ -68,6 +68,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -148,6 +150,7 @@ import de.heimdash.ui.launcher.AppId
 import de.heimdash.ui.launcher.ComingSoon
 import de.heimdash.ui.weather.WeatherApp
 import de.heimdash.ui.panels.ControlCenter
+import de.heimdash.ui.panels.ControlCenterActions
 import de.heimdash.ui.panels.VoiceOverlay
 import de.heimdash.ui.panels.appId
 import de.heimdash.ui.panels.prepare
@@ -1501,7 +1504,9 @@ private fun HeimDashContent(homePresses: Int) {
             ) {
                 if (controls) Box(
                     Modifier
-                        .align(Alignment.TopEnd)
+                        .align(Alignment.TopCenter)
+                        .widthIn(max = 1240.dp)
+                        .fillMaxHeight()
                         .graphicsLayer {
                             val p = panel.value
                             alpha = p
@@ -1510,27 +1515,47 @@ private fun HeimDashContent(homePresses: Int) {
                             translationY = -(1f - p) * 120.dp.toPx()
                             transformOrigin = TransformOrigin(1f, 0f)
                         }
-                        // Tippen im Panel schließt es nicht.
+                        // Tippen im Panel schließt es nicht; daneben schon.
                         .pointerInput(Unit) { detectTapGestures { } },
                 ) {
                     ControlCenter(
-                        onOpenSettings = {
-                            panel.settle(0f)
-                            editingFaces = false
-                            launcher.settle(1f)
-                            open(AppId.Settings)
+                        home,
+                        remember {
+                            ControlCenterActions(
+                                onOpenSettings = {
+                                    panel.settle(0f)
+                                    editingFaces = false
+                                    launcher.settle(1f)
+                                    open(AppId.Settings)
+                                },
+                                onEditFaces = {
+                                    panel.settle(0f)
+                                    closeApp()
+                                    launcher.settle(0f)
+                                    editingFaces = true
+                                },
+                                onRingDoorbell = {
+                                    panel.settle(0f)
+                                    ringing = true
+                                    lastTouch = SystemClock.uptimeMillis()
+                                },
+                                onIntercom = {
+                                    panel.settle(0f)
+                                    editingFaces = false
+                                    launcher.settle(1f)
+                                    open(AppId.Intercom)
+                                },
+                                onSleep = {
+                                    panel.settle(0f)
+                                    dimmed = true
+                                },
+                                onOpenDevice = { id ->
+                                    panel.settle(0f)
+                                    levelId = id
+                                },
+                            )
                         },
-                        onEditFaces = {
-                            panel.settle(0f)
-                            closeApp()
-                            launcher.settle(0f)
-                            editingFaces = true
-                        },
-                        onRingDoorbell = {
-                            panel.settle(0f)
-                            ringing = true
-                            lastTouch = SystemClock.uptimeMillis()
-                        },
+                        Modifier.fillMaxSize(),
                     )
                 }
             }
