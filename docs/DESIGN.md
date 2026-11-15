@@ -6,8 +6,8 @@ Vorbild für Bedienung und Anmutung ist Apples Home-Hub **HomeView** (vorgestell
 
 | HomeView | HeimDash |
 | --- | --- |
-| **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Home-Mosaik (Datum, Uhrzeit, Thermostat, Uhr, Live-Kamera, Wetter, Geräte), Widgets (sechs Plätze ohne Kästen, belegt über Anpassen → Widgets), Digitaluhr, gestapelte Digitaluhr, Analoguhr, Relief-Analoguhr, animiertes Wetter, Weltuhr, Musik-Cover, Fotos (mit Tiefeneffekt), Kalender, Kameras. Timer und Türklingel erscheinen von selbst darüber |
-| Faces anpassen: langer Druck, „Customize“ mit Stil, Farbe, Schrift, Widgets | Langer Druck öffnet die Galerie mit „Anpassen“, „Entfernen“ und „+“. Der Editor hat Reiter für Stil, Farbe (Punkte rechts, „Automatisch“ nach Tageszeit), Schrift und Widgets; gespeichert wird in `FaceStore` |
+| **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Home-Mosaik (Datum, Uhrzeit, Thermostat, Uhr, Live-Kamera, Wetter, Geräte), Home Modular (quadratisches Kachelraster wie bei HomeView, siehe [Home Modular](#home-modular)), Widgets (sechs Plätze ohne Kästen, belegt über Anpassen → Widgets), Digitaluhr, gestapelte Digitaluhr, Analoguhr, Relief-Analoguhr, animiertes Wetter, Weltuhr, Musik-Cover, Fotos (mit Tiefeneffekt), Kalender, Kameras. Timer und Türklingel erscheinen von selbst darüber |
+| Faces anpassen: langer Druck, „Customize“ mit Stil, Farbe, Schrift, Widgets | Langer Druck öffnet die Galerie: Name in Großbuchstaben oben, Nachbarn seitlich angeschnitten, unten die Pille „Anpassen“, unten rechts ein rundes „+“ für „Neues Face hinzufügen“ (Rubriken mit Überschrift, Beschreibung und Vorschauen). Der Editor hat Reiter für Stil, Widgets, Farbe (Punkte rechts, „Automatisch“ nach Tageszeit), Schrift und Hintergrund; gespeichert wird in `FaceStore` |
 | Wischen nach oben öffnet ein App-Raster mit runden Icons | Wischen nach oben öffnet das Raster mit gerenderten Icons (`res/drawable-nodpi/app_*.png`). Das Raster **scrollt frei nach unten** (keine Seiten, es bleibt stehen, wo man loslässt), rechts erscheint nur beim Scrollen ein schmaler Balken wie bei Apple; ganz oben schließt Ziehen nach unten den Startbildschirm. Seite 1: Musik und Wetter, Seite 2: Termine und Zuhause |
 | Kamera-Vollansicht mit Kurzbefehlen | Schließen, Name, Ton; Live-Bild; unten alle Kameras, Kurzbefehle (Außenlicht, Summer, Tür) und Gegensprechen. Das Außenlicht leuchtet sichtbar im Bild. Die Türklingel nutzt dieselbe Ansicht |
 | Musik mit großem Cover und Warteschlange | Musik-App: Cover links, Spulen, Steuerung, Lautstärke; Listen-Knopf zeigt die Warteschlange mit Covern |
@@ -69,6 +69,21 @@ HomeView hat ein fast quadratisches 7″-Display. Android-Tablets sind meist 16:
 - Kacheln haben feste Seitenverhältnisse (1×1, 2×1, 2×2), das Raster füllt die Breite
 - Faces sind zentriert und nutzen bei 16:10 die zusätzliche Breite für eine Widget-Spalte
 - Getestet wird mit Compose-Previews für jede Klasse und mit Emulator-Profilen
+
+## Home Modular
+
+Face nach HomeViews „Home Modular“ (`HomeModularFace.kt`, Daten in `data/ModularFace.kt`):
+
+- **Raster:** quadratisch und mittig, auch auf dem 16:10-Tablet. Drei Layouts im Reiter Stil (`ModularLayout`): 3×3, Gemischt (links oben 2×2, rechts zwei, unten drei Kacheln) und 2×2. Gespeichert sind immer neun Plätze (`tiles=` in `FaceStore`); Layouts mit weniger Plätzen nutzen die ersten. Ohne eigene Belegung gilt `defaultModularTiles`: Thermostat, Home-Symbol, Geräte (Favoriten zuerst), Szenen, unten bis zu zwei Kameras.
+- **Kacheln:** Geräte (Symbol, Name, Raum), Szenen, Uhr I (Minutenteilung) und Uhr II (Stundenstriche), Home-Symbol (öffnet die Home-App), Kamera-Livebild. Thermostat mit großer Solltemperatur; in der großen Kachel dazu ↓ ↑ und „Raum · Ist-Temperatur“. Eingeschaltete Lichter tönen die Kachel in ihrer Lichtfarbe, das Symbol leuchtet farbig, der Untertitel zeigt die Helligkeit in %. Andere Geräte werden beim Einschalten hell.
+- **Kachelfarbe** (Reiter Farbe, Punkte rechts): Dunkles Glas (Standard), Hell, Grau, Rosé, Sand, Salbei, Nacht. „Automatisch“ ist tagsüber hell, abends Rosé, nachts dunkles Glas (`autoModularTint`). **Hintergrund** (eigener Reiter): Hintergrundbild, abgedunkelt oder schwarz.
+- **Toast:** Antippen schaltet und zeigt oben über den Kacheln eine Pille mit rundem Symbol in Gerätefarbe (grau, wenn aus), Name und neuem Zustand („An“/„Aus“, bei Schlössern „Verriegelt“ …, bei Szenen „Aktiviert“). Sie federt herein und nach 2 s wieder weg; erneutes Schalten ersetzt sie. Langes Drücken öffnet wie gewohnt den Regler.
+- **Widgets:** Im Editor bekommen alle Plätze einen Rahmen, leere ein „+“. Antippen öffnet „Szene oder Gerät wählen“ (`FaceTilePicker.kt`): Suchfeld, dann Rubriken Sonstiges (Uhr I, Uhr II, Home, Leer), Kameras, Szenen und je Raum die Geräte. „Automatisch belegen“ unter der Vorschau verwirft die eigene Belegung.
+- **Leistung:** deckende Flächen oder vorberechnetes Milchglas, kein Liquid Glass; jede Kachel liest nur ihr eigenes Gerät, Farben animieren nur beim Schalten.
+
+### Anpassen-Editor
+
+Wie bei HomeView für alle Faces: schwarzer Grund, oben die Reiter in einer seitlich scrollbaren Zeile mit weichen Rändern (aktiv weiß, die übrigen grau; der gewählte wandert in die Mitte), mittig die verkleinerte Vorschau mit weißem Rahmen, rechts eine senkrechte Leiste mit Layouts, Farbpunkten oder Optionen, unten links das X, unten rechts der blaue Haken. Im Reiter Farbe steht unter der Vorschau die Pille „Automatisch“.
 
 ## Visuelle Sprache
 
