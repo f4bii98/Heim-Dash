@@ -67,9 +67,24 @@ private sealed interface EventsState {
  * wenn ein Ereignis beginnt (Home Assistant hebt keine alten Kamerabilder auf).
  */
 @Composable
-fun CameraEventList(camera: Camera, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun CameraEventList(camera: Camera, onClose: () -> Unit, modifier: Modifier = Modifier, asColumn: Boolean = false) {
     val state by produceState<EventsState>(EventsState.Loading, camera.id, HomeAssistant.status) {
+        value = EventsState.Loading
         value = load(camera)
+    }
+    if (asColumn) {
+        // Spalte neben dem Livebild: Titel links, Kreuz rechts; folgt der Kamera, die im Karussell vorne steht.
+        Column(modifier.padding(top = 18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Ereignisse", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(camera.name, fontSize = 16.sp, color = HdColors.TextSecondary, maxLines = 1)
+                }
+                RoundButton(R.drawable.ic_close, "Ereignisse ausblenden", size = 48.dp, onClick = onClose)
+            }
+            EventsContent(camera, state, compact = true)
+        }
+        return
     }
     Column(modifier.fillMaxSize().padding(top = 20.dp)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
@@ -80,6 +95,12 @@ fun CameraEventList(camera: Camera, onClose: () -> Unit, modifier: Modifier = Mo
             }
         }
         Spacer(Modifier.height(12.dp))
+        EventsContent(camera, state, compact = false)
+    }
+}
+
+@Composable
+private fun EventsContent(camera: Camera, state: EventsState, compact: Boolean) {
         when (val s = state) {
             EventsState.Loading -> Hint("Lädt …", null)
             is EventsState.Failed -> Hint("Ereignisse nicht geladen", s.message)
@@ -89,10 +110,9 @@ fun CameraEventList(camera: Camera, onClose: () -> Unit, modifier: Modifier = Mo
                     "An dieser Kamera hängen in Home Assistant keine Bewegungs-, Personen- oder Klingelsensoren.",
                 )
                 s.days.isEmpty() -> Hint("Keine Ereignisse", "In den letzten ${CameraEvents.DAYS * 24} Stunden ist nichts passiert.")
-                else -> EventRows(camera, s)
+                else -> EventRows(camera, s, compact)
             }
         }
-    }
 }
 
 private suspend fun load(camera: Camera): EventsState {
@@ -111,18 +131,18 @@ private suspend fun load(camera: Camera): EventsState {
 }
 
 @Composable
-private fun EventRows(camera: Camera, state: EventsState.Loaded) {
+private fun EventRows(camera: Camera, state: EventsState.Loaded, compact: Boolean) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = 820.dp).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 28.dp, end = 28.dp, bottom = 28.dp),
+            contentPadding = if (compact) PaddingValues(start = 22.dp, end = 22.dp, bottom = 22.dp) else PaddingValues(start = 28.dp, end = 28.dp, bottom = 28.dp),
         ) {
             state.days.forEach { day ->
                 item(key = "h" + day.title) {
                     Text(day.title, Modifier.padding(top = 22.dp, bottom = 10.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 }
                 items(day.events, key = { it.start.toEpochMilli().toString() + it.kind }) { event ->
-                    EventRow(camera, event, CameraEventShots.match(state.shots, event.start))
+                    EventRow(camera, event, CameraEventShots.match(state.shots, event.start), compact)
                 }
             }
         }
@@ -133,12 +153,12 @@ private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val ThumbShape = SquircleShape(16.dp)
 
 @Composable
-private fun EventRow(camera: Camera, event: CameraEvent, shot: Long?) {
+private fun EventRow(camera: Camera, event: CameraEvent, shot: Long?, compact: Boolean) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Thumbnail(camera, event.kind, shot)
-        Spacer(Modifier.size(18.dp))
+        Thumbnail(camera, event.kind, shot, compact)
+        Spacer(Modifier.size(if (compact) 14.dp else 18.dp))
         Column(Modifier.weight(1f)) {
-            Text(event.kind.label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text(event.kind.label, fontSize = if (compact) 17.sp else 19.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 TimeFormat.format(event.start.atZone(ZoneId.systemDefault())),
                 fontSize = 16.sp, color = HdColors.TextSecondary,
@@ -155,13 +175,13 @@ private fun EventRow(camera: Camera, event: CameraEvent, shot: Long?) {
 
 /** Squircle mit dem festgehaltenen Standbild; ohne Bild ein Symbol für die Art des Ereignisses. */
 @Composable
-private fun Thumbnail(camera: Camera, kind: CameraEventKind, shot: Long?) {
+private fun Thumbnail(camera: Camera, kind: CameraEventKind, shot: Long?, compact: Boolean) {
     val image by produceState<ImageBitmap?>(null, camera.id, shot) {
         value = shot?.let { CameraEventShots.load(camera.id, it) }
     }
     Box(
         Modifier
-            .size(width = 128.dp, height = 80.dp)
+            .size(width = if (compact) 104.dp else 128.dp, height = if (compact) 64.dp else 80.dp)
             .clip(ThumbShape)
             .background(Color(0xFF1F2A3D))
             .drawBehind {

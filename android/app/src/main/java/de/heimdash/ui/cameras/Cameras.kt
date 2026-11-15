@@ -2,6 +2,9 @@ package de.heimdash.ui.cameras
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -439,8 +442,14 @@ fun CameraView(
     var talking by remember(current.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val reduced = LocalReducedMotion.current
+    // Auf breiten Bildschirmen (16:10 quer) steht die Ereignisliste als Spalte neben dem Livebild, sonst ersetzt sie es.
+    var listOpen by rememberSaveable { mutableStateOf(false) }
 
-    Column(modifier.fillMaxSize().background(Navy).padding(vertical = 20.dp)) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Navy)) {
+    val wide = maxWidth >= 840.dp
+    val columnWidth = (maxWidth * 0.32f).coerceIn(340.dp, 440.dp)
+    Row(Modifier.fillMaxSize()) {
+    Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 20.dp)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
             RoundButton(R.drawable.ic_close, "Schließen", Modifier.align(Alignment.CenterStart), onClick = onClose)
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -450,15 +459,15 @@ fun CameraView(
             }
             RoundButton(R.drawable.ic_speaker, if (muted) "Ton an" else "Ton aus", Modifier.align(Alignment.CenterEnd), crossed = muted) { muted = !muted }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            // Karte im Seitenverhältnis 16:9, so groß wie möglich, aber mit sichtbaren Nachbarn.
-            val cardWidth = minOf(maxWidth * 0.78f, maxHeight * 16f / 9f)
+            // Karte im Seitenverhältnis 16:9, so groß wie möglich; die Nachbarn behalten mindestens 8 % je Seite.
+            val cardWidth = minOf(maxWidth * 0.84f, maxHeight * 16f / 9f)
             val side = (maxWidth - cardWidth) / 2
             HorizontalPager(
                 state = pager,
                 contentPadding = PaddingValues(horizontal = side),
-                pageSpacing = 22.dp,
+                pageSpacing = 18.dp,
                 flingBehavior = PagerDefaults.flingBehavior(
                     pager,
                     snapAnimationSpec = if (reduced) tween(1) else spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
@@ -494,9 +503,9 @@ fun CameraView(
                 }
             }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
         val shortcuts = current.shortcuts.filter { it !is CameraShortcut.Device || home.device(it.id) != null }
-        Box(Modifier.fillMaxWidth().height(88.dp).padding(horizontal = 28.dp)) {
+        Box(Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 28.dp)) {
             if (onShowAll != null) {
                 RoundButton(R.drawable.ic_videocam, "Alle Kameras", Modifier.align(Alignment.CenterStart), size = 72.dp, grid = true, onClick = onShowAll)
             }
@@ -512,10 +521,32 @@ fun CameraView(
                 if (current.talk) TalkButton(talking) { talking = !talking }
                 right.forEach { ShortcutChip(it, home) }
             }
-            if (onShowEvents != null) {
-                RoundButton(R.drawable.ic_list, "Ereignisse", Modifier.align(Alignment.CenterEnd), size = 72.dp, onClick = onShowEvents)
+            if (onShowEvents != null || wide) {
+                RoundButton(
+                    R.drawable.ic_list, if (listOpen && wide) "Ereignisse ausblenden" else "Ereignisse",
+                    Modifier.align(Alignment.CenterEnd), size = 72.dp, selected = listOpen && wide,
+                ) { if (wide) listOpen = !listOpen else onShowEvents?.invoke() }
             }
         }
+    }
+    AnimatedVisibility(
+        visible = wide && listOpen,
+        enter = expandHorizontally(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow), expandFrom = Alignment.Start) + fadeIn(tween(220)),
+        exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow), shrinkTowards = Alignment.Start) + fadeOut(tween(160)),
+    ) {
+        CameraEventList(
+            current,
+            onClose = { listOpen = false },
+            asColumn = true,
+            modifier = Modifier
+                .width(columnWidth)
+                .fillMaxHeight()
+                .padding(top = 20.dp, bottom = 20.dp, end = 20.dp)
+                .clip(SquircleShape(32.dp))
+                .background(Color.White.copy(alpha = 0.06f)),
+        )
+    }
+    }
     }
 }
 
@@ -702,10 +733,12 @@ fun RoundButton(
     size: Dp = 56.dp,
     crossed: Boolean = false,
     grid: Boolean = false,
+    selected: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
-        modifier.size(size).pressable(pressedScale = 0.9f, onClick = onClick).glass(CircleShape, HdColors.GlassFillStrong, useBackdrop = false),
+        modifier.size(size).pressable(pressedScale = 0.9f, onClick = onClick)
+            .glass(CircleShape, if (selected) Color.White.copy(alpha = 0.34f) else HdColors.GlassFillStrong, useBackdrop = false),
         contentAlignment = Alignment.Center,
     ) {
         if (grid) {
