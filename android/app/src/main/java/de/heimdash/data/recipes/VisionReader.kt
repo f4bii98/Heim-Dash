@@ -14,7 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
 /**
- * Liest ein Foto mit einer KI, die Bilder versteht: Kassenbons für den Vorrat, Kochbuchseiten als Rezept. Nutzt den
+ * Liest ein Foto mit einer KI, die Bilder versteht: Kochbuchseiten und Zettel als Rezept. Nutzt den
  * OpenAI-Schlüssel, sonst den von Anthropic. Ollama im Heimnetz kann das hier nicht. Das Foto geht nur für diese
  * eine Anfrage an den Anbieter und wird dort nicht gespeichert (`store: false`).
  */
@@ -85,13 +85,6 @@ class VisionReader(
 
     companion object {
         private val client = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS).callTimeout(120, TimeUnit.SECONDS).build()
-
-        val ReceiptPrompt = """
-            Das Foto zeigt einen Kassenbon oder einen digitalen Bon aus einer Supermarkt-App. Lies alle gekauften Lebensmittel aus.
-            Antworte nur mit JSON in dieser Form:
-            {"store": "Name des Markts oder null", "date": "YYYY-MM-DD oder null", "items": [{"name": "verständlicher Name, z. B. Speisekartoffeln statt SPEISEKART.FESTK", "quantity": "z. B. 500 g, 2 Stück oder null", "category": "salad|vegetables|fruit|meat|fish|dairy|cheese|eggs|bread|frozen|staples|other|non_food", "shelf_days": geschätzte Haltbarkeit ab Kauf in Tagen bei üblicher Lagerung}]}
-            Pfand, Tüten, Rabatte, Summen und Zahlungszeilen weglassen. Drogerie- und Haushaltsartikel als non_food. Mehrfach gekaufte Artikel einmal mit Menge. Nichts erfinden, was nicht auf dem Bon steht.
-        """.trimIndent()
 
         val RecipePrompt = """
             Das Foto zeigt ein Rezept (Kochbuch, Zeitschrift, handschriftlich oder Bildschirm). Übertrage es vollständig ins Deutsche.

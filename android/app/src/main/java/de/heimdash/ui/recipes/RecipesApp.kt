@@ -63,12 +63,10 @@ import de.heimdash.data.recipes.IdeaCard
 import de.heimdash.data.recipes.historyGroups
 import de.heimdash.data.recipes.shortDate
 import de.heimdash.data.recipes.ImageRequest
-import de.heimdash.data.recipes.Pantry
 import de.heimdash.data.recipes.Recipe
 import de.heimdash.data.recipes.RecipeHub
 import de.heimdash.data.recipes.RecipeParse
 import de.heimdash.data.recipes.RecipeScreen
-import de.heimdash.data.recipes.Urgency
 import de.heimdash.data.recipes.minutesLabel
 import de.heimdash.ui.components.AppHeader
 import de.heimdash.ui.components.AppScaffold
@@ -102,7 +100,6 @@ fun RecipesApp(modifier: Modifier = Modifier) {
         ) { page ->
             when (page) {
                 Page.Home -> HomeTabs(onSettings = { settings = true })
-                Page.Compare -> ComparePage()
                 Page.Detail -> RecipeDetailPage()
                 Page.Cooking -> CookingPage()
                 Page.Finish -> FinishPage()
@@ -113,11 +110,10 @@ fun RecipesApp(modifier: Modifier = Modifier) {
     }
 }
 
-private enum class Page { Home, Compare, Detail, Cooking, Finish }
+private enum class Page { Home, Detail, Cooking, Finish }
 
 private fun RecipeScreen.page() = when (this) {
-    RecipeScreen.Library, RecipeScreen.Ideas, RecipeScreen.Pantry, RecipeScreen.Shopping -> Page.Home
-    RecipeScreen.Compare -> Page.Compare
+    RecipeScreen.Library, RecipeScreen.Ideas, RecipeScreen.Shopping -> Page.Home
     RecipeScreen.Detail -> Page.Detail
     RecipeScreen.Cooking -> Page.Cooking
     RecipeScreen.Finish -> Page.Finish
@@ -144,7 +140,6 @@ private fun Notice(modifier: Modifier) {
 @Composable
 private fun HomeTabs(onSettings: () -> Unit) {
     val hub = RecipeHub
-    val urgent = hub.pantry.count { Pantry.urgency(it, LocalDate.now()) == Urgency.Today }
     AppScaffold(
         // Mit „Weiterkochen“ wird es oben eng; die Reiter sagen dann genug.
         if (hub.session == null) "Rezepte" else null,
@@ -152,7 +147,6 @@ private fun HomeTabs(onSettings: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SelectionChip("Meine Rezepte", hub.screen == RecipeScreen.Library, R.drawable.ic_bookmark) { hub.screen = RecipeScreen.Library }
                 SelectionChip(if (hub.ideas.isEmpty()) "Ideen" else "Ideen · ${hub.ideas.size}", hub.screen == RecipeScreen.Ideas, R.drawable.ic_sparkle) { hub.screen = RecipeScreen.Ideas }
-                SelectionChip(if (urgent > 0) "Vorrat · $urgent bald weg" else "Vorrat", hub.screen == RecipeScreen.Pantry, R.drawable.ic_receipt) { hub.screen = RecipeScreen.Pantry }
                 val open = de.heimdash.data.ShoppingList.openCount
                 SelectionChip(if (open > 0) "Einkaufsliste · $open" else "Einkaufsliste", hub.screen == RecipeScreen.Shopping, R.drawable.ic_shopping_cart) { hub.screen = RecipeScreen.Shopping }
             }
@@ -173,7 +167,6 @@ private fun HomeTabs(onSettings: () -> Unit) {
     ) { padding ->
         when (hub.screen) {
             RecipeScreen.Ideas -> IdeasPage(padding)
-            RecipeScreen.Pantry -> PantryPage(padding)
             RecipeScreen.Shopping -> ShoppingPage(padding)
             else -> LibraryPage(padding)
         }
@@ -349,7 +342,6 @@ private val Moods = listOf(
     "Etwas Deftiges" to "Ich hab Lust auf etwas Deftiges. Zeig mir Ideen.",
     "Leicht & frisch" to "Ich hab Lust auf etwas Leichtes und Frisches.",
     "Vegetarisch" to "Zeig mir vegetarische Ideen.",
-    "Aus dem Vorrat" to "Was kann ich mit meinem Vorrat kochen? Bevorzuge, was bald weg muss.",
     "Aus meinen Rezepten" to "Schlag mir etwas aus meinen gespeicherten Rezepten vor, am liebsten was ich länger nicht gekocht habe.",
     "Was Neues" to "Überrasch mich mit etwas Neuem, das ich noch nie gekocht habe. Such im Netz nach echten Rezepten mit Bild.",
     "Für Gäste" to "Ich bekomme Gäste. Zeig mir Ideen, die gut ankommen und sich vorbereiten lassen.",
@@ -357,7 +349,7 @@ private val Moods = listOf(
 
 private val MoodIcons = listOf(
     R.drawable.ic_bolt, R.drawable.ic_flame, R.drawable.ic_wb_sunny, R.drawable.ic_eco,
-    R.drawable.ic_receipt, R.drawable.ic_bookmark, R.drawable.ic_sparkle, R.drawable.ic_person,
+    R.drawable.ic_bookmark, R.drawable.ic_sparkle, R.drawable.ic_person,
 )
 
 private val Refine = listOf(
@@ -380,8 +372,13 @@ private fun IdeasPage(padding: PaddingValues) {
                 Text("Worauf hast du Lust?", fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Spacer(Modifier.height(10.dp))
                 Text("Tipp eine Stimmung an oder sag einfach: „Hey Jarvis, was koche ich heute?“", fontSize = 19.sp, color = SoftWhite)
-                Spacer(Modifier.height(36.dp))
-                MoodGrid { hub.ask(it) }
+                Spacer(Modifier.height(30.dp))
+                androidx.compose.foundation.layout.FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Moods.zip(MoodIcons).forEach { (mood, icon) -> SelectionChip(mood.first, false, icon) { hub.ask(mood.second) } }
+                }
             }
         } else {
             LazyVerticalGrid(
@@ -414,38 +411,6 @@ private fun IdeasPage(padding: PaddingValues) {
                     IdeaTile(card, today, Modifier.animateItem())
                 }
             }
-            AnimatedVisibility(
-                hub.picked.size >= 2, Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp),
-                enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it },
-            ) {
-                PillButton("${hub.picked.size} Ideen vergleichen", icon = R.drawable.ic_favorite, big = true) {
-                    hub.compareIdeas(hub.ideas.filter { it.id in hub.picked })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MoodGrid(onPick: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Moods.zip(MoodIcons).chunked(4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                row.forEach { (mood, icon) ->
-                    val (label, prompt) = mood
-                    Box(
-                        Modifier.size(210.dp, 120.dp).clip(RoundedCornerShape(26.dp))
-                            .background(Brush.linearGradient(listOf(RecipeAccent.copy(alpha = 0.55f), RecipeAccentDark.copy(alpha = 0.35f))))
-                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(26.dp))
-                            .pressable(pressedScale = 0.94f) { onPick(prompt) }
-                            .padding(18.dp),
-                        contentAlignment = Alignment.BottomStart,
-                    ) {
-                        Icon(painterResource(icon), null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.align(Alignment.TopStart).size(30.dp))
-                        Text(label, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                }
-            }
         }
     }
 }
@@ -453,12 +418,10 @@ private fun MoodGrid(onPick: (String) -> Unit) {
 @Composable
 private fun IdeaTile(card: IdeaCard, today: LocalDate, modifier: Modifier) {
     val hub = RecipeHub
-    val picked = card.id in hub.picked
     val loading = hub.loadingIdea == card.id
     val number = hub.ideas.indexOf(card) + 1
     Column(
         modifier.glass(CardShape)
-            .then(if (picked) Modifier.border(3.dp, RecipeAccent, CardShape) else Modifier)
             .pressable(pressedScale = 0.97f) { hub.choose(card) },
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.35f)) {
@@ -471,7 +434,6 @@ private fun IdeaTile(card: IdeaCard, today: LocalDate, modifier: Modifier) {
                 fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
             Row(Modifier.align(Alignment.TopEnd).padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RoundIcon(R.drawable.ic_favorite, size = 42.dp, color = if (picked) RecipeAccent else Color.Black.copy(alpha = 0.45f), tint = Color.White) { hub.togglePick(card) }
                 RoundIcon(R.drawable.ic_close, size = 42.dp, color = Color.Black.copy(alpha = 0.45f)) { hub.dismiss(card) }
             }
             if (loading) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
@@ -495,67 +457,9 @@ private fun IdeaTile(card: IdeaCard, today: LocalDate, modifier: Modifier) {
                 Difficulty(card.difficulty)
                 card.ingredientCount?.let { Text("$it Zutaten", fontSize = 15.sp, color = SoftWhite, fontWeight = FontWeight.Medium) }
             }
-            if (card.mainIngredients.isNotEmpty() && hub.pantry.isNotEmpty()) {
-                val have = Pantry.available(card.mainIngredients, hub.pantry)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    if (have.size == card.mainIngredients.size) "Alles Wichtige da" else "${have.size} von ${card.mainIngredients.size} im Vorrat",
-                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (have.size == card.mainIngredients.size) CookGreen else SoftWhite,
-                )
-            }
         }
     }
 }
 
 // endregion
 
-// region Vergleich
-
-@Composable
-private fun ComparePage() {
-    val hub = RecipeHub
-    BackHandler { hub.screen = RecipeScreen.Ideas }
-    val now = java.time.LocalTime.now()
-    Box(Modifier.fillMaxSize()) {
-        AppHeader("Vergleich", leading = { PillButton("‹ Ideen", filled = false, color = Color.White) { hub.screen = RecipeScreen.Ideas } })
-        Row(
-            Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 96.dp, bottom = 30.dp),
-            horizontalArrangement = Arrangement.spacedBy(22.dp),
-        ) {
-            hub.compare.forEach { card ->
-                Column(Modifier.weight(1f).fillMaxHeight().glass(CardShape)) {
-                    FoodPicture(
-                        ImageRequest(card.title, card.imageFile, card.imageUrl, card.sourceUrl),
-                        Modifier.fillMaxWidth().aspectRatio(1.45f).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
-                    )
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
-                        Text(card.origin.label.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = RecipeAccent, letterSpacing = 1.sp)
-                        Text(card.title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        card.summary?.let { Text(it, fontSize = 16.sp, color = SoftWhite, modifier = Modifier.padding(top = 4.dp)) }
-                        Spacer(Modifier.height(14.dp))
-                        card.minutes?.let { m ->
-                            Fact(R.drawable.ic_schedule, minutesLabel(m), Color.White, 17)
-                            Text("fertig um ${now.plusMinutes(m.toLong()).format(RecipeHub.TimeFormat)}, wenn du jetzt anfängst", fontSize = 15.sp, color = SoftWhite)
-                            Spacer(Modifier.height(10.dp))
-                        }
-                        Difficulty(card.difficulty, Color.White)
-                        card.ingredientCount?.let { Text("$it Zutaten", fontSize = 16.sp, color = Color.White, modifier = Modifier.padding(top = 8.dp)) }
-                        if (card.mainIngredients.isNotEmpty()) {
-                            Spacer(Modifier.height(12.dp))
-                            card.mainIngredients.forEach { name ->
-                                val have = hub.pantry.any { Pantry.matches(it.name, name) }
-                                Text((if (have) "✓ " else "· ") + name, fontSize = 16.sp, color = if (have) CookGreen else SoftWhite)
-                            }
-                        }
-                    }
-                    PillButton(
-                        if (hub.loadingIdea == card.id) "Wird geschrieben …" else "Das nehme ich", Modifier.fillMaxWidth().padding(16.dp),
-                        icon = R.drawable.ic_check, big = true,
-                    ) { hub.choose(card) }
-                }
-            }
-        }
-    }
-}
-
-// endregion

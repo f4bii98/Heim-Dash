@@ -53,7 +53,7 @@ class ShoppingTools(private val hub: RecipeHub = RecipeHub) {
             val factor = hub.shownServings.toDouble() / r.servings.coerceAtLeast(1)
             hub.missing(r).map { it.label(factor) }
         }
-        if (items.isEmpty()) return ToolOutcome.Result("Es fehlt nichts, alles ist im Vorrat.")
+        if (items.isEmpty()) return ToolOutcome.Result("Es fehlt nichts, alles ist abgehakt.")
         val list = ShoppingList.add(items)
         return ToolOutcome.Result("${ShoppingCommands.reply(items)} (Liste „${list.name}“)", shown = "Einkaufsliste · ${items.joinToString(", ")}")
     }

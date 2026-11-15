@@ -51,7 +51,7 @@ import de.heimdash.identity.FaceIdentity
 import de.heimdash.ui.components.pressable
 
 /**
- * Vollbild-Kamera für ein einzelnes Foto: Kassenbon, Kochbuchseite oder das fertige Gericht. Nimmt die Rückkamera,
+ * Vollbild-Kamera für ein einzelnes Foto: Kochbuchseite oder das fertige Gericht. Nimmt die Rückkamera,
  * falls vorhanden. Das Foto bleibt im Speicher, bis [onPhoto] es übernimmt.
  */
 @Composable

@@ -2,7 +2,7 @@ package de.heimdash.data.recipes
 
 import org.json.JSONObject
 
-/** Woher eine Idee auf dem Moodboard stammt. */
+/** Woher eine Idee stammt. */
 enum class IdeaOrigin(val key: String, val label: String) {
     Saved("saved", "Meine Rezepte"),
     Web("web", "Aus dem Netz"),
@@ -10,7 +10,7 @@ enum class IdeaOrigin(val key: String, val label: String) {
 }
 
 /**
- * Eine Karte auf dem Moodboard: nur das, was man zum Aussuchen braucht. Das vollständige Rezept entsteht erst,
+ * Eine Ideen-Karte: nur das, was man zum Aussuchen braucht. Das vollständige Rezept entsteht erst,
  * wenn man sich entscheidet.
  */
 data class IdeaCard(
@@ -21,7 +21,7 @@ data class IdeaCard(
     val activeMinutes: Int? = null,
     val difficulty: Int = 2,
     val ingredientCount: Int? = null,
-    /** Hauptzutaten, um sie mit dem Vorrat abzugleichen. */
+    /** Hauptzutaten, etwa um sie mit genannten Zutaten abzugleichen. */
     val mainIngredients: List<String> = emptyList(),
     val tags: List<String> = emptyList(),
     val origin: IdeaOrigin = IdeaOrigin.New,

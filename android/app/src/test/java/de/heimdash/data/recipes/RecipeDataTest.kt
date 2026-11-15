@@ -63,32 +63,13 @@ class RecipeDataTest {
         assertTrue(parsed is RecipeParse.Bad)
     }
 
-    @Test fun pantryMatchesReceiptNames() {
-        assertTrue(Pantry.matches("Speisekartoffeln festk.", "Kartoffeln, festkochend"))
-        assertTrue(Pantry.matches("Lachs Filet 2x125g", "Lachsfilet"))
-        assertTrue(Pantry.matches("Zwiebeln rot", "Zwiebel"))
-        assertFalse(Pantry.matches("Milch 1,5%", "Kokosmilch"))
-        assertTrue(Pantry.matches("Hähnchen", "Hähnchenbrust"))
-        assertFalse(Pantry.matches("Bananen", "Zucchini"))
-    }
-
-    @Test fun readsReceipt() {
-        val today = LocalDate.of(2026, 11, 4)
-        var n = 0
-        val items = ReceiptCodec.read(
-            JSONObject(
-                """{"store": "Lidl", "date": "2026-11-03", "items": [
-                  {"name": "Hackfleisch gemischt", "quantity": "500 g", "category": "meat"},
-                  {"name": "Spülmittel", "category": "non_food"},
-                  {"name": "Rucola", "category": "salad", "shelf_days": 2}]}""",
-            ),
-            today,
-        ) { "p${++n}" }
-        assertEquals(2, items.size)
-        assertEquals(LocalDate.of(2026, 11, 5), items[0].bestBefore)
-        assertEquals(Urgency.Soon, Pantry.urgency(items[0], today))
-        assertEquals(LocalDate.of(2026, 11, 5), items[1].bestBefore)
-        assertEquals("Lidl", items[0].store)
+    @Test fun foodNamesMatchLoosely() {
+        assertTrue(FoodNames.matches("Speisekartoffeln festk.", "Kartoffeln, festkochend"))
+        assertTrue(FoodNames.matches("Lachs Filet 2x125g", "Lachsfilet"))
+        assertTrue(FoodNames.matches("Zwiebeln rot", "Zwiebel"))
+        assertFalse(FoodNames.matches("Milch 1,5%", "Kokosmilch"))
+        assertTrue(FoodNames.matches("Hähnchen", "Hähnchenbrust"))
+        assertFalse(FoodNames.matches("Bananen", "Zucchini"))
     }
 
     @Test fun ideaUsesSavedRecipe() {

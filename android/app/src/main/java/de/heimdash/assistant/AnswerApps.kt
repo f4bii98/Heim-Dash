@@ -35,7 +35,7 @@ object AnswerApps {
 
     /**
      * Werkzeug der KI nach erfolgreicher Ausführung. Rezepte regeln das selbst (`recipe_show` legt das Rezept hinter
-     * die Antwort, Moodboard und Kochmodus kommen nach vorn) und stehen deshalb nicht hier.
+     * die Antwort, Ideen und Kochmodus kommen nach vorn) und stehen deshalb nicht hier.
      */
     fun forTool(name: String, input: JSONObject): AnswerApp? = when (name) {
         // Auch für einen anderen Ort: Die Wetter-App zeigt dann diesen Ort.

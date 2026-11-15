@@ -39,7 +39,6 @@ import de.heimdash.R
 import de.heimdash.data.recipes.Attention
 import de.heimdash.data.recipes.CookingPlanner
 import de.heimdash.data.recipes.ImageRequest
-import de.heimdash.data.recipes.Pantry
 import de.heimdash.data.recipes.Recipe
 import de.heimdash.data.recipes.RecipeHub
 import de.heimdash.data.recipes.RecipeScreen

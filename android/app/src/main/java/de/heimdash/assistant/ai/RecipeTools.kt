@@ -1,9 +1,7 @@
 package de.heimdash.assistant.ai
 
 import de.heimdash.data.recipes.AiRecipeReader
-import de.heimdash.data.recipes.FoodCategory
 import de.heimdash.data.recipes.IdeaReader
-import de.heimdash.data.recipes.PantryItem
 import de.heimdash.data.recipes.RecipeHub
 import de.heimdash.data.recipes.RecipeParse
 import de.heimdash.data.recipes.RecipeScreen
@@ -11,7 +9,6 @@ import de.heimdash.data.recipes.minutesLabel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalTime
 
 /**
@@ -19,12 +16,12 @@ import java.time.LocalTime
  * Ansichten und rechnet Zeitplan, Portionen und Timer selbst (siehe docs/RECIPES.md).
  */
 class RecipeTools(private val hub: RecipeHub = RecipeHub) {
-    val names = setOf("recipe_ideas", "recipe_compare", "recipe_show", "recipe_save", "cooking", "pantry")
+    val names = setOf("recipe_ideas", "recipe_show", "recipe_save", "cooking")
 
     val tools: List<AiTool> = listOf(
         AiTool(
             "recipe_ideas",
-            "Zeigt auf dem Tablet ein Moodboard mit 4 bis 8 Gerichte-Ideen zum Aussuchen und ersetzt das bisherige. Nur wenn noch offen ist, was es geben soll: „Was koche ich heute?“, Lust, Stimmung, „mehr wie das zweite“, „was anderes“. Nicht für ein bestimmtes Gericht, dafür recipe_show. " +
+            "Zeigt auf dem Tablet 4 bis 8 Gerichte-Ideen als Karten zum Aussuchen und ersetzt die bisherigen. Nur wenn noch offen ist, was es geben soll: „Was koche ich heute?“, Lust, Stimmung, „mehr wie das zweite“, „was anderes“. Nicht für ein bestimmtes Gericht, dafür recipe_show. " +
                 "Mische gespeicherte Rezepte (saved_id), echte Rezepte aus dem Netz (origin web, source_url, möglichst image_url aus den Suchergebnissen) und neue Ideen (origin new). " +
                 "Nur kurze Angaben pro Karte, kein vollständiges Rezept. question: höchstens eine kurze Rückfrage zum Eingrenzen.",
             mapOf(
@@ -39,7 +36,7 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
                             "active_minutes" to mapOf("type" to "integer", "description" to "Davon Handarbeit"),
                             "difficulty" to mapOf("type" to "integer", "minimum" to 1, "maximum" to 3),
                             "ingredient_count" to mapOf("type" to "integer"),
-                            "main_ingredients" to mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to "3 bis 6 Hauptzutaten für den Vorratsabgleich"),
+                            "main_ingredients" to mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to "3 bis 6 Hauptzutaten"),
                             "tags" to mapOf("type" to "array", "items" to mapOf("type" to "string")),
                             "origin" to mapOf("type" to "string", "enum" to listOf("saved", "web", "new")),
                             "saved_id" to mapOf("type" to "string", "description" to "ID aus „Meine Rezepte“"),
@@ -51,12 +48,6 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
                 "question" to mapOf("type" to "string"),
             ),
             listOf("cards"),
-        ),
-        AiTool(
-            "recipe_compare",
-            "Stellt 2 oder 3 Ideen des Moodboards nebeneinander, z. B. „vergleich das erste und das dritte“.",
-            mapOf("numbers" to mapOf("type" to "array", "items" to mapOf("type" to "integer"), "description" to "Nummern auf dem Moodboard, ab 1")),
-            listOf("numbers"),
         ),
         AiTool(
             "recipe_show",
@@ -113,30 +104,14 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
             ),
             listOf("action"),
         ),
-        AiTool(
-            "pantry",
-            "Vorrat: list (alles mit Haltbarkeit), add (gekaufte Lebensmittel, mit category und geschätzten days bis es weg muss), remove (aufgebraucht, per Name).",
-            mapOf(
-                "action" to mapOf("type" to "string", "enum" to listOf("list", "add", "remove")),
-                "items" to mapOf("type" to "array", "items" to mapOf("type" to "object", "properties" to mapOf(
-                    "name" to mapOf("type" to "string"),
-                    "quantity" to mapOf("type" to "string"),
-                    "category" to mapOf("type" to "string", "enum" to FoodCategory.entries.map { it.key }),
-                    "days" to mapOf("type" to "integer"),
-                ))),
-            ),
-            listOf("action"),
-        ),
     )
 
     suspend fun execute(call: AiEvent.ToolCall): ToolOutcome = runCatching {
         when (call.name) {
             "recipe_ideas" -> ideas(call.input)
-            "recipe_compare" -> compare(call.input)
             "recipe_show" -> show(call.input)
             "recipe_save" -> save()
             "cooking" -> cooking(call.input)
-            "pantry" -> pantry(call.input)
             else -> error("Unbekanntes Werkzeug")
         }
     }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else error("Das hat nicht geklappt.") }
@@ -148,19 +123,10 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         hub.showIdeas(cards.take(10), input.optString("question").takeIf { it.isNotBlank() })
         hub.open()
         return ToolOutcome.Result(
-            "Moodboard zeigt: " + hub.ideas.mapIndexed { i, c -> "${i + 1}. ${c.title}" }.joinToString("; ") +
+            "Ideen zeigen: " + hub.ideas.mapIndexed { i, c -> "${i + 1}. ${c.title}" }.joinToString("; ") +
                 ". Sag kurz, dass die Ideen zu sehen sind; keine Liste vorlesen.",
             shown = "${hub.ideas.size} Ideen",
         )
-    }
-
-    private fun compare(input: JSONObject): ToolOutcome {
-        val numbers = input.optJSONArray("numbers")?.let { a -> (0 until a.length()).map { a.optInt(it) } }.orEmpty()
-        val cards = numbers.mapNotNull { hub.ideas.getOrNull(it - 1) }.distinct()
-        if (cards.size < 2) return error("Mindestens zwei gültige Nummern vom Moodboard angeben (1 bis ${hub.ideas.size}).")
-        hub.compareIdeas(cards)
-        hub.open()
-        return ToolOutcome.Result("Vergleich zeigt: ${cards.joinToString(" und ") { it.title }}.", shown = "Vergleich")
     }
 
     private fun show(input: JSONObject): ToolOutcome {
@@ -257,43 +223,14 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         }
     }
 
-    private fun pantry(input: JSONObject): ToolOutcome {
-        val today = LocalDate.now()
-        val items = input.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
-        return when (input.optString("action")) {
-            "list" -> ToolOutcome.Result(
-                if (hub.pantry.isEmpty()) "Der Vorrat ist leer."
-                else hub.pantry.sortedBy { it.bestBefore }.joinToString("; ") { "${it.name}${it.quantity?.let { q -> " ($q)" } ?: ""}, noch ${it.daysLeft(today)} Tage" },
-            )
-            "add" -> {
-                val added = items.mapNotNull { o ->
-                    val name = o.optString("name").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
-                    val category = FoodCategory.of(o.optString("category"))
-                    val days = o.optInt("days", 0).takeIf { it in 1..730 } ?: category.days
-                    PantryItem(hub.newId("p"), name.take(60), o.optString("quantity").takeIf { it.isNotBlank() }, category, today, today.plusDays(days.toLong()))
-                }
-                if (added.isEmpty()) return error("items mit name angeben.")
-                hub.addPantry(added)
-                ToolOutcome.Result("Im Vorrat: ${added.joinToString(", ") { it.name }}.", shown = "Vorrat")
-            }
-            "remove" -> {
-                val names = items.map { it.optString("name") }.filter { it.isNotBlank() }
-                val gone = hub.pantry.filter { p -> names.any { de.heimdash.data.recipes.Pantry.matches(p.name, it) } }
-                gone.forEach { hub.removePantry(it.id) }
-                ToolOutcome.Result(if (gone.isEmpty()) "Nichts Passendes im Vorrat." else "Ausgetragen: ${gone.joinToString(", ") { it.name }}.")
-            }
-            else -> error("Unbekannte action.")
-        }
-    }
-
     private fun error(text: String) = ToolOutcome.Result(text, isError = true)
 
     companion object {
         val Rules = """
             - Rezepte und Kochen laufen über die Rezepte-App. Rezepte nie im Text ausschreiben, sondern zeigen.
-            - Steht das Gericht fest („mach mir Spaghetti Carbonara“, „ich will Pfannkuchen backen“, „zeig mir ein Rezept für Linsensuppe“, „das dritte“, „das nehm ich“): sofort recipe_show, ohne Moodboard und ohne Rückfrage. Gibt es in „Meine Rezepte“ ein passendes, dessen saved_id; sonst ein echtes Rezept im Internet suchen und vollständig mit source_url und image_url senden. Danach genau ein kurzer Satz wie „Hier ist Spaghetti Carbonara, in 25 Minuten fertig.“ Nummern beziehen sich auf das Moodboard im Kontext.
+            - Steht das Gericht fest („mach mir Spaghetti Carbonara“, „ich will Pfannkuchen backen“, „zeig mir ein Rezept für Linsensuppe“, „das dritte“, „das nehm ich“): sofort recipe_show, ohne Ideen und ohne Rückfrage. Gibt es in „Meine Rezepte“ ein passendes, dessen saved_id; sonst ein echtes Rezept im Internet suchen und vollständig mit source_url und image_url senden. Danach genau ein kurzer Satz wie „Hier ist Spaghetti Carbonara, in 25 Minuten fertig.“ Nummern beziehen sich auf die Ideen im Kontext.
             - Ist noch offen, was es geben soll („was koche ich heute?“, „was mit Hähnchen?“): Ideen mit recipe_ideas zeigen, statt sie aufzuzählen. Danach sehr kurz antworten und höchstens eine Frage stellen.
-            - Gespeicherte Rezepte mit ihrer saved_id einbeziehen. Für neue Ideen und Rezepte darfst und sollst du im Internet suchen: echte Rezepte mit source_url und, wo die Suchergebnisse eins zeigen, image_url, damit die Karten Bilder haben. Vorlieben, „heute nicht“ und den Vorrat aus dem Kontext beachten; was bald weg muss, bevorzugen und das kurz erwähnen.
+            - Gespeicherte Rezepte mit ihrer saved_id einbeziehen. Für neue Ideen und Rezepte darfst und sollst du im Internet suchen: echte Rezepte mit source_url und, wo die Suchergebnisse eins zeigen, image_url, damit die Karten Bilder haben. Vorlieben und „heute nicht“ aus dem Kontext beachten.
             - Zutatenlisten und Schritte nie vorlesen, außer auf ausdrückliche Nachfrage. Zwischenfragen zum offenen oder laufenden Rezept (Ersatz, Garprobe, Vorbereiten) kurz und praktisch beantworten, mit Zutaten und Schritt aus dem Kontext; die Antwort steht auch im Rezept.
             - „Ändere das Rezept: …“ oder Änderungswünsche beim Kochen: recipe_show mit dem vollständigen geänderten Rezept und gleichem Titel. Im Kochmodus übernimmt das laufende Rezept die Änderung, der Fortschritt bleibt; Schritte möglichst in derselben Reihenfolge lassen.
             - Diktierte eigene Rezepte mit recipe_show (source own) und recipe_save übernehmen.

@@ -20,7 +20,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 /** Seiten der Rezepte-App. */
-enum class RecipeScreen { Library, Ideas, Compare, Detail, Cooking, Finish, Pantry, Shopping }
+enum class RecipeScreen { Library, Ideas, Detail, Cooking, Finish, Shopping }
 
 data class RecipePrefs(
     val servings: Int = 2,
@@ -41,17 +41,12 @@ object RecipeHub {
     private var qaFor: String? = null
     /** Die Rezepte-App ist gerade zu sehen; nur dann landen Antworten der KI in [qa]. */
     var visible by mutableStateOf(false)
-    val pantry = mutableStateListOf<PantryItem>()
     val ideas = mutableStateListOf<IdeaCard>()
-    /** Rückfrage der KI über dem Moodboard. */
+    /** Rückfrage der KI über den Ideen. */
     var ideaQuestion by mutableStateOf<String?>(null)
     /** „Heute nicht“ weggewischte Ideen (Titel), gelten bis Mitternacht. */
     val dismissed = mutableStateListOf<String>()
     private var dismissedOn: LocalDate = LocalDate.now()
-    /** Zum Vergleichen vorgemerkte Ideen. */
-    val picked = mutableStateListOf<String>()
-    var compare by mutableStateOf<List<IdeaCard>>(emptyList())
-        private set
     /** Rezept auf der Detailseite; kann von der KI stammen und noch nicht gespeichert sein. */
     var shown by mutableStateOf<Recipe?>(null)
         private set
@@ -77,7 +72,7 @@ object RecipeHub {
     var listen: () -> Unit = {}
     /** Nach „Frage stellen“: Die nächste Antwort gehört ins Rezept, auch wenn sie lokal kam („Wie viel Mehl?“). */
     private var voiceQuestion = false
-    /** Öffnet die Rezepte-App vorn, etwa für das Moodboard oder den Kochmodus. */
+    /** Öffnet die Rezepte-App vorn, etwa für Ideen oder den Kochmodus. */
     var open: () -> Unit = {}
     /**
      * Zeigt die Rezepte-App hinter der Antwort des Assistenten, wenn er ein Rezept geöffnet hat. Antippt man die
@@ -89,11 +84,10 @@ object RecipeHub {
 
     private var timers: Timers? = null
 
-    /** Abgehakte Zutaten je Rezept, nur bis die App neu startet. Was im Vorrat ist, gilt anfangs als abgehakt. */
+    /** Abgehakte Zutaten je Rezept, nur bis die App neu startet. */
     private val checked = androidx.compose.runtime.mutableStateMapOf<String, Set<String>>()
 
-    fun checkedIngredients(recipe: Recipe): Set<String> = checked[recipe.id]
-        ?: recipe.ingredients.filter { i -> pantry.any { Pantry.matches(it.name, i.name) } }.map { it.id }.toSet()
+    fun checkedIngredients(recipe: Recipe): Set<String> = checked[recipe.id].orEmpty()
 
     fun toggleIngredient(recipe: Recipe, id: String) {
         val now = checkedIngredients(recipe)
@@ -123,7 +117,6 @@ object RecipeHub {
             persist()
         } else {
             saved.addAll(data.optJSONArray("saved").objects().mapNotNull { runCatching { RecipeCodec.decode(it) }.getOrNull() })
-            pantry.addAll(ReceiptCodec.decode(data.optJSONArray("pantry")))
             history.addAll(CookLogCodec.decode(data.optJSONArray("history")))
             session = data.optJSONObject("session")?.let(CookingSessionCodec::decode)
             data.optJSONObject("prefs")?.let { p ->
@@ -194,7 +187,6 @@ object RecipeHub {
         ideas.clear()
         ideas.addAll(cards.filter { c -> dismissed.none { it.equals(c.title, ignoreCase = true) } })
         ideaQuestion = question?.trim()?.takeIf { it.isNotEmpty() }
-        picked.clear()
         loadingIdea = null
         screen = RecipeScreen.Ideas
     }
@@ -203,16 +195,6 @@ object RecipeHub {
         resetDismissedIfNewDay()
         dismissed += card.title
         ideas.removeAll { it.id == card.id }
-        picked.remove(card.id)
-    }
-
-    fun togglePick(card: IdeaCard) {
-        if (card.id in picked) picked.remove(card.id) else if (picked.size < 3) picked.add(card.id)
-    }
-
-    fun compareIdeas(cards: List<IdeaCard>) {
-        compare = cards.take(3)
-        screen = RecipeScreen.Compare
     }
 
     /** Tippt man eine Idee an: gespeicherte sofort zeigen, sonst schreibt die KI das ganze Rezept. */
@@ -364,8 +346,8 @@ object RecipeHub {
         persist()
     }
 
-    /** Abschluss: Bewertung, Notiz, Foto; auf Wunsch gespeichert und aus dem Vorrat abgebucht. */
-    fun completeFinish(rating: Int?, notes: String?, photo: String?, keep: Boolean, usePantry: Boolean, today: LocalDate = LocalDate.now()) {
+    /** Abschluss: Bewertung, Notiz, Foto; auf Wunsch gespeichert. */
+    fun completeFinish(rating: Int?, notes: String?, photo: String?, keep: Boolean, today: LocalDate = LocalDate.now()) {
         val s = finished ?: return
         val r = s.recipe
         val updated = (recipe(r.id) ?: r).copy(
@@ -380,11 +362,6 @@ object RecipeHub {
         val stored = recipe(r.id)
         history.add(0, CookLog(newId("c"), r.id, r.title, today, s.servings, rating, photo ?: updated.imageFile, recipe = if (stored == null) updated else null))
         persist()
-        if (usePantry) {
-            val used = r.ingredients.map { it.name }
-            pantry.removeAll { item -> used.any { Pantry.matches(item.name, it) } }
-            persist()
-        }
         finished = null
         shown = if (keep || recipe(r.id) != null) recipe(r.id) else null
         screen = RecipeScreen.Library
@@ -441,31 +418,16 @@ object RecipeHub {
 
     // endregion
 
-    // region Vorrat und Einkauf
+    // region Einkauf
 
-    fun addPantry(items: List<PantryItem>) {
-        pantry.addAll(items)
-        persist()
+    /** Zutaten, die nicht abgehakt sind; Salz, Pfeffer und Wasser setzt niemand auf die Liste. */
+    fun missing(recipe: Recipe): List<Ingredient> {
+        val have = checkedIngredients(recipe)
+        return recipe.ingredients.filter { i ->
+            i.id !in have && Basics.none { FoodNames.matches(i.name, it) && i.name.length <= it.length + 3 }
+        }
     }
 
-    fun removePantry(id: String) {
-        pantry.removeAll { it.id == id }
-        persist()
-    }
-
-    fun shiftPantry(id: String, days: Long) {
-        val i = pantry.indexOfFirst { it.id == id }
-        if (i < 0) return
-        pantry[i] = pantry[i].copy(bestBefore = pantry[i].bestBefore.plusDays(days))
-        persist()
-    }
-
-    /** Zutaten, die nicht im Vorrat sind; Salz, Pfeffer und Wasser setzt niemand auf die Liste. */
-    fun missing(recipe: Recipe): List<Ingredient> = recipe.ingredients.filter { i ->
-        Basics.none { Pantry.matches(i.name, it) && i.name.length <= it.length + 3 } && pantry.none { Pantry.matches(it.name, i.name) }
-    }
-
-    /** Setzt Einträge auf die Einkaufsliste in Home Assistant; liefert eine Meldung. */
     /**
      * Für eine Antwort zur Einkaufsliste: die Liste zeigen, außer beim Kochen oder Abschließen, das bleibt stehen.
      * Liefert, ob umgeschaltet wurde.
@@ -476,6 +438,7 @@ object RecipeHub {
         return true
     }
 
+    /** Setzt Einträge auf die Einkaufsliste in Home Assistant; liefert eine Meldung. */
     suspend fun addToShoppingList(items: List<String>): String {
         return try {
             val list = de.heimdash.data.ShoppingList.add(items)
@@ -483,12 +446,6 @@ object RecipeHub {
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: de.heimdash.data.ShoppingUnavailable) { e.message.orEmpty() }
         catch (_: Exception) { "Die Einkaufsliste hat nicht geantwortet" }
-    }
-
-    suspend fun readReceipt(photo: Bitmap): List<PantryItem> {
-        val reader = vision ?: throw VisionReader.Unavailable("Fotos lesen ist nicht eingerichtet")
-        val json = reader.read(photo, VisionReader.ReceiptPrompt)
-        return ReceiptCodec.read(json, LocalDate.now()) { newId("p") }
     }
 
     suspend fun readRecipePhoto(photo: Bitmap): RecipeParse {
@@ -506,10 +463,6 @@ object RecipeHub {
         if (saved.isNotEmpty()) appendLine("Meine Rezepte: " + saved.take(40).joinToString("; ") { r ->
             "${r.title} [${r.id}]" + (r.rating?.let { ", $it★" } ?: "") + (r.lastCooked?.let { ", zuletzt ${it.format(DateFormat)}" } ?: "")
         })
-        val soon = Pantry.sorted(pantry).filter { Pantry.urgency(it, today) != Urgency.Later }
-        if (soon.isNotEmpty()) appendLine("Vorrat, muss bald weg: " + soon.take(12).joinToString(", ") { "${it.name} (${daysText(it.daysLeft(today))})" })
-        val later = pantry.filter { Pantry.urgency(it, today) == Urgency.Later }
-        if (later.isNotEmpty()) appendLine("Weiterer Vorrat: " + later.take(25).joinToString(", ") { it.name })
         if (dismissed.isNotEmpty() && dismissedOn == today) appendLine("Heute nicht gewünscht: ${dismissed.joinToString(", ")}")
         session?.let { s ->
             val cur = s.current(now)
@@ -525,19 +478,15 @@ object RecipeHub {
         if (visible) appendLine(
             "Bildschirm: Rezepte-App, " + when (screen) {
                 RecipeScreen.Library -> "Seite „Meine Rezepte“"
-                RecipeScreen.Ideas -> "Seite „Ideen“ (Moodboard)"
-                RecipeScreen.Compare -> "Vergleich von Ideen"
+                RecipeScreen.Ideas -> "Seite „Ideen“"
                 RecipeScreen.Detail -> "Detailseite eines Rezepts"
                 RecipeScreen.Cooking -> "Kochmodus"
                 RecipeScreen.Finish -> "Abschluss nach dem Kochen (Bewertung)"
-                RecipeScreen.Pantry -> "Vorrat"
                 RecipeScreen.Shopping -> "Einkaufsliste"
             } + ". Fragen wie „wie lange noch?“, „was ist das?“ oder „kann ich das ersetzen?“ beziehen sich auf das, was dort zu sehen ist.",
         )
         when (screen) {
-            RecipeScreen.Ideas -> if (ideas.isNotEmpty()) appendLine("Moodboard zeigt: " + ideas.mapIndexed { i, c -> "${i + 1}. ${c.title}" }.joinToString("; ") +
-                (if (picked.isNotEmpty()) ". Vorgemerkt: " + ideas.withIndex().filter { it.value.id in picked }.joinToString(", ") { "${it.index + 1}" } else ""))
-            RecipeScreen.Compare -> appendLine("Vergleich zeigt: " + compare.joinToString("; ") { it.title })
+            RecipeScreen.Ideas -> if (ideas.isNotEmpty()) appendLine("Ideen zeigen: " + ideas.mapIndexed { i, c -> "${i + 1}. ${c.title}" }.joinToString("; "))
             RecipeScreen.Detail -> shown?.let {
                 appendLine("Rezept offen: ${it.title} [${it.id}], ${shownServings} Portionen" + if (it.saved) ", gespeichert" else ", noch nicht gespeichert")
                 appendLine(recipeBrief(it, shownServings.toDouble() / it.servings.coerceAtLeast(1)))
@@ -556,13 +505,6 @@ object RecipeHub {
         r.notes?.let { append(" Notiz: $it") }
     }
 
-    private fun daysText(days: Long) = when {
-        days < 0 -> "abgelaufen"
-        days == 0L -> "heute"
-        days == 1L -> "morgen"
-        else -> "in $days Tagen"
-    }
-
     private fun resetDismissedIfNewDay() {
         val today = LocalDate.now()
         if (today != dismissedOn) {
@@ -575,7 +517,6 @@ object RecipeHub {
         val target = file ?: return
         val json = JSONObject()
             .put("saved", JSONArray(saved.map(RecipeCodec::encode)))
-            .put("pantry", ReceiptCodec.encode(pantry.toList()))
             .put("history", CookLogCodec.encode(history.take(300)))
             .putOpt("session", session?.let(CookingSessionCodec::encode))
             .put("prefs", JSONObject().put("version", 2).put("servings", prefs.servings).put("likes", prefs.likes))

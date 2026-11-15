@@ -68,7 +68,7 @@ class AiToolbox(
      */
     private val showApp: (String) -> Unit = {},
     private val extra: AssistantExtensions? = null,
-    /** Rezepte-App: Ideen, Rezepte, Kochmodus, Vorrat, Einkaufsliste. */
+    /** Rezepte-App: Ideen, Rezepte, Kochmodus, Einkaufsliste. */
     private val recipes: RecipeTools? = null,
     /** Einkaufsliste in Home Assistant; immer da, auch ohne Rezepte-App. */
     private val shopping: ShoppingTools = ShoppingTools(),

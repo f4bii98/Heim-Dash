@@ -32,7 +32,7 @@ object CookingVoice {
                 .filter { it !in setOf("brauche", "brauch", "brauchen", "ich", "wir", "kommt", "kommen", "rein", "davon", "noch", "nehme", "nehmen", "muss", "von", "an", "gramm") }
                 .joinToString(" ")
             if (asked.isEmpty()) return null
-            return CookingCommand.Amount(recipe.ingredients.firstOrNull { Pantry.matches(it.name, asked) || Pantry.matches(asked, it.name) }, asked)
+            return CookingCommand.Amount(recipe.ingredients.firstOrNull { FoodNames.matches(it.name, asked) || FoodNames.matches(asked, it.name) }, asked)
         }
         if (s in setOf("weiter", "naechster schritt", "naechster", "fertig", "erledigt", "geschafft", "ok weiter", "und weiter", "schritt weiter", "weiter bitte", "naechste")) return CookingCommand.Next
         if (words.size <= 4 && (words.first() == "weiter" || s.startsWith("naechster schritt") || s.endsWith("schritt fertig") || s.endsWith("bin fertig"))) return CookingCommand.Next

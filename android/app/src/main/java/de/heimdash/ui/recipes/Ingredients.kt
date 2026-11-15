@@ -41,8 +41,8 @@ import de.heimdash.ui.components.pressable
 import kotlinx.coroutines.launch
 
 /**
- * Zutaten als Abhakliste wie bei Apple: Kreis antippen, die Zeile tritt zurück. Was im Vorrat ist, ist anfangs schon
- * abgehakt. Gleiche Liste auf der Rezeptseite und im Kochmodus.
+ * Zutaten als Abhakliste wie bei Apple: Kreis antippen, die Zeile tritt zurück. Gleiche Liste auf der Rezeptseite
+ * und im Kochmodus.
  */
 @Composable
 fun IngredientChecklist(recipe: Recipe, factor: Double, modifier: Modifier = Modifier) {

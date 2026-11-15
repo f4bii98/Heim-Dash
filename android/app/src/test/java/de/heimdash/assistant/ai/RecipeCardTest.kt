@@ -82,7 +82,7 @@ class RecipeCardTest {
     @Test fun tappingTheCardBringsTheRecipeToTheFront() {
         val card = call("recipe_show", carbonara).card!!
         // Inzwischen woanders in der App gewesen: der Tipp holt genau dieses Rezept zurück.
-        RecipeHub.screen = RecipeScreen.Pantry
+        RecipeHub.screen = RecipeScreen.Shopping
         assertTrue(card.open())
         assertEquals(RecipeScreen.Detail, RecipeHub.screen)
         assertEquals(1, opens)
