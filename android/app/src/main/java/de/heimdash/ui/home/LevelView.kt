@@ -439,6 +439,8 @@ private fun LevelView(
                     stage = if (side) null else ColorStage.Flower
                 },
                 onConfirm = { c -> onColorDone(c); onUsed(c); stage = null },
+                // Einmal beim Öffnen, damit die Vorgaben beim Ziehen nicht umsortiert werden.
+                presets = remember { if (side) LightPalette.flower(palette, target.color, target.colorSupport, target.minKelvin, target.maxKelvin) else null },
             )
         }
         if (stage != null) BackHandler { stage = if (stage == ColorStage.Field && !side) ColorStage.Flower else null }
@@ -656,7 +658,7 @@ private fun DrawScope.drawWheel(r: Float) {
 }
 
 /**
- * Farbfeld über die ganze Fläche: Winkel um die Mitte = Farbton, Abstand = Sättigung (in den Ecken voll). Mit dem
+ * Farbfeld; im Querformat ([presets] gesetzt) links die Farbblume, rechts das Feld mit runden Ecken. Winkel um die Mitte = Farbton, Abstand = Sättigung (in den Ecken voll). Mit dem
  * Thermometer unten rechts wechselt es zum Weißtonfeld (oben kalt, unten warm); reine Weißlichter sehen nur das.
  * Ein Ring folgt dem Finger, das Licht zeigt die Farbe live (gedrosselt). X stellt die alte Farbe wieder her,
  * ✓ übernimmt sie und merkt sie sich als zuletzt genutzt.
@@ -668,7 +670,9 @@ private fun ColorField(
     onRelease: (LightColor) -> Unit,
     onCancel: (LightColor?) -> Unit,
     onConfirm: (LightColor) -> Unit,
+    presets: List<LightColor>? = null,
 ) {
+    val wide = presets != null
     val original = remember { target.color }
     val minK = minOf(target.minKelvin, target.maxKelvin)
     val maxK = maxOf(target.minKelvin, target.maxKelvin, minK + 1)
@@ -697,9 +701,43 @@ private fun ColorField(
         return LightColor.White((minK + f * (maxK - minK)).roundToInt())
     }
 
+    Box(Modifier.fillMaxSize().then(if (wide) Modifier.background(Color(0xFF0B0B0D)) else Modifier)) {
+    if (presets != null) {
+        // Querformat: links die Vorgaben, rechts das Feld als große Fläche mit runden Ecken.
+        FlowerRing(
+            presets,
+            selected = { LightPalette.matches(picked, it) },
+            onPick = { c ->
+                white = c is LightColor.White
+                picked = c
+                change(c)
+                release(c)
+            },
+            onWheel = {
+                if (white && target.colorSupport.colors) {
+                    white = false
+                    picked = LightColor.Hs(30f, 60f)
+                    change(picked)
+                    release(picked)
+                }
+            },
+            modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.38f).padding(top = 100.dp, bottom = 40.dp, start = 24.dp),
+        )
+    }
+    val keyBg = picked.toColor().let { lerp(it, Color.Black, 0.25f) }.copy(alpha = 0.55f)
+    val keyInk = if (keyBg.luminance() > 0.5f) Ink else Color.White
     Box(
         Modifier
-            .fillMaxSize()
+            .then(
+                if (wide) Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.62f)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(top = 100.dp, bottom = 28.dp, end = 28.dp)
+                    .clip(SquircleShape(44.dp))
+                else Modifier.fillMaxSize(),
+            )
             .pointerInput(white) {
                 fun at(o: Offset): LightColor = if (white) whiteAt(o, size) else hsAt(o, size)
                 awaitEachGesture {
@@ -733,22 +771,11 @@ private fun ColorField(
                 drawCircle(Color.White, rr, cursor, style = Stroke(3.dp.toPx()))
             },
     ) {
-        val keyBg = picked.toColor().let { lerp(it, Color.Black, 0.25f) }.copy(alpha = 0.55f)
-        val keyInk = if (keyBg.luminance() > 0.5f) Ink else Color.White
-        Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RoundKey(R.drawable.ic_close, "Abbrechen", keyInk, { onCancel(original) }, keyBg)
-            Spacer(Modifier.weight(1f))
-            RoundKey(R.drawable.ic_check, "Übernehmen", keyInk, { onConfirm(picked) }, keyBg)
-        }
         if (target.colorSupport.colors) {
             Box(
                 Modifier
                     .align(Alignment.BottomEnd)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(28.dp)
+                    .then(if (wide) Modifier.padding(20.dp) else Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(28.dp))
                     .size(76.dp)
                     .pressable(pressedScale = 0.88f) {
                         white = !white
@@ -763,6 +790,17 @@ private fun ColorField(
                 else Icon(painterResource(R.drawable.ic_device_thermostat), contentDescription = "Weißtöne", tint = keyInk, modifier = Modifier.size(34.dp))
             }
         }
+    }
+    Row(
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val bg = if (wide) Color.White.copy(alpha = 0.14f) else keyBg
+        val fg = if (wide) Color.White else keyInk
+        RoundKey(R.drawable.ic_close, "Abbrechen", fg, { onCancel(original) }, bg)
+        Spacer(Modifier.weight(1f))
+        RoundKey(R.drawable.ic_check, "Übernehmen", fg, { onConfirm(picked) }, bg)
+    }
     }
 }
 

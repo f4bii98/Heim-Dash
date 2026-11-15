@@ -16,11 +16,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -141,14 +143,33 @@ private fun AlarmView(
     val ink by animateColorAsState(if (tone == AlarmTone.Off) AlarmInk else AlarmLightInk, tween(400), label = "alarmInk")
     var menu by remember { mutableStateOf(false) }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(bg)
             .pointerInput(Unit) { detectTapGestures { menu = false } },
     ) {
+        // 16:10 quer: Zustand links, alle Modi immer sichtbar rechts daneben statt in der aufklappenden Pille.
+        val wide = maxWidth > maxHeight * 1.25f && info.modes.isNotEmpty()
         TopBar(title, ink) { RoundKey(R.drawable.ic_close, "Schließen", ink, onClose, ink.copy(alpha = 0.14f)) }
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (wide) {
+            Column(
+                Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.36f).padding(end = 48.dp, top = 80.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                listOf<AlarmMode?>(null).plus(info.modes).forEach { m ->
+                    val current = if (m == null) tone == AlarmTone.Off else info.mode == m
+                    ModePill(if (m == null) "Aus" else m.label, ink, selected = current, large = true, fill = true) {
+                        if (!current && !busy) onSelect(m)
+                    }
+                }
+            }
+        }
+        Column(
+            Modifier.align(if (wide) Alignment.CenterStart else Alignment.Center).then(if (wide) Modifier.fillMaxWidth(0.6f) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Icon(painterResource(R.drawable.ic_alarm_siren), null, tint = ink, modifier = Modifier.size(88.dp))
             Spacer(Modifier.height(12.dp))
             AnimatedContent(
@@ -168,7 +189,7 @@ private fun AlarmView(
             }
         }
 
-        Column(
+        if (!wide) Column(
             Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -209,11 +230,11 @@ private fun AlarmView(
 
 /** Pille unten: zeigt den Modus und öffnet die Auswahl; in der Auswahl ist der aktuelle Modus gefüllt. */
 @Composable
-private fun ModePill(label: String, ink: Color, selected: Boolean, large: Boolean = false, onClick: () -> Unit) {
+private fun ModePill(label: String, ink: Color, selected: Boolean, large: Boolean = false, fill: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier
             .height(if (large) 68.dp else 56.dp)
-            .widthIn(min = if (large) 160.dp else 200.dp)
+            .then(if (fill) Modifier.fillMaxWidth() else Modifier.widthIn(min = if (large) 160.dp else 200.dp))
             .pressable(pressedScale = 0.92f, onClick = onClick)
             .background(if (selected) ink.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.16f), CircleShape)
             .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
