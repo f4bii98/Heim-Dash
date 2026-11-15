@@ -506,11 +506,11 @@ private fun FaceItemTile(
             if (wide) WideTile(
                 title = d.name, subtitle = "${home.roomName(d.roomId)} · ${d.statusText()}", on = d.isOn,
                 level = if (d.kind.hasLevel && d.isOn) d.level else null, accent = d.color?.let(::lightTint) ?: d.kind.color,
-                onClick = { home.toggle(d.id) }, onLongClick = { if (d.kind.hasDetail) onOpenLevel(d.id) }, modifier = modifier,
+                onClick = { if (d.kind.tapOpensDetail) onOpenLevel(d.id) else home.toggle(d.id) }, onLongClick = { if (d.kind.hasDetail) onOpenLevel(d.id) }, modifier = modifier,
             ) { tint, size -> DeviceGlyph(d.kind, d.isOn, tint, size, d.level) }
             else DeviceTile(
                 device = d,
-                onToggle = { home.toggle(d.id) },
+                onToggle = { if (d.kind.tapOpensDetail) onOpenLevel(d.id) else home.toggle(d.id) },
                 onOpenDetail = { if (d.kind.hasDetail) onOpenLevel(d.id) },
                 subtitle = home.roomName(d.roomId),
                 modifier = modifier,

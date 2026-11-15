@@ -19,10 +19,14 @@ enum class DeviceKind(@DrawableRes val icon: Int, val color: Color, val hasLevel
     Tv(R.drawable.ic_tv, HdColors.Media, hasLevel = false),
     Speaker(R.drawable.ic_speaker, HdColors.Media, hasLevel = false),
     Vacuum(R.drawable.ic_robot_vacuum, HdColors.Vacuum, hasLevel = false),
+    Alarm(R.drawable.ic_alarm_siren, HdColors.Alarm, hasLevel = false),
     ;
 
-    /** Langes Drücken öffnet eine eigene Ansicht: Regler oder, beim Saugroboter, seine Steuerung. */
-    val hasDetail get() = hasLevel || this == Vacuum
+    /** Langes Drücken öffnet eine eigene Ansicht: Regler oder, beim Saugroboter und der Alarmanlage, ihre Steuerung. */
+    val hasDetail get() = hasLevel || this == Vacuum || this == Alarm
+
+    /** Antippen öffnet die eigene Ansicht statt zu schalten: Eine Alarmanlage schaltet man nie aus Versehen. */
+    val tapOpensDetail get() = this == Alarm
 }
 
 /**
@@ -51,6 +55,8 @@ data class Device(
     val current: Float? = null,
     /** Nur beim Saugroboter: Zustand, Akku und Räume. */
     val vacuum: VacuumInfo? = null,
+    /** Nur bei Alarmanlagen: Zustand, Modi und ob ein Code nötig ist. */
+    val alarm: AlarmInfo? = null,
 )
 
 data class Scene(val id: String, val name: String, @DrawableRes val icon: Int, val aliases: List<String> = emptyList())
@@ -65,6 +71,7 @@ fun Device.statusText(): String = when (kind) {
     DeviceKind.Climate -> if (isOn) "Heizen auf ${formatTemp(target)}" else "Aus · ${reading ?: ""}"
     DeviceKind.Lock -> if (isOn) "Verriegelt" else "Entriegelt"
     DeviceKind.Vacuum -> vacuum?.summary ?: if (isOn) "Reinigt" else "Bereit"
+    DeviceKind.Alarm -> alarm?.label ?: if (isOn) "Scharf" else "Aus"
     else -> if (isOn) "Ein" else "Aus"
 }
 
@@ -124,7 +131,15 @@ interface HomeRemote {
     suspend fun vacuumFanSpeed(id: String, speed: String) {
         throw UnsupportedOperationException("Saugstufe nicht verfügbar")
     }
+
+    /** Alarmanlage scharf schalten ([mode]) oder ausschalten (null), mit [code], wenn sie einen verlangt; wirft bei Ablehnung. */
+    suspend fun alarmCommand(id: String, mode: AlarmMode?, code: String?) {
+        throw UnsupportedOperationException("Alarmanlage nicht verfügbar")
+    }
 }
+
+/** Alarmanlage der Demo: aus, mit drei Modi und ohne Code. */
+private val DemoAlarm = AlarmInfo("disarmed", listOf(AlarmMode.Home, AlarmMode.Away, AlarmMode.Night))
 
 /** Saugroboter der Demo: an der Ladestation, mit eigenen Räumen. */
 private val DemoVacuum = VacuumInfo(
@@ -175,6 +190,7 @@ class HomeState {
         Device("k1", "Haustür", "hall", DeviceKind.Lock, isOn = true, favorite = true),
         Device("l7", "Flurlicht", "hall", DeviceKind.Light, isOn = false, level = 60, favorite = true),
         Device("v1", "Saugroboter", "hall", DeviceKind.Vacuum, isOn = false, vacuum = DemoVacuum),
+        Device("a1", "Alarmanlage", "hall", DeviceKind.Alarm, isOn = false, alarm = DemoAlarm),
         Device("l8", "Außenlicht", "outside", DeviceKind.Light, isOn = false, level = 100),
         Device("l9", "Gartenlicht", "outside", DeviceKind.Light, isOn = false, level = 70),
     )
@@ -257,6 +273,8 @@ class HomeState {
 
     fun toggle(id: String) {
         val before = device(id) ?: return
+        // Alarmanlagen schalten nur über ihr Vollbild, nie per Antippen.
+        if (before.kind == DeviceKind.Alarm) return
         if (before.kind == DeviceKind.Vacuum) {
             // Antippen pausiert oder startet; den neuen Zustand meldet Home Assistant selbst zurück.
             val command = before.vacuum?.let(::tapCommand) ?: return
@@ -389,6 +407,15 @@ class HomeState {
         require(speed in info.fanSpeeds)
         remote?.let { return it.vacuumFanSpeed(id, speed) }
         updateVacuum(id) { it.copy(fanSpeed = speed) }
+    }
+
+    /** Alarmanlage scharf schalten ([mode]) oder ausschalten (null); bei Home Assistant mit Antwort, wirft bei Ablehnung. */
+    suspend fun alarmCommand(id: String, mode: AlarmMode?, code: String?) {
+        val info = device(id)?.alarm ?: return
+        require(mode == null || mode in info.modes) { "Dieser Modus wird nicht unterstützt" }
+        remote?.let { return it.alarmCommand(id, mode, code) }
+        val next = info.copy(state = mode?.state ?: "disarmed")
+        update(id) { it.copy(alarm = next, isOn = next.armed) }
     }
 
     private fun updateVacuum(id: String, transform: (VacuumInfo) -> VacuumInfo) = update(id) { d ->

@@ -163,6 +163,7 @@ enum class AccessType(val label: String, val controllable: Boolean = true, val l
     Media("Medienplayer"),
     Lock("Schlösser"),
     Vacuum("Saugroboter"),
+    Alarm("Alarmanlagen"),
     Scene("Szenen"),
     RoomClimate("Temperatur", controllable = false, listed = true, keywords = "klima temperatur luftfeuchtigkeit raumklima"),
     Motion("Bewegungsmelder", controllable = false, listed = true, keywords = "bewegung präsenz anwesenheit motion"),
@@ -181,6 +182,7 @@ enum class AccessType(val label: String, val controllable: Boolean = true, val l
             "media_player" -> Media
             "lock" -> Lock
             "vacuum" -> Vacuum
+            "alarm_control_panel" -> Alarm
             "scene", "script" -> Scene
             "sensor" -> if (deviceClass == "temperature" || deviceClass == "humidity") RoomClimate else Sensor
             "binary_sensor" -> if (deviceClass in MotionClasses) Motion else Sensor
@@ -326,7 +328,7 @@ class AccessCatalog(
         }
         val ControllableDomains = setOf(
             "light", "switch", "input_boolean", "cover", "climate", "fan", "humidifier", "water_heater",
-            "lock", "media_player", "camera", "vacuum", "valve", "scene", "script",
+            "lock", "media_player", "camera", "vacuum", "valve", "scene", "script", "alarm_control_panel",
         )
         private val RoomlessDomains = setOf("scene", "weather", "calendar", "todo")
     }

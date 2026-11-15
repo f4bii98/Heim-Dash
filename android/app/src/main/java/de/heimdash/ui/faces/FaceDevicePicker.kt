@@ -84,6 +84,7 @@ internal val DeviceKind.label get() = when (this) {
     DeviceKind.Tv -> "Fernseher"
     DeviceKind.Speaker -> "Lautsprecher"
     DeviceKind.Vacuum -> "Saugroboter"
+    DeviceKind.Alarm -> "Alarmanlage"
 }
 
 /** Filter-Chips über der Auswahl. Sensoren und Diagnose-Entitäten kennt [HomeState] nicht; sie bekommen keine Kachel. */
@@ -97,6 +98,7 @@ internal enum class PickFilter(val label: String, val kinds: Set<DeviceKind> = e
     Locks("Schlösser", setOf(DeviceKind.Lock)),
     Media("Medien", setOf(DeviceKind.Tv, DeviceKind.Speaker)),
     Vacuum("Saugroboter", setOf(DeviceKind.Vacuum)),
+    Alarm("Alarmanlagen", setOf(DeviceKind.Alarm)),
     Scenes("Szenen"),
 }
 

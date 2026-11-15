@@ -103,7 +103,7 @@ fun HomeScreen(home: HomeState, modifier: Modifier = Modifier, onOpenLevel: (Str
                                 TileGrid(
                                     devices = home.devicesIn(r.id),
                                     columns = dimens.columns,
-                                    onToggle = { home.toggle(it.id) },
+                                    onToggle = { if (it.kind.tapOpensDetail) onOpenLevel(it.id) else home.toggle(it.id) },
                                     onOpenDetail = { if (it.kind.hasDetail) onOpenLevel(it.id) else detailId = it.id },
                                 )
                                 Spacer(Modifier.height(24.dp))
@@ -112,7 +112,7 @@ fun HomeScreen(home: HomeState, modifier: Modifier = Modifier, onOpenLevel: (Str
                             TileGrid(
                                 devices = home.devicesIn(room),
                                 columns = dimens.columns,
-                                onToggle = { home.toggle(it.id) },
+                                onToggle = { if (it.kind.tapOpensDetail) onOpenLevel(it.id) else home.toggle(it.id) },
                                 onOpenDetail = { if (it.kind.hasDetail) onOpenLevel(it.id) else detailId = it.id },
                             )
                         }

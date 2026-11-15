@@ -56,6 +56,7 @@ fun DeviceGlyph(kind: DeviceKind, isOn: Boolean, tint: Color, size: Dp, level: I
             DeviceKind.Tv -> TvGlyph(isOn, tint)
             DeviceKind.Climate -> ClimateGlyph(isOn, tint)
             DeviceKind.Vacuum -> VacuumGlyph(isOn, tint)
+            DeviceKind.Alarm -> Icon(painterResource(DeviceKind.Alarm.icon), null, tint = tint, modifier = Modifier.fillMaxSize())
         }
     }
 }

@@ -5,8 +5,9 @@ import androidx.core.content.edit
 import kotlin.math.abs
 
 /**
- * Farben, die der Licht-Regler rechts anbietet. Anfangs drei Weißtöne und sieben Farben wie in Apples Home-App;
- * mit „+“ kommen eigene dazu, langes Drücken entfernt eine. Gilt für alle Räume und Lichter.
+ * Farben für Lichter, zuletzt genutzte zuerst. Anfangs drei Weißtöne und sieben Farben wie in Apples Home-App;
+ * eine im Farbrad bestätigte Farbe rückt nach vorn ([used]). Daraus kommen die Vorgaben der Farbblume ([flower])
+ * und die Punkte im Popup einzelner Lichter. Gilt für alle Räume und Lichter.
  */
 object LightPalette {
     val Defaults: List<LightColor> =
@@ -40,6 +41,34 @@ object LightPalette {
             }
             else -> null
         }
+    }
+
+    /** So viele Vorgaben hat die Farbblume; der sechste Platz im Kreis ist das Farbrad. */
+    const val FlowerSize = 5
+
+    /** Höchstens so viele Farben merkt sich die Palette. */
+    private const val MaxColors = 12
+
+    /**
+     * Vorgaben der Farbblume im Uhrzeigersinn ab oben: bei Farblichtern kalt-, neutral- und warmweiß, dann die
+     * aktuelle bzw. zuletzt genutzten Farben; bei reinen Weißlichtern fünf Stufen über ihren Bereich.
+     */
+    fun flower(palette: List<LightColor>, current: LightColor?, support: ColorSupport, minK: Int, maxK: Int): List<LightColor> {
+        if (!support.temperature) return emptyList()
+        val lo = minOf(minK, maxK)
+        val hi = maxOf(minK, maxK)
+        if (!support.colors) return (0 until FlowerSize).map { LightColor.White(lo + (hi - lo) * (FlowerSize - 1 - it) / (FlowerSize - 1)) }.distinct()
+        val whites = listOf(6000, 4000, 2700).map { LightColor.White(it.coerceIn(lo, hi)) }.distinct()
+        val colors = mutableListOf<LightColor.Hs>()
+        (listOfNotNull(current as? LightColor.Hs) + palette.filterIsInstance<LightColor.Hs>() + Defaults.filterIsInstance<LightColor.Hs>())
+            .forEach { c -> if (colors.none { matches(c, it) }) colors += c }
+        return whites + colors.take(FlowerSize - whites.size)
+    }
+
+    /** [color] als zuletzt genutzt vorn einsortieren; Weißtöne bleiben, wo sie sind (die Blume hat sie fest). */
+    fun used(palette: List<LightColor>, color: LightColor): List<LightColor> {
+        if (color !is LightColor.Hs) return palette
+        return (listOf(color) + palette.filterNot { matches(color, it) }).take(MaxColors)
     }
 
     /** Ob [current] (vom Licht gemeldet, also gerundet) dieser Farbe aus der Palette entspricht. */

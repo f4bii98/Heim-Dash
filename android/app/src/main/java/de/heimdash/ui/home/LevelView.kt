@@ -1,26 +1,34 @@
 package de.heimdash.ui.home
 
-import de.heimdash.ui.components.SquircleShape
-import de.heimdash.data.RoomIcons
 import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,18 +57,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
@@ -70,47 +94,30 @@ import de.heimdash.data.DeviceKind
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.HomeState
 import de.heimdash.data.LightColor
+import de.heimdash.data.LightPalette
+import de.heimdash.data.NamedColor
 import de.heimdash.data.RoomEntryPrefix
+import de.heimdash.data.RoomIcons
 import de.heimdash.data.commonColorSupport
 import de.heimdash.data.roomLightSummary
 import de.heimdash.data.roomLights
+import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.faces.rememberNow
 import de.heimdash.ui.theme.HdColors
+import de.heimdash.ui.theme.Inter
 import de.heimdash.ui.theme.InterDisplay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowColumn
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
-import de.heimdash.data.LightPalette
-import de.heimdash.data.NamedColor
+import java.time.format.DateTimeFormatter
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
-import de.heimdash.ui.theme.Inter
 
 private val Pale = Color(0xFFDCE3EB)
 private val Warm = Color(0xFFFFB46B)
@@ -153,13 +160,14 @@ private data class LevelTarget(
     val color: LightColor?,
     val minKelvin: Int,
     val maxKelvin: Int,
+    val isLight: Boolean,
     val lights: List<Device> = emptyList(),
 )
 
 private fun deviceTarget(d: Device) = LevelTarget(
     ids = listOf(d.id), title = d.name, icon = d.kind.icon, tint = d.kind.color, isOn = d.isOn, level = d.level,
     colorSupport = if (d.kind == DeviceKind.Light) d.colorSupport else ColorSupport.None,
-    color = d.color, minKelvin = d.minKelvin, maxKelvin = d.maxKelvin,
+    color = d.color, minKelvin = d.minKelvin, maxKelvin = d.maxKelvin, isLight = d.kind == DeviceKind.Light,
 )
 
 private fun roomTarget(home: HomeState, roomId: String, allowed: (String) -> Boolean): LevelTarget? {
@@ -171,20 +179,21 @@ private fun roomTarget(home: HomeState, roomId: String, allowed: (String) -> Boo
         colorSupport = commonColorSupport(lights), color = on.firstOrNull()?.color,
         // Gemeinsamer Bereich aller Lichter, damit kein Licht einen Wert außerhalb seines Bereichs bekommt.
         minKelvin = lights.maxOf { it.minKelvin }, maxKelvin = lights.minOf { it.maxKelvin },
-        lights = lights,
+        isLight = true, lights = lights,
     )
 }
 
 /**
- * Vollbild-Regler für ein Gerät oder einen Raum ([target] ist eine Entity-ID oder „room:<id>“).
- * Die Anzeige folgt dem Finger sofort; an Home Assistant geht höchstens alle [SendIntervalMs] der neueste Wert
- * und beim Loslassen der Endwert, bei Räumen für alle Lichter in einem Aufruf.
+ * Vollbild für ein Gerät oder einen Raum ([target] ist eine Entity-ID oder „room:<id>“): Regler für Licht und
+ * Rollladen, eigene Steuerung für Saugroboter und Alarmanlage. Die Anzeige folgt dem Finger sofort; an Home
+ * Assistant geht höchstens alle [SendIntervalMs] der neueste Wert und beim Loslassen der Endwert, bei Räumen für
+ * alle Lichter in einem Aufruf.
  */
 @Composable
 fun LevelHost(home: HomeState, target: String, onClose: () -> Unit, onOpenDevice: (String) -> Unit) {
-    // Saugroboter haben keinen Regler, sondern ihre eigene Steuerung.
-    val isVacuum by remember(home, target) { derivedStateOf { home.device(target)?.kind == DeviceKind.Vacuum } }
-    if (isVacuum) return VacuumHost(home, target, onClose)
+    val kind by remember(home, target) { derivedStateOf { home.device(target)?.kind } }
+    if (kind == DeviceKind.Vacuum) return VacuumHost(home, target, onClose)
+    if (kind == DeviceKind.Alarm) return AlarmHost(home, target, onClose)
     val allowed = remember(home) { { id: String -> home.remote == null || EntityAccess.isAllowed(id) } }
     val state by remember(home, target) {
         derivedStateOf {
@@ -208,7 +217,7 @@ fun LevelHost(home: HomeState, target: String, onClose: () -> Unit, onOpenDevice
     LevelView(
         target = t,
         palette = palette,
-        onPalette = { palette = it; LightPalette.save(context, it) },
+        onUsed = { c -> LightPalette.used(palette, c).takeIf { it != palette }?.let { palette = it; LightPalette.save(context, it) } },
         light = LightControls(
             onLevel = { id, v -> home.showLevel(listOf(id), v); levelSender(id).offer(v) },
             onLevelDone = { id, v -> levelSender(id).finish(v) },
@@ -247,33 +256,29 @@ private class LightControls(
     val onColorDone: (String, LightColor) -> Unit,
 )
 
-/** Was gerade über dem Regler liegt; [anchor] ist die Stelle, an der es aufgeht (in Koordinaten des Reglers). */
-private sealed interface Overlay {
-    data class Light(val id: String, val anchor: Rect) : Overlay
-    data class Remove(val color: LightColor, val anchor: Rect) : Overlay
-    data object Picker : Overlay
-}
+/** Welche Farbebene über dem Regler liegt: die Vorgaben („Blume“) oder das Farbfeld. */
+private enum class ColorStage { Flower, Field }
 
-/** Farben aus der Palette, die diese Lichter können. */
-private fun usable(palette: List<LightColor>, support: ColorSupport, minK: Int, maxK: Int) = palette.filter {
-    when (it) {
-        is LightColor.White -> support.temperature && it.kelvin in minK..maxK
-        is LightColor.Hs -> support.colors
-    }
-}
+private val Ink = Color(0xFF1D1D21)
+private val CardShape = SquircleShape(30.dp)
+internal val ClockFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+/** Farbtöne rundherum für Farbrad, Farbfeld und den Regenbogenring; 0° rechts, im Uhrzeigersinn wie Home Assistant. */
+private val Hues = (0..360 step 30).map { Color.hsv(it.toFloat() % 360f, 1f, 1f) }
 
 /**
- * Vollbild-Regler (nach HouseView): Die Fläche füllt sich von unten in der Licht- bzw. Gerätefarbe bis zum
- * aktuellen Wert, in der Mitte Icon und Prozentzahl. Überall auf- und abziehen verstellt den Wert relativ zum
- * Finger; ein Streifen ganz oben und ganz unten setzt direkt 100 % bzw. 0 %. Alle 10 % gibt es einen Klick.
- * Lichter mit Farbe bekommen rechts die Farben aus der [palette] (mit „+“ erweiterbar, Halten entfernt eine)
- * und unten einen Regler von warm nach kalt. Antippen eines einzelnen Lichts öffnet ein kleines Popup dafür.
+ * Vollbild-Regler nach HomeView: Oben X, Name und Uhrzeit. Die Fläche füllt sich von unten in der Licht- bzw.
+ * Gerätefarbe bis zum Wert, in der Mitte das Symbol und riesig die Prozentzahl mit kleinem grauem „%“. Überall
+ * auf- und abziehen verstellt den Wert relativ zum Finger; ein Streifen ganz oben und ganz unten setzt direkt 100 %
+ * bzw. 0 %, alle 10 % gibt es einen Klick. Unten links schaltet ein runder Knopf ein und aus, unten rechts öffnet
+ * der Farbknopf (aktuelle Farbe im Regenbogenring) die Farbvorgaben – nur bei Lichtern, die Farbe oder Weißtöne
+ * können. Bei Räumen liegen unten die einzelnen Lichter; Antippen öffnet ein kleines Popup für eines.
  */
 @Composable
 private fun LevelView(
     target: LevelTarget,
     palette: List<LightColor>,
-    onPalette: (List<LightColor>) -> Unit,
+    onUsed: (LightColor) -> Unit,
     light: LightControls,
     onLevel: (Int) -> Unit,
     onLevelDone: (Int) -> Unit,
@@ -292,20 +297,22 @@ private fun LevelView(
     val fill = remember { Animatable(0f) }
     LaunchedEffect(level) { fill.animateTo(level / 100f, spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow)) }
     var dragValue by remember { mutableFloatStateOf(0f) }
-    val color by animateColorAsState(target.color?.toColor() ?: target.tint, tween(220), label = "fill")
-    val onDark by animateColorAsState(
-        if (level >= 50) HdColors.TextOnLight else Color(0xFF3A4452),
-        tween(220),
-        label = "ink",
-    )
+    val lightColor = target.color?.toColor() ?: target.tint
+    val color by animateColorAsState(lightColor, tween(220), label = "fill")
+    val ink = Ink
     var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    var overlay by remember { mutableStateOf<Overlay?>(null) }
+    var popup by remember { mutableStateOf<Pair<String, Rect>?>(null) }
+    var stage by remember { mutableStateOf<ColorStage?>(null) }
     fun anchorOf(c: LayoutCoordinates?): Rect? = root?.takeIf { it.isAttached }?.let { r -> c?.takeIf { it.isAttached }?.let { r.localBoundingBoxOf(it) } }
+    val canColor = target.isLight && target.colorSupport.temperature
+    // 16:10 quer: Zahl links, Farbvorgaben rechts daneben statt hinter dem Farbknopf.
+    var wide by remember { mutableStateOf(false) }
+    val side = wide && canColor
 
     Box(
         Modifier
             .fillMaxSize()
-            .onGloballyPositioned { root = it }
+            .onGloballyPositioned { root = it; wide = it.size.width > it.size.height * 1.25f }
             .drawBehind {
                 drawRect(Pale)
                 val h = size.height * fill.value
@@ -336,144 +343,466 @@ private fun LevelView(
             // Tippen auf die Fläche tut nichts, damit es nicht an die Faces darunter geht.
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(painterResource(target.icon), null, tint = onDark, modifier = Modifier.size(72.dp))
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (level == 0) "Aus" else "$level %",
-                style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
-                fontFamily = InterDisplay,
-                fontWeight = FontWeight.Bold,
-                fontSize = 120.sp,
-                lineHeight = 124.sp,
-                color = onDark,
-            )
-            Text(target.title, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = onDark)
-            if (target.lights.isNotEmpty()) {
-                val on = target.lights.count { it.isOn }
-                Text("$on von ${target.lights.size} ${if (target.lights.size == 1) "Licht" else "Lichtern"} an", fontSize = 19.sp, color = onDark.copy(alpha = 0.75f))
+        Box(
+            Modifier.align(if (side) Alignment.CenterStart else Alignment.Center).fillMaxHeight().fillMaxWidth(if (side) 0.56f else 1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(painterResource(target.icon), null, tint = ink, modifier = Modifier.size(88.dp))
+                BigValue(level, ink)
+                if (target.lights.isNotEmpty()) {
+                    val on = target.lights.count { it.isOn }
+                    Text("$on von ${target.lights.size} ${if (target.lights.size == 1) "Licht" else "Lichtern"} an", fontSize = 19.sp, color = ink.copy(alpha = 0.6f))
+                }
             }
         }
+        if (side) {
+            val presets = remember(palette, target.colorSupport, target.minKelvin, target.maxKelvin) {
+                LightPalette.flower(palette, target.color, target.colorSupport, target.minKelvin, target.maxKelvin)
+            }
+            FlowerRing(
+                presets,
+                selected = { target.isOn && LightPalette.matches(target.color, it) },
+                onPick = { onColor(it); onColorDone(it) },
+                onWheel = { stage = ColorStage.Field },
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.44f).padding(top = 110.dp, bottom = 130.dp, end = 32.dp),
+            )
+        }
+        TopBar(target.title, ink) { RoundKey(R.drawable.ic_close, "Schließen", ink, onClose) }
+
         Row(
             Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(24.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(28.dp),
+            verticalAlignment = Alignment.Bottom,
         ) {
-            RoundKey(R.drawable.ic_close, "Schließen", onClose)
-            Spacer(Modifier.weight(1f))
-            PowerPill(target.isOn, onToggle)
-        }
-        if (target.colorSupport.temperature) {
-            // Spalten von rechts nach links: Mit vielen eigenen Farben füllt sich die Seite nach und nach.
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowColumn(
-                    Modifier
-                        .align(Alignment.CenterEnd)
-                        .fillMaxHeight()
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(start = 28.dp, top = 112.dp, bottom = if (target.lights.size > 1) 196.dp else 128.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    usable(palette, target.colorSupport, target.minKelvin, target.maxKelvin).forEach { c ->
-                        var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                        PresetDot(
-                            c.toColor(),
-                            selected = LightPalette.matches(target.color, c),
-                            modifier = Modifier.onGloballyPositioned { coords = it },
-                            onLongClick = { anchorOf(coords)?.let { overlay = Overlay.Remove(c, it) } },
-                        ) { onColor(c); onColorDone(c) }
-                    }
-                    AddDot { overlay = Overlay.Picker }
-                }
-            }
-        }
-        Column(
-            Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            if (target.lights.size > 1) {
-                // Einzelne Lichter des Raums: Antippen öffnet das Popup, Halten den Vollbild-Regler nur für dieses Licht.
-                Text(
-                    "Ziehen steuert alle ${target.lights.size} Lichter · Tippen auf ein Licht steuert nur dieses",
-                    fontSize = 14.sp, color = onDark.copy(alpha = 0.6f),
-                )
-                LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(target.lights, key = { it.id }) { d ->
-                        var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                        LightChip(
-                            d,
-                            open = (overlay as? Overlay.Light)?.id == d.id,
-                            modifier = Modifier
-                                .onGloballyPositioned { coords = it }
-                                .pressable(pressedScale = 0.93f, onLongClick = { onOpenLight(d.id) }) {
-                                    anchorOf(coords)?.let { overlay = Overlay.Light(d.id, it) }
-                                },
-                        )
+            PowerKey(target.isOn, if (target.isLight) R.drawable.ic_wb_sunny else R.drawable.ic_power_switch, ink, onToggle)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
+                if (target.lights.size > 1) {
+                    // Einzelne Lichter des Raums: Antippen öffnet das Popup, Halten den Vollbild-Regler nur für dieses Licht.
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(target.lights, key = { it.id }) { d ->
+                            var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                            LightChip(
+                                d,
+                                open = popup?.first == d.id,
+                                modifier = Modifier
+                                    .onGloballyPositioned { coords = it }
+                                    .pressable(pressedScale = 0.93f, onLongClick = { onOpenLight(d.id) }) {
+                                        anchorOf(coords)?.let { popup = d.id to it }
+                                    },
+                            )
+                        }
                     }
                 }
             }
-            if (target.colorSupport.temperature) {
-                TemperatureSlider(
-                    kelvin = (target.color as? LightColor.White)?.kelvin,
-                    min = target.minKelvin, max = target.maxKelvin,
-                    onChange = { onColor(LightColor.White(it)) }, onDone = { onColorDone(LightColor.White(it)) },
-                )
-            }
+            if (canColor && !side) ColorKey(if (target.isOn) lightColor else Color(0xFFB9C0C8)) { stage = ColorStage.Flower }
         }
 
-        val shown = overlay
-        if (shown != null) {
+        popup?.let { (id, anchor) ->
             // Abdunkeln; Tippen daneben schließt, Ziehen geht nicht an den Regler darunter.
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (shown is Overlay.Picker) 0.28f else 0.12f))
+                    .background(Color.Black.copy(alpha = 0.12f))
                     .pointerInput(Unit) { detectVerticalDragGestures { p, _ -> p.consume() } }
-                    .pointerInput(Unit) { detectTapGestures { overlay = null } },
+                    .pointerInput(Unit) { detectTapGestures { popup = null } },
             )
-            when (shown) {
-                is Overlay.Light -> {
-                    val d = target.lights.firstOrNull { it.id == shown.id }
-                    if (d == null) overlay = null
-                    else AnchoredCard(shown.anchor, Placement.Above) {
-                        LightCard(
-                            d, palette, light,
-                            onToggle = { onToggleLight(d.id) },
-                            onMore = { overlay = null; onOpenLight(d.id) },
-                        )
+            val d = target.lights.firstOrNull { it.id == id }
+            if (d == null) popup = null
+            else AnchoredCard(anchor) {
+                LightCard(d, palette, light, onToggle = { onToggleLight(d.id) }, onMore = { popup = null; onOpenLight(d.id) })
+            }
+        }
+
+        AnimatedVisibility(stage == ColorStage.Flower, enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {
+            FlowerView(
+                target, palette,
+                onPick = { onColor(it); onColorDone(it) },
+                onWheel = { stage = ColorStage.Field },
+                onBack = { stage = null },
+            )
+        }
+        AnimatedVisibility(
+            stage == ColorStage.Field,
+            enter = fadeIn(tween(200)) + scaleIn(tween(260), initialScale = 0.92f),
+            exit = fadeOut(tween(160)) + scaleOut(tween(200), targetScale = 0.96f),
+        ) {
+            ColorField(
+                target,
+                onChange = onColor,
+                onRelease = onColorDone,
+                onCancel = { original ->
+                    original?.let { onColor(it); onColorDone(it) }
+                    stage = if (side) null else ColorStage.Flower
+                },
+                onConfirm = { c -> onColorDone(c); onUsed(c); stage = null },
+                // Einmal beim Öffnen, damit die Vorgaben beim Ziehen nicht umsortiert werden.
+                presets = remember { if (side) LightPalette.flower(palette, target.color, target.colorSupport, target.minKelvin, target.maxKelvin) else null },
+            )
+        }
+        if (stage != null) BackHandler { stage = if (stage == ColorStage.Field && !side) ColorStage.Flower else null }
+    }
+}
+
+/** Kopfzeile aller Geräte-Vollbilder: links ein Knopf, mittig der Name, rechts die Uhrzeit. */
+@Composable
+internal fun TopBar(title: String?, ink: Color, leading: @Composable () -> Unit) {
+    val now by rememberNow()
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+    ) {
+        Box(Modifier.align(Alignment.CenterStart)) { leading() }
+        if (title != null) {
+            Text(
+                title,
+                Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
+                fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Text(
+            now.format(ClockFormat),
+            Modifier.align(Alignment.CenterEnd),
+            fontSize = 22.sp, fontWeight = FontWeight.Medium, color = ink,
+            style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
+        )
+    }
+}
+
+/** Riesige Zahl mit kleinem grauem „%“ daneben, auf der Grundlinie; aus ist es „Aus“. */
+@Composable
+private fun BigValue(level: Int, ink: Color) {
+    Row(verticalAlignment = Alignment.Bottom) {
+        Text(
+            if (level == 0) "Aus" else "$level",
+            Modifier.alignByBaseline(),
+            style = TextStyle(fontFamily = InterDisplay, fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.Medium,
+            fontSize = 168.sp,
+            lineHeight = 172.sp,
+            color = ink,
+        )
+        if (level > 0) {
+            Text(
+                "%",
+                Modifier.alignByBaseline().padding(start = 6.dp),
+                style = TextStyle(fontFamily = InterDisplay),
+                fontWeight = FontWeight.Normal,
+                fontSize = 64.sp,
+                color = ink.copy(alpha = 0.42f),
+            )
+        }
+    }
+}
+
+/** Runder Knopf unten links: schaltet ein und aus; an ist er hell, aus kaum sichtbar. */
+@Composable
+private fun PowerKey(on: Boolean, icon: Int, ink: Color, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (on) Color.White.copy(alpha = 0.32f) else Color.Black.copy(alpha = 0.07f), tween(200), label = "power")
+    Box(
+        Modifier
+            .size(76.dp)
+            .pressable(pressedScale = 0.88f, onClick = onClick)
+            .background(bg, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = if (on) "Ausschalten" else "Einschalten", tint = ink.copy(alpha = if (on) 0.85f else 0.6f), modifier = Modifier.size(32.dp))
+    }
+}
+
+/** Runder Farbknopf unten rechts: aktuelle Farbe, darum ein weißer und ein Regenbogenring. */
+@Composable
+private fun ColorKey(color: Color, onClick: () -> Unit) {
+    val shown by animateColorAsState(color, tween(220), label = "colorKey")
+    Box(
+        Modifier
+            .size(76.dp)
+            .pressable(pressedScale = 0.88f, onClick = onClick)
+            .drawBehind {
+                val ring = 4.dp.toPx()
+                drawCircle(Brush.sweepGradient(Hues, center), size.minDimension / 2f - ring / 2f, style = Stroke(ring))
+                drawCircle(Color.White, size.minDimension / 2f - ring - 1.5.dp.toPx(), style = Stroke(2.dp.toPx()))
+                drawCircle(shown, size.minDimension / 2f - ring - 4.dp.toPx())
+            },
+    )
+}
+
+/**
+ * Farbvorgaben als „Blume“ auf schwarzem Grund: sechs große Kreise im Sechseck, oben beginnend die Vorgaben aus
+ * [LightPalette.flower], unten das Farbrad, das zum Farbfeld führt. Die gewählte Vorgabe trägt einen Doppelring.
+ * Beim Öffnen gleiten die Kreise aus der Mitte auf ihre Plätze.
+ */
+@Composable
+private fun FlowerView(target: LevelTarget, palette: List<LightColor>, onPick: (LightColor) -> Unit, onWheel: () -> Unit, onBack: () -> Unit) {
+    val presets = remember(palette, target.colorSupport, target.minKelvin, target.maxKelvin) {
+        // Die aktuelle Farbe nur beim Öffnen einbeziehen, damit die Kreise beim Antippen nicht springen.
+        LightPalette.flower(palette, target.color, target.colorSupport, target.minKelvin, target.maxKelvin)
+    }
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0B0B0D))
+            // Nichts geht an den Regler darunter.
+            .pointerInput(Unit) { detectVerticalDragGestures { p, _ -> p.consume() } }
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
+        Layout(
+            content = {
+                // Plätze im Uhrzeigersinn ab oben; der untere (Index 3) ist das Farbrad.
+                val slots = presets.take(5).let { it.take(3) + listOf(null) + it.drop(3) }
+                slots.forEach { c ->
+                    if (c == null) WheelDot(onWheel)
+                    else FlowerDot(c.toColor(), selected = target.isOn && LightPalette.matches(target.color, c)) { onPick(c) }
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) { measurables, constraints ->
+            val d = (minOf(constraints.maxWidth, constraints.maxHeight) * 0.25f).roundToInt()
+            val ring = d * 1.08f
+            val placeables = measurables.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(d, d)) }
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                val cx = constraints.maxWidth / 2f
+                val cy = constraints.maxHeight / 2f + d * 0.08f
+                placeables.forEachIndexed { i, p ->
+                    val a = Math.toRadians(-90.0 + 60.0 * i)
+                    val k = appear.value
+                    p.placeWithLayer(
+                        (cx + cos(a).toFloat() * ring * k - d / 2f).roundToInt(),
+                        (cy + sin(a).toFloat() * ring * k - d / 2f).roundToInt(),
+                    ) {
+                        val s = 0.6f + 0.4f * k
+                        scaleX = s
+                        scaleY = s
+                        alpha = k.coerceIn(0f, 1f)
                     }
                 }
-                is Overlay.Remove -> AnchoredCard(shown.anchor, Placement.Left) {
-                    RemoveCard(shown.color) {
-                        val i = palette.indexOf(shown.color)
-                        if (i >= 0) onPalette(palette.toMutableList().apply { removeAt(i) })
-                        overlay = null
-                    }
-                }
-                Overlay.Picker -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    PickerCard(
-                        target,
-                        onPreview = onColor,
-                        onCancel = { overlay = null },
-                        onAdd = { c ->
-                            onColorDone(c)
-                            onPalette(palette + c)
-                            overlay = null
-                        },
-                    )
-                }
+            }
+        }
+        TopBar(null, Color.White) { RoundKey(R.drawable.ic_chevron_left, "Zurück", Color.White, onBack, Color.White.copy(alpha = 0.14f)) }
+    }
+}
+
+/** Kleine Farbblume auf der Reglerfläche (breites Format): Vorgaben im Sechseck, unten das Farbrad. */
+@Composable
+private fun FlowerRing(
+    presets: List<LightColor>,
+    selected: (LightColor) -> Boolean,
+    onPick: (LightColor) -> Unit,
+    onWheel: () -> Unit,
+    modifier: Modifier,
+) {
+    Layout(
+        content = {
+            val slots = presets.take(5).let { it.take(3) + listOf(null) + it.drop(3) }
+            slots.forEach { c ->
+                if (c == null) WheelDot(onWheel)
+                else FlowerDot(c.toColor(), selected = selected(c)) { onPick(c) }
+            }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val d = (minOf(constraints.maxWidth, constraints.maxHeight) * 0.3f).roundToInt()
+        val ring = d * 1.06f
+        val placeables = measurables.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(d, d)) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeables.forEachIndexed { i, p ->
+                val a = Math.toRadians(-90.0 + 60.0 * i)
+                p.place(
+                    (constraints.maxWidth / 2f + cos(a).toFloat() * ring - d / 2f).roundToInt(),
+                    (constraints.maxHeight / 2f + sin(a).toFloat() * ring - d / 2f).roundToInt(),
+                )
             }
         }
     }
 }
 
-private val Ink = Color(0xFF1D1D21)
-private val CardShape = SquircleShape(30.dp)
+@Composable
+private fun FlowerDot(color: Color, selected: Boolean, onClick: () -> Unit) {
+    val ring by animateFloatAsState(if (selected) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "ring")
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pressable(pressedScale = 0.9f, onClick = onClick)
+            .drawBehind {
+                val r = size.minDimension / 2f
+                if (ring > 0f) drawCircle(color, r - 2.dp.toPx(), style = Stroke(3.dp.toPx()), alpha = ring)
+                // Gewählt: die Fläche rückt nach innen, dazwischen entsteht der schwarze Spalt des Doppelrings.
+                drawCircle(color, r - 11.dp.toPx() * ring)
+            },
+    )
+}
+
+/** Der Farbrad-Kreis der Blume: führt ins Farbfeld. */
+@Composable
+private fun WheelDot(onClick: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pressable(pressedScale = 0.9f, onClick = onClick)
+            .drawBehind { drawWheel(size.minDimension / 2f) },
+    )
+}
+
+/** Farbkreis: Farbton rundherum, zur Mitte hin weiß. */
+private fun DrawScope.drawWheel(r: Float) {
+    drawCircle(Brush.sweepGradient(Hues, center), r)
+    drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), center, r), r)
+}
+
+/**
+ * Farbfeld; im Querformat ([presets] gesetzt) links die Farbblume, rechts das Feld mit runden Ecken. Winkel um die Mitte = Farbton, Abstand = Sättigung (in den Ecken voll). Mit dem
+ * Thermometer unten rechts wechselt es zum Weißtonfeld (oben kalt, unten warm); reine Weißlichter sehen nur das.
+ * Ein Ring folgt dem Finger, das Licht zeigt die Farbe live (gedrosselt). X stellt die alte Farbe wieder her,
+ * ✓ übernimmt sie und merkt sie sich als zuletzt genutzt.
+ */
+@Composable
+private fun ColorField(
+    target: LevelTarget,
+    onChange: (LightColor) -> Unit,
+    onRelease: (LightColor) -> Unit,
+    onCancel: (LightColor?) -> Unit,
+    onConfirm: (LightColor) -> Unit,
+    presets: List<LightColor>? = null,
+) {
+    val wide = presets != null
+    val original = remember { target.color }
+    val minK = minOf(target.minKelvin, target.maxKelvin)
+    val maxK = maxOf(target.minKelvin, target.maxKelvin, minK + 1)
+    var picked by remember {
+        mutableStateOf(
+            target.color?.takeIf { target.colorSupport.colors || it is LightColor.White }
+                ?: if (target.colorSupport.colors) LightColor.Hs(30f, 60f) else LightColor.White((minK + maxK) / 2),
+        )
+    }
+    var white by remember { mutableStateOf(picked is LightColor.White) }
+    // Waagrechte Lage des Rings im Weißtonfeld: zählt nicht für den Wert, folgt nur dem Finger.
+    var whiteX by remember { mutableFloatStateOf(0.5f) }
+    val change by rememberUpdatedState(onChange)
+    val release by rememberUpdatedState(onRelease)
+
+    fun hsAt(o: Offset, size: IntSize): LightColor.Hs {
+        val r = minOf(size.width, size.height) / 2f
+        val dx = o.x - size.width / 2f
+        val dy = o.y - size.height / 2f
+        val hue = ((Math.toDegrees(atan2(dy, dx).toDouble()) + 360.0) % 360.0).toFloat()
+        return LightColor.Hs(hue, (hypot(dx, dy) / r * 100f).coerceIn(0f, 100f))
+    }
+    fun whiteAt(o: Offset, size: IntSize): LightColor.White {
+        whiteX = (o.x / size.width).coerceIn(0f, 1f)
+        val f = 1f - (o.y / size.height).coerceIn(0f, 1f)
+        return LightColor.White((minK + f * (maxK - minK)).roundToInt())
+    }
+
+    Box(Modifier.fillMaxSize().then(if (wide) Modifier.background(Color(0xFF0B0B0D)) else Modifier)) {
+    if (presets != null) {
+        // Querformat: links die Vorgaben, rechts das Feld als große Fläche mit runden Ecken.
+        FlowerRing(
+            presets,
+            selected = { LightPalette.matches(picked, it) },
+            onPick = { c ->
+                white = c is LightColor.White
+                picked = c
+                change(c)
+                release(c)
+            },
+            onWheel = {
+                if (white && target.colorSupport.colors) {
+                    white = false
+                    picked = LightColor.Hs(30f, 60f)
+                    change(picked)
+                    release(picked)
+                }
+            },
+            modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.38f).padding(top = 100.dp, bottom = 40.dp, start = 24.dp),
+        )
+    }
+    val keyBg = picked.toColor().let { lerp(it, Color.Black, 0.25f) }.copy(alpha = 0.55f)
+    val keyInk = if (keyBg.luminance() > 0.5f) Ink else Color.White
+    Box(
+        Modifier
+            .then(
+                if (wide) Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.62f)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(top = 100.dp, bottom = 28.dp, end = 28.dp)
+                    .clip(SquircleShape(44.dp))
+                else Modifier.fillMaxSize(),
+            )
+            .pointerInput(white) {
+                fun at(o: Offset): LightColor = if (white) whiteAt(o, size) else hsAt(o, size)
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    picked = at(down.position).also(change)
+                    drag(down.id) { c ->
+                        c.consume()
+                        picked = at(c.position).also(change)
+                    }
+                    release(picked)
+                }
+            }
+            .drawBehind {
+                val cursor: Offset
+                if (white) {
+                    drawRect(Brush.verticalGradient(listOf(Cold, Color(0xFFFFF4E6), Warm)))
+                    val k = (picked as? LightColor.White)?.kelvin ?: ((minK + maxK) / 2)
+                    val f = ((k - minK).toFloat() / (maxK - minK)).coerceIn(0f, 1f)
+                    cursor = Offset(size.width * whiteX, size.height * (1f - f))
+                } else {
+                    drawRect(Brush.sweepGradient(Hues, center))
+                    val r = size.minDimension / 2f
+                    drawRect(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), center, r))
+                    val hs = picked as? LightColor.Hs ?: LightColor.Hs(0f, 0f)
+                    val a = Math.toRadians(hs.hue.toDouble())
+                    val d = r * hs.saturation / 100f
+                    cursor = Offset(center.x + (cos(a) * d).toFloat(), center.y + (sin(a) * d).toFloat())
+                }
+                val rr = 34.dp.toPx()
+                drawCircle(Color.Black.copy(alpha = 0.12f), rr + 1.5.dp.toPx(), cursor, style = Stroke(2.dp.toPx()))
+                drawCircle(Color.White, rr, cursor, style = Stroke(3.dp.toPx()))
+            },
+    ) {
+        if (target.colorSupport.colors) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .then(if (wide) Modifier.padding(20.dp) else Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(28.dp))
+                    .size(76.dp)
+                    .pressable(pressedScale = 0.88f) {
+                        white = !white
+                        picked = if (white) LightColor.White((minK + maxK) / 2) else LightColor.Hs(30f, 60f)
+                        change(picked)
+                        release(picked)
+                    }
+                    .background(keyBg, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (white) Box(Modifier.size(34.dp).drawBehind { drawWheel(size.minDimension / 2f) })
+                else Icon(painterResource(R.drawable.ic_device_thermostat), contentDescription = "Weißtöne", tint = keyInk, modifier = Modifier.size(34.dp))
+            }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val bg = if (wide) Color.White.copy(alpha = 0.14f) else keyBg
+        val fg = if (wide) Color.White else keyInk
+        RoundKey(R.drawable.ic_close, "Abbrechen", fg, { onCancel(original) }, bg)
+        Spacer(Modifier.weight(1f))
+        RoundKey(R.drawable.ic_check, "Übernehmen", fg, { onConfirm(picked) }, bg)
+    }
+    }
+}
 
 /** Ein Licht des Raums: leuchtender Punkt in seiner Farbe, Name, Helligkeit und Farbname; aus ist es blass. */
 @Composable
@@ -507,67 +836,22 @@ private fun LightChip(d: Device, open: Boolean, modifier: Modifier) {
     }
 }
 
-/** Ein/Aus mit Beschriftung und Schalter-Symbol. */
 @Composable
-private fun PowerPill(on: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .height(60.dp)
-            .pressable(pressedScale = 0.92f, onClick = onClick)
-            .background(if (on) Color.Black.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.85f), CircleShape)
-            .padding(horizontal = 22.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(R.drawable.ic_power_switch), contentDescription = null, tint = Ink, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(if (on) "Ausschalten" else "Einschalten", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-    }
-}
-
-@Composable
-private fun PresetDot(
-    color: Color,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    size: Dp = 52.dp,
-    onLongClick: (() -> Unit)? = null,
-    onClick: () -> Unit,
-) {
+private fun PresetDot(color: Color, selected: Boolean, modifier: Modifier = Modifier, size: Dp = 52.dp, onClick: () -> Unit) {
     Box(
         modifier
             .size(size)
-            .pressable(pressedScale = 0.85f, onLongClick = onLongClick, onClick = onClick)
-            .border(3.dp, if (selected) Color.White else Color.Transparent, CircleShape)
+            .pressable(pressedScale = 0.85f, onClick = onClick)
+            .border(3.dp, if (selected) Ink.copy(alpha = 0.5f) else Color.Transparent, CircleShape)
             .padding(size * 0.115f)
             .clip(CircleShape)
             .background(color),
     )
 }
 
-/** „+“ am Ende der Farben: öffnet das Farbrad. */
+/** Legt [content] mittig über [anchor] (wie ein Apple-Popover), immer ganz im Bild; geht mit einer kleinen Feder auf. */
 @Composable
-private fun AddDot(onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(52.dp)
-            .pressable(pressedScale = 0.85f, onClick = onClick)
-            .padding(6.dp)
-            .background(Color.White.copy(alpha = 0.55f), CircleShape)
-            .border(1.5.dp, Ink.copy(alpha = 0.18f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(R.drawable.ic_add), contentDescription = "Farbe hinzufügen", tint = Ink, modifier = Modifier.size(22.dp))
-    }
-}
-
-private enum class Placement { Above, Left }
-
-/**
- * Legt [content] an [anchor]: darüber (mittig, wie ein Apple-Popover) oder links daneben, immer ganz im Bild.
- * Geht mit einer kleinen Feder vom Anker aus auf.
- */
-@Composable
-private fun AnchoredCard(anchor: Rect, placement: Placement, content: @Composable () -> Unit) {
+private fun AnchoredCard(anchor: Rect, content: @Composable () -> Unit) {
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) { appear.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)) }
     val gap = with(LocalDensity.current) { 14.dp.toPx() }
@@ -580,7 +864,7 @@ private fun AnchoredCard(anchor: Rect, placement: Placement, content: @Composabl
                     scaleX = s
                     scaleY = s
                     alpha = appear.value.coerceIn(0f, 1f)
-                    transformOrigin = if (placement == Placement.Above) TransformOrigin(0.5f, 1f) else TransformOrigin(1f, 0.5f)
+                    transformOrigin = TransformOrigin(0.5f, 1f)
                 },
             ) { content() }
         },
@@ -588,10 +872,8 @@ private fun AnchoredCard(anchor: Rect, placement: Placement, content: @Composabl
     ) { measurables, constraints ->
         val p = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
         layout(constraints.maxWidth, constraints.maxHeight) {
-            val (x, y) = when (placement) {
-                Placement.Above -> anchor.center.x - p.width / 2f to anchor.top - gap - p.height
-                Placement.Left -> anchor.left - gap - p.width to anchor.center.y - p.height / 2f
-            }
+            val x = anchor.center.x - p.width / 2f
+            val y = anchor.top - gap - p.height
             p.place(
                 x.coerceIn(edge, (constraints.maxWidth - p.width - edge).coerceAtLeast(edge)).roundToInt(),
                 y.coerceIn(edge, (constraints.maxHeight - p.height - edge).coerceAtLeast(edge)).roundToInt(),
@@ -632,12 +914,11 @@ private fun LightCard(d: Device, palette: List<LightColor>, light: LightControls
             onChange = { light.onLevel(d.id, it) },
             onDone = { light.onLevelDone(d.id, it) },
         )
-        val colors = usable(palette, d.colorSupport, d.minKelvin, d.maxKelvin)
+        val colors = LightPalette.flower(palette, d.color, d.colorSupport, d.minKelvin, d.maxKelvin)
         if (colors.isNotEmpty()) {
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 colors.forEach { c ->
-                    PresetDot(c.toColor(), selected = d.isOn && LightPalette.matches(d.color, c), size = 44.dp) {
+                    PresetDot(c.toColor(), selected = d.isOn && LightPalette.matches(d.color, c), size = 48.dp) {
                         light.onColor(d.id, c); light.onColorDone(d.id, c)
                     }
                 }
@@ -717,200 +998,22 @@ private fun BrightnessBar(level: Int, color: Color, onChange: (Int) -> Unit, onD
     }
 }
 
-/** Kleines Menü neben einer Farbe nach langem Drücken. */
-@Composable
-private fun RemoveCard(color: LightColor, onRemove: () -> Unit) {
-    Row(
-        Modifier.card(220.dp).pressable(pressedScale = 0.96f, onClick = onRemove).padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(26.dp).background(color.toColor(), CircleShape))
-        Spacer(Modifier.width(12.dp))
-        Text("Farbe entfernen", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFF3B30))
-    }
-}
-
-/**
- * Neue Farbe wählen: Farbrad (Farbton rundherum, Sättigung nach außen) oder, wenn die Lichter nur Weiß können,
- * ein Weißton-Regler. Die Lichter zeigen die Farbe schon beim Ziehen; „Hinzufügen“ legt sie in die Palette.
- */
-@Composable
-private fun PickerCard(target: LevelTarget, onPreview: (LightColor) -> Unit, onCancel: () -> Unit, onAdd: (LightColor) -> Unit) {
-    var picked by remember {
-        mutableStateOf<LightColor>(
-            target.color ?: if (target.colorSupport.colors) LightColor.Hs(200f, 70f) else LightColor.White((target.minKelvin + target.maxKelvin) / 2),
-        )
-    }
-    Column(
-        Modifier.card(420.dp).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Text("Neue Farbe", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
-        // Farblichter können beides; reine Weißlichter nur Weißtöne.
-        var white by remember { mutableStateOf(!target.colorSupport.colors || picked is LightColor.White) }
-        if (target.colorSupport.colors) {
-            Segmented(listOf("Farbe", "Weiß"), if (white) 1 else 0) { i ->
-                white = i == 1
-                picked = if (white) LightColor.White((target.minKelvin + target.maxKelvin) / 2) else LightColor.Hs(200f, 70f)
-                onPreview(picked)
-            }
-        }
-        if (!white) {
-            ColorWheel(picked as? LightColor.Hs) { picked = it; onPreview(it) }
-        } else {
-            TemperatureSlider(
-                kelvin = (picked as? LightColor.White)?.kelvin,
-                min = target.minKelvin, max = target.maxKelvin,
-                onChange = { picked = LightColor.White(it); onPreview(picked) }, onDone = { },
-                width = 360.dp,
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).background(picked.toColor(), CircleShape).border(1.dp, Ink.copy(alpha = 0.1f), CircleShape))
-            Spacer(Modifier.weight(1f))
-            Text(
-                "Abbrechen",
-                Modifier.pressable(pressedScale = 0.95f, onClick = onCancel).padding(horizontal = 16.dp, vertical = 12.dp),
-                fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Ink.copy(alpha = 0.6f),
-            )
-            Text(
-                "Hinzufügen",
-                Modifier
-                    .pressable(pressedScale = 0.95f) { onAdd(picked) }
-                    .background(Color(0xFF0A84FF), CircleShape)
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-            )
-        }
-    }
-}
-
-/** Umschalter im iOS-Stil mit gleitender Markierung. */
-@Composable
-private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    val pos by animateFloatAsState(selected.toFloat(), spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "segment")
-    BoxWithConstraints(
-        Modifier
-            .width(260.dp)
-            .height(40.dp)
-            .background(Color(0xFFEDEEF1), CircleShape)
-            .padding(3.dp),
-    ) {
-        val w = maxWidth / labels.size
-        Box(
-            Modifier
-                .offset(x = w * pos)
-                .width(w)
-                .fillMaxHeight()
-                .shadow(2.dp, CircleShape)
-                .background(Color.White, CircleShape),
-        )
-        Row(Modifier.fillMaxSize()) {
-            labels.forEachIndexed { i, label ->
-                Box(
-                    Modifier.weight(1f).fillMaxHeight().pressable(pressedScale = 0.96f) { onSelect(i) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-                }
-            }
-        }
-    }
-}
-
-/** Farbrad: Winkel = Farbton (0° rechts, im Uhrzeigersinn wie Home Assistant), Abstand zur Mitte = Sättigung. */
-@Composable
-private fun ColorWheel(color: LightColor.Hs?, onChange: (LightColor.Hs) -> Unit) {
-    val change by rememberUpdatedState(onChange)
-    val hues = remember { (0..360 step 30).map { Color.hsv(it.toFloat() % 360f, 1f, 1f) } }
-    fun pick(o: Offset, size: IntSize): LightColor.Hs {
-        val r = minOf(size.width, size.height) / 2f
-        val dx = o.x - size.width / 2f
-        val dy = o.y - size.height / 2f
-        val hue = ((Math.toDegrees(atan2(dy, dx).toDouble()) + 360.0) % 360.0).toFloat()
-        val sat = (hypot(dx, dy) / r * 100f).coerceIn(0f, 100f)
-        return LightColor.Hs(hue, sat)
-    }
-    Box(
-        Modifier
-            .size(300.dp)
-            .pointerInput(Unit) { detectTapGestures { change(pick(it, size)) } }
-            .pointerInput(Unit) { detectDragGestures { p, _ -> p.consume(); change(pick(p.position, size)) } }
-            .drawBehind {
-                val r = size.minDimension / 2f
-                drawCircle(Brush.sweepGradient(hues, center), r)
-                drawCircle(Brush.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), center, r), r)
-                if (color != null) {
-                    val a = Math.toRadians(color.hue.toDouble())
-                    val d = r * (color.saturation / 100f)
-                    val p = Offset(center.x + (cos(a) * d).toFloat(), center.y + (sin(a) * d).toFloat())
-                    drawCircle(Color.Black.copy(alpha = 0.18f), 22.dp.toPx(), p)
-                    drawCircle(Color.White, 20.dp.toPx(), p)
-                    drawCircle(Color.hsv(color.hue, color.saturation / 100f, 1f), 15.dp.toPx(), p)
-                }
-            },
-    )
-}
-
-/** Weißton von warm (links) bis kalt (rechts); Tippen oder Ziehen setzt ihn. */
-@Composable
-private fun TemperatureSlider(kelvin: Int?, min: Int, max: Int, onChange: (Int) -> Unit, onDone: (Int) -> Unit, width: Dp = 460.dp) {
-    val range = (max - min).coerceAtLeast(1)
-    val change by rememberUpdatedState(onChange)
-    val done by rememberUpdatedState(onDone)
-    var pos by remember { mutableFloatStateOf(-1f) }
-    BoxWithConstraints(
-        Modifier
-            .width(width)
-            .height(48.dp)
-            .clip(CircleShape)
-            .background(Brush.horizontalGradient(listOf(Warm, Cold)))
-            .pointerInput(min, max) {
-                fun at(x: Float) = (min + (x / size.width).coerceIn(0f, 1f) * range).roundToInt()
-                detectTapGestures { o -> pos = o.x / size.width; at(o.x).let { change(it); done(it) } }
-            }
-            .pointerInput(min, max) {
-                fun at(x: Float) = (min + (x / size.width).coerceIn(0f, 1f) * range).roundToInt()
-                var last = min
-                detectHorizontalDragGestures(
-                    onDragEnd = { done(last) },
-                    onDragCancel = { done(last) },
-                ) { pointer, _ ->
-                    pointer.consume()
-                    pos = (pointer.position.x / size.width).coerceIn(0f, 1f)
-                    last = at(pointer.position.x)
-                    change(last)
-                }
-            },
-    ) {
-        val fraction = kelvin?.let { ((it - min).toFloat() / range).coerceIn(0f, 1f) } ?: pos.takeIf { it >= 0f }
-        if (fraction != null) {
-            Box(
-                Modifier
-                    .offset(x = (maxWidth - 40.dp) * fraction + 4.dp, y = 4.dp)
-                    .size(40.dp)
-                    .border(3.dp, Color.White, CircleShape),
-            )
-        }
-    }
-}
-
 /** Anzeigefarbe einer Lichtfarbe. */
 private fun LightColor.toColor(): Color = when (this) {
     is LightColor.Hs -> Color.hsv(hue.coerceIn(0f, 360f), (saturation / 100f).coerceIn(0f, 1f), 1f)
     is LightColor.White -> lerp(Warm, Cold, ((kelvin - 2700) / 3800f).coerceIn(0f, 1f))
 }
 
+/** Runder Knopf der Vollbilder (Schließen, Zurück, Übernehmen). */
 @Composable
-private fun RoundKey(icon: Int, label: String, onClick: () -> Unit) {
+internal fun RoundKey(icon: Int, label: String, ink: Color, onClick: () -> Unit, background: Color = Color.Black.copy(alpha = 0.08f)) {
     Box(
         Modifier
             .size(60.dp)
             .pressable(pressedScale = 0.88f, onClick = onClick)
-            .background(Color.Black.copy(alpha = 0.12f), CircleShape),
+            .background(background, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = label, tint = Ink, modifier = Modifier.size(28.dp))
+        Icon(painterResource(icon), contentDescription = label, tint = ink, modifier = Modifier.size(28.dp))
     }
 }

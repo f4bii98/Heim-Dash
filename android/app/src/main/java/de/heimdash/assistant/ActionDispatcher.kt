@@ -52,7 +52,7 @@ private fun voiceKind(kind: DeviceKind) = when (kind) {
     DeviceKind.Plug, DeviceKind.Fan -> Catalog.Kind.Switch
     DeviceKind.Lock -> Catalog.Kind.Lock
     DeviceKind.Vacuum -> Catalog.Kind.Vacuum
-    DeviceKind.Tv, DeviceKind.Speaker -> Catalog.Kind.Other
+    DeviceKind.Tv, DeviceKind.Speaker, DeviceKind.Alarm -> Catalog.Kind.Other
 }
 
 sealed interface Outcome {
