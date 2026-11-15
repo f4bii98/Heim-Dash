@@ -1627,7 +1627,18 @@ private fun HeimDashContent(homePresses: Int) {
                             scaleY = scaleX
                         }
                     }
-                    .pointerInput(Unit) { detectTapGestures { ambientDismissed = true } },
+                    // Wer tippt, steht am Tablet: Das „Nah dran“-Face (sonst das zuletzt genutzte) liegt sofort dahinter,
+                    // statt dass erst die alte Seite erscheint und danach noch gewechselt wird.
+                    .pointerInput(nearFaceId, faces) {
+                        detectTapGestures {
+                            val target = faces.indexOfFirst { it.id == (nearFaceId ?: lastFaceId) }
+                            if (target >= 0 && target != pager.currentPage) {
+                                scenePage = target
+                                scope.launch { pager.scrollToPage(target) }
+                            }
+                            ambientDismissed = true
+                        }
+                    },
             )
         }
 
