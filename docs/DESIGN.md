@@ -141,6 +141,7 @@ Flüssigkeit hat Vorrang vor Effekten. Ziel: auf 120-Hz-Displays durchgehend 120
 - **Lebendige Faces:** Sekundenzeiger gleitet, der Wetterhimmel bewegt sich (Wolken, Regen, Schnee, Nebel, Blitze, Sterne, Sonnenstrahlen; höchstens drei Animationen zugleich, nur im Draw-Schritt), Fotos mit Ken-Burns-Zoom und Überblendung, der Timer-Ring läuft gleichmäßig ab
 - **Ereignis-Anzeigen** nach HouseView: Ein laufender Timer zeigt sich von selbst über den Faces, die Türklingel über allem; Antippen schließt, der Timer läuft weiter
 - **Ruhe und Einbrennschutz:** Nach 2 Minuten ohne Berührung schließen Apps und Panels. Nach einer weiteren Minute auf den Faces werden die Farben in 2 Sekunden zu gedämpftem Grau, und das Bild verschiebt sich jede Minute um wenige Pixel. Die erste Berührung weckt nur auf
+- **Sprachblase ohne Statuswörter:** Was der Assistent gerade tut, zeigt die Blase nur über Farbe und Bewegung. Zuhören: kräftiges Cyan-Blau, Rand und Schimmer pulsieren mit dem Mikrofonpegel, außen läuft ein Ring. Denken: gedämpftes Violett, ein heller Bogen kreist. Sprechen: warmes Grün, das im Sprechtakt atmet. Wartet sie nach einer Rückfrage auf eine Antwort, pulsiert die Zuhörfarbe langsam. Fertig: neutral, Fehler warm. Screenreader sagen den Zustand an (`VoiceActivity.description()`)
 - **Reduzierte Bewegung:** Steht die Animator-Dauer des Systems auf 0, stehen alle Daueranimationen still
 - **Leistung:**
   - Hintergrund wird einmal unscharf vorberechnet; live geblurrt werden nur die Glasflächen
