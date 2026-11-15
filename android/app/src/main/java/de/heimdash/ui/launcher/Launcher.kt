@@ -289,9 +289,11 @@ fun AppGrid(
             val gridW = maxWidth - padX * 2
             // Mit offener Tastatur (etwa in den Einstellungen darüber) bleibt kaum Höhe; nichts darf negativ werden.
             val gridH = (maxHeight - headerH - padBottom).coerceAtLeast(0.dp)
-            val rows = if (gridH > gridW) 5 else 3
+            // Das Tablet ist größer als HomeView und quer 16:10: vier Zeilen statt drei ergeben kleinere Zellen und damit
+            // mehr Spalten (auf dem Honor-Tablet acht statt sechs), statt die Icons nur aufzublasen.
+            val rows = if (gridH > gridW) 5 else 4
             val cellH = ((gridH - gapY * (rows - 1)) / rows).coerceAtLeast(0.dp)
-            val columns = ((gridW + gapX) / (cellH * 0.85f + gapX)).toInt().coerceIn(4, 8)
+            val columns = ((gridW + gapX) / (cellH * 0.85f + gapX)).toInt().coerceIn(4, 10)
             val cellW = (gridW - gapX * (columns - 1)) / columns
             val order = edit.dragOrder ?: baseOrder
             val placed = remember(order, columns) { GridPacking.pack(order, columns) }

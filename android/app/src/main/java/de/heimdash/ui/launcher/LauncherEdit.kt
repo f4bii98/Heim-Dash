@@ -205,23 +205,28 @@ internal fun BoxScope.GridContextMenu(at: Offset, areaWidth: Float, onAddWidget:
     Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { onDismiss() } })
     val menuW = 320.dp
     val menuH = 64.dp * 2
+    // Direkt über der Fingerspitze, aber ganz im Bild; ganz oben ist dafür kein Platz, dann knapp darunter.
+    val placement = with(androidx.compose.ui.platform.LocalDensity.current) {
+        val w = menuW.roundToPx()
+        val h = menuH.roundToPx()
+        val margin = 16.dp.roundToPx()
+        val x = (at.x - 28.dp.toPx()).roundToInt().coerceIn(margin, (areaWidth.roundToInt() - w - margin).coerceAtLeast(margin))
+        val above = (at.y - h - 8.dp.toPx()).roundToInt()
+        IntOffset(x, if (above >= margin) above else (at.y + 28.dp.toPx()).roundToInt())
+    }
     Column(
         Modifier
-            .offset {
-                // Über dem Finger, aber ganz im Bild.
-                val w = menuW.roundToPx()
-                val h = menuH.roundToPx()
-                val margin = 16.dp.roundToPx()
-                val x = (at.x - w * 0.3f).roundToInt().coerceIn(margin, (areaWidth.roundToInt() - w - margin).coerceAtLeast(margin))
-                IntOffset(x, (at.y - h - 12.dp.toPx()).roundToInt().coerceAtLeast(24.dp.roundToPx()))
-            }
+            .offset { placement }
             .width(menuW)
             .graphicsLayer {
                 val p = appear.value
                 alpha = p.coerceIn(0f, 1f)
                 scaleX = 0.8f + 0.2f * p
                 scaleY = 0.8f + 0.2f * p
-                transformOrigin = TransformOrigin(0.3f, 1f)
+                transformOrigin = TransformOrigin(
+                    ((at.x - placement.x) / size.width).coerceIn(0f, 1f),
+                    if (placement.y < at.y) 1f else 0f,
+                )
             }
             .glass(RoundedCornerShape(30.dp), Color.White.copy(alpha = 0.22f)),
     ) {
@@ -429,7 +434,8 @@ internal fun WidgetChooser(
 private fun BoxWithCardWidth(content: @Composable (Dp) -> Unit) {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val inner = maxWidth - 64.dp
-        val columns = if (inner > 1000.dp) 4 else 3
+        // Mehr Vorschauen pro Reihe als bei HomeView: auf dem Tablet quer fünf, hochkant drei.
+        val columns = ((inner + 26.dp) / (200.dp + 26.dp)).toInt().coerceIn(3, 6)
         content(((inner - 26.dp * (columns - 1)) / columns).coerceAtLeast(160.dp) - 1.dp)
     }
 }

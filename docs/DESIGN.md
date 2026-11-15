@@ -8,7 +8,7 @@ Vorbild für Bedienung und Anmutung ist Apples Home-Hub **HomeView** (vorgestell
 | --- | --- |
 | **Faces** als Startbildschirm: Fotos, Uhr, Geräte, Kamera-Raster bis 9 Feeds | Faces zum Durchwischen: Home-Mosaik (Datum, Uhrzeit, Thermostat, Uhr, Live-Kamera, Wetter, Geräte), Widgets (sechs Plätze ohne Kästen, belegt über Anpassen → Widgets), Digitaluhr, gestapelte Digitaluhr, Analoguhr, Relief-Analoguhr, animiertes Wetter, Weltuhr, Musik-Cover, Fotos (mit Tiefeneffekt), Kalender, Kameras. Timer und Türklingel erscheinen von selbst darüber |
 | Faces anpassen: langer Druck, „Customize“ mit Stil, Farbe, Schrift, Widgets | Langer Druck öffnet die Galerie mit „Anpassen“, „Entfernen“ und „+“. Der Editor hat Reiter für Stil, Farbe (Punkte rechts, „Automatisch“ nach Tageszeit), Schrift und Widgets; gespeichert wird in `FaceStore` |
-| Wischen nach oben öffnet ein App-Raster mit runden Icons | Wischen nach oben öffnet das Raster mit gerenderten Icons (`res/drawable-nodpi/app_*.png`). Das Raster **scrollt frei nach unten** (keine Seiten, es bleibt stehen, wo man loslässt), rechts erscheint nur beim Scrollen ein schmaler Balken wie bei Apple; ganz oben schließt Ziehen nach unten den Startbildschirm. Seite 1: Musik und Wetter, Seite 2: Termine und Zuhause |
+| Wischen nach oben öffnet ein App-Raster mit runden Icons | Wischen nach oben öffnet das Raster mit gerenderten Icons (`res/drawable-nodpi/app_*.png`). Das Raster **scrollt frei nach unten** (keine Seiten, es bleibt stehen, wo man loslässt), rechts erscheint nur beim Scrollen ein schmaler Balken wie bei Apple; ganz oben schließt Ziehen nach unten den Startbildschirm. Oben „GUTEN TAG, NAME“ und der Profil-Avatar. Anordnung und Icon-Stil gelten pro Profil, siehe [App-Raster bearbeiten](#app-raster-bearbeiten) |
 | Kamera-Vollansicht mit Kurzbefehlen | Schließen, Name, Ton; Live-Bild; unten alle Kameras, Kurzbefehle (Außenlicht, Summer, Tür) und Gegensprechen. Das Außenlicht leuchtet sichtbar im Bild. Die Türklingel nutzt dieselbe Ansicht |
 | Musik mit großem Cover und Warteschlange | Musik-App: Cover links, Spulen, Steuerung, Lautstärke; Listen-Knopf zeigt die Warteschlange mit Covern |
 | Widgets und Smart Stack, der je nach Tageszeit wechselt | Widget-Leiste auf dem Home-Face, Smart Stack (morgens Wetter + Termine, abends Szenen) |
@@ -109,6 +109,19 @@ Die Kacheln auf dem Hauptbildschirm sind Liquid Glass im Stil von iOS 26: Das Gl
   Der Startbildschirm war schon ohne Liquid Glass das Langsamste auf dem Tablet (gemessen mit langsamem Fingerzug: Hochziehen 34 / 69 ms, Scrollen 42 / 53 ms auf main). Mit Liquid Glass auf der Scheibe waren es beim Hochziehen 34 / 150 ms; deshalb hat sie wieder das Milchglas. Jetzt: Hochziehen 28 / 69 ms, Scrollen 48 / 57 ms.
 
   Bei jeder Änderung am Glas erneut messen. Wichtig ist, dass es im Stillstand gut aussieht; während Animationen darf das Glas ungenauer sein (es wandert mit statt neu zu rechnen). Leistung geht vor.
+
+## App-Raster bearbeiten
+
+Wie bei HomeView, aber für das größere 16:10-Tablet ausgelegt statt 1:1 übernommen.
+
+- **Raster:** quer vier Zeilen hoch, die Spaltenzahl folgt der Breite (4–10; auf dem Honor-Tablet quer acht). Icons 1×1, Widgets 2×2. Gespeichert wird pro Profil nur die Reihenfolge der Einträge (`LauncherLayouts`, SharedPreferences `launcher`); `GridPacking.pack` legt sie zeilenweise an die erste freie Stelle, also ohne Lücken. Neue Apps und Widgets anderer Apps kommen ans Ende, das Plus bleibt immer letztes. Ohne gespeicherte Anordnung gilt die Grundanordnung (Musik oben, Wetter, Termine, Zuhause).
+- **Langer Druck auf ein Icon oder Widget:** startet den Bearbeiten-Modus und hebt das Element gleich an (leicht vergrößert). Über einer anderen Zelle nimmt es deren Platz ein, die anderen gleiten mit Feder an ihren neuen Platz; am oberen oder unteren Rand scrollt das Raster mit. Gespeichert wird beim Loslassen.
+- **Langer Druck auf freie Fläche:** Bearbeiten-Modus und Glas-Menü direkt über der Fingerspitze mit „Widget hinzufügen“ und „Anpassen“.
+- **Bearbeiten-Modus:** Icons und Widgets zittern leicht (Widgets schwächer), Widgets haben „−“ oben links, ✓ oben rechts an der Stelle des Avatars beendet; ebenso Tippen auf freie Fläche oder Zurück. Apps öffnen sich in dem Modus nicht. Fremde Widgets bekommen eine Fläche darüber, damit sie sich ziehen lassen; „−“ entfernt ein fremdes Widget für alle Profile (es gibt nur einen Widget-Host).
+- **Widget wählen:** Sheet mit X, eigene Widgets als Live-Vorschau in echter Größe, verkleinert, darunter App-Name und Widget-Art (Smart Stack, Musik, Wetter, Kalender, Home, Fotos), dann die Widgets installierter Android-Apps. Quer fünf Vorschauen pro Reihe. Neue Widgets kommen nach oben.
+- **Smart Stack:** Musik, Wetter, Termine und Zuhause an einem Platz, seitlich zum Blättern (senkrecht kollidierte es mit dem Scrollen), Seitenpunkte statt Beschriftung.
+- **Anpassen:** Icon-Stile Standard / Dunkel / Klar / Getönt, darunter Immer / Automatisch (Stil nur von 20 bis 7 Uhr). Umgesetzt als Farbmatrix auf die vorhandenen Icons (`IconFilter`), keine neuen Assets: Bilder bekommen sie als `colorFilter` beim Zeichnen, gemalte Icons rechnen ihre Farben vorher um. Getönt nimmt die Farbe des Profils.
+- **Leistung:** Außerhalb des Bearbeitens kostet das nichts zusätzlich: Positionen werden erst beim Platzieren gelesen, die Zitter-Ebene und die Uhr dafür gibt es nur im Bearbeiten-Modus, Icon-Stile brauchen keinen Zwischenpuffer. Im Bearbeiten-Modus meldet das Raster „scrollt“, damit der Startbildschirm direkt statt über seine Zwischenebene zeichnet. Das Fotos-Widget wechselt nur alle zehn Minuten und animiert nicht.
 
 ## Ecken
 
