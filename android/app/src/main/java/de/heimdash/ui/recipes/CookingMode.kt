@@ -321,7 +321,7 @@ private fun TimerPills(session: CookingSession, now: Instant) {
         timers.forEach { t ->
             val ringing = t.phase == de.heimdash.data.TimerPhase.Ringing
             val step = session.running().firstOrNull { it.timer?.name.equals(t.name, ignoreCase = true) }
-            TimerPill(t.name ?: "Timer", t.remaining(now).clockText(), ringing,
+            TimerPill(t.name?.let(de.heimdash.data.TimerEmoji::label) ?: "Timer", t.remaining(now).clockText(), ringing,
                 onClick = {
                     if (!ringing) return@TimerPill
                     hub.cancelTimer(t.id)

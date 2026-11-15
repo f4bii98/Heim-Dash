@@ -126,7 +126,7 @@ fun TimerDial(entry: TimerEntry, clock: State<Long>, modifier: Modifier = Modifi
     val caption = when (entry.phase) {
         TimerPhase.Paused -> "PAUSIERT"
         TimerPhase.Ringing -> "ABGELAUFEN"
-        TimerPhase.Running -> entry.name?.uppercase() ?: entry.duration.caption()
+        TimerPhase.Running -> entry.name?.let(de.heimdash.data.TimerEmoji::label)?.uppercase() ?: entry.duration.caption()
     }
     Canvas(modifier.aspectRatio(1f).semantics {
         contentDescription = "${entry.name ?: "Timer"}: ${entry.remaining(Instant.ofEpochMilli(clock.value)).clockText()}"

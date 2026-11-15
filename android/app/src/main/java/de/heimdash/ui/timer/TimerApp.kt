@@ -186,7 +186,7 @@ private fun ActiveRow(entry: TimerEntry, timers: Timers, clock: State<Long>, mod
                 TextStyle(fontFamily = InterDisplay, fontSize = 40.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum", color = Color.White),
             )
             Text(
-                if (entry.kind == de.heimdash.data.TimerKind.Timer) entry.name ?: "Timer" else entry.title,
+                if (entry.kind == de.heimdash.data.TimerKind.Timer) entry.name?.let(de.heimdash.data.TimerEmoji::label) ?: "Timer" else entry.title,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TimerOrange,
@@ -216,7 +216,7 @@ private fun RecentRow(recent: RecentTimer, modifier: Modifier, onStart: () -> Un
     ) {
         Column(Modifier.weight(1f)) {
             Text(recent.duration.spokenShort(), fontFamily = InterDisplay, fontSize = 26.sp, fontWeight = FontWeight.Medium)
-            recent.name?.let { Text(it, fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f)) }
+            recent.name?.let { Text(de.heimdash.data.TimerEmoji.label(it), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f)) }
         }
         Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF30D158).copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_play_arrow), "Timer starten", tint = Color(0xFF30D158), modifier = Modifier.size(28.dp))
