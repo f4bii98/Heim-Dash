@@ -18,8 +18,10 @@ enum class FaceKind(
     val widgets: Boolean = false,
     val devices: Boolean = false,
     val cameras: Boolean = false,
+    val background: Boolean = false,
 ) {
     Home("Home", devices = true, cameras = true),
+    HomeModular("Home Modular", styles = listOf("Thermostat groß", "4×3", "5×3", "Breite Kacheln", "Mit Infospalte"), colors = true, widgets = true, background = true),
     Widgets("Widgets", colors = true, widgets = true),
     Digital("Digital", colors = true, fonts = true),
     Stacked("Gestapelt", colors = true, fonts = true),
@@ -33,7 +35,7 @@ enum class FaceKind(
     Cameras("Kameras"),
     ;
 
-    val customizable get() = styles.isNotEmpty() || colors || fonts || widgets || devices || cameras
+    val customizable get() = styles.isNotEmpty() || colors || fonts || widgets || devices || cameras || background
 }
 
 /** Farbe eines Faces: [base] ist die Fläche oder bei Digitaluhren die Ziffernfarbe, [ink] die Schrift darauf. */
@@ -133,6 +135,10 @@ data class FaceConfig(
      * die erste Bearbeitung übernimmt sie als Startpunkt.
      */
     val arrangement: List<GridSlot>? = null,
+    /** Belegung der Plätze von „Home Modular“ ([ModularSlots] Einträge, null = leer); null heißt automatisch. */
+    val tiles: List<String?>? = null,
+    /** Hintergrund hinter dem Raster von „Home Modular“. */
+    val background: ModularBackground = ModularBackground.Wallpaper,
 )
 
 // ---------------------------------------------------------------- Kameras im Face
@@ -224,7 +230,7 @@ internal fun encodeFaces(faces: List<FaceConfig>): String = faces.joinToString("
     listOfNotNull(
         f.kind.name, f.style, f.color, f.font.name,
         f.widgets.joinToString(",") { it?.name ?: "-" },
-    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeFaceGrid(f.arrangement))).joinToString("|")
+    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeFaceGrid(f.arrangement), encodeModularTiles(f.tiles), encodeModularBackground(f.background))).joinToString("|")
 }
 
 /** Gegenstück zu [encodeFaces]; [newId] vergibt die Laufzeit-IDs. Null, wenn nichts Brauchbares darin steht. */
@@ -252,5 +258,7 @@ internal fun decodeFaces(raw: String, newId: () -> Long): List<FaceConfig>? = ra
         cameras = decodeFaceCameras(extra),
         hiddenTiles = decodeHiddenTiles(extra),
         arrangement = decodeFaceGrid(extra),
+        tiles = decodeModularTiles(extra),
+        background = decodeModularBackground(extra),
     )
 }.takeIf { it.isNotEmpty() }

@@ -72,6 +72,24 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import de.heimdash.R
+import de.heimdash.data.FaceCategory
+import de.heimdash.data.ModularBackground
+import de.heimdash.data.ModularGlass
+import de.heimdash.data.ModularLayout
+import de.heimdash.data.ModularSlots
+import de.heimdash.data.ModularTints
+import de.heimdash.data.category
+import de.heimdash.data.resolveModularTint
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import de.heimdash.data.ColorAuto
 import de.heimdash.data.ColorOriginal
 import de.heimdash.data.FaceColors
@@ -112,6 +130,10 @@ fun FaceContent(
         FaceKind.Home -> ModularFace(
             home, custom = config.customDevices, selection = config.devices, cameraIds = config.cameras, hiddenTiles = config.hiddenTiles,
             arrangement = config.arrangement, arrange = arrange, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
+        )
+        FaceKind.HomeModular -> HomeModularFace(
+            home, config, onSlot = onWidgetSlot, selectedSlot = widgetSlot,
+            onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
         )
         FaceKind.Widgets -> WidgetsFace(home, config.widgets, color, selected = widgetSlot, onSlot = onWidgetSlot, onOpenApp = onOpenApp)
         FaceKind.Digital -> DigitalFace(color = color, font = config.font)
@@ -176,12 +198,10 @@ fun FaceThumbnail(
 // ---------------------------------------------------------------- Galerie
 
 /**
- * Bedienelemente der Face-Galerie (langer Druck auf ein Face): oben der Name, unten „Anpassen“
- * und „Entfernen“, rechts unten das Plus zum Hinzufügen. Gewischt wird weiter im Pager darunter.
- */
-/**
- * Bearbeiten wie bei der Apple Watch: oben der Name des Faces, rechts „Fertig“, links oben am Face ein Minus zum
- * Entfernen (mit Rückfrage) und darunter „Anpassen“. Neue Faces kommen über das Plus links oben (hinter dem aktuellen) oder die Karte „Neu“ am Ende.
+ * Bedienelemente der Face-Galerie (langer Druck auf ein Face) wie bei HomeView: oben der Name in Großbuchstaben,
+ * die Nachbarn schauen seitlich angeschnitten hervor (Pager in HeimDashApp), unten die Pille „Anpassen“, unten rechts
+ * das runde Plus. Dazu rechts oben „Fertig“ und links oben am Face ein Minus zum Entfernen (mit Rückfrage).
+ * Gewischt wird weiter im Pager darunter.
  */
 @Composable
 fun FaceGalleryControls(
@@ -199,21 +219,6 @@ fun FaceGalleryControls(
             Text(name.uppercase(Locale.GERMAN), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.em)
         }
         Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 24.dp)) { GalleryPill("Fertig", onDone) }
-        // Plus links oben fügt ein neues Face direkt hinter dem aktuellen ein, ohne bis zur Karte „Neu“ zu wischen.
-        if (config != null) {
-            Box(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = 12.dp, start = 24.dp)
-                    .size(60.dp)
-                    .pressable(pressedScale = 0.9f, onClick = onAdd)
-                    .glass(CircleShape, HdColors.GlassFillStrong, useBackdrop = false),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(width = 24.dp, height = 3.dp).clip(CircleShape).background(Color.White))
-                Box(Modifier.size(width = 3.dp, height = 24.dp).clip(CircleShape).background(Color.White))
-            }
-        }
         if (config != null && canRemove) {
             // Minus an der linken oberen Ecke des verkleinerten Faces.
             Box(
@@ -238,6 +243,20 @@ fun FaceGalleryControls(
                 config.kind.customizable -> GalleryPill("Anpassen", onCustomize)
             }
         }
+        // Rundes Plus unten rechts wie bei HomeView: öffnet „Neues Face hinzufügen“, eingefügt hinter dem aktuellen Face.
+        if (config != null) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 34.dp, bottom = 34.dp)
+                    .size(60.dp)
+                    .pressable(pressedScale = 0.9f, onClick = onAdd)
+                    .glass(CircleShape, HdColors.GlassFillStrong, useBackdrop = false),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_add), "Neues Face hinzufügen", tint = Color.White, modifier = Modifier.size(32.dp))
+            }
+        }
     }
 }
 
@@ -254,37 +273,58 @@ private fun GalleryPill(label: String, onClick: () -> Unit, danger: Boolean = fa
     )
 }
 
-/** Auswahl zum Hinzufügen: alle Face-Arten als kleine Live-Vorschau zum Durchwischen. */
+/**
+ * „Neues Face hinzufügen“ wie bei HomeView: bildschirmfüllend, oben X und Titel, darunter je Rubrik
+ * ([FaceCategory]) eine Überschrift mit kurzer Beschreibung und ein Raster der Face-Vorschauen mit Namen. Antippen
+ * fügt das Face hinter dem aktuellen ein. Das Raster ist lazy: Nur sichtbare Vorschauen werden gezeichnet.
+ */
 @Composable
 fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val groups = remember { FaceCategory.entries.map { c -> c to FaceKind.entries.filter { it.category == c } }.filter { it.second.isNotEmpty() } }
     Box(
         modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f))
-            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+            .background(Color.Black)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(20.dp)
-                .glass(SquircleShape(40.dp), Color(0xE61C1F26), useBackdrop = false)
-                .pointerInput(Unit) { detectTapGestures { } }
-                .padding(vertical = 26.dp),
-        ) {
-            Text("Face hinzufügen", Modifier.padding(horizontal = 32.dp), fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Antippen fügt es hinter dem aktuellen Face ein.", Modifier.padding(horizontal = 32.dp), fontSize = 16.sp, color = HdColors.TextSecondary)
-            Spacer(Modifier.height(20.dp))
-            val card = DpSize(300.dp, 300.dp * screen.height.value / screen.width.value)
-            LazyRow(contentPadding = PaddingValues(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                items(FaceKind.entries) { kind ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.95f) { onPick(kind) }) {
-                        FaceThumbnail(FaceConfig(-1, kind), home, screen, card, Modifier.border(1.5.dp, Color.White.copy(alpha = 0.3f), SquircleShape(22.dp)))
-                        Spacer(Modifier.height(10.dp))
-                        Text(kind.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val columns = if (maxWidth > 1000.dp) 4 else 3
+            val card = (maxWidth - 80.dp - 28.dp * (columns - 1)) / columns
+            val thumb = DpSize(card, card * screen.height.value / screen.width.value)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                contentPadding = PaddingValues(start = 40.dp, end = 40.dp, top = 100.dp, bottom = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                groups.forEach { (category, kinds) ->
+                    item(key = category.name, span = { GridItemSpan(maxLineSpan) }) {
+                        Column(Modifier.padding(top = 18.dp, bottom = 4.dp)) {
+                            Text(category.title, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(category.description, fontSize = 18.sp, color = HdColors.TextSecondary)
+                        }
+                    }
+                    gridItems(kinds, key = { it.name }) { kind ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.95f) { onPick(kind) }) {
+                            FaceThumbnail(FaceConfig(-1, kind), home, screen, thumb, Modifier.border(1.5.dp, Color.White.copy(alpha = 0.25f), SquircleShape(22.dp)))
+                            Spacer(Modifier.height(10.dp))
+                            Text(kind.label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
+            }
+            // Kopf über dem Raster, mit schwarzem Verlauf, damit die Vorschauen darunter weich verschwinden.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(110.dp)
+                    .background(Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent))
+                    .padding(horizontal = 28.dp, vertical = 18.dp),
+            ) {
+                EditorButton(R.drawable.ic_close, "Schließen", Color.White.copy(alpha = 0.16f), Modifier.align(Alignment.TopStart), onDismiss)
+                Text("Neues Face hinzufügen", Modifier.align(Alignment.TopCenter).padding(top = 12.dp), fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -292,23 +332,30 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
 
 // ---------------------------------------------------------------- Editor
 
-private enum class EditTab(val label: String) { Style("STIL"), Color("FARBE"), Font("SCHRIFT"), Widgets("WIDGETS"), Devices("GERÄTE"), Cameras("KAMERAS"), Arrange("ANORDNEN") }
+private enum class EditTab(val label: String) {
+    Style("STIL"), Widgets("WIDGETS"), Color("FARBE"), Font("SCHRIFT"), Background("HINTERGRUND"),
+    Devices("GERÄTE"), Cameras("KAMERAS"), Arrange("ANORDNEN"),
+}
 
 /**
- * Anpassen-Editor wie bei HomeView: oben die Reiter, in der Mitte die Vorschau mit weißem Rahmen,
- * rechts die Auswahl (Farbpunkte, Stile, Schriften oder Widgets), unten „Automatisch“ für die
- * tageszeitabhängige Farbe, links unten Abbrechen und rechts unten Übernehmen. Für die Geräte des
- * Home-Faces rückt die Vorschau nach links und macht Platz für die Liste.
+ * Anpassen-Editor wie bei HomeView: schwarzer Grund, oben die Reiter (seitlich scrollbar, der aktive weiß), in der
+ * Mitte die verkleinerte Vorschau mit weißem Rahmen, rechts eine senkrechte Leiste mit der Auswahl (Layouts,
+ * Farbpunkte, Schriften, Widgets), unten „Automatisch“ für die tageszeitabhängige Farbe, links unten X zum Abbrechen
+ * und rechts unten der blaue Haken zum Übernehmen. Für die Geräte des Home-Faces rückt die Vorschau nach links und
+ * macht Platz für die Liste. Bei „Home Modular“ öffnet im Reiter Widgets das Antippen eines Platzes die Auswahl
+ * „Szene oder Gerät wählen“.
  */
 @Composable
 fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     var draft by remember { mutableStateOf(initial) }
     val kind = initial.kind
+    val modular = kind == FaceKind.HomeModular
     val tabs = buildList {
         if (kind.styles.isNotEmpty()) add(EditTab.Style)
+        if (kind.widgets) add(EditTab.Widgets)
         if (kind.colors) add(EditTab.Color)
         if (kind.fonts) add(EditTab.Font)
-        if (kind.widgets) add(EditTab.Widgets)
+        if (kind.background) add(EditTab.Background)
         if (kind.devices) add(EditTab.Devices)
         if (kind.cameras) add(EditTab.Cameras)
         if (kind.devices) add(EditTab.Arrange)
@@ -332,34 +379,22 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
     }
     // Im Widgets-Reiter zuerst der erste freie Platz, dort will man meist etwas hinzufügen.
     var slot by remember { mutableIntStateOf(initial.widgets.indexOfFirst { it == null }.coerceAtLeast(0)) }
+    // Home Modular: Platz, für den gerade „Szene oder Gerät wählen“ offen ist.
+    var picking by remember { mutableStateOf<Int?>(null) }
+    val modularTiles = if (modular) draft.modularTiles(home) else emptyList()
 
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .background(Color(0xFF0C0E12))
+            .background(EditorBackground)
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
         val screen = DpSize(maxWidth, maxHeight)
-        // Unten kein Abstand: Die Listen rechts laufen bis an den Rand, Abbrechen und Übernehmen stehen oben.
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 28.dp, end = 28.dp, top = 18.dp)) {
-            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                EditorButton(R.drawable.ic_close, "Abbrechen", Color.White.copy(alpha = 0.16f), Modifier, onCancel)
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) {
-                    tabs.forEach { t ->
-                        val alpha by animateFloatAsState(if (t == tab) 1f else 0.45f, tween(180), label = "tab")
-                        Text(
-                            t.label,
-                            Modifier.graphicsLayer { this.alpha = alpha }.pressable(pressedScale = 0.92f) { tab = t }.padding(8.dp),
-                            fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em,
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                EditorButton(R.drawable.ic_check, "Übernehmen", Color(0xFF0A84FF), Modifier) { onDone(draft) }
-            }
+            EditorTabs(tabs, tab, { tab = it }, Modifier.align(Alignment.TopCenter).width(minOf(640.dp, screen.width * 0.56f)))
             val devicesTab = tab == EditTab.Devices
             val arrangeTab = tab == EditTab.Arrange
+            val widgetsTab = tab == EditTab.Widgets
             val previewScale = when {
                 devicesTab -> 0.48f
                 arrangeTab -> 0.72f
@@ -369,14 +404,18 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
             Box(
                 Modifier
                     .align(if (devicesTab) Alignment.CenterStart else Alignment.Center)
-                    .padding(end = if (devicesTab || arrangeTab) 0.dp else 90.dp, bottom = if (arrangeTab) 40.dp else 0.dp)
+                    .padding(top = 20.dp, bottom = if (arrangeTab) 60.dp else 20.dp)
                     .border(3.dp, Color.White, SquircleShape(30.dp))
                     .padding(6.dp),
             ) {
                 FaceThumbnail(
                     draft, home, screen, preview,
-                    widgetSlot = if (tab == EditTab.Widgets) slot else null,
-                    onWidgetSlot = if (tab == EditTab.Widgets) { s -> slot = s } else null,
+                    widgetSlot = if (widgetsTab && !modular) slot else null,
+                    onWidgetSlot = when {
+                        !widgetsTab -> null
+                        modular -> { s -> picking = s }
+                        else -> { s -> slot = s }
+                    },
                     arrange = if (arrangeTab) arrange else null,
                 )
             }
@@ -386,15 +425,15 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                 val list = rememberLazyListState()
                 FadingEdges(
                     top = { list.canScrollBackward }, bottom = { list.canScrollForward },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = EditorTop).fillMaxHeight().width(minOf(520.dp, screen.width * 0.42f)),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = EditorTop, bottom = EditorBottom).fillMaxHeight().width(minOf(520.dp, screen.width * 0.42f)),
                 ) {
                     FaceDevicePicker(home, draft, onChange = { draft = it }, Modifier.fillMaxSize(), state = list)
                 }
-            } else {
+            } else if (!(widgetsTab && modular)) {
                 val scroll = rememberScrollState()
                 FadingEdges(
                     top = { scroll.canScrollBackward }, bottom = { scroll.canScrollForward },
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = EditorTop).fillMaxHeight(),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = EditorTop, bottom = EditorBottom).fillMaxHeight(),
                 ) {
                     BoxWithConstraints {
                         val viewport = maxHeight
@@ -402,19 +441,29 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                             Modifier
                                 .verticalScroll(scroll)
                                 .heightIn(min = viewport)
-                                .padding(top = 12.dp, bottom = 32.dp),
+                                .padding(top = 12.dp, bottom = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            // Kurze Listen mittig wie bisher, lange laufen bis an den unteren Rand.
+                            // Kurze Listen mittig wie bei HomeView, lange laufen bis an den unteren Rand.
                             verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
                         ) {
                             when (tab) {
-                                EditTab.Color -> {
+                                EditTab.Color -> if (modular) {
+                                    TintDot(ModularGlass, draft.color == ColorOriginal) { draft = draft.copy(color = ColorOriginal) }
+                                    ModularTints.forEachIndexed { i, t -> TintDot(t, draft.color == i) { draft = draft.copy(color = i) } }
+                                } else {
                                     ColorDot(kind.originalSwatch(), draft.color == ColorOriginal, split = true) { draft = draft.copy(color = ColorOriginal) }
                                     FaceColors.forEachIndexed { i, c -> ColorDot(c.base, draft.color == i) { draft = draft.copy(color = i) } }
                                 }
-                                EditTab.Style -> kind.styles.forEachIndexed { i, name -> OptionPill(name, draft.style == i) { draft = draft.copy(style = i) } }
+                                EditTab.Style -> if (modular) {
+                                    ModularLayout.entries.forEachIndexed { i, l -> LayoutGlyph(l, draft.style == i) { draft = draft.copy(style = i) } }
+                                } else {
+                                    kind.styles.forEachIndexed { i, name -> OptionPill(name, draft.style == i) { draft = draft.copy(style = i) } }
+                                }
                                 EditTab.Font -> FaceFont.entries.forEach { f ->
                                     OptionPill(f.label, draft.font == f, sample = f) { draft = draft.copy(font = f) }
+                                }
+                                EditTab.Background -> ModularBackground.entries.forEach { b ->
+                                    OptionPill(b.label, draft.background == b) { draft = draft.copy(background = b) }
                                 }
                                 EditTab.Widgets -> {
                                     Text("Platz ${slot + 1}", fontSize = 15.sp, color = HdColors.TextSecondary)
@@ -434,29 +483,100 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                     }
                 }
             }
+            val bottomPill = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
             if (tab == EditTab.Color) {
                 val auto = draft.color == ColorAuto
-                val ring by animateColorAsState(if (auto) Color.White else Color.White.copy(alpha = 0.4f), tween(180), label = "auto")
-                Row(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 18.dp)
-                        .height(60.dp)
-                        .pressable(pressedScale = 0.94f) { draft = draft.copy(color = if (auto) ColorOriginal else ColorAuto) }
-                        .border(2.dp, ring, SquircleShape(30.dp))
-                        .background(if (auto) Color.White.copy(alpha = 0.14f) else Color.Transparent, SquircleShape(30.dp))
-                        .padding(horizontal = 26.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                EditorPill("Automatisch", auto, bottomPill, icon = {
                     Canvas(Modifier.size(22.dp)) {
                         drawCircle(Color.White, size.width / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(size.width * 0.12f))
                         drawArc(Color.White, 90f, 180f, true)
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Text("Automatisch", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                }) { draft = draft.copy(color = if (auto) ColorOriginal else ColorAuto) }
+            } else if (widgetsTab && modular) {
+                if (draft.tiles == null) {
+                    Text("Platz antippen, um eine Szene oder ein Gerät zu wählen", bottomPill.padding(bottom = 18.dp), fontSize = 17.sp, color = HdColors.TextSecondary)
+                } else {
+                    EditorPill("Automatisch belegen", false, bottomPill) { draft = draft.copy(tiles = null) }
                 }
             }
+            EditorButton(R.drawable.ic_close, "Abbrechen", Color.White.copy(alpha = 0.16f), Modifier.align(Alignment.BottomStart).padding(bottom = 18.dp), onCancel)
+            EditorButton(R.drawable.ic_check, "Übernehmen", Color(0xFF0A84FF), Modifier.align(Alignment.BottomEnd).padding(bottom = 18.dp)) { onDone(draft) }
         }
+        picking?.let { p ->
+            FaceTilePicker(
+                home, current = modularTiles.getOrNull(p),
+                onPick = { key ->
+                    draft = draft.copy(tiles = List(ModularSlots) { if (it == p) key else modularTiles.getOrNull(it) })
+                    picking = null
+                },
+                onDismiss = { picking = null },
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+            )
+        }
+    }
+}
+
+/**
+ * Reiter oben wie bei HomeView: in einer seitlich scrollbaren Zeile mit weichen Rändern, der aktive weiß, die übrigen
+ * grau. Ein gewählter Reiter wandert in die Mitte, soweit die Zeile das zulässt.
+ */
+@Composable
+private fun EditorTabs(tabs: List<EditTab>, selected: EditTab, onSelect: (EditTab) -> Unit, modifier: Modifier) {
+    val scroll = rememberScrollState()
+    val bounds = remember { mutableStateMapOf<EditTab, Pair<Int, Int>>() }
+    var viewport by remember { mutableIntStateOf(0) }
+    LaunchedEffect(selected, viewport, bounds[selected]) {
+        val b = bounds[selected] ?: return@LaunchedEffect
+        scroll.animateScrollTo((b.first + b.second / 2 - viewport / 2).coerceAtLeast(0))
+    }
+    Box(
+        modifier
+            .onSizeChanged { viewport = it.width }
+            .drawWithContent {
+                drawContent()
+                val fade = 48.dp.toPx()
+                if (scroll.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(EditorBackground, Color.Transparent), endX = fade), size = Size(fade, size.height))
+                if (scroll.canScrollForward) drawRect(
+                    Brush.horizontalGradient(listOf(Color.Transparent, EditorBackground), startX = size.width - fade, endX = size.width),
+                    topLeft = Offset(size.width - fade, 0f), size = Size(fade, size.height),
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(Modifier.horizontalScroll(scroll).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            tabs.forEach { t ->
+                val color by animateColorAsState(if (t == selected) Color.White else Color.White.copy(alpha = 0.38f), tween(180), label = "tab")
+                Text(
+                    t.label,
+                    Modifier
+                        .onGloballyPositioned { c -> bounds[t] = c.positionInParent().x.toInt() to c.size.width }
+                        .pressable(pressedScale = 0.92f) { onSelect(t) }
+                        .padding(8.dp),
+                    fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em, color = color, maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Umrandete Pille unter der Vorschau („Automatisch“), gefüllt, solange sie aktiv ist. */
+@Composable
+private fun EditorPill(label: String, active: Boolean, modifier: Modifier, icon: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    val ring by animateColorAsState(if (active) Color.White else Color.White.copy(alpha = 0.55f), tween(180), label = "pill")
+    Row(
+        modifier
+            .height(60.dp)
+            .pressable(pressedScale = 0.94f, onClick = onClick)
+            .border(2.dp, ring, SquircleShape(30.dp))
+            .background(if (active) Color.White.copy(alpha = 0.14f) else Color.Transparent, SquircleShape(30.dp))
+            .padding(horizontal = 26.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            icon()
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -524,10 +644,13 @@ internal fun OptionPill(label: String, selected: Boolean, sample: FaceFont? = nu
     }
 }
 
-/** Abstand der rechten Listen unter der Kopfzeile mit Reitern, Abbrechen und Übernehmen. */
+/** Abstand der rechten Listen unter den Reitern. */
 private val EditorTop = 72.dp
 
-private val EditorBackground = Color(0xFF0C0E12)
+/** Abstand der rechten Listen über dem Haken unten rechts. */
+private val EditorBottom = 96.dp
+
+private val EditorBackground = Color.Black
 
 /**
  * Weiche Ränder für eine Liste: oben und unten je ein kurzer Verlauf in Hintergrundfarbe über dem Inhalt, nur
