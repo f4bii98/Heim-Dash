@@ -27,8 +27,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import de.heimdash.data.TimerAlarm
 import de.heimdash.ui.components.GlassFrame
 import de.heimdash.ui.components.LocalLiquidBackdrop
-import io.github.itshedimisawi.vitro.hiddenGlassBackdrop
-import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import de.heimdash.ui.components.LocalGlassFrame
 import de.heimdash.ui.components.LocalReducedMotion
 import de.heimdash.ui.components.glassFrame
@@ -417,7 +415,6 @@ private fun HeimDashContent(homePresses: Int) {
     // Nur eine Verschiebung der fertigen Ebene, kein neues Anordnen.
     val appEnter = remember { Animatable(0f) }
     val launcherFrame = remember { GlassFrame() }
-    val faceGlass = rememberGlassBackdrop()
     // Ist eine App ganz geöffnet und liegt still, verdeckt sie Faces und Startbildschirm vollständig. Die bleiben dann
     // mit Deckkraft 0 im Baum: Der Grafikchip überspringt sie, ihre fertig aufgezeichneten Ebenen bleiben aber erhalten.
     // Gar nicht zu zeichnen verwarf diese Ebenen; beim Wegziehen der App war dahinter dann erst einmal alles schwarz.
@@ -1154,15 +1151,10 @@ private fun HeimDashContent(homePresses: Int) {
                         editingFaces = true
                     },
             ) {
-                // Was Liquid Glass hier durchscheinen lässt: der scharfe Hintergrund, nur für das Glas aufgenommen, nicht
-                // ein zweites Mal gezeichnet. Faces und Startbildschirm haben eigene, die mit ihnen mitwandern.
-                Box(
-                    Modifier
-                        .matchParentSize()
-                        .hiddenGlassBackdrop(faceGlass)
-                        .drawBehind { backdrop.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
-                )
-                CompositionLocalProvider(LocalLiquidBackdrop provides faceGlass) {
+                // Kein Liquid Glass auf den Faces: Die Kacheln nehmen das vorberechnete Milchglas (glass()). Liquid Glass
+                // rechnete für jede Kachel Unschärfe und Lichtbrechung als Shader, bei jeder Bewegung neu; auf dem Honor Pad
+                // war das der größte GPU-Posten. Das Milchglas zeigt denselben unscharfen Hintergrund, nur ohne Brechung am Rand.
+                CompositionLocalProvider(LocalLiquidBackdrop provides null) {
                 HorizontalPager(
                     state = pager,
                     userScrollEnabled = !launcherVisible,
