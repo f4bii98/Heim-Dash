@@ -14,6 +14,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.animation.EnterExitState
 import de.heimdash.data.FaceKind
 import de.heimdash.ui.components.WindowCover
 import androidx.compose.runtime.LaunchedEffect
@@ -435,6 +436,8 @@ private fun HeimDashContent(homePresses: Int) {
     }
     // Die Faces-Ebene malt den Bildschirm mit dem Hintergrund deckend, außer eine offene App verdeckt sie ganz (dann
     // ist sie unsichtbar). Solange sie deckt, braucht MainActivity keine Grundfarbe darunter.
+    // Das Ruhefoto deckt gerade alles ab (gesetzt vom Foto selbst, siehe AmbientPhotoView unten).
+    var ambientCovers by remember { mutableStateOf(false) }
     val screenCovered = backdrop.sharp != null && backdrop.blurred != null && !appCovers
     SideEffect { WindowCover.opaque = screenCovered }
     DisposableEffect(Unit) { onDispose { WindowCover.opaque = false } }
@@ -527,6 +530,9 @@ private fun HeimDashContent(homePresses: Int) {
     // Letzte echte Berührung mit dem Finger (lastTouch zählt auch Bewegung vor der Kamera und Sprache).
     var fingerAt by remember { mutableLongStateOf(0L) }
     var appFromFace by remember { mutableStateOf(false) }
+    // Ganz geöffnet liegt der unscharfe Hintergrund der Faces-Ebene deckend und deckungsgleich unter der Scheibe des
+    // Startbildschirms. Als abgeleiteter Wert, damit die Scheibe nur beim Umschalten neu zeichnet, nicht bei jedem Frame der Geste.
+    val gridOverBlur by remember { derivedStateOf { launcher.value >= 0.999f && !(appFromFace && openApp != null) } }
     fun open(app: AppId) {
         appDismiss.snapNow(scope, 0f)
         flyAway = false
@@ -1102,6 +1108,12 @@ private fun HeimDashContent(homePresses: Int) {
                         alpha = if (appCovers) 0f else 1f
                     }
                     .drawWithContent {
+                        // Unter dem Ruhefoto: nur Schwarz statt Hintergrund, Faces und Glas. Schwarz, weil das Foto gegen
+                        // Einbrennen leicht wandert und an den Rändern sonst durchschaute, was darunter liegt.
+                        if (ambientCovers) {
+                            drawRect(Color.Black)
+                            return@drawWithContent
+                        }
                         val p = if (appFromFace && openApp != null) 0f else launcher.value
                         // Ganz geöffnet verdeckt der Startbildschirm die Faces samt scharfem Hintergrund: dann gar nicht erst zeichnen.
                         if (p < 0.999f) {
@@ -1290,6 +1302,7 @@ private fun HeimDashContent(homePresses: Int) {
                                     nativeApps = nativeApps, widgets = widgets, onAddApps = { pickingApps = true },
                                     sharedScope = this@SharedTransitionLayout, animatedScope = this@AnimatedVisibility,
                                     onScrolling = { gridScrolling = it },
+                                    backdropBelow = { gridOverBlur },
                                     modifier = Modifier
                                         // Nur an oder aus, nie halb: Halbtransparenz kostete je Frame einen Zwischenpuffer.
                                         .graphicsLayer { alpha = if (appCovers || showGridShot) 0f else 1f }
@@ -1623,6 +1636,11 @@ private fun HeimDashContent(homePresses: Int) {
             exit = if (phase == DisplayPhase.Near && !reducedMotion) fadeOut(tween(350)) + scaleOut(tween(350), targetScale = 1.08f)
             else fadeOut(tween(400)),
         ) {
+            // Steht das Foto ganz eingeblendet und unberührt, verdeckt es alles darunter: Die Faces-Ebene malt dann nur Schwarz.
+            val covering = transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible &&
+                approachRaw == 0f
+            SideEffect { ambientCovers = covering }
+            DisposableEffect(Unit) { onDispose { ambientCovers = false } }
             AmbientPhotoView(
                 AmbientPhotos.files,
                 intervalMs = PhotoDrop.interval(DropTarget.Lock) * 1_000L,
