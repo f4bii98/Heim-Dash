@@ -131,14 +131,16 @@ Zwei Regeln von Apple, übers ganze Home-Layout:
 
 ## Kontrollzentrum
 
-Nach dem Kontrollzentrum von HomeView (`ui/panels/ControlCenter.kt`). Hinter ihm wird alles live unscharf und abgedunkelt; die Flächen sind helles, durchscheinendes Glas (`glass(…, useBackdrop = false)`), damit das unscharfe Face durchscheint und kein zweites Hintergrundbild gezeichnet wird. Die Spalte ist höchstens 640 dp breit und mittig, Tippen daneben schließt.
+Nach dem Kontrollzentrum von HomeView (`ui/panels/ControlCenter.kt`). Hinter ihm wird alles live unscharf und abgedunkelt; die Flächen sind helles, durchscheinendes Glas (`glass(…, useBackdrop = false)`), damit das unscharfe Face durchscheint und kein zweites Hintergrundbild gezeichnet wird. Tippen neben die Flächen schließt.
+
+**Breite:** HomeView ist fast quadratisch, das Tablet quer 16:10. Ab 900 dp Breite (Honor-Tablet quer) stehen deshalb Musik, Regler und Knöpfe links (40 % der Breite, 420–500 dp) und die Geräte-Pillen rechts über die ganze Höhe in so vielen Spalten, wie bei mindestens 200 dp je Pille passen; der Raster-Knopf tauscht dort nur den Inhalt rechts. Schmaler bleibt es eine höchstens 640 dp breite Spalte wie bei HomeView mit zwei Pillen-Spalten. Insgesamt höchstens 1240 dp breit, mittig.
 
 - **Kopf:** links Wochentag und Datum in Großbuchstaben („SONNTAG 15 NOV“), darunter die Uhrzeit. Rechts die Profil-Pille: Avatar in der Profilfarbe (Initialen oder Bild) und Name. Antippen klappt darunter die Personen und „Zusammen“ (Haushaltsansicht) auf.
 - **Musik:** `CompactNowPlaying` (in `NowPlayingCard.kt`, gleiche Logik wie die Musikkachel): kleines Cover, Titel, Interpret, Ausgabe-Knopf (öffnet die Ausgabewahl über der Karte), Fortschritt, Zurück / Play / Weiter.
 - **Regler:** zwei hohe Kapseln für Bildschirmhelligkeit (gelbe Sonne) und Lautstärke (türkiser Lautsprecher), hellgrau von unten gefüllt. Ziehen folgt dem Finger, Tippen setzt den Wert. Die Füllung wird nur im Zeichnen gelesen, Ziehen komponiert nichts neu.
 - **Runde Knöpfe:** WLAN (weiß mit blauem Symbol, solange das Tablet im WLAN ist, sonst durchgestrichen; öffnet die Einstellungen), Nicht stören (System-„Nicht stören“; ohne Zugriff öffnet es die Systemseite zum Erteilen), Gegensprechen, Bildschirm abdunkeln, Faces anpassen, Einstellungen. Langer Druck auf Einstellungen: „Klingel testen“ und „Zum Android-Startbildschirm“.
 - **Geräte:** Feld mit Pillen in zwei Spalten, scrollbar: rundes Symbol (an: in Gerätefarbe, Pille hell; aus: grau auf Glas), Name, Zustand („Verriegelt“, „Aus“, „80 %“). Gezeigt werden die Lieblingsgeräte (Label „Favorit“ in Home Assistant), ohne Favoriten alle. Antippen schaltet, langes Drücken öffnet bei Licht, Rollladen und Saugroboter die Vollansicht.
-- **Raster-Knopf** unten links im Feld (gelb, wenn aktiv): zeigt alle Szenen und alle Geräte nach Räumen als Pillen. Dabei klappen Musik, Regler und Knöpfe weg, das Feld nutzt die ganze Höhe.
+- **Raster-Knopf** unten links im Feld (gelb, wenn aktiv): zeigt alle Szenen und alle Geräte nach Räumen als Pillen. Im schmalen Layout klappen dabei Musik, Regler und Knöpfe weg, das Feld nutzt die ganze Höhe.
 
 ## Animationen und Flüssigkeit
 

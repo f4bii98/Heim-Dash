@@ -1503,7 +1503,7 @@ private fun HeimDashContent(homePresses: Int) {
                 if (controls) Box(
                     Modifier
                         .align(Alignment.TopCenter)
-                        .widthIn(max = 640.dp)
+                        .widthIn(max = 1240.dp)
                         .fillMaxHeight()
                         .graphicsLayer {
                             val p = panel.value
