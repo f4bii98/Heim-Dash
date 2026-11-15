@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -304,11 +305,14 @@ private fun LevelView(
     var stage by remember { mutableStateOf<ColorStage?>(null) }
     fun anchorOf(c: LayoutCoordinates?): Rect? = root?.takeIf { it.isAttached }?.let { r -> c?.takeIf { it.isAttached }?.let { r.localBoundingBoxOf(it) } }
     val canColor = target.isLight && target.colorSupport.temperature
+    // 16:10 quer: Zahl links, Farbvorgaben rechts daneben statt hinter dem Farbknopf.
+    var wide by remember { mutableStateOf(false) }
+    val side = wide && canColor
 
     Box(
         Modifier
             .fillMaxSize()
-            .onGloballyPositioned { root = it }
+            .onGloballyPositioned { root = it; wide = it.size.width > it.size.height * 1.25f }
             .drawBehind {
                 drawRect(Pale)
                 val h = size.height * fill.value
@@ -339,13 +343,30 @@ private fun LevelView(
             // Tippen auf die Fläche tut nichts, damit es nicht an die Faces darunter geht.
             .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(painterResource(target.icon), null, tint = ink, modifier = Modifier.size(88.dp))
-            BigValue(level, ink)
-            if (target.lights.isNotEmpty()) {
-                val on = target.lights.count { it.isOn }
-                Text("$on von ${target.lights.size} ${if (target.lights.size == 1) "Licht" else "Lichtern"} an", fontSize = 19.sp, color = ink.copy(alpha = 0.6f))
+        Box(
+            Modifier.align(if (side) Alignment.CenterStart else Alignment.Center).fillMaxHeight().fillMaxWidth(if (side) 0.56f else 1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(painterResource(target.icon), null, tint = ink, modifier = Modifier.size(88.dp))
+                BigValue(level, ink)
+                if (target.lights.isNotEmpty()) {
+                    val on = target.lights.count { it.isOn }
+                    Text("$on von ${target.lights.size} ${if (target.lights.size == 1) "Licht" else "Lichtern"} an", fontSize = 19.sp, color = ink.copy(alpha = 0.6f))
+                }
             }
+        }
+        if (side) {
+            val presets = remember(palette, target.colorSupport, target.minKelvin, target.maxKelvin) {
+                LightPalette.flower(palette, target.color, target.colorSupport, target.minKelvin, target.maxKelvin)
+            }
+            FlowerRing(
+                presets,
+                selected = { target.isOn && LightPalette.matches(target.color, it) },
+                onPick = { onColor(it); onColorDone(it) },
+                onWheel = { stage = ColorStage.Field },
+                modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.44f).padding(top = 110.dp, bottom = 130.dp, end = 32.dp),
+            )
         }
         TopBar(target.title, ink) { RoundKey(R.drawable.ic_close, "Schließen", ink, onClose) }
 
@@ -377,7 +398,7 @@ private fun LevelView(
                     }
                 }
             }
-            if (canColor) ColorKey(if (target.isOn) lightColor else Color(0xFFB9C0C8)) { stage = ColorStage.Flower }
+            if (canColor && !side) ColorKey(if (target.isOn) lightColor else Color(0xFFB9C0C8)) { stage = ColorStage.Flower }
         }
 
         popup?.let { (id, anchor) ->
@@ -415,12 +436,12 @@ private fun LevelView(
                 onRelease = onColorDone,
                 onCancel = { original ->
                     original?.let { onColor(it); onColorDone(it) }
-                    stage = ColorStage.Flower
+                    stage = if (side) null else ColorStage.Flower
                 },
                 onConfirm = { c -> onColorDone(c); onUsed(c); stage = null },
             )
         }
-        if (stage != null) BackHandler { stage = if (stage == ColorStage.Field) ColorStage.Flower else null }
+        if (stage != null) BackHandler { stage = if (stage == ColorStage.Field && !side) ColorStage.Flower else null }
     }
 }
 
@@ -564,6 +585,40 @@ private fun FlowerView(target: LevelTarget, palette: List<LightColor>, onPick: (
             }
         }
         TopBar(null, Color.White) { RoundKey(R.drawable.ic_chevron_left, "Zurück", Color.White, onBack, Color.White.copy(alpha = 0.14f)) }
+    }
+}
+
+/** Kleine Farbblume auf der Reglerfläche (breites Format): Vorgaben im Sechseck, unten das Farbrad. */
+@Composable
+private fun FlowerRing(
+    presets: List<LightColor>,
+    selected: (LightColor) -> Boolean,
+    onPick: (LightColor) -> Unit,
+    onWheel: () -> Unit,
+    modifier: Modifier,
+) {
+    Layout(
+        content = {
+            val slots = presets.take(5).let { it.take(3) + listOf(null) + it.drop(3) }
+            slots.forEach { c ->
+                if (c == null) WheelDot(onWheel)
+                else FlowerDot(c.toColor(), selected = selected(c)) { onPick(c) }
+            }
+        },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val d = (minOf(constraints.maxWidth, constraints.maxHeight) * 0.3f).roundToInt()
+        val ring = d * 1.06f
+        val placeables = measurables.map { it.measure(androidx.compose.ui.unit.Constraints.fixed(d, d)) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeables.forEachIndexed { i, p ->
+                val a = Math.toRadians(-90.0 + 60.0 * i)
+                p.place(
+                    (constraints.maxWidth / 2f + cos(a).toFloat() * ring - d / 2f).roundToInt(),
+                    (constraints.maxHeight / 2f + sin(a).toFloat() * ring - d / 2f).roundToInt(),
+                )
+            }
+        }
     }
 }
 
