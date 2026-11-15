@@ -112,9 +112,10 @@ class RecipeCardTest {
         assertEquals("", AnswerCard.Recipe("r", "X", 0, 0, 0).facts())
     }
 
-    @Test fun rulesSendSpecificDishesStraightToTheRecipe() {
+    @Test fun rulesSendSpecificDishesToARealRecipePage() {
         assertTrue(RecipeTools.Rules.contains("Spaghetti Carbonara"))
-        assertTrue(RecipeTools.Rules.contains("sofort recipe_show"))
+        assertTrue(RecipeTools.Rules.contains("mit recipe_web (url) öffnen"))
+        assertTrue(RecipeTools.Rules.contains("recipe_show mit dessen saved_id"))
         val ideas = tools.tools.first { it.name == "recipe_ideas" }
         assertTrue(ideas.description.contains("Nicht für ein bestimmtes Gericht"))
     }

@@ -16,7 +16,7 @@ import java.time.LocalTime
  * Ansichten und rechnet Zeitplan, Portionen und Timer selbst (siehe docs/RECIPES.md).
  */
 class RecipeTools(private val hub: RecipeHub = RecipeHub) {
-    val names = setOf("recipe_ideas", "recipe_show", "recipe_save", "recipe_check", "cooking")
+    val names = setOf("recipe_ideas", "recipe_web", "recipe_show", "recipe_save", "recipe_check", "cooking")
 
     val tools: List<AiTool> = listOf(
         AiTool(
@@ -51,8 +51,19 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
             listOf("cards"),
         ),
         AiTool(
+            "recipe_web",
+            "Öffnet eine echte Rezeptseite aus dem Netz im Rezept-Browser des Tablets (url), oder zeigt dort Suchtreffer (query). " +
+                "Dort tippt man „Als Rezept öffnen“ oder sagt „übernehmen“; dann wird die Seite zum Rezept mit Prüfliste und Kochmodus. " +
+                "convert=true wandelt die gerade offene Seite um.",
+            mapOf(
+                "url" to mapOf("type" to "string", "description" to "Adresse einer einzelnen Rezeptseite aus den Suchergebnissen, nie erfinden"),
+                "query" to mapOf("type" to "string", "description" to "Suchbegriff, wenn die Person selbst unter mehreren Treffern wählen soll"),
+                "convert" to mapOf("type" to "boolean"),
+            ),
+        ),
+        AiTool(
             "recipe_show",
-            "Öffnet ein vollständiges Rezept in der Rezepte-App und zeigt es als Karte in der Antwort. Direkt verwenden, wenn ein bestimmtes Gericht gewünscht ist („mach mir Spaghetti Carbonara“, „ich will Pfannkuchen backen“, „Rezept für Linsensuppe“). " +
+            "Öffnet ein vollständiges Rezept in der Rezepte-App und zeigt es als Karte in der Antwort: ein gespeichertes (saved_id) oder ein selbst geschriebenes bzw. angepasstes. Rezepte aus dem Netz stattdessen mit recipe_web als Seite öffnen. " +
                 "Entweder saved_id für ein gespeichertes Rezept, oder das ganze Rezept. " +
                 "Bei Änderungswünschen am offenen Rezept („ohne Sahne“, „für sechs“) das vollständige geänderte Rezept erneut senden. " +
                 "Schritte als einzelne Handgriffe mit realistischen Minuten. active=false für alles, was allein läuft (vorheizen, backen, köcheln, garen, ruhen, marinieren). " +
@@ -121,6 +132,7 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         when (call.name) {
             "recipe_ideas" -> ideas(call.input)
             "recipe_show" -> show(call.input)
+            "recipe_web" -> web(call.input)
             "recipe_save" -> save()
             "recipe_check" -> check(call.input)
             "cooking" -> cooking(call.input)
@@ -239,6 +251,27 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
         }
     }
 
+    private fun web(input: JSONObject): ToolOutcome {
+        if (input.optBoolean("convert")) {
+            val convert = hub.convertPage ?: return error("Gerade ist keine Webseite offen.")
+            convert()
+            return ToolOutcome.Result("Die Seite wird als Rezept geöffnet.", shown = "Als Rezept")
+        }
+        val url = input.optString("url").trim()
+        val query = input.optString("query").trim()
+        when {
+            url.isNotEmpty() -> if (!hub.openPage(url)) return error("url muss mit https:// beginnen.")
+            query.isNotEmpty() -> hub.searchRecipes(query)
+            else -> return error("url oder query angeben.")
+        }
+        hub.peek()
+        return ToolOutcome.Result(
+            (if (url.isNotEmpty()) "Seite offen: $url." else "Suchtreffer für „$query“ offen.") +
+                " Sag in einem Satz, was zu sehen ist, und dass „Als Rezept öffnen“ oder „übernehmen“ daraus ein Rezept macht.",
+            shown = "Webseite",
+        )
+    }
+
     private fun check(input: JSONObject): ToolOutcome {
         val r = hub.shown ?: return error("Kein Rezept offen.")
         fun list(key: String) = input.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optString(it).trim() }.filter { it.isNotEmpty() } }.orEmpty()
@@ -262,7 +295,9 @@ class RecipeTools(private val hub: RecipeHub = RecipeHub) {
     companion object {
         val Rules = """
             - Rezepte und Kochen laufen über die Rezepte-App. Rezepte nie im Text ausschreiben, sondern zeigen.
-            - Steht das Gericht fest („mach mir Spaghetti Carbonara“, „ich will Pfannkuchen backen“, „zeig mir ein Rezept für Linsensuppe“, „das dritte“, „das nehm ich“): sofort recipe_show, ohne Ideen und ohne Rückfrage. Gibt es in „Meine Rezepte“ ein passendes, dessen saved_id; sonst ein echtes Rezept im Internet suchen und vollständig mit source_url und image_url senden. Danach genau ein kurzer Satz wie „Hier ist Spaghetti Carbonara, in 25 Minuten fertig.“ Nummern beziehen sich auf die Ideen im Kontext.
+            - Steht das Gericht fest („mach mir Spaghetti Carbonara“, „ich will Pfannkuchen backen“, „zeig mir ein Rezept für Linsensuppe“): Gibt es in „Meine Rezepte“ ein passendes, recipe_show mit dessen saved_id. Sonst im Internet ein gut bewertetes, echtes Rezept suchen (am liebsten deutschsprachig, z. B. chefkoch.de, lecker.de, kitchenstories.com, eatsmarter.de) und die Seite mit recipe_web (url) öffnen, statt selbst ein Rezept zu schreiben. Danach genau ein kurzer Satz wie „Hier ist Spaghetti Carbonara von Chefkoch. Sag „übernehmen“, dann wird es ein Rezept.“ Will die Person selbst stöbern, recipe_web mit query.
+            - Ist die Webseite offen und sagt jemand „übernehmen“, „als Rezept“, „das nehm ich“: recipe_web mit convert=true.
+            - Ein Rezept selbst schreiben (recipe_show mit vollständigem Rezept) nur, wenn es gewünscht ist, es nichts Passendes im Netz gibt oder ein Rezept angepasst werden soll („ohne Sahne“, „mit dem, was da ist“). „Das dritte“ bezieht sich auf die Ideen im Kontext: Ideen mit source_url öffnet recipe_web, erfundene schreibt recipe_show.
             - Ist noch offen, was es geben soll („was koche ich heute?“, „was mit Hähnchen?“), führe ein kurzes Gespräch mit Sinn und Verstand:
               · Fehlt Wichtiges, genau eine Rückfrage, die mit „?“ endet, z. B. „Hast du noch was da, das weg soll, oder gehst du eh einkaufen?“. Nennt jemand schon Zutaten oder sagt, dass er einkaufen geht, keine Rückfrage, sofort recipe_ideas.
               · Genannte Zutaten immer als have an recipe_ideas geben und Gerichte bevorzugen, die damit auskommen; die App zeigt pro Karte „Alles da“ oder was fehlt. main_ingredients vollständig angeben (ohne Salz, Pfeffer, Öl).

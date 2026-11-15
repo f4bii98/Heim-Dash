@@ -1,6 +1,6 @@
 package de.heimdash.data.recipes
 
-/** Eine Zeitangabe im Text eines Schritts, etwa „10 Minuten“ oder „1–2 Min.“. */
+/** Eine Zeitangabe im Text eines Schritts, etwa „10 Minuten“, „1–2 Min.“ oder „10-12 mins“. */
 data class TimeMention(val start: Int, val end: Int, val seconds: Int)
 
 /**
@@ -9,7 +9,7 @@ data class TimeMention(val start: Int, val end: Int, val seconds: Int)
  */
 object StepTimes {
     private val Pattern = Regex(
-        """(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|bis)\s*(\d+(?:[.,]\d+)?))?\s*(Stunden|Stunde|Std\.?|Minuten|Minute|Min\.?|Sekunden|Sekunde|Sek\.?)(?![\p{L}])""",
+        """(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|bis|to)\s*(\d+(?:[.,]\d+)?))?\s*(Stunden|Stunde|Std\.?|Minuten|Minute|Min\.?|Sekunden|Sekunde|Sek\.?|hours?|hrs?|minutes?|mins?|seconds?|secs?)(?![\p{L}])""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -18,7 +18,7 @@ object StepTimes {
         val high = m.groupValues[2].takeIf { it.isNotEmpty() }?.number() ?: low
         val unit = m.groupValues[3].lowercase()
         val factor = when {
-            unit.startsWith("st") -> 3600
+            unit.startsWith("st") || unit.startsWith("h") -> 3600
             unit.startsWith("m") -> 60
             else -> 1
         }

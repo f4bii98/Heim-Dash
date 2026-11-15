@@ -60,6 +60,19 @@ Eigene Ansicht, erreichbar vom Start und per Sprache („zeig die Einkaufsliste�
 - Abhaken per Touch, Hinzufügen per Sprache wie bisher (`ShoppingCommands`, `shopping_list`), Erledigtes einklappbar.
 - Neu laden beim Öffnen und bei HA-Ereignissen (`todo`-Status), damit Änderungen vom iPhone ankommen.
 
+## 4a. Rezepte aus dem Netz wie in Apples Home View
+
+Stand 15.11.2026, gebaut. Hauptweg für ein bestimmtes Gericht: echte Rezepte suchen statt sie von der KI schreiben zu lassen.
+
+- **Rezept-Browser** (`ui/recipes/RecipeBrowser.kt`, Bildschirm `RecipeScreen.Browser`): Seite im WebView, oben Schließen, Zurück und die Adresse mit Neu laden, unten rechts **„Als Rezept öffnen“**. Nur http(s), keine Dateien, keine fremden Apps, keine neuen Fenster.
+- **Umwandeln ohne KI** (`data/recipes/WebRecipe.kt`): liest das schema.org-`Recipe` aus dem JSON-LD der Seite (Chefkoch, BBC Good Food, Lecker, Kitchen Stories …), auch in `@graph`, mit `HowToSection`/`HowToStep`. Zutaten werden in Menge, Einheit, Name und Notiz zerlegt („100 g Pecorino, frisch gerieben“, „2 onions, finely chopped“). Schritte laufen nacheinander; Dauer aus der längsten Zeitangabe (jetzt auch „10-12 mins“), passiv mit Timer bei Backen, Köcheln, Ruhen usw., Herd/Ofen aus Stichwörtern. Ist die Seite als Rezept erkannt, ist der Knopf farbig.
+- **Ohne schema.org** liest die KI den Seitentext (`VisionReader.readText`, `PagePrompt`), sofern ein OpenAI- oder Anthropic-Schlüssel da ist.
+- Danach die gewohnte Rezeptseite mit Prüfliste und Kochmodus; „Zurück“ führt wieder zur Webseite.
+- **Wege dahin:** Suchfeld „Rezept im Netz suchen“ auf dem Start (DuckDuckGo mit „Rezept“); Ideen-Karten mit Quelle öffnen die Seite direkt statt die KI schreiben zu lassen; die KI sucht und öffnet eine Seite mit `recipe_web` (url oder query) und wandelt mit `convert=true` um. Per Sprache lokal auf der Webseite: „Übernehmen“, „Als Rezept“, „Das nehm ich“.
+- **Selbst geschrieben** werden Rezepte nur noch auf Wunsch, wenn nichts Passendes im Netz ist oder angepasst werden soll (Reste, „ohne Sahne“).
+- **Kochschritt-Pille:** Läuft der Kochmodus und man ist woanders, steht er als Live-Aktivität in der Pille oben („Schritt 2 von 5“, Fertigzeit, aktueller Schritt; `RecipeHub.liveActivity`, `LiveActivities.local`). Antippen klappt sie auf; direkt zurück in den Kochmodus springt sie noch nicht.
+- **Offen:** Rezept vom Handy aufs Tablet schicken (kein Handoff); denkbar über das Teilen-Menü an Home Assistant oder einen Link per Sprache.
+
 ## 5. Kochen ohne Hände
 
 Kochmodus wie bisher: ein Schritt pro Seite, groß, Timer aus dem Text, Zeitplan im Hintergrund. Neu:

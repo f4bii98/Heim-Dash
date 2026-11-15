@@ -20,7 +20,7 @@ import java.util.UUID
 import java.util.concurrent.Executors
 
 /** Seiten der Rezepte-App. */
-enum class RecipeScreen { Library, Detail, Cooking, Finish, Shopping }
+enum class RecipeScreen { Library, Detail, Cooking, Finish, Shopping, Browser }
 
 /** Für heute vorgemerktes Rezept („Heute: Ofen-Lachs“), bis es gekocht oder verworfen ist; gilt nur an [date]. */
 data class TodayPlan(val recipe: Recipe, val servings: Int, val date: LocalDate)
@@ -118,6 +118,58 @@ object RecipeHub {
         if (names.isEmpty()) return null
         return names.filter { n -> !Checklist.isStaple(n) && present.none { FoodNames.matches(it, n) } }
     }
+
+    // region Webseiten
+
+    /** Adresse, die der Rezept-Browser öffnen soll; der Browser meldet die tatsächlich geladene in [pageUrl]. */
+    var page by mutableStateOf<String?>(null)
+    /** Gerade im Rezept-Browser geladene Adresse und Titel. */
+    var pageUrl by mutableStateOf<String?>(null)
+    var pageTitle by mutableStateOf<String?>(null)
+    /** Die Seite trägt ein schema.org-Rezept; dann klappt „Als Rezept“ ohne KI. */
+    var pageHasRecipe by mutableStateOf(false)
+    /** „Als Rezept“ läuft gerade. */
+    var importing by mutableStateOf(false)
+    /** Vom Browser gesetzt: wandelt die offene Seite um (auch per Sprache und KI). */
+    var convertPage: (() -> Unit)? = null
+    private var pageReturn = RecipeScreen.Library
+
+    /** Öffnet [url] im Rezept-Browser; nur http(s). */
+    fun openPage(url: String): Boolean {
+        val clean = url.trim().takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: return false
+        if (screen != RecipeScreen.Browser) pageReturn = if (screen == RecipeScreen.Detail || screen == RecipeScreen.Shopping) screen else RecipeScreen.Library
+        page = clean
+        pageHasRecipe = false
+        loadingIdea = null
+        screen = RecipeScreen.Browser
+        return true
+    }
+
+    /** Sucht Rezepte im Netz und zeigt die Treffer im Rezept-Browser. */
+    fun searchRecipes(query: String) {
+        val q = query.trim().takeIf { it.isNotEmpty() } ?: return
+        openPage("https://duckduckgo.com/?kl=de-de&q=" + java.net.URLEncoder.encode("$q Rezept", "UTF-8"))
+    }
+
+    fun closePage() {
+        screen = pageReturn
+    }
+
+    /**
+     * Macht aus der offenen Seite ein Rezept: erst aus den schema.org-Daten ([blocks]), sonst liest die KI den
+     * Seitentext. Liefert das Rezept oder wirft mit einem fertigen Satz.
+     */
+    suspend fun importPage(blocks: List<String>, url: String, text: String): Recipe {
+        WebRecipe.read(blocks, url, newId())?.let { return it }
+        val reader = vision ?: throw VisionReader.Unavailable("Diese Seite hat kein lesbares Rezept")
+        if (!reader.available) throw VisionReader.Unavailable("Diese Seite hat kein lesbares Rezept. Mit einem KI-Schlüssel könnte HeimDash den Text lesen.")
+        return when (val parsed = AiRecipeReader.read(reader.readText(text, VisionReader.PagePrompt), newId())) {
+            is RecipeParse.Ok -> parsed.recipe.copy(source = RecipeSource(SourceKind.Web, url, hostOf(url)))
+            is RecipeParse.Bad -> throw VisionReader.Unavailable("Auf dieser Seite war kein Rezept zu erkennen")
+        }
+    }
+
+    // endregion
 
     /** Für heute vorgemerkt; `null`, wenn nichts oder nur von einem früheren Tag. */
     var today by mutableStateOf<TodayPlan?>(null)
@@ -262,10 +314,14 @@ object RecipeHub {
         ideas.removeAll { it.id == card.id }
     }
 
-    /** Tippt man eine Idee an: gespeicherte sofort zeigen, sonst schreibt die KI das ganze Rezept. */
+    /**
+     * Tippt man eine Idee an: gespeicherte sofort zeigen, Ideen aus dem Netz als Webseite öffnen (umwandeln per
+     * Knopf), nur erfundene Ideen schreibt die KI als ganzes Rezept.
+     */
     fun choose(card: IdeaCard) {
         val savedRecipe = card.savedId?.let(::recipe)
         if (savedRecipe != null) return showRecipe(savedRecipe)
+        card.sourceUrl?.let { if (openPage(it)) return }
         loadingIdea = card.id
         ask(
             "Ich nehme die Idee „${card.title}“" + (card.sourceUrl?.let { " (Quelle: $it)" } ?: "") +
@@ -273,7 +329,11 @@ object RecipeHub {
         )
     }
 
+    /** Wohin „Zurück“ auf der Rezeptseite führt: zur Webseite, aus der das Rezept kam, sonst zum Start. */
+    private var detailReturn = RecipeScreen.Library
+
     fun showRecipe(recipe: Recipe, servings: Int? = null) {
+        detailReturn = if (screen == RecipeScreen.Browser) RecipeScreen.Browser else RecipeScreen.Library
         resetQa(recipe.id)
         shown = recipe
         shownServings = servings ?: if (recipe.saved) prefs.servings else recipe.servings
@@ -296,7 +356,7 @@ object RecipeHub {
     }
 
     fun closeDetail() {
-        screen = RecipeScreen.Library
+        screen = if (detailReturn == RecipeScreen.Browser && page != null) RecipeScreen.Browser else RecipeScreen.Library
     }
 
     // endregion
@@ -326,6 +386,29 @@ object RecipeHub {
     }
 
     fun back() = session?.let { update(it.back()) }
+
+    /**
+     * Der laufende Kochvorgang als Live-Aktivität für die Pille oben („Schritt 2 von 5“), solange man woanders ist.
+     * Im Kochmodus selbst nicht, der zeigt alles groß.
+     */
+    fun liveActivity(now: Instant = Instant.now()): de.heimdash.data.LiveActivity? {
+        val s = session ?: return null
+        if (visible && screen == RecipeScreen.Cooking) return null
+        val steps = s.recipe.steps
+        val current = s.current(now)
+        val index = current?.let { steps.indexOf(it) }?.takeIf { it >= 0 }
+        return de.heimdash.data.LiveActivity(
+            id = "heimdash_cooking",
+            title = s.recipe.title,
+            subtitle = index?.let { "Schritt ${it + 1} von ${steps.size}" } ?: "Nur noch warten",
+            icon = "mdi:chef-hat",
+            accent = 0xFFFF9F0AL,
+            progress = if (steps.isEmpty()) null else s.doneCount().toFloat() / steps.size,
+            eta = s.finishAt(now),
+            priority = 50,
+            details = listOfNotNull(current?.text),
+        )
+    }
 
     fun startTimer(timer: StepTimer, onlyIfIdle: Boolean = false) {
         val t = timers ?: return
@@ -568,6 +651,7 @@ object RecipeHub {
                 RecipeScreen.Cooking -> "Kochmodus"
                 RecipeScreen.Finish -> "Abschluss nach dem Kochen (Bewertung)"
                 RecipeScreen.Shopping -> "Einkaufsliste"
+                RecipeScreen.Browser -> "Webseite ${pageUrl ?: page} („${pageTitle.orEmpty()}“)" + if (pageHasRecipe) ", enthält ein Rezept zum Übernehmen" else ""
             } + ". Fragen wie „wie lange noch?“, „was ist das?“ oder „kann ich das ersetzen?“ beziehen sich auf das, was dort zu sehen ist.",
         )
         when (screen) {

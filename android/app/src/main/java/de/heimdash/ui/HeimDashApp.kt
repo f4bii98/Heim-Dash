@@ -738,6 +738,8 @@ private fun HeimDashContent(homePresses: Int) {
     de.heimdash.assistant.ai.AnswerCardActions.openApp = { app -> appFromAssistant = AssistantAppRequest(app.prepare()) }
     // Ein Rezept aus der Antwort liegt hinter der Blase; die Rezept-Karte darin holt es nach vorn.
     de.heimdash.data.recipes.RecipeHub.peek = { showBehindVoice(AppId.Recipes) }
+    // Laufender Kochschritt als Pille oben, solange man nicht im Kochmodus ist.
+    de.heimdash.data.LiveActivities.local = { now -> listOfNotNull(de.heimdash.data.recipes.RecipeHub.liveActivity(now)) }
     // „Frage stellen“ in der Rezepte-App: Sprachblase öffnen und zuhören, wie beim Herunterziehen.
     de.heimdash.data.recipes.RecipeHub.listen = {
         lastTouch = SystemClock.uptimeMillis()

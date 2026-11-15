@@ -103,6 +103,7 @@ fun RecipesApp(modifier: Modifier = Modifier) {
                 Page.Detail -> RecipeDetailPage()
                 Page.Cooking -> CookingPage()
                 Page.Finish -> FinishPage()
+                Page.Browser -> RecipeBrowserPage()
             }
         }
         Notice(Modifier.align(Alignment.BottomCenter))
@@ -110,13 +111,14 @@ fun RecipesApp(modifier: Modifier = Modifier) {
     }
 }
 
-private enum class Page { Home, Detail, Cooking, Finish }
+private enum class Page { Home, Detail, Cooking, Finish, Browser }
 
 private fun RecipeScreen.page() = when (this) {
     RecipeScreen.Library, RecipeScreen.Shopping -> Page.Home
     RecipeScreen.Detail -> Page.Detail
     RecipeScreen.Cooking -> Page.Cooking
     RecipeScreen.Finish -> Page.Finish
+    RecipeScreen.Browser -> Page.Browser
 }
 
 /** Kurzer Hinweis unten, verschwindet nach ein paar Sekunden. */
@@ -384,10 +386,21 @@ private fun AskBlock() {
         hub.ask("Ich hab noch da: ${items.joinToString(", ")}. Was kann ich damit kochen? Bevorzuge Gerichte, für die kaum etwas fehlt.")
         withHave = false
     }
+    var search by rememberSaveable { mutableStateOf("") }
+    fun find() {
+        if (search.isBlank()) return
+        hub.searchRecipes(search)
+        search = ""
+    }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("Was koche ich?", Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Text("Oder sag: „Hey Jarvis, was koche ich heute?“", fontSize = 15.sp, color = SoftWhite)
+        }
+        // Weiß man schon, was es geben soll: echte Rezepte im Netz suchen, die Seite öffnen und als Rezept übernehmen.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FieldBox(search, { search = it }, "Rezept im Netz suchen, z. B. Lasagne, Linsencurry", Modifier.weight(1f), size = 19, onDone = ::find)
+            PillButton("Suchen", icon = R.drawable.ic_search, enabled = search.isNotBlank(), onClick = ::find)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             WayTile("Mit dem, was da ist", "Sag oder tipp, was weg soll", R.drawable.ic_eco, withHave, Modifier.weight(1f)) { withHave = !withHave }

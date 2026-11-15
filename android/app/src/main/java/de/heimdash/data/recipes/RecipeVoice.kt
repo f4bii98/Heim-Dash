@@ -11,7 +11,12 @@ object RecipeVoice {
         CookingReplies.handle(text)?.let { return it }
         val hub = RecipeHub
         if (hub.session != null) return null
-        val recipe = hub.shown?.takeIf { hub.visible && hub.screen == RecipeScreen.Detail } ?: return null
+        if (hub.visible && hub.screen == RecipeScreen.Browser && isConvert(text)) {
+            val convert = hub.convertPage ?: return null
+            convert()
+            return "Ich mache ein Rezept daraus."
+        }
+        val recipe =hub.shown?.takeIf { hub.visible && hub.screen == RecipeScreen.Detail } ?: return null
         val command = CheckVoice.interpret(text) ?: return null
         return when (command) {
             CheckCommand.HaveAll -> {
@@ -44,6 +49,18 @@ object RecipeVoice {
             }
         }
     }
+
+    /** „Übernehmen“, „Als Rezept“, „Das nehm ich“ auf einer offenen Webseite. */
+    internal fun isConvert(text: String): Boolean {
+        val s = de.heimdash.assistant.intent.Normalizer.fold(text.lowercase()).replace(Regex("[^a-z ]"), " ").replace(Regex("\\s+"), " ").trim()
+            .removePrefix("hey jarvis ").removeSuffix(" bitte").trim()
+        return s in ConvertPhrases
+    }
+
+    private val ConvertPhrases = setOf(
+        "uebernehmen", "uebernimm", "uebernimm das", "rezept uebernehmen", "uebernimm das rezept", "als rezept", "als rezept oeffnen",
+        "mach ein rezept daraus", "mach daraus ein rezept", "umwandeln", "rezept lesen", "das nehm ich", "das nehme ich", "nimm das",
+    )
 
     private fun mark(recipe: Recipe, names: List<String>, present: Boolean): String {
         val hit = RecipeHub.mark(recipe, names, present)

@@ -63,6 +63,12 @@ object LiveActivities {
     var fromEvents by mutableStateOf<List<LiveActivity>>(emptyList())
         private set
 
+    /**
+     * Aktivitäten aus HeimDash selbst, etwa der laufende Kochschritt; gelesen bei jedem [current], damit sie ohne
+     * eigenes Speichern immer stimmen. Unabhängig von den Einstellungen für Home Assistant, Müll und Vorschau.
+     */
+    var local: (Instant) -> List<LiveActivity> = { emptyList() }
+
     /** Lesbarer Hinweis, wenn Home Assistant das Event-Abo ablehnt (etwa ohne Administratorrechte). */
     var eventChannelError by mutableStateOf<String?>(null)
         internal set
@@ -107,6 +113,7 @@ object LiveActivities {
         val all = buildList {
             addAll(fromHomeAssistant)
             addAll(fromEvents)
+            addAll(local(now))
             if (s.waste) WasteSchedule.activity(wastePickups, local, zone)?.let(::add)
             if (s.preview) addAll(preview(now, zone))
         }
