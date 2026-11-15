@@ -21,7 +21,7 @@ enum class FaceKind(
     val background: Boolean = false,
 ) {
     Home("Home", devices = true, cameras = true),
-    HomeModular("Home Modular", styles = listOf("3×3", "Gemischt", "2×2"), colors = true, widgets = true, background = true),
+    HomeModular("Home Modular", styles = listOf("Thermostat groß", "4×3", "5×3", "Breite Kacheln", "Mit Infospalte"), colors = true, widgets = true, background = true),
     Widgets("Widgets", colors = true, widgets = true),
     Digital("Digital", colors = true, fonts = true),
     Stacked("Gestapelt", colors = true, fonts = true),

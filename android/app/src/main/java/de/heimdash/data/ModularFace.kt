@@ -21,28 +21,44 @@ object ModularKeys {
 
 /** Ein Platz im Raster, in Rastereinheiten (Spalte, Zeile, Breite, Höhe). */
 data class ModularCell(val x: Int, val y: Int, val w: Int = 1, val h: Int = 1) {
-    val big get() = w > 1 || h > 1
+    /** 2×2: große Kachel (Thermostat mit ↓ ↑). */
+    val big get() = w > 1 && h > 1
+
+    /** 2×1: breite Kachel, Symbol links und Text daneben. */
+    val wide get() = w > h
 }
 
-/** Layouts des Reiters Stil, in der Reihenfolge von [FaceKind.HomeModular]s `styles`. */
-enum class ModularLayout(val units: Int, val cells: List<ModularCell>) {
-    /** Neun gleich große Kacheln. */
-    Grid3(3, List(9) { ModularCell(it % 3, it / 3) }),
+private fun row(y: Int, from: Int, count: Int) = List(count) { ModularCell(from + it, y) }
 
-    /** Links oben eine große Kachel (2×2, meist das Thermostat), rechts zwei kleine, unten drei. */
-    Mixed(3, listOf(ModularCell(0, 0, 2, 2), ModularCell(2, 0), ModularCell(2, 1), ModularCell(0, 2), ModularCell(1, 2), ModularCell(2, 2))),
+/**
+ * Layouts des Reiters Stil, in der Reihenfolge von [FaceKind.HomeModular]s `styles`. Anders als bei HomeView (Quadrat)
+ * sind sie fürs Querformat des Tablets gebaut: drei Reihen, vier oder fünf Spalten. [info] ist eine feste Spalte mit
+ * Uhr, Datum und Wetter, die kein Platz ist.
+ */
+enum class ModularLayout(val columns: Int, val rows: Int, val cells: List<ModularCell>, val info: ModularCell? = null) {
+    /** Links ein großes Thermostat (2×2) mit drei Spalten daneben, unten eine breite und drei kleine Kacheln. */
+    Thermostat(5, 3, listOf(ModularCell(0, 0, 2, 2)) + row(0, 2, 3) + row(1, 2, 3) + listOf(ModularCell(0, 2, 2, 1)) + row(2, 2, 3)),
 
-    /** Vier große Kacheln. */
-    Grid2(2, List(4) { ModularCell(it % 2, it / 2) }),
+    /** Zwölf gleich große Kacheln. */
+    Grid4(4, 3, List(12) { ModularCell(it % 4, it / 4) }),
+
+    /** Fünfzehn kleinere Kacheln für viele Geräte. */
+    Grid5(5, 3, List(15) { ModularCell(it % 5, it / 5) }),
+
+    /** Oben und unten breite Kacheln (gut für Kameras und Szenen), in der Mitte vier kleine. */
+    Wide(4, 3, listOf(ModularCell(0, 0, 2, 1), ModularCell(2, 0, 2, 1)) + row(1, 0, 4) + listOf(ModularCell(0, 2, 2, 1), ModularCell(2, 2, 2, 1))),
+
+    /** Links eine Infospalte (Uhr, Datum, Wetter), daneben zwölf Kacheln. */
+    Info(5, 3, List(12) { ModularCell(1 + it % 4, it / 4) }, info = ModularCell(0, 0, 1, 3)),
     ;
 
     companion object {
-        fun of(style: Int): ModularLayout = entries.getOrElse(style) { Grid3 }
+        fun of(style: Int): ModularLayout = entries.getOrElse(style) { Thermostat }
     }
 }
 
-/** So viele Plätze speichert das Face; Layouts mit weniger Plätzen nutzen die ersten. */
-const val ModularSlots = 9
+/** So viele Plätze speichert das Face (das größte Layout); Layouts mit weniger Plätzen nutzen die ersten. */
+val ModularSlots = ModularLayout.entries.maxOf { it.cells.size }
 
 /**
  * Kachelfarbe: [fill] ist die Fläche, [ink] die Schrift, [secondary] der Untertitel. [glass] heißt Milchglas über dem
@@ -83,10 +99,17 @@ enum class ModularBackground(val label: String) { Wallpaper("Hintergrundbild"), 
 
 /**
  * Belegung ohne eigene Auswahl: vorne das Thermostat (passt in die große Kachel des gemischten Layouts), dann das
- * Home-Symbol, Lichter, Schlösser und andere Geräte (Favoriten zuerst), Szenen zum Auffüllen und am Ende bis zu zwei
- * Kameras, wie in der untersten Reihe bei HomeView.
+ * Home-Symbol, Lichter, Schlösser und andere Geräte (Favoriten zuerst), Szenen zum Auffüllen und auf den letzten Plätzen
+ * des [layout] bis zu zwei Kameras, wie in der untersten Reihe bei HomeView.
  */
-fun defaultModularTiles(devices: List<Device>, scenes: List<Scene>, cameraIds: List<String>, allowed: (String) -> Boolean): List<String?> {
+fun defaultModularTiles(
+    devices: List<Device>,
+    scenes: List<Scene>,
+    cameraIds: List<String>,
+    allowed: (String) -> Boolean,
+    layout: ModularLayout = ModularLayout.Thermostat,
+): List<String?> {
+    val slots = layout.cells.size
     val usable = devices.filter { allowed(it.id) }
     val climate = usable.firstOrNull { it.kind == DeviceKind.Climate }
     val order = listOf(DeviceKind.Light, DeviceKind.Lock, DeviceKind.Blinds, DeviceKind.Plug, DeviceKind.Fan, DeviceKind.Tv, DeviceKind.Speaker, DeviceKind.Vacuum)
@@ -94,13 +117,14 @@ fun defaultModularTiles(devices: List<Device>, scenes: List<Scene>, cameraIds: L
         .sortedWith(compareBy<Device>({ !it.favorite }, { order.indexOf(it.kind) }))
     val cams = cameraIds.take(2).map(ModularKeys::camera)
     val head = listOfNotNull(climate?.id, ModularKeys.Home)
-    val fill = (others.map { it.id } + scenes.filter { allowed(it.id) }.map { it.id }).take(ModularSlots - head.size - cams.size)
-    // Kameras immer auf die letzten Plätze, also in die unterste Reihe; leer bleibt, was davor nicht gefüllt ist.
+    val fill = (others.map { it.id } + scenes.filter { allowed(it.id) }.map { it.id }).take(slots - head.size - cams.size)
+    // Kameras auf die letzten Plätze des Layouts, also in die unterste Reihe; leer bleibt, was davor nicht gefüllt ist.
     val front = head + fill
-    return List(ModularSlots - cams.size) { front.getOrNull(it) } + cams
+    val tiles = List(slots - cams.size) { front.getOrNull(it) } + cams
+    return List(ModularSlots) { tiles.getOrNull(it) }
 }
 
-/** Belegung als „tiles=a,-,b“ (Minus für leere Plätze); fehlt das Feld, gilt [defaultModularTiles]. */
+/** Belegung als „tiles=a,-,b“ (Minus für leere Plätze); fehlt das Feld, gilt [defaultModularTiles]. Kürzere Listen werden aufgefüllt. */
 internal fun encodeModularTiles(tiles: List<String?>?): String? = tiles?.let { list -> "tiles=" + list.joinToString(",") { it ?: "-" } }
 
 internal fun decodeModularTiles(fields: List<String>): List<String?>? =

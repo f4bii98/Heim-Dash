@@ -16,18 +16,18 @@ class ModularFaceTest {
     private val scenes = listOf(Scene("scene.abend", "Abend", 0))
 
     @Test fun defaultsStartWithThermostatAndHomeAndEndWithCameras() {
-        val tiles = defaultModularTiles(devices, scenes, listOf("camera.a", "camera.b", "camera.c")) { it != "light.geheim" }
+        val tiles = defaultModularTiles(devices, scenes, listOf("camera.a", "camera.b", "camera.c"), { it != "light.geheim" }, ModularLayout.Grid4)
         assertEquals(ModularSlots, tiles.size)
         assertEquals("climate.flur", tiles[0])
         assertEquals(ModularKeys.Home, tiles[1])
         // Favoriten zuerst, nicht freigegebene Geräte fehlen
         assertEquals(listOf("lock.tuer", "light.flur", "scene.abend"), tiles.subList(2, 5))
         assertTrue("light.geheim" !in tiles)
-        assertEquals(listOf(null, null, ModularKeys.camera("camera.a"), ModularKeys.camera("camera.b")), tiles.subList(5, 9))
+        assertEquals(listOf(null, ModularKeys.camera("camera.a"), ModularKeys.camera("camera.b"), null), tiles.subList(9, 13))
     }
 
     @Test fun tilesAndBackgroundSurviveRoundTrip() {
-        val tiles = listOf("climate.flur", ModularKeys.Home, null, ModularKeys.ClockTicks, ModularKeys.camera("camera.a"), null, null, null, "light.flur")
+        val tiles = List(ModularSlots) { listOf("climate.flur", ModularKeys.Home, null, ModularKeys.ClockTicks, ModularKeys.camera("camera.a"), null, null, null, "light.flur").getOrNull(it) }
         val faces = listOf(
             FaceConfig(1, FaceKind.HomeModular, style = 1, color = ColorAuto, tiles = tiles, background = ModularBackground.Black),
             FaceConfig(2, FaceKind.HomeModular),
@@ -43,13 +43,13 @@ class ModularFaceTest {
 
     @Test fun layoutsCoverTheirGridWithoutOverlap() {
         ModularLayout.entries.forEach { layout ->
-            val covered = layout.cells.flatMap { c -> (c.x until c.x + c.w).flatMap { x -> (c.y until c.y + c.h).map { y -> x to y } } }
-            assertEquals(layout.name, layout.units * layout.units, covered.size)
+            val covered = (layout.cells + listOfNotNull(layout.info)).flatMap { c -> (c.x until c.x + c.w).flatMap { x -> (c.y until c.y + c.h).map { y -> x to y } } }
+            assertEquals(layout.name, layout.columns * layout.rows, covered.size)
             assertEquals(layout.name, covered.size, covered.toSet().size)
             assertTrue(layout.cells.size <= ModularSlots)
         }
-        assertTrue(ModularLayout.Mixed.cells[0].big)
-        assertEquals(ModularLayout.Grid3, ModularLayout.of(99))
+        assertTrue(ModularLayout.Thermostat.cells[0].big)
+        assertEquals(ModularLayout.Thermostat, ModularLayout.of(99))
     }
 
     @Test fun automaticTintFollowsTimeOfDay() {

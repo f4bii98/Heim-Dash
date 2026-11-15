@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -90,8 +91,8 @@ import java.util.Locale
 @Composable
 fun FaceConfig.modularTiles(home: HomeState): List<String?> {
     val cameras = cameraList().map { it.id }
-    return tiles ?: remember(home.devices.toList(), home.scenes.toList(), cameras) {
-        defaultModularTiles(home.devices, home.scenes, cameras) { home.remote == null || EntityAccess.isAllowed(it) }
+    return tiles ?: remember(home.devices.toList(), home.scenes.toList(), cameras, style) {
+        defaultModularTiles(home.devices, home.scenes, cameras, { home.remote == null || EntityAccess.isAllowed(it) }, ModularLayout.of(style))
     }
 }
 
@@ -127,10 +128,16 @@ fun HomeModularFace(
         ModularBackground.Black -> Color.Black
     }
     BoxWithConstraints(modifier.fillMaxSize().background(backdrop), contentAlignment = Alignment.Center) {
-        val side = min(maxWidth, maxHeight) - 48.dp
-        val gap = side * 0.03f
-        val unit = (side - gap * (layout.units - 1)) / layout.units
-        Box(Modifier.size(side)) {
+        // Querformat: quadratische Einheiten, so groß wie Breite und Höhe es zulassen, Raster mittig.
+        val gap = 20.dp
+        val unit = min(
+            (maxWidth - 48.dp - gap * (layout.columns - 1)) / layout.columns,
+            (maxHeight - 48.dp - gap * (layout.rows - 1)) / layout.rows,
+        )
+        Box(Modifier.size(unit * layout.columns + gap * (layout.columns - 1), unit * layout.rows + gap * (layout.rows - 1))) {
+            layout.info?.let { c ->
+                InfoColumn(tint, Modifier.offset(x = (unit + gap) * c.x, y = (unit + gap) * c.y).size(unit * c.w + gap * (c.w - 1), unit * c.h + gap * (c.h - 1)), unit)
+            }
             layout.cells.forEachIndexed { index, cell ->
                 key(index) {
                     val w = unit * cell.w + gap * (cell.w - 1)
@@ -396,6 +403,24 @@ private fun StepButton(@DrawableRes icon: Int, label: String, ink: Color, s: Flo
     }
 }
 
+/** Feste Infospalte des Layouts „Mit Infospalte“: Uhr, Datum, Wetter. */
+@Composable
+private fun InfoColumn(tint: ModularTint, modifier: Modifier, side: Dp) {
+    val now by rememberNow()
+    val weather = de.heimdash.data.WeatherService.current(now)
+    val s = side.value / 200f
+    val shape = SquircleShape(side * 0.2f)
+    Column(modifier.tileSurface(tint, tint.fill, shape).padding((16 * s).dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
+        ClockDial(Modifier.fillMaxWidth().aspectRatio(1f), tickColor = tint.ink, handColor = tint.ink)
+        Text(
+            now.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.GERMAN) + "\n${now.dayOfMonth}. " + now.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.GERMAN),
+            color = tint.ink, fontSize = (22 * s).sp, lineHeight = (28 * s).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+        )
+        Text("${weather.temp}°", color = tint.ink, fontFamily = InterDisplay, fontSize = (64 * s).sp, fontWeight = FontWeight.Light)
+        Text(weather.condition.label, color = tint.secondary, fontSize = (19 * s).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
 // ---------------------------------------------------------------- Toast
 
 /** Rückmeldung nach dem Schalten: Name, neuer Zustand, Symbol im Kreis in Gerätefarbe (grau, wenn aus). */
@@ -455,15 +480,15 @@ private fun ToastPill(t: FaceToast) {
 internal fun LayoutGlyph(layout: ModularLayout, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(88.dp)
+            .size(width = 120.dp, height = 84.dp)
             .pressable(pressedScale = 0.9f, onClick = onClick)
             .then(if (selected) Modifier.border(3.dp, Color.White, SquircleShape(22.dp)) else Modifier)
             .padding(12.dp),
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            val gap = size.width * 0.06f
-            val u = (size.width - gap * (layout.units - 1)) / layout.units
-            layout.cells.forEach { c ->
+            val gap = size.height * 0.06f
+            val u = minOf((size.width - gap * (layout.columns - 1)) / layout.columns, (size.height - gap * (layout.rows - 1)) / layout.rows)
+            (layout.cells + listOfNotNull(layout.info)).forEach { c ->
                 drawRoundRect(
                     color = Color.White.copy(alpha = if (selected) 0.9f else 0.35f),
                     topLeft = androidx.compose.ui.geometry.Offset((u + gap) * c.x, (u + gap) * c.y),
