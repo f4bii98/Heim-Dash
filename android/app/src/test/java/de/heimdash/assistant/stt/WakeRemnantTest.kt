@@ -21,6 +21,12 @@ class WakeRemnantTest {
         assertNull(drop("▁Mach" to 0.6f, "▁das" to 0.8f, "▁Licht" to 1.0f))
     }
 
+    @Test fun remnantsOfNabuInThePreRollAreDropped() {
+        assertEquals("Licht aus", drop("▁bu" to 0.3f, "▁Licht" to 0.9f, "▁aus" to 1.1f))
+        assertEquals("mach das Licht an", drop("▁Na" to 0.2f, "▁bu" to 0.4f, "▁mach" to 0.9f, "▁das" to 1.0f, "▁Licht" to 1.1f, "▁an" to 1.3f))
+        assertEquals("Timer fünf Minuten", drop("▁Nabu" to 0.3f, "▁Timer" to 0.9f, "▁fünf" to 1.1f, "▁Minuten" to 1.3f))
+    }
+
     @Test fun neverDropsEverything() {
         assertNull(drop("▁Das" to 0.3f))
     }

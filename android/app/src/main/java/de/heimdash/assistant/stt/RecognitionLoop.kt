@@ -158,7 +158,7 @@ internal class PcmAssembler {
 
 /**
  * Entfernt Reste des Wakewords am Satzanfang anhand der Zeitstempel des Erkenners: höchstens zwei Wörter, die vor
- * [untilSec] beginnen und wie ein verhörtes „Jarvis“ klingen („das“, „es“, „aber ich“, „wis“). Später gesagte Wörter
+ * [untilSec] beginnen und wie ein verhörter Rest des Wakewords klingen („das“, „es“, „aber ich“, „wis“). Später gesagte Wörter
  * bleiben immer stehen. `null`, wenn nichts zu entfernen ist. [tokens] sind BPE-Stücke, „▁“ beginnt ein Wort.
  */
 internal fun dropWakeRemnant(tokens: Array<String>, timestamps: FloatArray, untilSec: Float): String? {
@@ -178,8 +178,17 @@ private const val WordStart = "▁"
 
 private fun isWakeRemnant(word: String): Boolean {
     val w = word.lowercase().filter { it.isLetter() }
-    return w in WakeRemnants || (w.length >= 4 && de.heimdash.assistant.wake.similarity(w, "jarvis") >= 0.5)
+    return w in WakeRemnants || (w.length >= 4 && WakeNames.any { de.heimdash.assistant.wake.similarity(w, it) >= 0.5 })
 }
 
-/** So hörte Kroko im Test das Ende von „Hey Jarvis“. */
-private val WakeRemnants = setOf("das", "dass", "des", "es", "is", "aber", "ich", "wis", "vis", "bis", "wiss", "dis", "ja", "hey", "he")
+/** Die Namen der Wakewords; was im Vorlauf ähnlich klingt, ist ein Rest davon. */
+private val WakeNames = listOf("jarvis", "nabu", "alexa", "mycroft")
+
+/**
+ * So hörte Kroko im Test das Ende von „Hey Jarvis“; dazu Reste von „Okay Nabu“ („bu“, „abu“, „na bu“), die nur
+ * im Vorlauf vorkommen und dort kein Befehl sein können.
+ */
+private val WakeRemnants = setOf(
+    "das", "dass", "des", "es", "is", "aber", "ich", "wis", "vis", "bis", "wiss", "dis", "ja", "hey", "he",
+    "bu", "abu", "bo", "pu", "na", "nah", "nabo", "napu", "nobu", "nawu", "okay", "ok", "ke", "kay",
+)

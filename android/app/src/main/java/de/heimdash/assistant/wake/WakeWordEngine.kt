@@ -398,9 +398,10 @@ class WakeWordEngine(private val context: Context) {
         const val RetryAfterFailureMs = 10_000L
         /**
          * Vorlauf vor dem Treffer, der an die Spracherkennung geht: Das Modell meldet das Wort 100–250 ms nach seinem
-         * Ende; was davon noch zum Wakeword gehört, entfernt [stripWakeWord] aus dem Transkript.
+         * Ende. 300 ms fangen einen sofort angehängten Befehl auf, ohne viel vom Wakeword mitzunehmen (bei 500 ms landete
+         * oft „Nabu“ im Text); was davon noch übrig ist, entfernt [stripWakeWord] aus dem Transkript.
          */
-        const val PreRollSamples = 8_000
+        const val PreRollSamples = 4_800
         /** Höchstens so lange nach dem Treffer an die Spracherkennung weiterreichen. */
         const val FeedLimitMs = 35_000L
         /** 2 s bei 16 kHz: das Wakeword und was kurz davor kam. */

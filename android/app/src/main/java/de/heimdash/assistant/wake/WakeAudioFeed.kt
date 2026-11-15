@@ -123,7 +123,9 @@ fun stripWakeWord(text: String, label: String): String {
     var cut = 0
     while (cut < minOf(tokens.size, wakeTokens.size)) {
         val token = tokens[cut].value.lowercase().trim { !it.isLetter() }
-        if (token in Greetings || (token.length >= 3 && wakeTokens.any { similarity(token, it) >= 0.5 })) cut++ else break
+        // Kurze Namen („Nabu“) verlieren im Vorlauf oft nur die erste Silbe: „bu“, „abu“, „na bu“.
+        val tail = key.length < 5 && token.length >= 2 && similarity(token, key) >= 0.5
+        if (token in Greetings || tail || (token.length >= 3 && wakeTokens.any { similarity(token, it) >= 0.5 })) cut++ else break
     }
     if (cut > 0) return text.substring(tokens[cut - 1].range.last + 1).trimStart(' ', ',', '.', '!', '?', ';', ':', '-').trimEnd()
     return text.trim()

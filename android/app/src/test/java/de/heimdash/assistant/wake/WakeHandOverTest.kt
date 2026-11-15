@@ -80,4 +80,14 @@ class WakeHandOverTest {
         assertEquals("schalte im Wohnzimmer Jarvis an", strip("schalte im Wohnzimmer Jarvis an"))
         assertEquals("Hallo Welt", strip("Hallo Welt"))
     }
+
+    @Test fun stripsRemnantsOfOkayNabu() {
+        assertEquals("Licht aus", strip("bu Licht aus", "Okay Nabu"))
+        assertEquals("Licht aus", strip("abu, Licht aus", "Okay Nabu"))
+        assertEquals("mach das Licht an", strip("na bu mach das Licht an", "Okay Nabu"))
+        assertEquals("wie wird das Wetter", strip("Okay Nabu, wie wird das Wetter", "Okay Nabu"))
+        // Ein echter Befehl am Anfang bleibt ganz.
+        assertEquals("mach das Licht an", strip("mach das Licht an", "Okay Nabu"))
+        assertEquals("Danke", strip("Danke", "Okay Nabu"))
+    }
 }
