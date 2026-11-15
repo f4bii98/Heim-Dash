@@ -168,8 +168,9 @@ object AmbientLight {
         override fun onSensorChanged(event: SensorEvent) {
             val lux = event.values[0].coerceAtLeast(0f)
             reading = "${lux.toInt()} lx"
-            // 1 lx und weniger: Minimum; ab etwa 1000 lx (helles Tageslicht im Raum): volle Helligkeit.
-            level = mapLog(log10(lux + 1f), 0f, 3f)
+            // 1 lx und weniger (Nacht): Minimum; ab etwa 160 lx volle Helligkeit. Der Sensor sitzt hinter dem Glas und
+            // misst tagsüber im Raum oft nur 15–30 lx; mit der alten Kurve (voll erst ab 1000 lx) blieb es dann zu dunkel.
+            level = luxLevel(lux)
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -191,10 +192,16 @@ object AmbientLight {
         if (sensor == null) level = null
     }
 
+    /** Displayhelligkeit 0..1 zu [lux] vom Lichtsensor. */
+    internal fun luxLevel(lux: Float): Float = mapLog(log10(lux.coerceAtLeast(0f) + 1f), LuxDark, LuxBright)
+
     private fun mapLog(value: Float, low: Float, high: Float): Float =
         (MinLevel + (1f - MinLevel) * ((value - low) / (high - low))).coerceIn(MinLevel, 1f)
 
     private const val MinLevel = 0.03f
+    /** log10(lx + 1): bis 1 lx Minimum, ab etwa 160 lx voll. */
+    private const val LuxDark = 0.3f
+    private const val LuxBright = 2.2f
     // Startwerte: Wohnzimmer abends etwa 0,5, tagsüber hell etwa 2.
     private const val CameraDark = -0.5f
     private const val CameraBright = 2.3f
