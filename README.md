@@ -235,6 +235,8 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 
 5. **Optional: Kiosk-Modus** – Soll das Tablet nur noch HeimDash zeigen, richte es einmal per USB als festes Dashboard ein: [Kiosk-Modus](docs/KIOSK.md).
 
+6. **Optional: Ballast abschalten** – Hersteller-Apps, die an der Wand keiner braucht, per USB abschalten. Das bringt mehr freien Speicher und einen schnelleren Start und lässt sich jederzeit rückgängig machen: [Ballast abschalten](docs/DEBLOAT.md).
+
 **Updates** findet HeimDash selbst: Gibt es eine neue Version, erscheint eine Benachrichtigung, und unter **Einstellungen → System** genügt ein Tipp auf „Installieren“. Deine Einstellungen bleiben erhalten.
 
 > 💡 **Tipp:** Wähle HeimDash in Android als Standard-Startbildschirm. Dann bringt dich die Home-Taste immer zurück zum Dashboard.

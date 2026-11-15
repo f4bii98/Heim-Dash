@@ -29,6 +29,8 @@ adb shell dpm set-device-owner de.heimdash/.data.KioskAdmin
 
 Meldet `dpm` „already several accounts on the device“ oder „several users“, ist noch ein Konto oder ein Benutzer übrig (Schritt 1).
 
+Danach lohnt es sich, die Hersteller-Apps abzuschalten, die an der Wand keiner braucht: [Ballast abschalten](DEBLOAT.md).
+
 ## Im Alltag
 
 - *Einstellungen → System → Kiosk-Modus* schaltet die Sperre aus und wieder ein.

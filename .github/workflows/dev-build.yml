@@ -36,7 +36,8 @@ jobs:
         with:
           name: HeimDash-dev
           path: HeimDash-dev.apk
-          retention-days: 14
+          # Rund 175 MB je Lauf; GitHub zählt den Speicher über den Monat. Zum Ausprobieren reicht ein Tag.
+          retention-days: 1
       - name: Unit-Tests
         run: (cd android && ./gradlew testDebugUnitTest)
       - name: Testberichte
@@ -45,4 +46,4 @@ jobs:
         with:
           name: test-reports
           path: android/app/build/reports/tests
-          retention-days: 7
+          retention-days: 3
