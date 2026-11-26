@@ -1114,7 +1114,7 @@ object HomeAssistant : HomeRemote {
             val oldState = states[id]
             states[id] = newState
             captureEventShot(id, oldState, newState)
-            if (LiveActivityContract.isLive(newState) || LiveActivityContract.isInputText(id) || LiveActivities.knows(id)) LiveActivities.onHomeAssistant(states.values)
+            if (LiveActivityContract.isLive(newState) || LiveActivityContract.isInputText(id) || id.startsWith(LiveActivityContract.RoutePrefix) || LiveActivities.knows(id)) LiveActivities.onHomeAssistant(states.values)
             if (!EntityAccess.isAllowed(id)) return
             // Die Zahl offener Einträge hat sich geändert, etwa vom iPhone aus: Einkaufsliste neu laden.
             if (id.startsWith("todo.")) todoChanges.tryEmit(id)

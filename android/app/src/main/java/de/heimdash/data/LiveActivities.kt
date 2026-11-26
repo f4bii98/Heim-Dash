@@ -173,7 +173,15 @@ object LiveActivities {
 
     /** Von [HomeAssistant] mit allen bekannten Zuständen, nach dem Laden und bei Änderungen an Live-Entitäten. */
     internal fun onHomeAssistant(states: Collection<JSONObject>) {
-        val list = states.mapNotNull { runCatching { LiveActivityContract.fromState(it) }.getOrNull() }
+        val routes = states.filter { it.optString("entity_id").startsWith(LiveActivityContract.RoutePrefix) }
+            .associate { it.optString("entity_id").removePrefix(LiveActivityContract.RoutePrefix) to LiveActivityContract.parseRoute(it) }
+        val list = states.mapNotNull { runCatching { LiveActivityContract.fromState(it) }.getOrNull() }.map { a ->
+            // Eine Route ersetzt die namenlosen Punkte (`steps: 5`) bzw. fehlende Schritte.
+            val route = routes[a.id]
+            if (route != null && (a.steps.isEmpty() || a.stepIcons)) {
+                a.copy(steps = route.first, stepIconNames = route.second, stepIcons = false)
+            } else a
+        }
         if (list != fromHomeAssistant) fromHomeAssistant = list
     }
 

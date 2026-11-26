@@ -38,7 +38,15 @@ data class LiveActivity(
     val updated: Instant? = null,
     /** `steps` kam als Zahl: Punkte ohne Beschriftung, am Anfang ein Arbeits-, am Ende ein Haus-Symbol. */
     val stepIcons: Boolean = false,
+    /**
+     * Symbol je Schritt (`mdi:…` oder kurzer Name wie `roundabout`), gleich lang wie [steps], null ohne Symbol. Aus
+     * `steps`-Einträgen der Form `symbol:Beschriftung` oder aus `step_icons`.
+     */
+    val stepIconNames: List<String?> = emptyList(),
 ) {
+    /** Ob die Timeline unter den Punkten Symbole zeigt. */
+    val hasStepSymbols: Boolean get() = stepIconNames.any { it != null }
+
     /** Fortschritt 0..1 für Timeline und Ring; null, wenn die Aktivität keinen hat. */
     val fraction: Float?
         get() {
@@ -148,15 +156,18 @@ object LiveActivityContract {
         return EventResult.Upsert(if (activity.expires == null) activity.copy(expires = received.plus(EventTtl)) else activity)
     }
 
-    private fun fromFields(id: String, a: JSONObject, state: String, updated: Instant?, zone: ZoneId) = LiveActivity(
+    private fun fromFields(id: String, a: JSONObject, state: String, updated: Instant?, zone: ZoneId): LiveActivity {
+        val (labels, icons) = steps(a)
+        return LiveActivity(
         id = id,
         title = a.optStringOrNull("title") ?: a.optStringOrNull("friendly_name") ?: id.substringAfter('.'),
         subtitle = a.optStringOrNull("subtitle"),
         icon = a.optStringOrNull("icon"),
         accent = a.optStringOrNull("accent")?.let(::parseColor),
         progress = a.number("progress")?.let { if (it > 1.0 && it <= 100.0) it / 100.0 else it }?.toFloat()?.coerceIn(0f, 1f),
-        steps = a.stepCount()?.let { n -> List(n) { "" } } ?: a.list("steps", split = true),
+        steps = labels,
         stepIcons = a.stepCount() != null,
+        stepIconNames = icons,
         step = a.number("step")?.roundToInt(),
         eta = a.optStringOrNull("eta")?.let { parseTime(it, zone) },
         priority = a.number("priority")?.roundToInt() ?: 0,
@@ -165,6 +176,47 @@ object LiveActivityContract {
         state = state,
         updated = updated,
     )
+    }
+
+    /** `symbol:Beschriftung`, wobei das Symbol `mdi:…` oder ein kurzer Name aus Kleinbuchstaben ist. */
+    private val SymbolStep = Regex("^((?:mdi:)?[a-z0-9-]+):(.*)$")
+
+    /**
+     * Beschriftungen und Symbole der Timeline: `steps` als Zahl, als Liste von Beschriftungen oder als Liste von
+     * `symbol:Beschriftung`; `step_icons` ergänzt Symbole für Einträge ohne eigenes.
+     */
+    internal fun steps(a: JSONObject): Pair<List<String>, List<String?>> {
+        a.stepCount()?.let { n -> return List(n) { "" } to emptyList() }
+        val raw = a.list("steps", split = true)
+        // Positionen bleiben erhalten, auch leere Einträge („kein Symbol“).
+        val extra = a.optJSONArray("step_icons")?.let { arr -> List(arr.length()) { arr.optString(it) } } ?: a.list("step_icons", split = true)
+        val labels = ArrayList<String>(raw.size)
+        val icons = ArrayList<String?>(raw.size)
+        raw.forEachIndexed { i, entry ->
+            val m = SymbolStep.matchEntire(entry.trim())
+            labels += m?.groupValues?.get(2)?.trim() ?: entry
+            icons += m?.groupValues?.get(1) ?: extra.getOrNull(i)?.takeIf { it.isNotBlank() }
+        }
+        return labels to if (icons.any { it != null }) icons else emptyList()
+    }
+
+    /** Präfix der Routen zu `input_text.heimdash_live_<id>`: `input_text.heimdash_route_<id>`. */
+    const val RoutePrefix = "input_text.heimdash_route_"
+
+    /**
+     * Route einer Aktivität aus `input_text.heimdash_route_<id>`: ein JSON-Array wie `steps` oder ein Objekt mit
+     * `steps` (und `step_icons`). So passen viele benannte Stationen mit Symbolen neben die Aktivität, obwohl ein
+     * `input_text` höchstens 255 Zeichen fasst. Null, wenn leer oder unlesbar.
+     */
+    fun parseRoute(state: JSONObject): Pair<List<String>, List<String?>>? {
+        val raw = state.optString("state").trim()
+        val obj = when {
+            raw.startsWith("[") -> JSONObject().put("steps", raw)
+            raw.startsWith("{") -> runCatching { JSONObject(raw) }.getOrNull()
+            else -> null
+        } ?: return null
+        return steps(obj).takeIf { it.first.size >= 2 }
+    }
 
     /**
      * Liste als JSON-Array oder als Text: `["a","b"]` (so liefern Templates sie oft), sonst bei [split] getrennt an

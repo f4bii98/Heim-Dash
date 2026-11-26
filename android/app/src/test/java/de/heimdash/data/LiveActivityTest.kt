@@ -257,4 +257,26 @@ class LiveActivityTest {
         assertEquals(Instant.parse("2026-11-06T16:24:00Z"), LiveActivityContract.parseTime("2026-11-06T17:24+0100", zone))
         assertEquals(Instant.parse("2026-11-06T16:24:30Z"), LiveActivityContract.parseTime("2026-11-06T17:24:30+0100", zone))
     }
+
+    @Test
+    fun stepsWithSymbols() {
+        val (labels, icons) = LiveActivityContract.steps(JSONObject("""{"steps":["work:Arbeit","Altstadt","mdi:road:B10","2. Kreisel"],"step_icons":["","town"]}"""))
+        assertEquals(listOf("Arbeit", "Altstadt", "B10", "2. Kreisel"), labels)
+        assertEquals(listOf("work", "town", "mdi:road", null), icons)
+    }
+
+    @Test
+    fun plainStepsHaveNoSymbols() {
+        val (labels, icons) = LiveActivityContract.steps(JSONObject("""{"steps":["Arbeit","Zuhause"]}"""))
+        assertEquals(listOf("Arbeit", "Zuhause"), labels)
+        assertTrue(icons.isEmpty())
+    }
+
+    @Test
+    fun routeEntityReplacesNumberedSteps() {
+        val route = LiveActivityContract.parseRoute(JSONObject().put("entity_id", "input_text.heimdash_route_heimweg").put("state", """["work:Arbeit","town:Altstadt","home:Zuhause"]"""))!!
+        assertEquals(listOf("Arbeit", "Altstadt", "Zuhause"), route.first)
+        assertEquals(listOf("work", "town", "home"), route.second)
+        assertNull(LiveActivityContract.parseRoute(JSONObject().put("state", "")))
+    }
 }

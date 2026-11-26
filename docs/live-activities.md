@@ -2,14 +2,19 @@
 
 HeimDash zeigt laufende Dinge aus Home Assistant wie Live-Aktivitäten unter iOS:
 
-- **Ruhezustand** (abgedunkelt oder jemand im Raum): große, fast deckende Karten unten in der Mitte, von weitem
-  lesbar, über allen Faces und über der Foto-Uhr. Links eine Symbolkachel wie ein App-Symbol (bei der Müllabfuhr
+- **Ruhezustand** (abgedunkelt oder jemand im Raum), wie auf dem Sperrbildschirm des iPhones: eine große, fast
+  deckende Karte wächst aus dem unteren Displayrand (oben runde Squircle-Ecken, unten am Rand), von weitem lesbar,
+  über allen Faces und über der Foto-Uhr. Links eine große Symbolkachel wie ein App-Symbol (bei der Müllabfuhr
   gezeichnete Tonnen in ihren Farben, deren Deckel ab und zu aufklappt), darüber eine kleine farbige Zeile aus dem
-  Titel („Morgen: Restmüll“ → „MORGEN“ / „Restmüll“). Sie driften langsam um ein paar Punkte, damit nichts einbrennt.
-  Antippen zeigt die `details`.
-- **Bedienung**: in der schwarzen Ecke oben links, unter den laufenden Timern. Die Symbolkachel ist so groß wie das
-  Timer-Zifferblatt. Antippen klappt eine Aktivität mit Timeline und `details` auf, nochmal Antippen oder 30 Sekunden
-  warten klappt sie zu. Höchstens drei stehen untereinander, weitere als „und n weitere“.
+  Titel („Morgen: Restmüll“ → „MORGEN“ / „Restmüll“). Mehrere Aktivitäten stehen in derselben Karte, durch eine Linie
+  getrennt. Gegen Einbrennen driftet sie langsam seitlich. Antippen zeigt die `details`.
+- **Bedienung**: in der **Dynamic Island** oben in der Mitte, zusammen mit den Timern (`ui/island/DynamicIsland.kt`).
+  Kompakt ist sie eine schwarze Kapsel: links Symbolkachel bzw. Timer-Zifferblatt, daneben der Name, rechts der
+  wichtigste Wert (Restzeit, Ankunft, Fortschritt). Eine zweite Aktivität sitzt als runde Blase rechts daneben, ab drei
+  mit „+n“; Antippen der Blase holt sie in die Kapsel. Antippen der Kapsel morpht sie mit einer Feder zur großen Karte
+  mit Timeline und `details` (bei Timern Pause, +1 Min, Stopp); nochmal Antippen oder 10 Sekunden warten klappt sie
+  zu. Ein abgelaufener Timer klappt die Insel von selbst zur Meldung auf. In Apps sitzt sie unter der Kopfzeile, in
+  der Timer-App und im Kochmodus bleibt sie weg.
 
 Ein- und ausschalten lässt sich das unter **Einstellungen → Anzeige → Live-Aktivitäten**. Dort gibt es auch die
 Müllabfuhr und eine Vorschau ohne Home Assistant.
@@ -110,6 +115,7 @@ Alle Attribute sind optional:
 | `accent`   | Hex oder Name        | `#30D158`, `#f90`, `orange`, `blue`, `gelb` … (iOS-Systemfarben). Standard ist Grün. |
 | `progress` | Zahl 0..1            | Fortschritt. Werte über 1 bis 100 gelten als Prozent. |
 | `steps`    | Liste oder Zahl      | Beschriftungen der Timeline, z. B. `["Arbeit","¼","½","¾","Zuhause"]`, oder nur die Anzahl der Punkte (`5`, mit Arbeits- und Haus-Symbol). |
+| `step_icons` | Liste              | Symbol je Schritt (`mdi:…` oder kurzer Name), gleich lang wie `steps`. Kürzer: Einträge in `steps` als `symbol:Name`, z. B. `"roundabout:Kreisel"`. |
 | `step`     | Zahl                 | Index des erreichten Schritts. Ohne `progress` ergibt er den Fortschritt. Ohne `step` folgt er aus `progress`. |
 | `eta`      | ISO-Zeitpunkt        | Zeigt „Ankunft 17:24“ und einen Countdown („in 14 Min“). |
 | `priority` | Zahl                 | Höher kommt zuerst. Bei Gleichstand gewinnt die zuletzt geänderte. |
@@ -121,6 +127,27 @@ Tablets. Auch die Form mit Leerzeichen, die `now()` als Text liefert, wird verst
 
 Zahlen (`progress`, `step`, `priority`) dürfen auch als Text kommen, wie Templates sie oft liefern. Listen
 (`steps`, `details`) dürfen ein JSON-Array oder ein Text wie `["Arbeit","Zuhause"]` sein.
+
+### Stationen mit Symbolen: `input_text.heimdash_route_<id>`
+
+Ein `input_text` fasst nur 255 Zeichen; benannte Stationen mit Symbolen passen dann nicht mehr neben Titel, Ankunft
+und Ablauf. Deshalb darf die Route in einem eigenen Text-Helfer `input_text.heimdash_route_<id>` stehen, als JSON-Array
+wie `steps` (oder Objekt mit `steps`). Hat die Aktivität `heimdash_live_<id>` selbst keine Liste (oder nur `steps: 5`),
+nimmt HeimDash die Route. `step` zählt dann in der Route.
+
+Unter jedem Punkt der Timeline stehen Symbol und Name: erreichte Stationen in der Akzentfarbe, kommende grau.
+Bekannte kurze Namen: `work`, `home`, `town`/`city`, `road`, `roundabout`, `forest`, `cart`/`shop`, `hamburger`,
+`dumbbell`/`fitness`, `car`, `train` und die übrigen `mdi:`-Namen aus der Tabelle oben.
+
+```json
+["work:Arbeit","town:Altstadt","road:B10","cart:Lidl","roundabout:Kreisel","road:Boulevard","roundabout:2. Kreisel","home:Zuhause"]
+```
+
+**Heimweg in diesem Haus:** `script.heimdash_heimweg_senden` legt jede Standortmeldung (das iPhone meldet etwa alle
+5 Minuten) auf die Route Arbeit → Altstadt → B10 → Kreisel → Boulevard → 2. Kreisel → Zuhause und merkt sich
+die weiteste Stelle (`input_number.heimdash_heimweg_strecke`), sodass Stationen zwischen zwei Meldungen trotzdem als
+passiert gelten. Ist eine Meldung höchstens 130 m von Netto, Aldi, Lidl, McDonald's, Burger King (alle Hauptstraße) oder dem Fitnessstudio entfernt, wird der Halt an seiner Stelle in die Route eingefügt
+(`input_text.heimdash_heimweg_halte`) und der Titel heißt „Anna ist beim Supermarkt“. Die Koordinaten stehen im Skript.
 
 ## Weg 3: Event `heimdash_live_activity` (nur für Administratoren)
 

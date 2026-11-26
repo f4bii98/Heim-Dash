@@ -17,6 +17,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
@@ -39,6 +41,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -122,6 +128,14 @@ fun liveIcon(mdi: String?): Int {
     return when {
         n.isEmpty() -> R.drawable.ic_notifications_active
         has("trash", "delete", "recycle", "bin") -> R.drawable.ic_delete
+        has("cart", "shopping", "basket", "store", "shop") -> R.drawable.ic_shopping_cart
+        has("roundabout", "kreisel") -> R.drawable.ic_roundabout
+        has("road", "highway") -> R.drawable.ic_road
+        has("city", "town", "village") -> R.drawable.ic_location_city
+        has("forest", "tree", "pine") -> R.drawable.ic_forest
+        has("dumbbell", "weight", "gym", "fitness") -> R.drawable.ic_fitness_center
+        has("hamburger", "burger", "fast-food", "fastfood") -> R.drawable.ic_lunch_dining
+        has("briefcase", "office", "work") -> R.drawable.ic_work
         has("truck", "package", "parcel", "dolly") -> R.drawable.ic_local_shipping
         has("train", "tram", "subway", "bus") -> R.drawable.ic_train
         has("car", "taxi", "van", "jeep", "steering") -> R.drawable.ic_directions_car
@@ -165,7 +179,7 @@ fun countdown(eta: Instant?, now: Instant): String? {
     }
 }
 
-private fun shortCountdown(eta: Instant?, now: Instant): String? {
+internal fun shortCountdown(eta: Instant?, now: Instant): String? {
     eta ?: return null
     val minutes = Duration.between(now, eta).seconds.let { (it + 59) / 60 }
     return when {
@@ -195,9 +209,9 @@ fun LiveTimeline(activity: LiveActivity, modifier: Modifier = Modifier, large: B
     )
     val steps = activity.steps
     val reached = activity.currentStep ?: -1
-    val lineHeight = if (large) 6.dp else 4.dp
-    val dot = if (large) 12.dp else 8.dp
-    val marker = if (large) 24.dp else 16.dp
+    val lineHeight = if (large) 8.dp else 4.dp
+    val dot = if (large) 16.dp else 8.dp
+    val marker = if (large) 32.dp else 16.dp
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().height(marker)) {
             val inset = marker.toPx() / 2
@@ -219,11 +233,15 @@ fun LiveTimeline(activity: LiveActivity, modifier: Modifier = Modifier, large: B
             drawCircle(Color.White, marker.toPx() * 0.32f, Offset(mx, cy))
             drawCircle(accent, marker.toPx() * 0.32f, Offset(mx, cy), style = Stroke(2.5.dp.toPx()))
         }
-        if (steps.size >= 2 && activity.stepIcons) {
+        if (steps.size >= 2 && activity.hasStepSymbols) {
+            // Benannte Stationen mit Symbol (Route): Symbol und Name unter jedem Punkt.
+            Spacer(Modifier.height(if (large) 8.dp else 4.dp))
+            StepMarks(steps, activity.stepIconNames, reached, accent, inset = marker / 2, large = large)
+        } else if (steps.size >= 2 && activity.stepIcons) {
             // Kurzform `steps: 5`: Punkte ohne Beschriftung, Arbeit am Anfang, Zuhause am Ende.
-            Spacer(Modifier.height(if (large) 6.dp else 4.dp))
+            Spacer(Modifier.height(if (large) 8.dp else 4.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                val iconSize = if (large) 20.dp else 15.dp
+                val iconSize = if (large) 34.dp else 15.dp
                 Icon(painterResource(R.drawable.ic_work), "Arbeit", tint = if (reached >= 0) accent else Secondary, modifier = Modifier.size(iconSize))
                 Spacer(Modifier.weight(1f))
                 Icon(painterResource(R.drawable.ic_home), "Zuhause", tint = if (reached == steps.lastIndex) accent else Secondary, modifier = Modifier.size(iconSize))
@@ -231,6 +249,56 @@ fun LiveTimeline(activity: LiveActivity, modifier: Modifier = Modifier, large: B
         } else if (steps.size >= 2) {
             Spacer(Modifier.height(if (large) 6.dp else 4.dp))
             StepLabels(steps, reached, accent, inset = marker / 2, fontSize = if (large) 15 else 12)
+        }
+    }
+}
+
+/**
+ * Stationen unter den Punkten: Symbol, darunter der Name, mittig unter dem Punkt und am Rand bündig. Erreichte
+ * Stationen leuchten in der Akzentfarbe, die aktuelle etwas kräftiger, kommende sind grau.
+ */
+@Composable
+private fun StepMarks(steps: List<String>, icons: List<String?>, reached: Int, accent: Color, inset: Dp, large: Boolean) {
+    val iconSize = if (large) 30.dp else 16.dp
+    val fontSize = if (large) 14 else 10
+    Layout(
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            steps.forEachIndexed { i, label ->
+                val color by animateColorAsState(
+                    when {
+                        i == reached -> accent
+                        i < reached -> accent.copy(alpha = 0.75f)
+                        else -> Secondary
+                    },
+                    label = "stepMark",
+                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val icon = icons.getOrNull(i)
+                    if (icon != null) Icon(painterResource(liveIcon(icon)), null, tint = color, modifier = Modifier.size(iconSize))
+                    else Spacer(Modifier.size(iconSize))
+                    if (label.isNotBlank()) {
+                        Text(
+                            label, fontSize = fontSize.sp, color = if (i == reached) accent else color, maxLines = 1,
+                            fontWeight = if (i == reached) FontWeight.SemiBold else FontWeight.Medium,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val loose = Constraints(maxWidth = (constraints.maxWidth / steps.size.coerceAtLeast(1)) * 2)
+        val placeables = measurables.map { it.measure(loose) }
+        val width = constraints.maxWidth
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        val pad = inset.roundToPx()
+        layout(width, height) {
+            placeables.forEachIndexed { i, p ->
+                val center = pad + (width - 2 * pad) * i / steps.lastIndex.coerceAtLeast(1)
+                val x = (center - p.width / 2).coerceIn(0, (width - p.width).coerceAtLeast(0))
+                p.place(x, 0)
+            }
         }
     }
 }
@@ -305,7 +373,7 @@ private fun splitTitle(title: String): Pair<String?, String> {
 }
 
 /** Akzentfarbe, die auf Schwarz sicher lesbar ist (das Grau vom Restmüll wird etwas heller). */
-private val LiveActivity.readableAccent: Color
+internal val LiveActivity.readableAccent: Color
     get() = accentColor.let { if (it.luminance() < 0.35f) lerp(it, Color.White, 0.35f) else it }
 
 /**
@@ -418,15 +486,15 @@ private fun WasteBins(colors: List<Color>, animate: Boolean, modifier: Modifier)
 // ----------------------------------------------------------------------------------------------------------------
 
 /** Maße einer Karte: groß für den Ruhebildschirm (von weitem lesbar), kompakt für die Ecke beim Bedienen. */
-private class CardSpec(
+internal class CardSpec(
     val tile: Dp, val gap: Dp, val eyebrow: Int, val title: Int, val subtitle: Int,
     val etaLabel: Int, val eta: Int, val countdown: Int, val percent: Int, val detail: Int, val large: Boolean,
 )
 
-private val RestSpec = CardSpec(tile = 112.dp, gap = 26.dp, eyebrow = 21, title = 44, subtitle = 25, etaLabel = 18, eta = 50, countdown = 21, percent = 42, detail = 22, large = true)
-private val CornerSpec = CardSpec(tile = 76.dp, gap = 14.dp, eyebrow = 13, title = 22, subtitle = 15, etaLabel = 12, eta = 26, countdown = 14, percent = 22, detail = 16, large = false)
+private val RestSpec = CardSpec(tile = 132.dp, gap = 30.dp, eyebrow = 21, title = 44, subtitle = 25, etaLabel = 18, eta = 50, countdown = 21, percent = 42, detail = 22, large = true)
+internal val CornerSpec = CardSpec(tile = 76.dp, gap = 14.dp, eyebrow = 13, title = 22, subtitle = 15, etaLabel = 12, eta = 26, countdown = 14, percent = 22, detail = 16, large = false)
 
-private fun CardSpec.scaled(f: Float) = if (f == 1f) this else CardSpec(
+internal fun CardSpec.scaled(f: Float) = if (f == 1f) this else CardSpec(
     tile * f, gap * f, (eyebrow * f).roundToInt(), (title * f).roundToInt(), (subtitle * f).roundToInt(),
     (etaLabel * f).roundToInt(), (eta * f).roundToInt(), (countdown * f).roundToInt(), (percent * f).roundToInt(), (detail * f).roundToInt(), large,
 )
@@ -436,7 +504,7 @@ private fun CardSpec.scaled(f: Float) = if (f == 1f) this else CardSpec(
  * Titel, Untertitel, rechts Ankunft und Countdown, darunter die Timeline. [expanded] zeigt zusätzlich `details`.
  */
 @Composable
-private fun LiveActivityContent(activity: LiveActivity, now: Instant, expanded: Boolean, spec: CardSpec, modifier: Modifier = Modifier) {
+internal fun LiveActivityContent(activity: LiveActivity, now: Instant, expanded: Boolean, spec: CardSpec, modifier: Modifier = Modifier) {
     val accent = activity.readableAccent
     val zone = remember { ZoneId.systemDefault() }
     val (eyebrow, main) = remember(activity.title) { splitTitle(activity.title) }
@@ -518,54 +586,59 @@ fun LiveActivityRestCards(activities: List<LiveActivity>, now: Instant, visible:
     // Drift: alle zwei Minuten ein neues Ziel auf einer langsamen Lissajous-Bahn, weich angefahren.
     val slot = now.epochSecond / 120
     val driftX by animateFloatAsState(if (reduced) 0f else 14f * sin(slot * 0.9).toFloat(), tween(30_000, easing = LinearEasing), label = "driftX")
-    val driftY by animateFloatAsState(if (reduced) 0f else 8f * sin(slot * 0.55 + PI / 3).toFloat(), tween(30_000, easing = LinearEasing), label = "driftY")
     val alpha by animateFloatAsState(if (dimmed) 0.8f else 1f, tween(2_000), label = "liveDim")
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(visible) { if (!visible) expandedId = null }
 
-    Box(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.BottomCenter) {
+    // Unten offen: Die Karte wächst aus dem unteren Displayrand, deshalb dort kein Inset.
+    Box(
+        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
         AnimatedVisibility(
             visible = visible && activities.isNotEmpty(),
-            enter = fadeIn(tween(700)) + slideInVertically(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)) { it / 3 } +
-                scaleIn(spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessLow), initialScale = 0.9f, transformOrigin = TransformOrigin(0.5f, 1f)),
-            exit = fadeOut(tween(400)) + slideOutVertically(tween(400)) { it / 4 },
+            // Fährt ganz aus dem Rand heraus und wieder hinein.
+            enter = fadeIn(tween(500)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)) { it },
+            exit = fadeOut(tween(400)) + slideOutVertically(tween(450)) { it },
         ) {
             var shown by remember { mutableStateOf(activities) }
             if (activities.isNotEmpty()) shown = activities
+            // Oben runde Squircle-Ecken, unten eckig: Der Displayrand schneidet die Karte ab.
+            val shape = SquircleShape(topStart = 52.dp, topEnd = 52.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
             Column(
                 Modifier
-                    .padding(bottom = 36.dp)
                     .graphicsLayer {
+                        // Nur seitlich driften, damit die Karte am Rand bleibt.
                         translationX = driftX.dp.toPx()
-                        translationY = driftY.dp.toPx()
                         this.alpha = alpha
                     }
-                    .widthIn(max = 820.dp)
-                    .fillMaxWidth(0.62f)
+                    .widthIn(max = 1120.dp)
+                    .fillMaxWidth(0.8f)
+                    .clip(shape)
+                    // Fast deckend, damit die Karte auch auf hellen Fotos lesbar bleibt.
+                    .background(Brush.verticalGradient(listOf(Color(0xE61C1C1E), Color(0xF00A0A0B))))
+                    .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+                    .navigationBarsPadding()
+                    .padding(bottom = 10.dp)
                     .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 val top = shown.take(MaxRestCards)
-                top.forEach { a ->
+                top.forEachIndexed { i, a ->
                     val expanded = expandedId == a.id
-                    val shape = RoundedCornerShape(44.dp)
+                    if (i > 0) Box(Modifier.padding(horizontal = 40.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
                     LiveActivityContent(
                         a, now, expanded,
                         if (top.size > 1 && !expanded) RestSpec.scaled(0.82f) else RestSpec,
                         Modifier
                             .fillMaxWidth()
-                            .clip(shape)
-                            // Fast deckend, damit die Karte auch auf hellen Fotos lesbar bleibt.
-                            .background(Brush.verticalGradient(listOf(Color(0xE61C1C1E), Color(0xF00A0A0B))))
-                            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
                             .pointerInput(a.id) { detectTapGestures { expandedId = if (expanded) null else a.id } }
-                            .padding(horizontal = 30.dp, vertical = 26.dp),
+                            .padding(horizontal = 40.dp, vertical = 28.dp),
                     )
                 }
                 if (shown.size > MaxRestCards) {
                     Text(
                         "und ${shown.size - MaxRestCards} weitere", fontSize = 19.sp, color = Secondary,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp),
                     )
                 }
             }
@@ -576,13 +649,10 @@ fun LiveActivityRestCards(activities: List<LiveActivity>, now: Instant, visible:
 private const val MaxRestCards = 2
 
 // ----------------------------------------------------------------------------------------------------------------
-// Ecke oben links (zusammen mit den Timern)
+// Dynamic Island (beim Bedienen, zusammen mit den Timern)
 // ----------------------------------------------------------------------------------------------------------------
 
-/** Wie viele Aktivitäten die Ecke höchstens untereinander zeigt; der Rest steht als „+n“ darunter. */
-const val MaxCornerActivities = 3
-
-/** Sichtbare Live-Aktivitäten für die Ecke; aktualisiert sich selbst alle zwei Sekunden. Leer, wenn ausgeschaltet. */
+/** Sichtbare Live-Aktivitäten für die Dynamic Island; aktualisiert sich selbst alle zwei Sekunden. Leer, wenn ausgeschaltet. */
 @Composable
 fun rememberCornerActivities(enabled: Boolean): Pair<List<LiveActivity>, Instant> {
     if (!enabled || !de.heimdash.data.LiveActivities.settings.enabled) return emptyList<LiveActivity>() to Instant.EPOCH
@@ -591,43 +661,9 @@ fun rememberCornerActivities(enabled: Boolean): Pair<List<LiveActivity>, Instant
 }
 
 /**
- * Live-Aktivitäten in der schwarzen Ecke oben links, unter den laufenden Timern: links die Symbolkachel so groß wie
- * das Timer-Zifferblatt, daneben Titel und Untertitel. Antippen klappt die Aktivität mit Timeline und `details`
- * auf, nochmal Antippen (oder 30 Sekunden warten) klappt sie zu. Der Hintergrund gehört zur Ecke selbst und wächst
- * mit, er kann beim Auf- und Zuklappen nicht verschwinden.
- */
-@Composable
-fun ColumnScope.LiveCornerRows(activities: List<LiveActivity>, now: Instant) {
-    var expandedId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(expandedId) {
-        if (expandedId != null) {
-            delay(30_000)
-            expandedId = null
-        }
-    }
-    activities.take(MaxCornerActivities).forEach { a ->
-        val expanded = expandedId == a.id
-        val width by animateDpAsState(if (expanded) 500.dp else 380.dp, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow), label = "cornerWidth")
-        LiveActivityContent(
-            a, now, expanded, CornerSpec,
-            Modifier
-                .width(width)
-                .pressable(pressedScale = 0.97f) { expandedId = if (expanded) null else a.id }
-                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-        )
-    }
-    if (activities.size > MaxCornerActivities) {
-        Text(
-            "und ${activities.size - MaxCornerActivities} weitere", fontSize = 15.sp, color = Secondary,
-            modifier = Modifier.padding(start = CornerSpec.tile + CornerSpec.gap),
-        )
-    }
-}
-
-/**
  * Die Ebene der Live-Aktivitäten für den Ruhebildschirm, über Faces und Foto-Uhr. Eigener Composable, damit der
  * Takt von [rememberLiveNow] nur hier neu zusammensetzt und nicht die ganze App. Beim Bedienen zeigt
- * [de.heimdash.ui.timer.TimerOverlay] die Aktivitäten in der Ecke oben links.
+ * die Dynamic Island ([de.heimdash.ui.island.DynamicIsland]) die Aktivitäten oben in der Mitte.
  */
 @Composable
 fun LiveActivityLayer(resting: Boolean, dimmed: Boolean) {
