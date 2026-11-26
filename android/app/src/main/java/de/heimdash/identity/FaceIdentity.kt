@@ -144,6 +144,7 @@ class FaceIdentity private constructor(private val context: Context) {
     private var lastSightingAt = Long.MIN_VALUE / 2
     private var visible = false
     private var held = false
+    private var lent = false
     private var dimmedPause = false
     private val pauseWhileDimmed = Runnable {
         dimmedPause = true
@@ -205,6 +206,16 @@ class FaceIdentity private constructor(private val context: Context) {
         refresh()
     }
 
+    /** Profilfoto oder Rezeptkamera haben die Kamera gerade (siehe [holdCamera]). */
+    val cameraHeld get() = held
+
+    /** Kamera an die Kameras für Home Assistant verleihen (siehe [de.heimdash.data.TabletCamera]); die Erkennung pausiert so lange. */
+    fun lendCamera(lend: Boolean) {
+        if (lent == lend) return
+        lent = lend
+        refresh()
+    }
+
     /** Jemand ist da (Berührung, Wakeword): Gesichter suchen, falls die Erkennung gerade nur auf Bewegung wartet. */
     fun nudge() {
         if (mode == Mode.Recognize) return
@@ -257,7 +268,7 @@ class FaceIdentity private constructor(private val context: Context) {
             when {
                 !cameraAllowed() -> problem = "Kamera ist nicht freigegeben"
                 !model.isReady() -> problem = "Gesichtsmodell fehlt"
-                !visible || held -> problem = "Kamera ist gerade belegt"
+                !visible || held || lent -> problem = "Kamera ist gerade belegt"
                 // Einmal neu binden, falls die Kamera beim Wechsel aus der Fotoaufnahme hängen geblieben ist.
                 !enrollRetried -> {
                     enrollRetried = true
@@ -284,7 +295,7 @@ class FaceIdentity private constructor(private val context: Context) {
 
     /** Prüft alle Bedingungen und startet oder stoppt die Kamera. Auch nach geänderter Kamerafreigabe aufrufen. */
     fun refresh() {
-        val camera = cameraAllowed() && visible && !held
+        val camera = cameraAllowed() && visible && !held && !lent
         val ready = camera && model.isReady()
         val recognition = ready && settings.enabled && store.templates.isNotEmpty()
         val display = DisplayRest.settings

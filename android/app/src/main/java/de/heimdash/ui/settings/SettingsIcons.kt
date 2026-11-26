@@ -20,6 +20,8 @@ internal object Sym {
     val Preview = RowIcon(R.drawable.ic_volume_up, Tint.Blue)
     val Lab = RowIcon(R.drawable.ic_science, Tint.Teal)
     val Key = RowIcon(R.drawable.ic_key, Tint.Gray)
+    val Videocam = RowIcon(R.drawable.ic_videocam, Tint.Teal)
+    val PhotoCamera = RowIcon(R.drawable.ic_photo_camera, Tint.Blue)
 
     // Anzeige und Bildschirm
     val Dim = RowIcon(R.drawable.ic_dark_mode, Tint.Indigo)

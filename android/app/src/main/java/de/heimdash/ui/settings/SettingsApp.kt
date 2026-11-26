@@ -197,6 +197,7 @@ fun SettingsApp(
                                     Section(null) { HomeAssistantConnect() }
                                     if (HomeAssistant.configured) AccessSettingsRow(onClick = { accessOpen = true })
                                     if (HomeAssistant.configured) ShoppingListSettings()
+                                    TabletCameraSettings()
                                 }
                                 SettingsPage.Weather -> WeatherSettings()
                                 SettingsPage.Calendar -> CalendarSettings()
