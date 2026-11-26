@@ -27,6 +27,9 @@ Damit die Adresse stimmt, sollte das Tablet im Router eine feste IP haben (derze
 
 ## HomeKit
 
-Über die HomeKit-Bridge (Kamera als eigenes Zubehör, wie bei den Tapo-Kameras) erscheinen die Kameras auf dem
-iPhone. HomeKit holt Standbilder nur bei geöffneter Home-App und startet den Stream erst beim Antippen; Home
-Assistant wandelt MJPEG dafür mit ffmpeg in H.264 um.
+Jede Kamera ist ein eigenes HomeKit-Zubehör der HomeKit-Bridge-Integration (wie die Tapo-Kameras):
+„Tablet Frontkamera“ (Port 21071) und „Tablet Rückkamera“ (Port 21072). Video wird von MJPEG nach H.264
+umgewandelt (nicht „kopieren“, das geht nur bei Kameras, die selbst H.264 liefern). Den Kopplungscode zeigt
+Home Assistant in den Benachrichtigungen; in der Home-App über „Gerät hinzufügen“ → „Weitere Optionen“ koppeln.
+
+HomeKit holt Standbilder nur bei geöffneter Home-App und startet den Stream erst beim Antippen.
