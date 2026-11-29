@@ -1688,8 +1688,10 @@ private fun HeimDashContent(homePresses: Int) {
             while (true) {
                 val reminders = de.heimdash.data.WasteReminders
                 val test = reminders.takeTest()
+                // Nach „In 30 Min.“ / „In 1 Std.“ an der Live-Aktivität: jetzt erinnern, auch außerhalb des Zeitfensters.
+                val snoozed = reminders.takeRemind()
                 // Volle Prüfung alle 20 s; eine Vorführung aus den Einstellungen sofort.
-                if (test || tick % 20 == 0) {
+                if (test || snoozed || tick % 20 == 0) {
                     val now = LocalDateTime.now()
                     val settings = reminders.settings
                     // Da ist jemand: Die Kamera sieht jemanden, oder das Tablet wurde eben berührt.
@@ -1700,12 +1702,15 @@ private fun HeimDashContent(homePresses: Int) {
                     val due = when {
                         test -> de.heimdash.data.wasteDue(pickups, now, settings)
                             ?: de.heimdash.data.WasteDue(listOf("Gelber Sack"), now.toLocalDate().plusDays(1))
+                        snoozed && !busy && settings.enabled -> de.heimdash.data.LiveActivities.wasteDueNow(java.time.Instant.now())
                         present && !busy -> de.heimdash.data.wasteDue(pickups, now, settings)
                             ?.takeIf { de.heimdash.data.wasteReminderDue(it, now, settings, reminders.lastAt, reminders.doneFor) }
                         else -> null
                     }
+                    // Läuft gerade etwas anderes (Assistent, Türklingel), kommt die Erinnerung danach.
+                    if (snoozed && busy) reminders.remindNow()
                     if (due != null && !(test && busy)) {
-                        val eve = settings.day == de.heimdash.data.WasteReminderDay.Eve
+                        val eve = if (snoozed) due.pickupDate != now.toLocalDate() else settings.day == de.heimdash.data.WasteReminderDay.Eve
                         wasteEve = eve
                         wasteLine = de.heimdash.data.wasteReminderSpeech(due, eve, reminders.count)
                         wasteTest = test
@@ -1752,9 +1757,9 @@ private fun HeimDashContent(homePresses: Int) {
         // Gegensprechen (Durchsage) als Vollbild; geöffnet über Intercom.open() (Sprachbefehl „Durchsage“, Knöpfe).
         de.heimdash.ui.intercom.IntercomOverlay(home)
 
-        // Live-Aktivitäten aus Home Assistant: im Ruhezustand als große Karten unten (auch über der Foto-Uhr), während
-        // das Tablet bedient wird in der Ecke oben links bei den Timern. Bei offenem Panel, Türklingel,
-        // Face-Bearbeitung oder klingelndem Timer bleiben sie dort weg, damit sie nichts verdecken.
+        // Live-Aktivitäten: in der Lasche am oberen Rand, im Ruhezustand groß (auch über der Foto-Uhr), beim Bedienen
+        // kompakt bei den Timern. Bei offenem Panel, Türklingel, Face-Bearbeitung oder klingelndem Timer bleiben sie
+        // beim Bedienen weg, damit sie nichts verdecken.
         val liveResting = !black && (ambientShown || sceneIdle && !launcherVisible && (phase == DisplayPhase.Sleep || phase == DisplayPhase.Room))
         val liveInteractive = !black && !panelVisible && !ringing && !editingFaces && !timerRinging && !coaching
 
@@ -1763,7 +1768,9 @@ private fun HeimDashContent(homePresses: Int) {
         val inApp = launcherVisible && openApp != null
         TimerOverlay(
             timers,
-            live = liveInteractive && !liveResting,
+            live = liveInteractive || liveResting,
+            resting = liveResting,
+            dimmed = dimmed,
             appOpen = inApp && (openApp == AppId.Timer ||
                 openApp == AppId.Recipes && de.heimdash.data.recipes.RecipeHub.screen == de.heimdash.data.recipes.RecipeScreen.Cooking),
             chrome = inApp,
@@ -1776,7 +1783,7 @@ private fun HeimDashContent(homePresses: Int) {
             },
         )
 
-        de.heimdash.ui.live.LiveActivityLayer(resting = liveResting, dimmed = dimmed)
+        de.heimdash.ui.live.LiveActivityLayer()
 
         if (coaching) CoachMarks(onDone = {
             SetupPrefs.markCoached(appContext)

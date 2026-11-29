@@ -1,8 +1,30 @@
 package de.heimdash.ui.island
 
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntSize
+import de.heimdash.data.LiveActivities
+import de.heimdash.data.LiveSnoozes
+import de.heimdash.data.WasteReminders
+import de.heimdash.data.WasteSchedule
+import de.heimdash.ui.live.ExpandedSpec
+import de.heimdash.ui.live.SlideToConfirm
+import de.heimdash.ui.live.SnoozeColumn
+import de.heimdash.ui.live.LiveTabBrush
+import de.heimdash.ui.live.LiveTabShape
+import de.heimdash.ui.live.RestSpec
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -15,7 +37,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -94,32 +115,54 @@ private sealed interface IslandItem {
     }
 }
 
-/** Was die Insel gerade zeigt. Jede Form hat ihren eigenen Inhalt, die Insel morpht zwischen ihnen. */
+/** Was die Insel gerade zeigt. Jede Form hat ihren eigenen Inhalt, die Lasche ändert dazwischen nur ihre Größe. */
 private sealed interface IslandMode {
-    data class Compact(val item: IslandItem) : IslandMode
-    data class Expanded(val item: IslandItem) : IslandMode
-    data class Ringing(val entry: TimerEntry, val extra: Int) : IslandMode
+    /** Stabiler Schlüssel je Form und Eintrag; die Überblendung hängt nur daran, nicht an den sich ändernden Daten. */
+    val key: String
+
+    data class Compact(val item: IslandItem) : IslandMode {
+        override val key get() = "c-" + item.key
+    }
+
+    data class Expanded(val item: IslandItem) : IslandMode {
+        override val key get() = "e-" + item.key
+    }
+
+    /** Ruhezustand: bis zu zwei Live-Aktivitäten groß, von weitem lesbar. */
+    data class Rest(val activities: List<LiveActivity>) : IslandMode {
+        override val key get() = "rest"
+    }
+
+    data class Ringing(val entry: TimerEntry, val extra: Int) : IslandMode {
+        override val key get() = "r-" + entry.id
+    }
 }
 
-private val CompactHeight = 60.dp
+private val CompactHeight = 76.dp
 private val ExpandedWidth = 640.dp
-private val Black = Color.Black
+private val LiveWideWidth = 1000.dp
 private val Secondary = Color.White.copy(alpha = 0.55f)
-private val Morph = spring<androidx.compose.ui.unit.IntSize>(dampingRatio = 0.78f, stiffness = 420f)
 private val clock24 = DateTimeFormatter.ofPattern("HH:mm")
 
+/** Größe der Lasche: eine Feder für Breite und Höhe, damit Ruhe, kompakt und aufgeklappt ineinander wachsen. */
+private val Morph = spring<IntSize>(dampingRatio = 0.82f, stiffness = 380f)
+
 /**
- * Dynamic Island wie bei iPhone und HomeView: eine schwarze Kapsel oben in der Mitte, die laufende Timer und
- * Live-Aktivitäten zeigt, egal wo man gerade ist.
+ * Lasche am oberen Displayrand (Dynamic Island wie bei iPhone und HomeView) für laufende Timer und Live-Aktivitäten,
+ * egal wo man gerade ist. Sie hängt am Rand: unten Squircle-Ecken, oben gehen die Seiten mit konkaven Rundungen in
+ * den Rand über ([LiveTabShape]). In einer App ([attached] = false) schwebt sie rundum abgerundet unter der Kopfzeile.
  *
- * - **Kompakt:** links Symbol bzw. Zifferblatt, daneben der Name, rechts der wichtigste Wert (Restzeit, Ankunft).
- * - **Zwei oder mehr:** Die zweite Aktivität sitzt als runde Blase rechts neben der Kapsel, ab drei mit „+n“.
- *   Antippen der Blase holt sie in die Kapsel und klappt sie auf.
- * - **Aufgeklappt:** Antippen morpht die Kapsel zu einer großen Karte mit allen Angaben und Knöpfen. Nochmal
- *   Antippen oder 10 Sekunden warten klappt sie zu.
- * - **Klingeln:** Ein abgelaufener Timer klappt die Insel von selbst zur Meldung mit Stopp, +1 Min, Wiederholen auf.
+ * - **Ruhe** ([resting]): Live-Aktivitäten groß, von weitem lesbar (bei der Müllabfuhr wackelnde Tonnen).
+ * - **Kompakt** (beim Bedienen): links Symbol bzw. Zifferblatt, daneben der Name, rechts der wichtigste Wert. Eine
+ *   zweite Aktivität sitzt als runde Blase daneben, ab drei mit „+n“.
+ * - **Aufgeklappt** (Antippen, auch in Ruhe): groß mit allen Details; bei Live-Aktivitäten „In 30 Min.“ und
+ *   „In 1 Std.“, bei der Müllabfuhr dazu „Zum Erledigen schieben“; bei Timern Pause, +1 Min, Stopp. Antippen des
+ *   Kopfes oder 20 Sekunden ohne Berührung klappt zu.
+ * - **Klingeln:** Ein abgelaufener Timer klappt die Lasche von selbst zur Meldung auf.
  *
- * Form und Größe gleiten mit einer Feder, der Inhalt blendet beim Morphen über.
+ * Zwischen den Formen bleibt die Lasche am selben Ort und ändert nur ihre Größe; der Inhalt blendet über. Die Fläche
+ * ist immer deckend: Hintergrund und Zuschnitt sitzen auf einer Box mit `animateContentSize`, nicht auf dem
+ * überblendenden Inhalt (siehe `docs/live-activities.md`, „Fehler beim Aufklappen“).
  */
 @Composable
 fun DynamicIsland(
@@ -127,6 +170,9 @@ fun DynamicIsland(
     activities: List<LiveActivity>,
     liveNow: Instant,
     hidden: Boolean,
+    resting: Boolean,
+    dimmed: Boolean,
+    attached: Boolean,
     top: Dp,
     onOpenTimers: () -> Unit,
     modifier: Modifier = Modifier,
@@ -134,78 +180,138 @@ fun DynamicIsland(
     val reduced = LocalReducedMotion.current
     val clock = rememberTimerClock()
     val ringing = timers.ringing
-    val items: List<IslandItem> = timers.active.map { IslandItem.Timer(it) } + activities.map { IslandItem.Live(it) }
+    // Geschlummerte und erledigte sofort weglassen, nicht erst beim nächsten Takt der Liste.
+    val doneDay = WasteReminders.doneFor
+    val shownActivities = activities.filter { a ->
+        !LiveSnoozes.isHidden(a.id, liveNow) &&
+            !(a.id == WasteSchedule.Id && doneDay != null && LiveActivities.wasteDay(liveNow) == doneDay)
+    }
+    val items: List<IslandItem> = timers.active.map { IslandItem.Timer(it) } + shownActivities.map { IslandItem.Live(it) }
 
     var primaryKey by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
+    // Jede Berührung im aufgeklappten Zustand zählt hoch und hält die Lasche offen.
+    var touches by remember { mutableIntStateOf(0) }
     val primary = items.firstOrNull { it.key == primaryKey } ?: items.firstOrNull()
     val secondary = items.firstOrNull { it.key != primary?.key }
     val extra = (items.size - 2).coerceAtLeast(0)
     if (primary == null) expanded = false
 
-    // Aufgeklappt schließt sich die Insel nach einer Weile von selbst, wie bei Apple.
-    LaunchedEffect(expanded, primary?.key) {
+    // Nach „In 30 Min.“ ist die Zeit um: die Aktivität aufklappen.
+    val remind = LiveSnoozes.remind
+    LaunchedEffect(remind, items.size) {
+        val id = remind ?: return@LaunchedEffect
+        if (items.any { it.key == "live-$id" }) {
+            primaryKey = "live-$id"
+            expanded = true
+            LiveSnoozes.remind = null
+        }
+    }
+
+    LaunchedEffect(expanded, primary?.key, touches) {
         if (expanded) {
-            delay(10_000)
+            delay(20_000)
             expanded = false
         }
     }
 
+    val restItems = shownActivities.take(2)
     val mode: IslandMode? = when {
         ringing.isNotEmpty() -> IslandMode.Ringing(ringing.first(), ringing.size - 1)
         primary == null -> null
         expanded -> IslandMode.Expanded(primary)
+        resting && restItems.isNotEmpty() -> IslandMode.Rest(restItems)
         else -> IslandMode.Compact(primary)
     }
 
+    // Gegen Einbrennen driftet die Lasche in Ruhe langsam ein paar Punkte zur Seite; beim Bedienen steht sie mittig.
+    val slot = liveNow.epochSecond / 120
+    val drift by animateFloatAsState(
+        if (reduced || mode !is IslandMode.Rest) 0f else 12f * kotlin.math.sin(slot * 0.9).toFloat(),
+        if (mode is IslandMode.Rest) tween(30_000, easing = LinearEasing) else tween(400),
+        label = "tabDrift",
+    )
+    // Abgedunkelt wird nur der Inhalt zurückgenommen, nie die Fläche: Sie bleibt deckend, sonst scheint die Uhr durch.
+    val contentAlpha by animateFloatAsState(if (dimmed && mode is IslandMode.Rest) 0.8f else 1f, tween(2_000), label = "tabDim")
+
+    val insets = if (attached) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal) else WindowInsets.safeDrawing
     Box(
-        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = top),
+        modifier.fillMaxSize().windowInsetsPadding(insets).padding(top = top),
         contentAlignment = Alignment.TopCenter,
     ) {
         AnimatedVisibility(
             visible = !hidden && mode != null,
+            // Fährt aus dem Rand heraus und wieder hinein.
             enter = if (reduced) fadeIn(tween(100)) else fadeIn(tween(160)) +
-                scaleIn(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow), initialScale = 0.3f, transformOrigin = TransformOrigin(0.5f, 0f)),
-            exit = if (reduced) fadeOut(tween(100)) else fadeOut(tween(160)) +
-                scaleOut(tween(220), targetScale = 0.3f, transformOrigin = TransformOrigin(0.5f, 0f)),
+                expandVertically(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), expandFrom = Alignment.Top),
+            exit = if (reduced) fadeOut(tween(100)) else fadeOut(tween(220)) +
+                shrinkVertically(tween(260), shrinkTowards = Alignment.Top),
         ) {
             // Beim Ausblenden bleibt die letzte Form stehen.
             var shown by remember { mutableStateOf(mode) }
             if (mode != null) shown = mode
             val current = shown ?: return@AnimatedVisibility
+            // Daten je Schlüssel, damit der ausblendende Inhalt seine letzte Form behält.
+            val byKey = remember { mutableStateMapOf<String, IslandMode>() }
+            byKey[current.key] = current
             val compact = current is IslandMode.Compact
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val radius by animateDpAsState(if (compact) CompactHeight / 2 else 44.dp, spring(dampingRatio = 0.8f, stiffness = 420f), label = "islandRadius")
-                val shape = SquircleShape(radius)
-                val ringBorder = current is IslandMode.Ringing
-                AnimatedContent(
-                    targetState = current,
-                    contentKey = { m ->
-                        when (m) {
-                            is IslandMode.Compact -> "c-" + m.item.key
-                            is IslandMode.Expanded -> "e-" + m.item.key
-                            is IslandMode.Ringing -> "r-" + m.entry.id
-                        }
-                    },
-                    transitionSpec = {
-                        if (reduced) fadeIn(tween(120)) togetherWith fadeOut(tween(80))
-                        else (fadeIn(tween(200, delayMillis = 90)) + scaleIn(tween(260, delayMillis = 60), initialScale = 0.94f))
-                            .togetherWith(fadeOut(tween(90)))
-                            .using(SizeTransform(clip = true) { _, _ -> Morph })
-                    },
-                    modifier = Modifier
+            val tabSpring = spring<Dp>(dampingRatio = 0.82f, stiffness = 380f)
+            val radius by animateDpAsState(
+                when (current) {
+                    is IslandMode.Compact -> CompactHeight / 2
+                    is IslandMode.Rest -> 60.dp
+                    else -> 52.dp
+                },
+                tabSpring, label = "tabRadius",
+            )
+            val flare by animateDpAsState(
+                when {
+                    !attached -> 0.dp
+                    current is IslandMode.Compact -> 26.dp
+                    current is IslandMode.Rest -> 44.dp
+                    else -> 38.dp
+                },
+                tabSpring, label = "tabFlare",
+            )
+            val shape = LiveTabShape(radius, flare)
+            Row(
+                Modifier.graphicsLayer { translationX = drift.dp.toPx() },
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    Modifier
                         .clip(shape)
-                        .background(Black)
-                        .then(if (ringBorder) Modifier.border(1.dp, TimerOrange.copy(alpha = 0.45f), shape) else Modifier),
-                    label = "island",
-                ) { m ->
-                    when (m) {
-                        is IslandMode.Compact -> CompactContent(m.item, clock, liveNow) { expanded = true }
-                        is IslandMode.Expanded -> ExpandedContent(m.item, timers, clock, liveNow, onOpenTimers) { expanded = false }
-                        is IslandMode.Ringing -> RingingContent(m.entry, timers, m.extra, onOpenTimers)
+                        .background(LiveTabBrush)
+                        .then(if (current is IslandMode.Ringing) Modifier.border(1.dp, TimerOrange.copy(alpha = 0.45f), shape) else Modifier)
+                        .animateContentSize(if (reduced) spring(stiffness = Spring.StiffnessHigh) else Morph)
+                        .padding(horizontal = flare),
+                ) {
+                    Crossfade(
+                        targetState = current.key,
+                        modifier = Modifier.graphicsLayer { alpha = contentAlpha },
+                        animationSpec = if (reduced) tween(100) else tween(220),
+                        label = "island",
+                    ) { key ->
+                        when (val m = byKey[key] ?: return@Crossfade) {
+                            is IslandMode.Compact -> CompactContent(m.item, clock, liveNow) {
+                                primaryKey = m.item.key
+                                expanded = true
+                            }
+                            is IslandMode.Rest -> RestContent(m.activities, liveNow) { a ->
+                                primaryKey = "live-" + a.id
+                                expanded = true
+                            }
+                            is IslandMode.Expanded -> ExpandedContent(
+                                m.item, timers, clock, liveNow, onOpenTimers,
+                                onInteract = { touches++ },
+                                onCollapse = { expanded = false },
+                            )
+                            is IslandMode.Ringing -> RingingContent(m.entry, timers, m.extra, onOpenTimers)
+                        }
                     }
                 }
-                // Zweite Aktivität als runde Blase neben der kompakten Kapsel.
+                // Zweite Aktivität als runde Blase neben der kompakten Lasche.
                 AnimatedVisibility(
                     visible = compact && secondary != null,
                     enter = fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), initialScale = 0.2f, transformOrigin = TransformOrigin(0f, 0.5f)),
@@ -214,13 +320,35 @@ fun DynamicIsland(
                     var bubble by remember { mutableStateOf(secondary) }
                     if (secondary != null) bubble = secondary
                     bubble?.let { item ->
-                        SecondaryBubble(item, clock, extra) {
+                        SecondaryBubble(item, clock, extra, Modifier.padding(top = if (attached) 8.dp else 0.dp)) {
                             primaryKey = item.key
                             expanded = true
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+// ----------------------------------------------------------------------------------------------------------------
+// Ruhe
+// ----------------------------------------------------------------------------------------------------------------
+
+/** Ruhezustand: eine oder zwei Aktivitäten groß, durch eine Linie getrennt. Antippen klappt die jeweilige auf. */
+@Composable
+private fun RestContent(activities: List<LiveActivity>, now: Instant, onTap: (LiveActivity) -> Unit) {
+    Column(Modifier.width(LiveWideWidth)) {
+        activities.forEachIndexed { i, a ->
+            if (i > 0) Box(Modifier.padding(horizontal = 44.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
+            LiveActivityContent(
+                a, now, expanded = false,
+                spec = if (activities.size > 1) RestSpec.scaled(0.72f) else RestSpec,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(a.id) { detectTapGestures { onTap(a) } }
+                    .padding(start = 44.dp, end = 44.dp, top = if (i == 0) 26.dp else 20.dp, bottom = 26.dp),
+            )
         }
     }
 }
@@ -234,19 +362,19 @@ private fun CompactContent(item: IslandItem, clock: State<Long>, now: Instant, o
     Row(
         Modifier
             .height(CompactHeight)
-            .widthIn(min = 320.dp, max = 560.dp)
+            .widthIn(min = 400.dp, max = 680.dp)
             .pressable(pressedScale = 0.97f, onClick = onTap)
-            .padding(start = 10.dp, end = 22.dp),
+            .padding(start = 12.dp, end = 26.dp),
         verticalAlignment = Alignment.CenterVertically,
         // So schmal wie der Inhalt, mindestens 320 dp; dann steht der Wert ganz rechts.
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Leading(item, clock, 42.dp)
-            Spacer(Modifier.width(12.dp))
+            Leading(item, clock, 54.dp)
+            Spacer(Modifier.width(14.dp))
             Text(
-                item.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 320.dp),
+                item.name, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 420.dp),
             )
         }
         Spacer(Modifier.width(20.dp))
@@ -268,32 +396,32 @@ private fun Leading(item: IslandItem, clock: State<Long>, size: Dp) {
 private fun Trailing(item: IslandItem, clock: State<Long>, now: Instant) {
     when (item) {
         is IslandItem.Timer -> if (item.entry.phase == TimerPhase.Paused) {
-            Text("pausiert", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Secondary)
+            Text("pausiert", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = Secondary)
         } else {
-            LiveTime(item.entry, clock, TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, color = TimerOrange, fontFeatureSettings = "tnum"))
+            LiveTime(item.entry, clock, TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, color = TimerOrange, fontFeatureSettings = "tnum"))
         }
         is IslandItem.Live -> {
             val a = item.activity
             val value = shortCountdown(a.eta, now)
                 ?: a.fraction?.let { "${(it * 100).toInt()} %" }
             if (value != null) {
-                Text(value, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, color = a.readableAccent, fontFeatureSettings = "tnum"), maxLines = 1)
+                Text(value, style = TextStyle(fontSize = 25.sp, fontWeight = FontWeight.Bold, color = a.readableAccent, fontFeatureSettings = "tnum"), maxLines = 1)
             }
         }
     }
 }
 
 @Composable
-private fun SecondaryBubble(item: IslandItem, clock: State<Long>, extra: Int, onTap: () -> Unit) {
+private fun SecondaryBubble(item: IslandItem, clock: State<Long>, extra: Int, modifier: Modifier = Modifier, onTap: () -> Unit) {
     Box(
-        Modifier
+        modifier
             .size(CompactHeight)
             .pressable(pressedScale = 0.9f, onClick = onTap)
             .clip(CircleShape)
-            .background(Black),
+            .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
-        Leading(item, clock, 42.dp)
+        Leading(item, clock, 54.dp)
         if (extra > 0) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(2.dp).clip(CircleShape).background(Color(0xFF3A3A3C)).padding(horizontal = 6.dp, vertical = 1.dp),
@@ -318,16 +446,53 @@ private val TimerEntry.label: String
 // ----------------------------------------------------------------------------------------------------------------
 
 @Composable
-private fun ExpandedContent(item: IslandItem, timers: Timers, clock: State<Long>, now: Instant, onOpenTimers: () -> Unit, onCollapse: () -> Unit) {
+private fun ExpandedContent(
+    item: IslandItem,
+    timers: Timers,
+    clock: State<Long>,
+    now: Instant,
+    onOpenTimers: () -> Unit,
+    onInteract: () -> Unit,
+    onCollapse: () -> Unit,
+) {
     when (item) {
-        is IslandItem.Live -> LiveActivityContent(
-            item.activity, now, expanded = true, spec = CornerSpec.scaled(1.2f),
-            modifier = Modifier
-                .width(ExpandedWidth)
-                .pressable(pressedScale = 0.98f, onClick = onCollapse)
-                .padding(horizontal = 30.dp, vertical = 26.dp),
-        )
+        is IslandItem.Live -> LiveExpanded(item.activity, now, onInteract, onCollapse)
         is IslandItem.Timer -> TimerExpanded(item.entry, timers, clock, onOpenTimers, onCollapse)
+    }
+}
+
+/**
+ * Live-Aktivität aufgeklappt: groß mit Timeline und Details, rechts daneben „In 30 Min.“ und „In 1 Std.“, bei der
+ * Müllabfuhr darunter über die volle Breite „Zum Erledigen schieben“. Antippen des Inhalts klappt zu; Knöpfe und
+ * Schieberegler fangen ihre Berührungen selbst.
+ */
+@Composable
+private fun LiveExpanded(activity: LiveActivity, now: Instant, onInteract: () -> Unit, onCollapse: () -> Unit) {
+    val isWaste = activity.id == WasteSchedule.Id
+    Column(Modifier.width(LiveWideWidth).padding(start = 40.dp, end = 40.dp, top = 28.dp, bottom = 34.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            LiveActivityContent(
+                activity, now, expanded = true, spec = ExpandedSpec,
+                modifier = Modifier.weight(1f).pointerInput(activity.id) { detectTapGestures { onCollapse() } },
+            )
+            Spacer(Modifier.width(28.dp))
+            SnoozeColumn(onSnooze = { minutes ->
+                LiveSnoozes.snooze(activity.id, minutes)
+                onCollapse()
+            })
+        }
+        if (isWaste) {
+            Spacer(Modifier.height(28.dp))
+            SlideToConfirm(
+                "Zum Erledigen schieben", activity.readableAccent,
+                onConfirm = {
+                    LiveActivities.wasteDay(Instant.now())?.let { WasteReminders.done(it) }
+                    onCollapse()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                onInteract = onInteract,
+            )
+        }
     }
 }
 

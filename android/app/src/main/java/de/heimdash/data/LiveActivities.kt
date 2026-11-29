@@ -84,6 +84,7 @@ object LiveActivities {
         loaded = true
         val p = context.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
         prefs = p
+        LiveSnoozes.load(context)
         loadEvents(p.getString("events", null))
         val d = LiveActivitySettings()
         settings = LiveActivitySettings(
@@ -114,11 +115,33 @@ object LiveActivities {
             addAll(fromHomeAssistant)
             addAll(fromEvents)
             addAll(local(now))
-            // Ohne Müllkalender aus Home Assistant zählen die Kalender des Widgets „Abholung“.
-            if (s.waste) WasteSchedule.activity(wastePickups.ifEmpty { WasteReminders.devicePickups(local.toLocalDate()) }, local, zone)?.let(::add)
+            // Ohne Müllkalender aus Home Assistant zählen die Kalender des Widgets „Abholung“. Nach „Erledigt“ ist die
+            // Tonne draußen, dann bleibt die Aktivität für diesen Abholtag weg.
+            if (s.waste) {
+                val pickups = wasteSource(local.toLocalDate())
+                if (WasteSchedule.activeDay(pickups, local) != WasteReminders.doneFor) WasteSchedule.activity(pickups, local, zone)?.let(::add)
+            }
             if (s.preview) addAll(preview(now, zone))
         }
-        return LiveActivityContract.visible(all, now)
+        // „In 30 Min.“ / „In 1 Std.“: bis dahin ausgeblendet.
+        return LiveActivityContract.visible(all, now).filterNot { LiveSnoozes.isHidden(it.id, now) }
+    }
+
+    private fun wasteSource(today: LocalDate): List<WastePickup> = wastePickups.ifEmpty { WasteReminders.devicePickups(today) }
+
+    /** Abholtag der Müll-Aktivität, die zu [now] sichtbar wäre (für „Erledigt“), sonst null. */
+    fun wasteDay(now: Instant, zone: ZoneId = ZoneId.systemDefault()): LocalDate? {
+        val local = LocalDateTime.ofInstant(now, zone)
+        return WasteSchedule.activeDay(wasteSource(local.toLocalDate()), local)
+    }
+
+    /** Was die Müll-Aktivität zu [now] zeigt, als [WasteDue] für die Erinnerung mit Animation und Stimme. */
+    fun wasteDueNow(now: Instant, zone: ZoneId = ZoneId.systemDefault()): WasteDue? {
+        val local = LocalDateTime.ofInstant(now, zone)
+        val pickups = wasteSource(local.toLocalDate())
+        val day = WasteSchedule.activeDay(pickups, local) ?: return null
+        val kinds = pickups.filter { it.date == day }.map { it.title.trim() }.filter { it.isNotEmpty() }.distinct()
+        return if (kinds.isEmpty()) null else WasteDue(kinds, day)
     }
 
     /** Von [HomeAssistant] für jedes Event `heimdash_live_activity`. */

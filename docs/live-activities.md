@@ -2,19 +2,52 @@
 
 HeimDash zeigt laufende Dinge aus Home Assistant wie Live-Aktivitäten unter iOS:
 
-- **Ruhezustand** (abgedunkelt oder jemand im Raum), wie auf dem Sperrbildschirm des iPhones: eine große, fast
-  deckende Karte schwebt 20 dp über dem unteren Displayrand (rundum Squircle-Ecken, auch zum Rand hin), von weitem lesbar,
-  über allen Faces und über der Foto-Uhr. Links eine große Symbolkachel wie ein App-Symbol (bei der Müllabfuhr
-  gezeichnete Tonnen in ihren Farben, deren Deckel ab und zu aufklappt), darüber eine kleine farbige Zeile aus dem
-  Titel („Morgen: Restmüll“ → „MORGEN“ / „Restmüll“). Mehrere Aktivitäten stehen in derselben Karte, durch eine Linie
-  getrennt. Gegen Einbrennen driftet sie langsam seitlich. Antippen zeigt die `details`.
-- **Bedienung**: in der **Dynamic Island** oben in der Mitte, zusammen mit den Timern (`ui/island/DynamicIsland.kt`).
-  Kompakt ist sie eine schwarze Kapsel: links Symbolkachel bzw. Timer-Zifferblatt, daneben der Name, rechts der
-  wichtigste Wert (Restzeit, Ankunft, Fortschritt). Eine zweite Aktivität sitzt als runde Blase rechts daneben, ab drei
-  mit „+n“; Antippen der Blase holt sie in die Kapsel. Antippen der Kapsel morpht sie mit einer Feder zur großen Karte
-  mit Timeline und `details` (bei Timern Pause, +1 Min, Stopp); nochmal Antippen oder 10 Sekunden warten klappt sie
-  zu. Ein abgelaufener Timer klappt die Insel von selbst zur Meldung auf. In Apps sitzt sie unter der Kopfzeile, in
-  der Timer-App und im Kochmodus bleibt sie weg.
+Alle Aktivitäten stehen an **einem Ort**: in einer **Lasche, die oben am Displayrand hängt**
+(`ui/island/DynamicIsland.kt`, Form `LiveTabShape` in `ui/live/LiveTab.kt`). Unten hat sie Squircle-Ecken, oben gehen
+ihre Seiten mit nach außen gewölbten (konkaven) Rundungen in den Displayrand über. Die Fläche ist immer deckend
+schwarz. Zwischen Ruhe, kompakt und aufgeklappt bleibt die Lasche am selben Ort und ändert nur ihre Größe (eine
+Feder für Breite und Höhe), der Inhalt blendet über. Laufende Timer teilen sich die Lasche mit den Aktivitäten.
+
+- **Ruhezustand** (abgedunkelt oder jemand im Raum), wie auf dem Sperrbildschirm des iPhones: die Lasche ist groß und
+  von weitem lesbar, über allen Faces und über der Foto-Uhr. Links eine große Symbolkachel wie ein App-Symbol (bei
+  der Müllabfuhr gezeichnete Tonnen in ihren Farben, deren Deckel ab und zu aufklappt), daneben eine kleine farbige
+  Zeile aus dem Titel („Morgen: Restmüll“ → „MORGEN“ / „Restmüll“) und der Titel in 60 sp. Bis zu zwei Aktivitäten
+  stehen untereinander, durch eine Linie getrennt. Gegen Einbrennen driftet die Lasche langsam ein paar Punkte zur
+  Seite. Antippen klappt die Aktivität auf.
+- **Bedienung, kompakt**: eine schmalere Lasche (76 dp hoch): links Symbolkachel bzw. Timer-Zifferblatt, daneben der
+  Name, rechts der wichtigste Wert (Restzeit, Ankunft, Fortschritt). Eine zweite Aktivität sitzt als runde Blase
+  rechts daneben, ab drei mit „+n“; Antippen der Blase holt sie in die Lasche und klappt sie auf.
+- **Aufgeklappt** (Antippen, in Ruhe wie beim Bedienen): 1000 dp breit mit Timeline und `details`. Rechts daneben
+  **„In 30 Min.“** und **„In 1 Std.“**, bei der Müllabfuhr darunter über die volle Breite der Schieberegler
+  **„Zum Erledigen schieben“** (siehe unten). Bei Timern Pause, +1 Min, Stopp. Antippen des Inhalts oder 20 Sekunden
+  ohne Berührung klappt zu; Schieben am Regler hält sie offen. Ein abgelaufener Timer klappt die Lasche von selbst
+  zur Meldung auf.
+- **In Apps** schwebt die Lasche rundum abgerundet unter der Kopfzeile, statt am Rand zu hängen; in der Timer-App und
+  im Kochmodus bleibt sie weg.
+
+### Erledigt und später erinnern
+
+- **„Zum Erledigen schieben“** (nur Müllabfuhr): den runden Knopf nach rechts ziehen, ab 80 % rastet er ein. Das
+  markiert den Abholtag als erledigt (`WasteReminders.done`, wie „Erledigt“ in der Müll-Erinnerung): Für diesen
+  Abholtag kommt keine Erinnerung mit Tonne und Stimme mehr, und die Live-Aktivität verschwindet bis zur nächsten
+  Abholung.
+- **„In 30 Min.“ / „In 1 Std.“** (jede Aktivität): blendet die Aktivität aus und zeigt sie zur gewählten Zeit wieder,
+  dann klappt die Lasche sie von selbst auf. Bei der Müllabfuhr kommt dazu die Erinnerung mit Tonne und Stimme
+  (wie in Einstellungen → Anzeige eingestellt), auch außerhalb des Erinnerungsfensters. Der Zeitpunkt steht in den
+  SharedPreferences (`live_snooze`) und übersteht einen Neustart der App. War das Tablet zur Erinnerungszeit mehr als
+  zwei Stunden aus, kommt die Aktivität still wieder. Ist die Aktivität bis dahin abgelaufen, wird nicht erinnert.
+  Logik: `LiveSnoozeState` in `data/LiveSnooze.kt`, Tests in `LiveSnoozeTest`.
+
+### Fehler beim Aufklappen (behoben)
+
+Früher wurde die Insel beim Aufklappen erst schwarz und nach ein bis zwei Sekunden durchsichtig; Text und Tonne lagen
+dann ohne Hintergrund über den Kacheln. Hintergrund und Zuschnitt saßen auf einem `AnimatedContent` mit
+`SizeTransform`, dessen Zielzustand das ganze Datenobjekt (Modus samt Aktivität) war, mit `contentKey` als Schlüssel.
+Das Bild passt zu einem Behälter, der plötzlich mit 0 × 0 gemessen wird: Der Hintergrund ist weg, und einen leeren
+Zuschnitt ignoriert Android, sodass der Inhalt ungeschnitten weiter zu sehen ist. Der Zeitpunkt fiel mit dem Takt der
+Aktivitäten (alle zwei Sekunden) zusammen. `SizeTransform` merkt sich die Größe je Zielzustand; ein neuer Zielzustand
+unter demselben `contentKey` hat dort keinen Eintrag. Das ist die wahrscheinlichste Ursache. Jetzt sitzen Hintergrund und Zuschnitt auf einer eigenen Box mit `animateContentSize`, und die Überblendung
+(`Crossfade`) hängt nur an einem festen Schlüssel als Text.
 
 Ein- und ausschalten lässt sich das unter **Einstellungen → Anzeige → Live-Aktivitäten**. Dort gibt es auch die
 Müllabfuhr und eine Vorschau ohne Home Assistant.

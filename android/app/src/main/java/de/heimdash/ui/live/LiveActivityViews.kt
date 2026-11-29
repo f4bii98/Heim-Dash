@@ -409,28 +409,59 @@ fun LiveIconTile(activity: LiveActivity, size: Dp, animate: Boolean = true) {
 }
 
 /**
- * Eine bis drei Mülltonnen nebeneinander. Alle paar Sekunden hebt sich nacheinander kurz ihr Deckel; dazwischen
- * steht alles still, damit nichts dauerhaft Frames kostet.
+ * Eine bis drei Mülltonnen mit Gesicht nebeneinander. Mit [animate] rollen sie beim Erscheinen von links ins Symbol
+ * (Räder drehen sich, sie wippen und schauen in Fahrtrichtung), federn kurz nach und lächeln. Danach hebt sich alle
+ * paar Sekunden nacheinander ihr Deckel, ab und zu blinzeln sie, und etwa jede halbe Minute rollen sie rechts hinaus
+ * und links wieder herein. Dazwischen steht alles still, damit nichts dauerhaft Frames kostet. Was über das Symbol
+ * hinausragt, schneidet die Kachel ab.
  */
 @Composable
 private fun WasteBins(colors: List<Color>, animate: Boolean, modifier: Modifier) {
     val reduced = LocalReducedMotion.current
+    val moving = animate && !reduced
     val lids = remember(colors.size) { List(colors.size) { Animatable(0f) } }
-    if (animate && !reduced) {
+    // Lage in Breiten des Symbols: −1,2 links draußen, 0 in der Mitte, +1,2 rechts draußen.
+    val roll = remember { Animatable(if (moving) -1.2f else 0f) }
+    val blink = remember { Animatable(1f) }
+    if (moving) {
         LaunchedEffect(lids) {
-            delay(1_200)
-            while (true) {
-                kotlinx.coroutines.coroutineScope {
-                    lids.forEachIndexed { i, lid ->
-                        launch {
-                            delay(i * 220L)
-                            lid.animateTo(-34f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
-                            delay(260)
-                            lid.animateTo(0f, spring(dampingRatio = 0.32f, stiffness = Spring.StiffnessMediumLow))
-                        }
+            suspend fun rollIn() {
+                roll.snapTo(-1.2f)
+                roll.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessVeryLow))
+            }
+            suspend fun lidsUp() = kotlinx.coroutines.coroutineScope {
+                lids.forEachIndexed { i, lid ->
+                    launch {
+                        delay(i * 220L)
+                        lid.animateTo(-34f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+                        delay(260)
+                        lid.animateTo(0f, spring(dampingRatio = 0.32f, stiffness = Spring.StiffnessMediumLow))
                     }
                 }
-                delay(7_000)
+            }
+            suspend fun blinkOnce() {
+                blink.animateTo(0.1f, tween(70))
+                blink.animateTo(1f, tween(110))
+            }
+            delay(300)
+            rollIn()
+            delay(400)
+            lidsUp()
+            var cycle = 0
+            while (true) {
+                delay(3_500)
+                blinkOnce()
+                delay(3_500)
+                cycle++
+                if (cycle % 4 == 0) {
+                    roll.animateTo(1.2f, tween(1_100, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                    delay(500)
+                    rollIn()
+                    delay(300)
+                    blinkOnce()
+                } else {
+                    lidsUp()
+                }
             }
         }
     }
@@ -440,17 +471,28 @@ private fun WasteBins(colors: List<Color>, animate: Boolean, modifier: Modifier)
         val bw = ((size.width - gap * (n - 1)) / n).coerceAtMost(size.height * 0.72f)
         val bh = bw / 0.72f
         val total = bw * n + gap * (n - 1)
-        val x0 = (size.width - total) / 2
-        val y0 = (size.height - bh) / 2 + bh * 0.04f
+        val shift = roll.value * size.width * 1.1f
+        val x0 = (size.width - total) / 2 + shift
+        // Beim Rollen wippt die Tonne leicht; die Räder drehen sich mit der gefahrenen Strecke.
+        val travel = shift
+        val bob = if (roll.value != 0f) kotlin.math.abs(sin(travel / bw * 3.2f)) * bh * 0.025f else 0f
+        val y0 = (size.height - bh) / 2 + bh * 0.04f - bob
+        val wheel = bw * 0.1f
+        val spin = travel / wheel
+        // Blick in Fahrtrichtung: nach rechts beim Hereinrollen von links.
+        val velocity = roll.velocity
+        val look = (velocity * 0.6f).coerceIn(-1f, 1f)
         colors.forEachIndexed { i, c ->
             val left = x0 + i * (bw + gap)
             val dark = lerp(c, Color.Black, 0.32f)
-            // Räder
-            val wheel = bw * 0.1f
-            drawCircle(Color(0xFF111113), wheel, Offset(left + bw * 0.26f, y0 + bh * 0.92f))
-            drawCircle(Color(0xFF111113), wheel, Offset(left + bw * 0.74f, y0 + bh * 0.92f))
-            drawCircle(Color(0xFF8E8E93), wheel * 0.38f, Offset(left + bw * 0.26f, y0 + bh * 0.92f))
-            drawCircle(Color(0xFF8E8E93), wheel * 0.38f, Offset(left + bw * 0.74f, y0 + bh * 0.92f))
+            // Räder mit Speiche, die sich mitdreht
+            listOf(0.26f, 0.74f).forEach { fx ->
+                val center = Offset(left + bw * fx, y0 + bh * 0.92f + bob)
+                drawCircle(Color(0xFF111113), wheel, center)
+                drawCircle(Color(0xFF8E8E93), wheel * 0.38f, center)
+                val spoke = Offset(kotlin.math.cos(spin) * wheel * 0.75f, kotlin.math.sin(spin) * wheel * 0.75f)
+                drawLine(Color(0xFF8E8E93), center - spoke, center + spoke, strokeWidth = wheel * 0.22f, cap = StrokeCap.Round)
+            }
             // Korpus: oben etwas breiter, leicht gerundet
             val body = Path().apply {
                 val top = y0 + bh * 0.25f
@@ -465,11 +507,28 @@ private fun WasteBins(colors: List<Color>, animate: Boolean, modifier: Modifier)
                 close()
             }
             drawPath(body, Brush.verticalGradient(listOf(lerp(c, Color.White, 0.12f), lerp(c, Color.Black, 0.12f)), y0 + bh * 0.25f, y0 + bh * 0.88f))
-            // Rippen und Glanzkante
-            listOf(0.38f, 0.62f).forEach { f ->
-                drawLine(dark.copy(alpha = 0.55f), Offset(left + bw * f, y0 + bh * 0.36f), Offset(left + bw * (0.5f + (f - 0.5f) * 0.9f), y0 + bh * 0.78f), strokeWidth = bw * 0.045f, cap = StrokeCap.Round)
-            }
+            // Glanzkante
             drawLine(Color.White.copy(alpha = 0.35f), Offset(left + bw * 0.19f, y0 + bh * 0.34f), Offset(left + bw * 0.24f, y0 + bh * 0.76f), strokeWidth = bw * 0.04f, cap = StrokeCap.Round)
+            // Gesicht: zwei Augen mit Pupillen, die in Fahrtrichtung schauen und blinzeln, darunter ein Lächeln
+            val eyeY = y0 + bh * 0.47f
+            val eyeR = bw * 0.095f
+            listOf(0.38f, 0.62f).forEach { fx ->
+                val eye = Offset(left + bw * fx, eyeY)
+                drawOval(Color.White, Offset(eye.x - eyeR, eye.y - eyeR * blink.value), Size(eyeR * 2, eyeR * 2 * blink.value))
+                if (blink.value > 0.4f) {
+                    drawCircle(Color(0xFF1C1C1E), eyeR * 0.52f, Offset(eye.x + look * eyeR * 0.4f, eye.y + eyeR * 0.1f))
+                    drawCircle(Color.White, eyeR * 0.16f, Offset(eye.x + look * eyeR * 0.4f + eyeR * 0.18f, eye.y - eyeR * 0.12f))
+                }
+            }
+            // Wangen
+            listOf(0.27f, 0.73f).forEach { fx ->
+                drawCircle(Color(0xFFFF6B6B).copy(alpha = 0.35f), bw * 0.055f, Offset(left + bw * fx, y0 + bh * 0.58f))
+            }
+            val mouth = Path().apply {
+                moveTo(left + bw * 0.39f, y0 + bh * 0.6f)
+                quadraticTo(left + bw * 0.5f, y0 + bh * 0.69f, left + bw * 0.61f, y0 + bh * 0.6f)
+            }
+            drawPath(mouth, dark, style = Stroke(bw * 0.045f, cap = StrokeCap.Round))
             // Deckel mit Griff, dreht um das hintere (rechte) Scharnier
             rotate(lids.getOrNull(i)?.value ?: 0f, pivot = Offset(left + bw * 0.96f, y0 + bh * 0.24f)) {
                 drawRoundRect(dark, Offset(left + bw * 0.02f, y0 + bh * 0.15f), Size(bw * 0.96f, bh * 0.1f), CornerRadius(bw * 0.05f))
@@ -490,8 +549,11 @@ internal class CardSpec(
     val etaLabel: Int, val eta: Int, val countdown: Int, val percent: Int, val detail: Int, val large: Boolean,
 )
 
-private val RestSpec = CardSpec(tile = 132.dp, gap = 30.dp, eyebrow = 21, title = 44, subtitle = 25, etaLabel = 18, eta = 50, countdown = 21, percent = 42, detail = 22, large = true)
+internal val RestSpec = CardSpec(tile = 140.dp, gap = 34.dp, eyebrow = 24, title = 60, subtitle = 30, etaLabel = 20, eta = 58, countdown = 24, percent = 50, detail = 24, large = true)
 internal val CornerSpec = CardSpec(tile = 76.dp, gap = 14.dp, eyebrow = 13, title = 22, subtitle = 15, etaLabel = 12, eta = 26, countdown = 14, percent = 22, detail = 16, large = false)
+
+/** Aufgeklappt in der Lasche: groß, mit viel Platz für die Details. */
+internal val ExpandedSpec = CardSpec(tile = 116.dp, gap = 28.dp, eyebrow = 20, title = 42, subtitle = 24, etaLabel = 17, eta = 46, countdown = 20, percent = 40, detail = 24, large = true)
 
 internal fun CardSpec.scaled(f: Float) = if (f == 1f) this else CardSpec(
     tile * f, gap * f, (eyebrow * f).roundToInt(), (title * f).roundToInt(), (subtitle * f).roundToInt(),
@@ -571,83 +633,6 @@ internal fun LiveActivityContent(activity: LiveActivity, now: Instant, expanded:
 }
 
 // ----------------------------------------------------------------------------------------------------------------
-// Ruhebildschirm
-// ----------------------------------------------------------------------------------------------------------------
-
-/**
- * Große Karten im Stil des Sperrbildschirms unten in der Mitte, über Faces und Foto-Uhr, von weitem lesbar. Gegen
- * Einbrennen driften sie langsam um einige Punkte; abgedunkelt werden sie etwas zurückgenommen. Antippen klappt
- * `details` auf.
- */
-@Composable
-fun LiveActivityRestCards(activities: List<LiveActivity>, now: Instant, visible: Boolean, dimmed: Boolean, modifier: Modifier = Modifier) {
-    val reduced = LocalReducedMotion.current
-    // Drift: alle zwei Minuten ein neues Ziel auf einer langsamen Lissajous-Bahn, weich angefahren.
-    val slot = now.epochSecond / 120
-    val driftX by animateFloatAsState(if (reduced) 0f else 14f * sin(slot * 0.9).toFloat(), tween(30_000, easing = LinearEasing), label = "driftX")
-    val alpha by animateFloatAsState(if (dimmed) 0.8f else 1f, tween(2_000), label = "liveDim")
-    var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(visible) { if (!visible) expandedId = null }
-
-    // Die Karte schwebt knapp über dem unteren Displayrand und ist rundum abgerundet, auch zum Rand hin.
-    Box(
-        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = RestCardEdgeGap),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        AnimatedVisibility(
-            visible = visible && activities.isNotEmpty(),
-            // Fährt ganz aus dem Rand heraus und wieder hinein.
-            enter = fadeIn(tween(500)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessLow)) { it },
-            exit = fadeOut(tween(400)) + slideOutVertically(tween(450)) { it },
-        ) {
-            var shown by remember { mutableStateOf(activities) }
-            if (activities.isNotEmpty()) shown = activities
-            val shape = SquircleShape(52.dp)
-            Column(
-                Modifier
-                    .graphicsLayer {
-                        // Nur seitlich driften, damit der Abstand zum unteren Rand gleich bleibt.
-                        translationX = driftX.dp.toPx()
-                        this.alpha = alpha
-                    }
-                    .widthIn(max = 1120.dp)
-                    .fillMaxWidth(0.8f)
-                    .clip(shape)
-                    // Fast deckend, damit die Karte auch auf hellen Fotos lesbar bleibt.
-                    .background(Brush.verticalGradient(listOf(Color(0xE61C1C1E), Color(0xF00A0A0B))))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
-                    .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-            ) {
-                val top = shown.take(MaxRestCards)
-                top.forEachIndexed { i, a ->
-                    val expanded = expandedId == a.id
-                    if (i > 0) Box(Modifier.padding(horizontal = 40.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
-                    LiveActivityContent(
-                        a, now, expanded,
-                        if (top.size > 1 && !expanded) RestSpec.scaled(0.82f) else RestSpec,
-                        Modifier
-                            .fillMaxWidth()
-                            .pointerInput(a.id) { detectTapGestures { expandedId = if (expanded) null else a.id } }
-                            .padding(horizontal = 40.dp, vertical = 28.dp),
-                    )
-                }
-                if (shown.size > MaxRestCards) {
-                    Text(
-                        "und ${shown.size - MaxRestCards} weitere", fontSize = 19.sp, color = Secondary,
-                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 12.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-private const val MaxRestCards = 2
-
-/** Abstand der Ruhekarten zum unteren Displayrand. */
-private val RestCardEdgeGap = 20.dp
-
-// ----------------------------------------------------------------------------------------------------------------
 // Dynamic Island (beim Bedienen, zusammen mit den Timern)
 // ----------------------------------------------------------------------------------------------------------------
 
@@ -660,12 +645,13 @@ fun rememberCornerActivities(enabled: Boolean): Pair<List<LiveActivity>, Instant
 }
 
 /**
- * Die Ebene der Live-Aktivitäten für den Ruhebildschirm, über Faces und Foto-Uhr. Eigener Composable, damit der
- * Takt von [rememberLiveNow] nur hier neu zusammensetzt und nicht die ganze App. Beim Bedienen zeigt
- * die Dynamic Island ([de.heimdash.ui.island.DynamicIsland]) die Aktivitäten oben in der Mitte.
+ * Pflegt die Live-Aktivitäten im Hintergrund: lädt sie, holt den Müllkalender, räumt Abgelaufenes weg und meldet
+ * geschlummerte Aktivitäten, deren Zeit gekommen ist („In 30 Min.“). Gezeichnet wird nichts; die Aktivitäten zeigt
+ * in Ruhe wie beim Bedienen die Lasche am oberen Rand ([de.heimdash.ui.island.DynamicIsland]). Eigener Composable,
+ * damit der Takt von [rememberLiveNow] nur hier neu zusammensetzt und nicht die ganze App.
  */
 @Composable
-fun LiveActivityLayer(resting: Boolean, dimmed: Boolean) {
+fun LiveActivityLayer() {
     val context = androidx.compose.ui.platform.LocalContext.current
     remember(context) { de.heimdash.data.LiveActivities.load(context.applicationContext) }
     val settings = de.heimdash.data.LiveActivities.settings
@@ -674,7 +660,16 @@ fun LiveActivityLayer(resting: Boolean, dimmed: Boolean) {
     }
     if (!settings.enabled) return
     val now by rememberLiveNow()
-    LaunchedEffect(now) { de.heimdash.data.LiveActivities.prune(now) }
-    val activities = de.heimdash.data.LiveActivities.current(now)
-    LiveActivityRestCards(activities, now, visible = resting, dimmed = dimmed)
+    LaunchedEffect(now) {
+        de.heimdash.data.LiveActivities.prune(now)
+        val due = de.heimdash.data.LiveSnoozes.takeDue(now)
+        if (due.isNotEmpty()) {
+            // Nur erinnern, was noch läuft; die Insel klappt es auf, die Müllabfuhr kommt zusätzlich mit Tonne und Stimme.
+            val visible = de.heimdash.data.LiveActivities.current(now).map { it.id }.toSet()
+            due.filter { it in visible }.forEach { id ->
+                de.heimdash.data.LiveSnoozes.remind = id
+                if (id == WasteSchedule.Id) de.heimdash.data.WasteReminders.remindNow()
+            }
+        }
+    }
 }

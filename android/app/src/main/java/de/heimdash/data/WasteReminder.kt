@@ -194,11 +194,28 @@ object WasteReminders {
     }
 
     /** „Erledigt“: Für diesen Abholtag kommt keine Erinnerung mehr. */
-    fun done(due: WasteDue) {
+    fun done(due: WasteDue) = done(due.pickupDate)
+
+    /**
+     * „Erledigt“ für den Abholtag [pickupDate], etwa vom Schieberegler der Live-Aktivität: keine Erinnerung mehr, die
+     * Live-Aktivität verschwindet für diesen Tag und ein laufendes Schlummern endet.
+     */
+    fun done(pickupDate: LocalDate) {
         showing = null
-        doneFor = due.pickupDate
-        prefs()?.edit { putString("done_for", due.pickupDate.toString()) }
+        doneFor = pickupDate
+        LiveSnoozes.clear(WasteSchedule.Id)
+        prefs()?.edit { putString("done_for", pickupDate.toString()) }
     }
+
+    private var remindPending = false
+
+    /** Die geschlummerte Müll-Aktivität ist wieder da: gleich mit Animation und Stimme erinnern. */
+    fun remindNow() {
+        remindPending = true
+    }
+
+    /** Holt eine offene Erinnerung nach dem Schlummern ab. */
+    fun takeRemind(): Boolean = remindPending.also { remindPending = false }
 
     private fun prefs() = context?.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
 }
