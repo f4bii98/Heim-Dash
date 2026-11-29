@@ -13,7 +13,7 @@ enum class Nearness(val label: String) {
     /** Bewegung im Raum, aber kein Gesicht nah vor dem Tablet. */
     Room("Im Raum"),
 
-    /** Ein Gesicht ist nah vor dem Tablet (etwa unter 50 cm) oder eine Hand kommt auf das Tablet zu. */
+    /** Ein Gesicht ist seit einem Moment nah vor dem Tablet (etwa unter 50 cm): Jemand schaut gezielt drauf. */
     Near("Nah dran"),
 }
 
@@ -41,9 +41,11 @@ object Proximity {
  * - Der Abstand kommt aus der Gesichtsbreite als Anteil der langen Bildseite: Ein Gesicht (~15 cm) füllt bei einer
  *   Frontkamera mit etwa 70° Blickwinkel in 60 cm Abstand rund 18 %, in 1 m rund 11 %. Zwischen [nearEnter] und
  *   [nearLeave] liegt Spielraum, damit der Stand an der Grenze nicht hin- und herspringt.
+ * - Nah dran heißt: gezielt draufschauen. Das Gesicht muss [dwellMs] lang ohne Unterbrechung über [nearEnter] liegen;
+ *   einzelne Bilder ohne Gesicht überbrückt [dwellGraceMs]. Wer nur vorbeigeht oder kurz herschaut, bleibt „Im Raum“.
  * - Eine nahende Hand verdeckt schnell einen großen Teil des Bildes. Ändern sich in [reachHits] Bildern hintereinander
  *   mindestens [reachShare] der Rasterfelder, gilt das als [ProximityState.reaching]. Das ist eine Schätzung: Wer
- *   dicht an der Kamera vorbeigeht, löst es ebenso aus.
+ *   dicht an der Kamera vorbeigeht, löst es ebenso aus. Darum macht es allein nicht mehr „Nah dran“.
  */
 class ProximityTracker(
     // Etwa 50 cm. Mit 0,16 (rechnerisch 70 cm) schaltete das Tablet schon aus deutlich größerer Entfernung um.
@@ -54,6 +56,10 @@ class ProximityTracker(
     // nicht auf 0 zurückwerfen.
     private val approachHoldMs: Long = 2_500,
     private val nearLeave: Float = 0.17f,
+    // So lange muss man an der Schwelle draufschauen, bis umgeschaltet wird.
+    private val dwellMs: Long = 1_400,
+    // Die Gesichtserkennung verliert ein Gesicht mal für ein Bild; so lange zählt das Draufschauen weiter.
+    private val dwellGraceMs: Long = 700,
     private val nearHoldMs: Long = 2_500,
     private val roomHoldMs: Long = 3 * 60_000L,
     private val reachShare: Float = 0.3f,
@@ -67,6 +73,8 @@ class ProximityTracker(
     private var reachRun = 0
     private var approach = 0f
     private var lastFaceAt = Long.MIN_VALUE / 2
+    private var dwellSince: Long? = null
+    private var lastAboveAt = Long.MIN_VALUE / 2
 
     var state = ProximityState()
         private set
@@ -83,10 +91,21 @@ class ProximityTracker(
 
         if (facesChecked) {
             val share = faceShare ?: 0f
+            if (near && share >= nearLeave) lastNearAt = now
             if (share >= nearEnter || (near && share >= nearLeave)) {
+                if (dwellSince == null) dwellSince = now
+                lastAboveAt = now
+            }
+        }
+        if (now - lastAboveAt > dwellGraceMs) dwellSince = null
+        dwellSince?.let { since ->
+            if (!near && now - since >= dwellMs) {
                 near = true
                 lastNearAt = now
             }
+        }
+        if (facesChecked) {
+            val share = faceShare ?: 0f
             if (faceShare != null) {
                 lastFaceAt = now
                 // Auf 1/50 gerundet, damit Rauschen in der Gesichtsbreite nicht jedes Bild einen neuen Stand auslöst.
@@ -104,7 +123,7 @@ class ProximityTracker(
         if (reaching) lastPresenceAt = now
 
         val nearness = when {
-            near || reaching -> Nearness.Near
+            near -> Nearness.Near
             now - lastPresenceAt <= roomHoldMs -> Nearness.Room
             else -> Nearness.Away
         }
@@ -121,6 +140,8 @@ class ProximityTracker(
         reachRun = 0
         approach = 0f
         lastFaceAt = Long.MIN_VALUE / 2
+        dwellSince = null
+        lastAboveAt = Long.MIN_VALUE / 2
         state = ProximityState()
     }
 }

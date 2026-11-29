@@ -915,6 +915,7 @@ private fun HeimDashContent(homePresses: Int) {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     lastTouch = down.uptimeMillis
                     fingerAt = down.uptimeMillis
+                    de.heimdash.ui.seasonal.SnowSurfaces.poke(down.position, down.uptimeMillis)
                     touching = true
                     if (voiceResting && panelVisible && !assistant.active && down.position.y > VoiceCapsuleArea.bottom) panel.settle(0f)
                     if (dimmed) {
@@ -1626,26 +1627,14 @@ private fun HeimDashContent(homePresses: Int) {
         var ambientDismissed by remember { mutableStateOf(false) }
         LaunchedEffect(phase) { ambientDismissed = false }
         val ambientShown = scene == DisplayScene.Photo && phase != DisplayPhase.Awake && !ambientDismissed && sceneIdle && !launcherVisible
-        // Wer sich nähert, zieht das Foto mit: Es wird größer und durchsichtiger, bis es bei „Nah dran“ ganz verschwindet.
-        // Geht man vorher wieder weg, kommt es zurück. Die Kamera liefert etwa einen Wert pro Sekunde. Eine kurze
-        // Animation je Wert gäbe Treppenstufen (laufen, stehen, laufen); eine träge, kritisch gedämpfte Feder behält
-        // dagegen ihre Geschwindigkeit, wenn ein neuer Wert kommt, und gleitet so durch die Lücken.
-        val approachTarget = if (phase == DisplayPhase.Room && ambientShown) Proximity.state.approach else 0f
-        // Bei „Nah dran“ auf 1 bleiben, damit das Foto beim Ausblenden nicht wieder schrumpft.
-        val approachShown = if (phase == DisplayPhase.Near) 1f else approachTarget
-        val approachRaw by animateFloatAsState(
-            approachShown,
-            if (reducedMotion) tween(450) else spring(dampingRatio = 1f, stiffness = 6f, visibilityThreshold = 0.001f),
-            label = "approach",
-        )
-        // Sanft anlaufen und auslaufen: Die ersten Zentimeter verändern das Foto kaum.
-        val approach = approachRaw.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-        // Schon während der Annäherung das Face dahinter bereitlegen, das bei „Nah dran“ kommen soll, damit es durch das
-        // verblassende Foto zu sehen ist und danach nicht noch wechselt.
+        // Kein schleichender Übergang: Das Foto bleibt ganz stehen, bis jemand an der Schwelle einen Moment draufschaut
+        // („Nah dran“, siehe ProximityTracker). Dann blendet es kurz aus und das Face ist da.
+        // Steht jemand schon fast an der Schwelle, liegt das „Nah dran“-Face unsichtbar dahinter bereit, damit es danach
+        // nicht noch wechselt.
         val nearFaceId = (DisplayRest.settings.sceneFor(DisplayPhase.Near, AmbientPhotos.isNotEmpty()) { id ->
             faces.any { it.id == id }
         } as? DisplayScene.Face)?.id
-        val preparing = approachTarget >= 0.2f && nearFaceId != null
+        val preparing = phase == DisplayPhase.Room && ambientShown && Proximity.state.approach >= 0.5f && nearFaceId != null
         LaunchedEffect(preparing, nearFaceId) {
             if (!preparing) return@LaunchedEffect
             val index = faces.indexOfFirst { it.id == nearFaceId }
@@ -1660,8 +1649,7 @@ private fun HeimDashContent(homePresses: Int) {
             else fadeOut(tween(400)),
         ) {
             // Steht das Foto ganz eingeblendet und unberührt, verdeckt es alles darunter: Die Faces-Ebene malt dann nur Schwarz.
-            val covering = transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible &&
-                approachRaw == 0f
+            val covering = transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible
             SideEffect { ambientCovers = covering }
             DisposableEffect(Unit) { onDispose { ambientCovers = false } }
             AmbientPhotoView(
@@ -1674,12 +1662,6 @@ private fun HeimDashContent(homePresses: Int) {
                         val (dx, dy) = if (dimmed) BurnInShift[burnInStep % BurnInShift.size] else 0 to 0
                         translationX = dx.dp.toPx()
                         translationY = dy.dp.toPx()
-                        // Bis kurz vor der Schwelle bleibt etwas vom Foto stehen, damit man sieht, dass es noch reagiert.
-                        alpha = 1f - 0.8f * approach
-                        if (!reducedMotion) {
-                            scaleX = 1f + 0.15f * approach
-                            scaleY = scaleX
-                        }
                     }
                     // Wer tippt, steht am Tablet: Das „Nah dran“-Face (sonst das zuletzt genutzte) liegt sofort dahinter,
                     // statt dass erst die alte Seite erscheint und danach noch gewechselt wird.
@@ -1695,6 +1677,15 @@ private fun HeimDashContent(homePresses: Int) {
                     },
             )
         }
+
+        // Weihnachten (Einstellungen → Anzeige): Schnee und Besuch auf dem Sperrbildschirm und auf den Faces, solange
+        // jemand da ist und nichts anderes offen ist. Abgedunkelt bleibt alles still.
+        val faceShown = !ambientShown && sceneIdle && !launcherVisible
+        de.heimdash.ui.seasonal.ChristmasLayer(
+            visible = !dimmed && !black && !reducedMotion && (ambientShown || faceShown),
+            lockScreen = ambientShown,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         AnimatedVisibility(
             visible = ringing,

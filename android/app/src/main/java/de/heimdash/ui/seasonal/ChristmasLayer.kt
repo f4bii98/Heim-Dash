@@ -1,0 +1,94 @@
+package de.heimdash.ui.seasonal
+
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import de.heimdash.data.Seasonal
+import de.heimdash.ui.faces.rememberNow
+import kotlinx.coroutines.isActive
+
+/**
+ * Weihnachtliche Ebene über Sperrbildschirm ([lockScreen]) oder Faces: Schneefall in drei Tiefen, Schneewehe unten,
+ * Schnee auf den Kacheln, Lichterkette und ab und zu Besuch. Läuft nur, solange [visible] ist (jemand da, nicht
+ * abgedunkelt) und Weihnachten in den Einstellungen aktiv ist; sonst zeichnet sie nichts und kostet nichts.
+ * Fängt keine Berührungen ab.
+ */
+@Composable
+fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    remember(context) { Seasonal.load(context.applicationContext) }
+    val settings = Seasonal.settings
+    val now by rememberNow()
+    val active = visible && settings.christmasActive(now.toLocalDate())
+    val alpha by animateFloatAsState(if (active) 1f else 0f, tween(if (active) 1_500 else 600), label = "christmas")
+    if (!active && alpha == 0f) return
+
+    val density = LocalDensity.current.density
+    val scene = remember { WinterScene() }
+    val sprite = remember { softFlake() }
+    val frame = remember { mutableLongStateOf(0L) }
+    scene.dp = density
+    scene.snow = settings.snow
+    scene.tiles = settings.snowOnTiles
+    scene.visitors = settings.visitors
+    scene.lockScreen = lockScreen
+
+    LaunchedEffect(scene) {
+        var last = 0L
+        while (isActive) {
+            withFrameNanos { nanos ->
+                val dt = if (last == 0L) 0.016f else (nanos - last) / 1e9f
+                last = nanos
+                scene.step(dt, demo = Seasonal.takeDemo())
+                frame.longValue = nanos
+            }
+        }
+    }
+
+    Canvas(
+        modifier
+            .onGloballyPositioned { scene.origin = it.positionInRoot() }
+            .graphicsLayer { this.alpha = alpha },
+    ) {
+        // Nur im Zeichnen gelesen: Jedes Bild zeichnet neu, ohne die Ebene neu zu komponieren.
+        frame.longValue
+        scene.width = size.width
+        scene.height = size.height
+        drawWinterScene(scene, sprite, showLights = lockScreen && settings.lights)
+    }
+}
+
+/** Weiche, runde Flocke als Bild: innen weiß, nach außen auslaufend. */
+private fun softFlake(): ImageBitmap {
+    val size = 64
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            size / 2f, size / 2f, size / 2f,
+            intArrayOf(0xFFFFFFFF.toInt(), 0xEEFFFFFF.toInt(), 0x55FFFFFF, 0x00FFFFFF),
+            floatArrayOf(0f, 0.3f, 0.6f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+    }
+    AndroidCanvas(bitmap).drawCircle(size / 2f, size / 2f, size / 2f, paint)
+    return bitmap.asImageBitmap()
+}

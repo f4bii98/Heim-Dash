@@ -12,6 +12,11 @@ import de.heimdash.data.DisplaySettings
 import de.heimdash.data.HomeAssistant
 import de.heimdash.data.LiveActivities
 import de.heimdash.data.LiveActivitySettings
+import de.heimdash.data.ChristmasMode
+import de.heimdash.data.Seasonal
+import de.heimdash.data.SeasonalSettings
+import de.heimdash.data.isChristmasSeason
+import java.time.LocalDate
 import de.heimdash.identity.FaceIdentity
 import de.heimdash.identity.Proximity
 
@@ -81,6 +86,8 @@ internal fun DisplaySettingsPage() {
         RowDivider()
         SceneRow("Nah dran", settings.nearScene, apps = true, icon = Sym.Near) { update(settings.copy(nearScene = it)) }
     }
+
+    ChristmasSection()
 
     val hours = (0 until 24).map { "%02d:00".format(it) }
     RowSection(
@@ -153,6 +160,47 @@ private fun LiveActivitySection() {
             }
             RowDivider()
             ToggleRow("Vorschau ohne Home Assistant", live.preview, { update(live.copy(preview = it)) }, icon = Sym.LivePreview)
+        }
+    }
+}
+
+/** Weihnachten: Schnee, Schnee auf Kacheln, Besuch und Lichterkette auf Sperrbildschirm und Faces. */
+@Composable
+private fun ChristmasSection() {
+    val context = LocalContext.current
+    remember(context) { Seasonal.load(context.applicationContext) }
+    val seasonal = Seasonal.settings
+    fun update(new: SeasonalSettings) = Seasonal.update(context, new)
+    val modes = ChristmasMode.entries
+    val inSeason = isChristmasSeason(LocalDate.now())
+    RowSection(
+        "Weihnachten",
+        footnote = "Auf dem Sperrbildschirm und den Faces, solange jemand da ist. Schnee auf den Kacheln rutscht beim Wischen " +
+            "oder Antippen herunter. Ab und zu kommt Besuch vorbei.",
+    ) {
+        PickerRow(
+            "Weihnachtsstimmung",
+            modes.map { it.label },
+            modes.indexOf(seasonal.christmas),
+            onSelect = { update(seasonal.copy(christmas = modes[it])) },
+            icon = Sym.Christmas,
+        )
+        if (seasonal.christmas != ChristmasMode.Off) {
+            RowDivider()
+            ToggleRow("Schneefall", seasonal.snow, { update(seasonal.copy(snow = it)) }, icon = Sym.Snow)
+            RowDivider()
+            ToggleRow("Schnee auf Kacheln", seasonal.snowOnTiles, { update(seasonal.copy(snowOnTiles = it)) }, icon = Sym.SnowTiles)
+            RowDivider()
+            ToggleRow("Besuch vom Weihnachtsmann", seasonal.visitors, { update(seasonal.copy(visitors = it)) }, icon = Sym.Visitors)
+            RowDivider()
+            ToggleRow("Lichterkette", seasonal.lights, { update(seasonal.copy(lights = it)) }, icon = Sym.Lights)
+            RowDivider()
+            ActionRow(
+                "Besuch jetzt vorführen",
+                value = if (seasonal.christmas == ChristmasMode.Season && !inSeason) "Erst ab dem 1. Advent" else null,
+                icon = Sym.Visitors,
+                onClick = { Seasonal.demo() },
+            )
         }
     }
 }

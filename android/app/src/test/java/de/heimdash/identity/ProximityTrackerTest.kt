@@ -7,7 +7,7 @@ import org.junit.Test
 
 class ProximityTrackerTest {
     private fun tracker() = ProximityTracker(
-        nearEnter = 0.16f, approachFrom = 0.10f, nearLeave = 0.12f, nearHoldMs = 2_000, roomHoldMs = 60_000,
+        nearEnter = 0.16f, approachFrom = 0.10f, nearLeave = 0.12f, dwellMs = 1_000, dwellGraceMs = 500, nearHoldMs = 2_000, roomHoldMs = 60_000,
         reachShare = 0.3f, reachHits = 2, reachHoldMs = 1_000,
     )
 
@@ -31,27 +31,54 @@ class ProximityTrackerTest {
     fun smallFaceIsInTheRoomLargeFaceIsNear() {
         val t = tracker()
         assertEquals(Nearness.Room, t.frame(0, face = 0.08f).nearness)
-        assertEquals(Nearness.Near, t.frame(200, face = 0.2f).nearness)
+        // Erst nach einem Moment Draufschauen an der Schwelle.
+        assertEquals(Nearness.Room, t.frame(200, face = 0.2f).nearness)
+        assertEquals(Nearness.Room, t.frame(700, face = 0.2f).nearness)
+        assertEquals(Nearness.Near, t.frame(1_200, face = 0.2f).nearness)
+    }
+
+    @Test
+    fun aShortGlanceDoesNotSwitch() {
+        val t = tracker()
+        t.frame(0, face = 0.2f)
+        t.frame(400, face = 0.08f)
+        // Länger als die Toleranz unter der Schwelle: Das Draufschauen beginnt von vorn.
+        assertEquals(Nearness.Room, t.frame(1_100, face = 0.08f).nearness)
+        assertEquals(Nearness.Room, t.frame(1_200, face = 0.2f).nearness)
+        assertEquals(Nearness.Room, t.frame(2_000, face = 0.2f).nearness)
+        assertEquals(Nearness.Near, t.frame(2_300, face = 0.2f).nearness)
+    }
+
+    @Test
+    fun aSingleMissedFaceDoesNotRestartTheDwell() {
+        val t = tracker()
+        t.frame(0, face = 0.2f)
+        t.frame(300)
+        t.frame(600, face = 0.2f)
+        assertEquals(Nearness.Near, t.frame(1_000, face = 0.2f).nearness)
     }
 
     @Test
     fun nearHasHysteresisAndHoldsBriefly() {
         val t = tracker()
         t.frame(0, face = 0.17f)
+        assertEquals(Nearness.Near, t.frame(1_000, face = 0.17f).nearness)
         // Zwischen den Schwellen bleibt es nah.
-        assertEquals(Nearness.Near, t.frame(200, face = 0.13f).nearness)
+        assertEquals(Nearness.Near, t.frame(1_200, face = 0.13f).nearness)
         // Gesicht weg: noch kurz nah, dann im Raum.
-        assertEquals(Nearness.Near, t.frame(1_500).nearness)
-        assertEquals(Nearness.Room, t.frame(2_500).nearness)
+        assertEquals(Nearness.Near, t.frame(2_500).nearness)
+        assertEquals(Nearness.Room, t.frame(3_500).nearness)
         // Von unten kommend reicht die untere Schwelle nicht.
-        assertEquals(Nearness.Room, t.frame(3_000, face = 0.13f).nearness)
+        assertEquals(Nearness.Room, t.frame(4_000, face = 0.13f).nearness)
+        assertEquals(Nearness.Room, t.frame(5_500, face = 0.13f).nearness)
     }
 
     @Test
     fun framesWithoutFaceSearchKeepTheFaceState() {
         val t = tracker()
         t.frame(0, face = 0.2f)
-        assertEquals(Nearness.Near, t.frame(1_000, checked = false).nearness)
+        t.frame(1_000, face = 0.2f)
+        assertEquals(Nearness.Near, t.frame(2_000, checked = false).nearness)
     }
 
     @Test
@@ -60,7 +87,8 @@ class ProximityTrackerTest {
         assertFalse(t.frame(0, motion = 0.4f, moved = true).reaching)
         val reaching = t.frame(300, motion = 0.45f, moved = true)
         assertTrue(reaching.reaching)
-        assertEquals(Nearness.Near, reaching.nearness)
+        // Eine Hand allein schaltet nicht um; dafür muss jemand draufschauen.
+        assertEquals(Nearness.Room, reaching.nearness)
         assertTrue(t.frame(900).reaching)
         assertFalse(t.frame(1_400).reaching)
     }

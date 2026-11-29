@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import de.heimdash.ui.seasonal.snowSurface
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -191,7 +192,8 @@ private fun ModularSlot(
         else -> Modifier
     }
     val s = side.value / 200f
-    val m = modifier.then(frame)
+    // Auf Kacheln kann in der Weihnachtszeit Schnee liegen bleiben (siehe ChristmasLayer).
+    val m = modifier.then(frame).then(if (editing) Modifier else Modifier.snowSurface())
     when {
         tileKey == null -> EmptySlot(editing, shape, m, s, onEdit)
         tileKey == ModularKeys.Home -> IconTile(R.drawable.ic_home, null, null, tint, shape, m, s, editing, onEdit) { onOpenApp(AppId.Home) }
