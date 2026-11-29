@@ -30,10 +30,11 @@ import kotlinx.coroutines.isActive
  * Weihnachtliche Ebene über Sperrbildschirm ([lockScreen]) oder Faces: Schneefall in drei Tiefen, Schneewehe unten,
  * Schnee auf den Kacheln, Lichterkette und ab und zu Besuch. Läuft nur, solange [visible] ist (jemand da, nicht
  * abgedunkelt) und Weihnachten in den Einstellungen aktiv ist; sonst zeichnet sie nichts und kostet nichts.
- * Fängt keine Berührungen ab.
+ * Fängt keine Berührungen ab. [scrollPx] liefert die Wischposition der Faces in Pixeln: Beim Wechsel zwischen den
+ * Faces wandert der Schnee mit, vordere Flocken ganz, hintere weniger (Tiefe).
  */
 @Composable
-fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = Modifier) {
+fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = Modifier, scrollPx: () -> Float = { 0f }) {
     val context = LocalContext.current
     remember(context) { Seasonal.load(context.applicationContext) }
     val settings = Seasonal.settings
@@ -58,6 +59,7 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
             withFrameNanos { nanos ->
                 val dt = if (last == 0L) 0.016f else (nanos - last) / 1e9f
                 last = nanos
+                scene.scrollTo(scrollPx())
                 scene.step(dt, demo = Seasonal.takeDemo())
                 frame.longValue = nanos
             }

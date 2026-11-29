@@ -1738,12 +1738,14 @@ private fun HeimDashContent(homePresses: Int) {
         }
 
         // Weihnachten (Einstellungen → Anzeige): Schnee und Besuch auf dem Sperrbildschirm und auf den Faces, solange
-        // jemand da ist und nichts anderes offen ist. Abgedunkelt bleibt alles still.
+        // nichts anderes offen ist. Auf dem Sperrbildschirm schneit es auch abgedunkelt, auf den Faces nur, wenn jemand
+        // da ist; nachts (schwarz) bleibt alles still. Beim Wischen zwischen den Faces wandert der Schnee mit.
         val faceShown = !ambientShown && sceneIdle && !launcherVisible
         de.heimdash.ui.seasonal.ChristmasLayer(
-            visible = !dimmed && !black && !reducedMotion && (ambientShown || faceShown),
+            visible = !black && !reducedMotion && (ambientShown || faceShown && !dimmed),
             lockScreen = ambientShown,
             modifier = Modifier.fillMaxSize(),
+            scrollPx = { (pager.currentPage + pager.currentPageOffsetFraction) * rootWidth },
         )
 
         AnimatedVisibility(

@@ -151,6 +151,21 @@ internal class WinterScene(private val random: Random = Random.Default) {
         return v.dir * dp * 220f * sin(p * PI.toFloat()).pow(2)
     }
 
+    private var lastScroll = Float.NaN
+
+    /**
+     * Wischposition der Faces in Pixeln. Ändert sie sich, verschieben sich die Flocken gegen die Wischrichtung mit,
+     * als lägen sie auf den Faces: vordere ganz, hintere bis zu 60 % weniger.
+     */
+    fun scrollTo(px: Float) {
+        val prev = lastScroll
+        lastScroll = px
+        if (prev.isNaN() || lockScreen) return
+        val delta = px - prev
+        if (delta == 0f || abs(delta) > width) return
+        for (i in 0 until flakeCount) fx[i] -= delta * (0.4f + 0.6f * fDepth[i])
+    }
+
     private fun stepFlakes(dt: Float) {
         val surfaces = if (tiles && !lockScreen) piles.values else emptyList()
         val driftTop = height
