@@ -105,15 +105,24 @@ fun AmbientPhotoView(files: List<File>, modifier: Modifier = Modifier, album: Ph
                 minTop = clearance / size.height,
             )
             val time = if (place.fontSize == ProbeSize) probe else time(place.fontSize)
-            val top = size.height * place.top
-            // Datum über der Uhrzeit, mit Ruhe-Lasche darunter; dazwischen weich verschoben.
+            // Mit Ruhe-Lasche oben: Uhr und Datum rutschen ins untere Drittel, damit sie die Gesichter nicht verdecken;
+            // das Datum steht dann unter der Uhrzeit. Dazwischen weich verschoben.
+            val dateGap = size.height * 0.012f
+            val lowTop = size.height * LowClockBottom - (time.lastBaseline + dateGap + date.size.height)
+            val top = size.height * place.top * (1f - dateBelow) + lowTop * dateBelow
+            if (dateBelow > 0f) {
+                // Unten etwas dunkler, damit Weiß auch auf hellen Kleidern lesbar bleibt.
+                drawRect(
+                    Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.38f * dateBelow)),
+                )
+            }
             val timeY = top + date.size.height * 0.7f * (1f - dateBelow)
-            val dateY = top * (1f - dateBelow) + (timeY + time.lastBaseline + size.height * 0.012f) * dateBelow
+            val dateY = top * (1f - dateBelow) + (timeY + time.lastBaseline + dateGap) * dateBelow
             drawText(date, topLeft = Offset((size.width - date.size.width) / 2, dateY))
             drawText(time, topLeft = Offset((size.width - time.size.width) / 2, timeY))
 
-            // Personen nur dann vor der Uhr, wenn die Ziffern dabei lesbar bleiben.
-            if (place.depth) photo.subject?.let { drawImage(it, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High) }
+            // Personen nur dann vor der Uhr, wenn die Ziffern dabei lesbar bleiben; unten nie (dort ist sie frei).
+            if (place.depth && dateBelow < 0.5f) photo.subject?.let { drawImage(it, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High) }
         }
     }
 }
@@ -164,3 +173,6 @@ fun rememberSlideshow(files: List<File>, album: PhotoAlbum, intervalMs: Long): S
             value = next.second
         }
     }
+
+/** Unterkante von Uhr und Datum, wenn sie der Ruhe-Lasche ins untere Drittel ausweichen, als Anteil der Höhe. */
+private const val LowClockBottom = 0.93f
