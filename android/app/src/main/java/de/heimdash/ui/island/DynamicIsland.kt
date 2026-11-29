@@ -20,7 +20,6 @@ import de.heimdash.data.WasteReminders
 import de.heimdash.data.WasteSchedule
 import de.heimdash.ui.live.ExpandedSpec
 import de.heimdash.ui.live.SlideToConfirm
-import de.heimdash.ui.live.SnoozeColumn
 import de.heimdash.ui.live.LiveTabBrush
 import de.heimdash.ui.live.LiveTabShape
 import de.heimdash.ui.live.RestSpec
@@ -164,9 +163,9 @@ private val Morph = spring<IntSize>(dampingRatio = 0.82f, stiffness = 380f)
  * - **Ruhe** ([resting]): Live-Aktivitäten groß, von weitem lesbar (bei der Müllabfuhr wackelnde Tonnen).
  * - **Kompakt** (beim Bedienen): links Symbol bzw. Zifferblatt, daneben der Name, rechts der wichtigste Wert. Eine
  *   zweite Aktivität sitzt als runde Blase daneben, ab drei mit „+n“.
- * - **Aufgeklappt** (Antippen, auch in Ruhe): groß mit allen Details; bei Live-Aktivitäten „In 30 Min.“ und
- *   „In 1 Std.“, bei der Müllabfuhr dazu „Zum Erledigen schieben“; bei Timern Pause, +1 Min, Stopp. Antippen des
- *   Kopfes oder 20 Sekunden ohne Berührung klappt zu.
+ * - **Aufgeklappt** (Antippen, auch in Ruhe): groß, die Details in einer dezenten Zeile; bei der Müllabfuhr dazu
+ *   „Zum Erledigen schieben“; bei Timern Pause, +1 Min, Stopp. Antippen des
+ *   Kopfes, Antippen außerhalb der Lasche oder 20 Sekunden ohne Berührung klappt zu.
  * - **Klingeln:** Ein abgelaufener Timer klappt die Lasche von selbst zur Meldung auf.
  *
  * Zwischen den Formen bleibt die Lasche am selben Ort und ändert nur ihre Größe; der Inhalt blendet über. Die Fläche
@@ -255,6 +254,10 @@ fun DynamicIsland(
         modifier.fillMaxSize().windowInsetsPadding(insets).padding(top = top),
         contentAlignment = Alignment.TopCenter,
     ) {
+        // Aufgeklappt: Antippen irgendwo außerhalb der Lasche klappt sie wieder zu (der Tipp geht nicht durch).
+        if (!hidden && mode is IslandMode.Expanded) {
+            Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { expanded = false } })
+        }
         AnimatedVisibility(
             visible = !hidden && mode != null,
             // Fährt aus dem Rand heraus und wieder hinein.
@@ -275,8 +278,8 @@ fun DynamicIsland(
             val radius by animateDpAsState(
                 when (current) {
                     is IslandMode.Compact -> CompactHeight / 2
-                    is IslandMode.Rest -> 60.dp
-                    else -> 52.dp
+                    is IslandMode.Rest -> 40.dp
+                    else -> 36.dp
                 },
                 tabSpring, label = "tabRadius",
             )
@@ -301,7 +304,7 @@ fun DynamicIsland(
                         .background(LiveTabBrush)
                         .then(if (current is IslandMode.Ringing) Modifier.border(1.dp, TimerOrange.copy(alpha = 0.45f), shape) else Modifier)
                         .animateContentSize(if (reduced) spring(stiffness = Spring.StiffnessHigh) else Morph)
-                        .padding(horizontal = flare),
+                        .padding(horizontal = flare.coerceAtLeast(0.dp)),
                 ) {
                     Crossfade(
                         targetState = current.key,
@@ -488,25 +491,17 @@ private fun ExpandedContent(
 }
 
 /**
- * Live-Aktivität aufgeklappt: groß mit Timeline und Details, rechts daneben „In 30 Min.“ und „In 1 Std.“, bei der
- * Müllabfuhr darunter über die volle Breite „Zum Erledigen schieben“. Antippen des Inhalts klappt zu; Knöpfe und
- * Schieberegler fangen ihre Berührungen selbst.
+ * Live-Aktivität aufgeklappt: groß mit Timeline und einer dezenten Detailzeile, bei der Müllabfuhr darunter über die
+ * volle Breite „Zum Erledigen schieben“. Antippen des Inhalts klappt zu; der Schieberegler fängt seine Berührungen selbst.
  */
 @Composable
 private fun LiveExpanded(activity: LiveActivity, now: Instant, onInteract: () -> Unit, onCollapse: () -> Unit) {
     val isWaste = activity.id == WasteSchedule.Id
     Column(Modifier.width(LiveWideWidth).padding(start = 40.dp, end = 40.dp, top = 28.dp, bottom = 34.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            LiveActivityContent(
-                activity, now, expanded = true, spec = ExpandedSpec,
-                modifier = Modifier.weight(1f).pointerInput(activity.id) { detectTapGestures { onCollapse() } },
-            )
-            Spacer(Modifier.width(28.dp))
-            SnoozeColumn(onSnooze = { minutes ->
-                LiveSnoozes.snooze(activity.id, minutes)
-                onCollapse()
-            })
-        }
+        LiveActivityContent(
+            activity, now, expanded = true, spec = ExpandedSpec,
+            modifier = Modifier.fillMaxWidth().pointerInput(activity.id) { detectTapGestures { onCollapse() } },
+        )
         if (isWaste) {
             Spacer(Modifier.height(28.dp))
             SlideToConfirm(

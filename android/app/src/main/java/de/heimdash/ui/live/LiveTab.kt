@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -61,8 +60,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
-import de.heimdash.data.LiveSnoozeState
-import de.heimdash.data.snoozeLabel
 import de.heimdash.ui.components.LocalReducedMotion
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.components.squirclePath
@@ -209,35 +206,4 @@ private fun ShimmerLabel(text: String, reduced: Boolean, modifier: Modifier) {
         )
     }
     Text(text, modifier, style = TextStyle(brush = brush, fontSize = 24.sp, fontWeight = FontWeight.SemiBold), maxLines = 1)
-}
-
-/** Schlummer-Knopf: Uhr-Symbol und „In 30 Min.“. */
-@Composable
-fun SnoozeButton(minutes: Int, onClick: () -> Unit, modifier: Modifier = Modifier, height: Dp = 64.dp) {
-    Row(
-        modifier
-            .pressable(pressedScale = 0.94f, onClick = onClick)
-            .height(height)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.14f))
-            .padding(horizontal = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(painterResource(R.drawable.ic_schedule), null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(26.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(snoozeLabel(minutes), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
-    }
-}
-
-/** „In 30 Min.“ und „In 1 Std.“ untereinander, gleich breit; sitzt rechts neben Titel und Details. */
-@Composable
-fun SnoozeColumn(onSnooze: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            "Erneut erinnern", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.6f),
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
-        LiveSnoozeState.Choices.forEach { m -> SnoozeButton(m, { onSnooze(m) }, Modifier.fillMaxWidth()) }
-    }
 }

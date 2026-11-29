@@ -1723,11 +1723,11 @@ private fun HeimDashContent(homePresses: Int) {
                                     assistant.announce(wasteLine)
                                 } finally {
                                     wasteTalking = false
-                                    // Ohne Animation verschwindet die (unsichtbare) Erinnerung nach dem Sprechen.
-                                    if (!settings.animation && !test) reminders.dismiss()
+                                    // Ohne Vollbild verschwindet die (unsichtbare) Erinnerung nach dem Sprechen.
+                                    if (!WasteFullscreen || !settings.animation && !test) reminders.dismiss()
                                 }
                             }
-                        } else if (!settings.animation && !test) {
+                        } else if (!WasteFullscreen || !settings.animation && !test) {
                             reminders.dismiss()
                         }
                     }
@@ -1804,10 +1804,11 @@ private fun HeimDashContent(homePresses: Int) {
             PrivacyState.report("enrollment", PrivacySensor.Camera, "Gesicht wird eingelernt", identity.cameraActive && identity.enrollment?.done == false)
         }
         // Müll-Erinnerung (Einstellungen → Anzeige): am Erinnerungstag ab 15 Uhr höchstens einmal pro Stunde, wenn
-        // jemand da ist; mit Animation und Stimme.
+        // jemand da ist; mit Stimme. Das Vollbild mit der Tonne ist vorerst aus ([WasteFullscreen]); die Lasche oben
+        // zeigt die Abholung ohnehin.
         val wasteDue = de.heimdash.data.WasteReminders.showing
         de.heimdash.ui.live.WasteReminderOverlay(
-            due = wasteDue?.takeIf { de.heimdash.data.WasteReminders.settings.animation || wasteTest },
+            due = wasteDue?.takeIf { WasteFullscreen && (de.heimdash.data.WasteReminders.settings.animation || wasteTest) },
             eve = wasteEve,
             line = wasteLine,
             talking = wasteTalking,
@@ -1821,6 +1822,9 @@ private fun HeimDashContent(homePresses: Int) {
 }
 
 private val chromeTime = DateTimeFormatter.ofPattern("HH:mm")
+
+/** Vollbild-Müll-Erinnerung mit der Tonne; vorerst aus, die Erinnerung kommt nur per Stimme und in der Lasche. */
+internal const val WasteFullscreen = false
 
 @Composable
 private fun rememberHostedWidgets(): HostedWidgets {

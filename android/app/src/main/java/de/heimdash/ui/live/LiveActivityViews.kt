@@ -618,22 +618,28 @@ internal fun LiveActivityContent(activity: LiveActivity, now: Instant, expanded:
             LiveTimeline(activity, large = spec.large)
         }
         if (expanded && activity.details.isNotEmpty()) {
-            Spacer(Modifier.height(if (spec.large) 18.dp else 12.dp))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.14f)))
-            Spacer(Modifier.height(if (spec.large) 14.dp else 10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy((spec.detail * 0.4f).dp)) {
-                activity.details.forEach { line ->
-                    // Eine Zeile mit Doppelpunkt am Ende ist eine Überschrift („Nächste Abholungen:“), ohne Punkt davor.
-                    if (line.endsWith(":")) {
-                        Text(line, fontSize = spec.detail.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.6f))
-                    } else Row(verticalAlignment = Alignment.Top) {
-                        Box(Modifier.padding(top = (spec.detail * 0.45f).dp).size((spec.detail * 0.32f).dp).clip(CircleShape).background(accent))
-                        Spacer(Modifier.width((spec.detail * 0.55f).dp))
-                        Text(line, fontSize = spec.detail.sp, color = Color.White.copy(alpha = 0.88f))
-                    }
-                }
-            }
+            // Alle Details in einer dezenten Zeile, damit Titel und Timeline das Wichtigste bleiben.
+            Spacer(Modifier.height(if (spec.large) 16.dp else 10.dp))
+            Text(
+                remember(activity.details) { detailLine(activity.details) },
+                fontSize = (spec.detail * 0.8f).sp, color = Color.White.copy(alpha = 0.5f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
         }
+    }
+}
+
+/**
+ * Fasst die Detailzeilen zu einer Zeile zusammen. Eine Zeile mit Doppelpunkt am Ende ist eine Überschrift
+ * („Nächste Abholungen:“) und leitet die folgenden Einträge ein; sonst trennt ein Punkt mit breitem Abstand, damit er
+ * sich vom „·“ innerhalb eines Eintrags („Mo. 7. Dez. · Restmüll“) abhebt.
+ */
+internal fun detailLine(details: List<String>): String = buildString {
+    var afterHeading = false
+    details.map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
+        if (isNotEmpty()) append(if (afterHeading) " " else " · ")
+        append(line)
+        afterHeading = line.endsWith(":")
     }
 }
 

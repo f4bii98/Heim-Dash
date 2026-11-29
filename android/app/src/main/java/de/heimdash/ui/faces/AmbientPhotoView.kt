@@ -1,7 +1,10 @@
 package de.heimdash.ui.faces
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,8 +55,12 @@ fun AmbientPhotoView(files: List<File>, modifier: Modifier = Modifier, album: Ph
     val current by rememberSlideshow(files, album, intervalMs)
     val now by rememberNow()
     val measurer = rememberTextMeasurer()
-    // Unter der Ruhe-Lasche der Live-Aktivitäten bleiben Datum und Uhr frei.
-    val (tracked, clearance) = rememberRestTabClearance()
+    // Unter der Ruhe-Lasche der Live-Aktivitäten bleiben Datum und Uhr frei. Ist sie zu sehen, rückt die Uhr mit mehr
+    // Abstand darunter, und das Datum wandert unter die Uhrzeit ([dateBelow], weich überblendet).
+    val (tracked, clearance) = rememberRestTabClearance(gap = 64.dp)
+    val dateBelow by animateFloatAsState(
+        if (de.heimdash.ui.island.LiveTabInsets.restBottomPx > 0f) 1f else 0f, tween(700, easing = FastOutSlowInEasing), label = "dateBelow",
+    )
     Crossfade(current, modifier.fillMaxSize().then(tracked).background(Color.Black), tween(1_600), label = "ambient") { shown ->
         val photo = shown ?: return@Crossfade
         Canvas(Modifier.fillMaxSize()) {
@@ -86,7 +93,7 @@ fun AmbientPhotoView(files: List<File>, modifier: Modifier = Modifier, album: Ph
                         val k = fontSize / ProbeSize
                         val w = probe.size.width * k
                         // Ziffernkasten: von der Versalhöhe bis zur Grundlinie, ohne den leeren Zeilenabstand.
-                        val baseline = size.height * top + date.size.height * 0.7f + probe.firstBaseline * k
+                        val baseline = size.height * top + date.size.height * 0.7f * (1f - dateBelow) + probe.firstBaseline * k
                         val glyphTop = baseline - size.height * fontSize * CapHeight
                         val left = (size.width - w) / 2
                         c.average(
@@ -99,8 +106,11 @@ fun AmbientPhotoView(files: List<File>, modifier: Modifier = Modifier, album: Ph
             )
             val time = if (place.fontSize == ProbeSize) probe else time(place.fontSize)
             val top = size.height * place.top
-            drawText(date, topLeft = Offset((size.width - date.size.width) / 2, top))
-            drawText(time, topLeft = Offset((size.width - time.size.width) / 2, top + date.size.height * 0.7f))
+            // Datum über der Uhrzeit, mit Ruhe-Lasche darunter; dazwischen weich verschoben.
+            val timeY = top + date.size.height * 0.7f * (1f - dateBelow)
+            val dateY = top * (1f - dateBelow) + (timeY + time.lastBaseline + size.height * 0.012f) * dateBelow
+            drawText(date, topLeft = Offset((size.width - date.size.width) / 2, dateY))
+            drawText(time, topLeft = Offset((size.width - time.size.width) / 2, timeY))
 
             // Personen nur dann vor der Uhr, wenn die Ziffern dabei lesbar bleiben.
             if (place.depth) photo.subject?.let { drawImage(it, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High) }

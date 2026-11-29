@@ -247,7 +247,8 @@ private fun WasteReminderSection() {
                 onSelect = { update(s.copy(intervalMin = intervals[it])) }, icon = Sym.Interval,
             )
             RowDivider()
-            ToggleRow("Mit Animation", s.animation, { update(s.copy(animation = it)) }, icon = Sym.Ai)
+            // „Mit Animation“ ist ausgeblendet, solange das Vollbild aus ist (WasteFullscreen in HeimDashApp.kt).
+            if (de.heimdash.ui.WasteFullscreen) ToggleRow("Mit Animation", s.animation, { update(s.copy(animation = it)) }, icon = Sym.Ai)
             RowDivider()
             ToggleRow("Sprachausgabe", s.speak, { update(s.copy(speak = it)) }, icon = Sym.Preview)
             RowDivider()
