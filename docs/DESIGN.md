@@ -154,7 +154,7 @@ Zwei Regeln von Apple, übers ganze Home-Layout:
 
 - `ConcentricContainer` mit `Modifier.concentricContainer()` und `LocalConcentricContainer` markiert die äußere Fläche, `rememberConcentricShape(minimum)` rechnet jede Ecke eines Elements einzeln aus seinem Abstand zur nächsten Behälterecke.
 - **Display → Scheibe:** Die Scheibe des App-Rasters sitzt 6 dp im Display und hat dessen Radius minus 6 dp (mindestens 12 dp). Den Displayradius liefert `displayCornerRadius()`; das Honor-Tablet meldet keinen, dort gelten 18 dp.
-- **Display → Kacheln:** Jedes Face ist Behälter mit dem Displayradius, die Kacheln nutzen `liquidGlass(tileRadius)`. Weil der Rand der Faces breiter ist als der Displayradius, bekommen sie heute überall den Mindestradius; auf Geräten mit stärker gerundetem Display werden die Eckkacheln außen runder.
+- **Mosaik → Kacheln:** Das Kachel-Mosaik eines Faces ist Behälter mit 1,6 × Kachelradius, die Kacheln nutzen `liquidGlass(tileRadius)`. So sind die äußeren Ecken der Eckkacheln, zum Tabletrand hin, deutlich runder; alle anderen Ecken behalten den Kachelradius. (Erst war das Face mit dem Displayradius der Behälter. Weil der Rand breiter ist als die 18 dp, bekamen dann aber alle Kacheln überall den Mindestradius.)
 - **Platz → Inhalt im Editor:** Inhalte in den Platzrahmen der Faces nutzen `SlotRadius − SlotInset`.
 
 ## Kontrollzentrum

@@ -3,7 +3,7 @@
 HeimDash zeigt laufende Dinge aus Home Assistant wie Live-Aktivitäten unter iOS:
 
 - **Ruhezustand** (abgedunkelt oder jemand im Raum), wie auf dem Sperrbildschirm des iPhones: eine große, fast
-  deckende Karte wächst aus dem unteren Displayrand (oben runde Squircle-Ecken, unten am Rand), von weitem lesbar,
+  deckende Karte schwebt 20 dp über dem unteren Displayrand (rundum Squircle-Ecken, auch zum Rand hin), von weitem lesbar,
   über allen Faces und über der Foto-Uhr. Links eine große Symbolkachel wie ein App-Symbol (bei der Müllabfuhr
   gezeichnete Tonnen in ihren Farben, deren Deckel ab und zu aufklappt), darüber eine kleine farbige Zeile aus dem
   Titel („Morgen: Restmüll“ → „MORGEN“ / „Restmüll“). Mehrere Aktivitäten stehen in derselben Karte, durch eine Linie

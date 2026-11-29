@@ -8,7 +8,6 @@ import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.LocalLiquidBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
-import de.heimdash.ui.components.displayCornerRadius
 import de.heimdash.ui.components.concentricContainer
 import de.heimdash.ui.components.LocalConcentricContainer
 import de.heimdash.ui.components.ConcentricContainer
@@ -181,16 +180,17 @@ fun ModularFace(
     val cameras = faceCameras(cameraIds)
     val camerasByKey = cameras.associateBy { SlotKeys.camera(it.id) }
 
-    // Die Kacheln runden ihre Ecken konzentrisch zum Display (siehe docs/DESIGN.md, „Ecken“).
+    // Die Kacheln runden ihre Ecken konzentrisch zum Mosaik: Die äußeren Ecken der Eckkacheln, zum Tabletrand hin,
+    // sind deutlich runder als die inneren (siehe docs/DESIGN.md, „Ecken“).
     val corners = remember { ConcentricContainer(0.dp) }
-    corners.radius = displayCornerRadius()
+    corners.radius = dimens.tileRadius * MosaicCornerFactor
     // Eigener, unsichtbarer Hintergrund fürs Glas der Kacheln, der mit dem Face mitwandert: Beim Wischen zwischen
     // den Faces bleibt das Glas so unverändert und muss nicht in jedem Frame neu gerechnet werden. Der Unterschied
     // zum stehenden Hintergrund fällt hinter dem weichen Glas kaum auf; im Stillstand stimmt er genau.
     val liquid = LocalLiquidBackdrop.current
     val wall = LocalBackdrop.current
     val pageGlass = rememberGlassBackdrop()
-    Box(modifier.fillMaxSize().concentricContainer(corners)) {
+    Box(modifier.fillMaxSize()) {
         if (liquid != null) {
             Box(
                 Modifier
@@ -223,7 +223,7 @@ fun ModularFace(
             Column {
                 // Datum und Uhrzeit über dem Mosaik, damit das Face auch als Uhr taugt
                 if (showHeader) FaceHeader(gridWidth, header, onOpenApp)
-                Box(Modifier.width(gridWidth).height(gridHeight)) {
+                Box(Modifier.width(gridWidth).height(gridHeight).concentricContainer(corners)) {
                     @Composable
                     fun Content(s: GridSlot, m: Modifier) = SlotContent(
                         s, types[s.key], camerasByKey, home, allowed, m, onOpenLevel, onOpenCamera, onOpenApp,
@@ -862,3 +862,6 @@ private fun ModularFacePreview() {
         }
     }
 }
+
+/** Radius der äußeren Mosaik-Ecken im Verhältnis zum Kachelradius. */
+private const val MosaicCornerFactor = 1.6f

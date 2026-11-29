@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -42,12 +43,15 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.data.WasteDue
 import de.heimdash.data.wasteColor
+import de.heimdash.ui.components.LocalReducedMotion
 import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.pressable
 import kotlinx.coroutines.delay
@@ -60,8 +64,8 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Müll-Erinnerung als Vollbild: eine hüpfende Mülltonne mit Gesicht, deren Deckel beim Sprechen klappert, dazu zwei
- * Fliegen. Darunter, was rausmuss, und „Erledigt“ / „Später“. Schließt sich nach [autoCloseMs] von selbst (wie „Später“).
+ * Müll-Erinnerung als Vollbild: eine Mülltonne mit Gesicht, die hereinrollt, den Deckel wie einen Hut lüftet und winkt;
+ * beim Sprechen klappert der Deckel, eine Fliege kreist. Darunter, was rausmuss, und „Erledigt“ / „Später“. Schließt sich nach [autoCloseMs] von selbst (wie „Später“).
  * [talking]: Solange die Stimme spricht, klappert der Deckel wie ein Mund.
  */
 @Composable
@@ -88,7 +92,7 @@ fun WasteReminderOverlay(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f))
+                .background(Color.Black.copy(alpha = 0.72f))
                 .pointerInput(Unit) { detectTapGestures { onLater() } },
             contentAlignment = Alignment.Center,
         ) {
@@ -126,10 +130,15 @@ private fun ReminderButton(label: String, fill: Color, ink: Color, onClick: () -
     }
 }
 
-/** Die Tonne mit Gesicht; läuft mit eigener Uhr, solange sie zu sehen ist. */
+/**
+ * Die Tonne mit Gesicht; läuft mit eigener Uhr, solange sie zu sehen ist. Ihr Auftritt: rollt von links herein,
+ * bremst und wippt nach, schaut einen an, lüftet den Deckel wie einen Hut und winkt. Danach steht sie ruhig da,
+ * atmet, blinzelt und lugt ab und zu unter dem Deckel hervor.
+ */
 @Composable
 private fun TalkingBin(color: Color, talking: Boolean, modifier: Modifier) {
-    var t by remember { mutableFloatStateOf(0f) }
+    val reduced = LocalReducedMotion.current
+    var t by remember { mutableFloatStateOf(if (reduced) BinIdleFrom else 0f) }
     LaunchedEffect(Unit) {
         var last = 0L
         while (isActive) withFrameNanos { n ->
@@ -137,37 +146,74 @@ private fun TalkingBin(color: Color, talking: Boolean, modifier: Modifier) {
             last = n
         }
     }
+    // Von weit links herein, auch über den Rand der Zeichenfläche hinaus (Canvas schneidet nicht ab).
+    val screenPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }
     Canvas(modifier) {
-        drawBin(t, color, talking)
+        drawBin(t, color, talking, entryDistance = screenPx / 2f + size.width)
     }
 }
 
-private fun DrawScope.drawBin(t: Float, color: Color, talking: Boolean) {
+/** Ab hier ist der Auftritt vorbei und die Tonne steht ruhig. */
+private const val BinIdleFrom = 6f
+
+private fun ease(x: Float) = x.coerceIn(0f, 1f).let { 1f - (1f - it).pow(3) }
+private fun bump(t: Float, from: Float, to: Float): Float {
+    val x = ((t - from) / (to - from)).coerceIn(0f, 1f)
+    return sin(x * PI.toFloat())
+}
+
+private fun DrawScope.drawBin(t: Float, color: Color, talking: Boolean, entryDistance: Float) {
     val u = size.minDimension / 300f
-    val cx = size.width / 2f
     val ground = size.height * 0.94f
-    // Hüpfen mit Stauchen und Strecken: in der Luft gestreckt, bei der Landung gestaucht.
-    val hopPeriod = 1.1f
-    val phase = (t % hopPeriod) / hopPeriod
-    val air = sin(phase * PI.toFloat()).coerceAtLeast(0f)
-    val lift = air * 34f * u
-    val squash = if (phase < 0.12f || phase > 0.9f) 0.9f else 1f + 0.05f * air
-    val sway = sin(t * 2.2f) * 4f
 
+    // Hereinrollen (0–1,5 s), bis kurz vor Schluss zügig, dann hartes Bremsen.
+    val roll = ease(t / 1.5f)
+    val x = -entryDistance * (1f - roll)
+    val cx = size.width / 2f + x
+    // Beim Rollen nach vorn gelehnt, beim Bremsen kippt sie nach vorn und schaukelt aus.
+    val brake = (t - 1.35f).coerceAtLeast(0f)
+    val lean = 7f * (1f - roll) + if (t > 1.35f) 11f * kotlin.math.exp(-4.5f * brake) * sin(brake * 10f) else 0f
+    // Danach ruhiges Atmen und ganz leichtes Wiegen.
+    val idle = ((t - 2f) / 1.5f).coerceIn(0f, 1f)
+    val breathe = 1f + 0.014f * sin(t * 1.9f) * idle
+    val sway = sin(t * 0.8f) * 1.5f * idle
+    // Raddrehung aus dem zurückgelegten Weg (Radius 16 Einheiten).
+    val wheelAngle = (x / (16f * u)) * (180f / PI.toFloat())
+
+    // Lichtkegel hinter der Tonne, damit sie sich vom Foto abhebt.
+    val glowCenter = Offset(cx, ground - 120f * u)
+    drawCircle(
+        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f), Color.Transparent), glowCenter, 190f * u),
+        190f * u, glowCenter,
+    )
     // Schatten am Boden.
-    drawOval(Color.Black.copy(alpha = 0.28f * (1f - air * 0.5f)), Offset(cx - 80f * u * (1f - air * 0.3f), ground - 8f * u), Size(160f * u * (1f - air * 0.3f), 16f * u))
+    drawOval(Color.Black.copy(alpha = 0.35f), Offset(cx - 80f * u, ground - 8f * u), Size(160f * u, 16f * u))
 
+    // Hut ziehen (2,5–3,9 s): Arm hoch, Deckel hebt sich und kippt; darunter liegt die Bananenschale.
+    val hat = bump(t, 2.5f, 3.9f)
+    // Winken (3,9–5,8 s), gemächlich.
+    val waveEnv = bump(t, 3.9f, 5.8f)
+    val wave = sin((t - 3.9f) * 6f) * waveEnv
+
+    val outline = Color.White.copy(alpha = 0.9f)
+    val dark = Color(0xFF1C1C1E)
     withTransform({
-        translate(cx, ground - lift)
-        rotate(sway, Offset.Zero)
-        scale(u / squash.coerceAtLeast(0.85f) * (if (squash < 1f) 1.06f else 1f), u * squash, Offset.Zero)
+        translate(cx, ground)
+        rotate(lean + sway, Offset.Zero)
+        scale(u, u * breathe, Offset.Zero)
     }) {
-        // Räder.
-        drawCircle(Color(0xFF1C1C1E), 16f, Offset(-50f, -14f))
-        drawCircle(Color(0xFF1C1C1E), 16f, Offset(50f, -14f))
-        drawCircle(Color(0xFF636366), 6f, Offset(-50f, -14f))
-        drawCircle(Color(0xFF636366), 6f, Offset(50f, -14f))
-        // Korpus: unten schmaler als oben.
+        // Räder mit drehenden Speichen und heller Kontur.
+        for (wx in listOf(-50f, 50f)) {
+            val c = Offset(wx, -14f)
+            drawCircle(outline, 19.5f, c)
+            drawCircle(dark, 16f, c)
+            rotate(wheelAngle, c) {
+                drawLine(Color(0xFF8E8E93), c - Offset(10f, 0f), c + Offset(10f, 0f), 3f, StrokeCap.Round)
+                drawLine(Color(0xFF8E8E93), c - Offset(0f, 10f), c + Offset(0f, 10f), 3f, StrokeCap.Round)
+            }
+            drawCircle(Color(0xFF636366), 5f, c)
+        }
+        // Korpus: unten schmaler als oben; heller Rand wie ein Sticker.
         val body = Path().apply {
             moveTo(-62f, -24f)
             lineTo(-78f, -196f)
@@ -180,87 +226,105 @@ private fun DrawScope.drawBin(t: Float, color: Color, talking: Boolean) {
             quadraticTo(-60f, -16f, -62f, -24f)
             close()
         }
+        // Arme hinter dem Korpus zuerst, mit Kontur.
+        fun arm(from: Offset, to: Offset) {
+            drawLine(outline, from, to, 17f, StrokeCap.Round)
+            drawLine(lerp(color, Color.Black, 0.25f), from, to, 11f, StrokeCap.Round)
+            drawCircle(outline, 13f, to)
+            drawCircle(Color.White, 10f, to)
+        }
+        // Rechter Arm: winkt oder greift zum Deckel.
+        val shoulderR = Offset(72f, -120f)
+        withTransform({ rotate(-35f - 75f * hat + wave * 35f, shoulderR) }) {
+            arm(shoulderR, Offset(112f, -150f))
+        }
+        // Linker Arm hängt locker, schwingt beim Rollen nach hinten.
+        val shoulderL = Offset(-72f, -110f)
+        withTransform({ rotate(-18f * (1f - roll) + 4f * sin(t * 1.3f) * idle, shoulderL) }) {
+            arm(shoulderL, Offset(-104f, -88f))
+        }
+        drawPath(body, outline, style = Stroke(9f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         drawPath(body, lerp(color, Color.Black, 0.18f))
         withTransform({ translate(-6f, 0f) }) { drawPath(body, color) }
         // Rillen und Glanzlicht.
-        for (x in listOf(-40f, 0f, 40f)) {
-            drawLine(lerp(color, Color.Black, 0.22f), Offset(x * 0.92f, -50f), Offset(x, -170f), 5f, StrokeCap.Round)
+        for (gx in listOf(-40f, 0f, 40f)) {
+            drawLine(lerp(color, Color.Black, 0.22f), Offset(gx * 0.92f, -50f), Offset(gx, -170f), 5f, StrokeCap.Round)
         }
-        drawLine(Color.White.copy(alpha = 0.35f), Offset(-62f, -60f), Offset(-70f, -180f), 7f, StrokeCap.Round)
+        drawLine(Color.White.copy(alpha = 0.4f), Offset(-62f, -60f), Offset(-70f, -180f), 7f, StrokeCap.Round)
 
-        // Gesicht: Augen mit Blinzeln und Blick, Bäckchen, Mund.
-        val blink = ((t % 3.7f) > 3.55f)
-        val look = sin(t * 0.9f) * 4f
+        // Gesicht: Beim Rollen schaut sie nach vorn, dann einen an; Blinzeln nach dem Bremsen und dann ab und zu.
+        val blink = (t in 2.05f..2.2f) || (t > BinIdleFrom && (t % 4.3f) > 4.15f)
+        val look = when {
+            t < 1.7f -> 5f
+            t < 2.1f -> 5f * (1f - (t - 1.7f) / 0.4f)
+            else -> sin(t * 0.5f) * 3f * idle
+        }
         for (side in listOf(-1f, 1f)) {
             val eye = Offset(side * 28f, -140f)
             if (blink) {
-                drawLine(Color(0xFF1C1C1E), eye - Offset(12f, 0f), eye + Offset(12f, 0f), 5f, StrokeCap.Round)
+                drawLine(dark, eye - Offset(12f, 0f), eye + Offset(12f, 0f), 5f, StrokeCap.Round)
             } else {
                 drawCircle(Color.White, 17f, eye)
-                drawCircle(Color(0xFF1C1C1E), 8.5f, eye + Offset(look, 2f))
+                drawCircle(dark, 8.5f, eye + Offset(look, 2f))
                 drawCircle(Color.White, 3f, eye + Offset(look + 3f, -1f))
             }
-            drawCircle(Color(0xFFFF6B8A).copy(alpha = 0.45f), 11f, Offset(side * 46f, -112f))
+            drawCircle(Color(0xFFFF6B8A).copy(alpha = 0.45f + 0.25f * hat), 11f, Offset(side * 46f, -112f))
         }
-        val mouthOpen = if (talking) (0.5f + 0.5f * sin(t * 15f)).pow(1.5f) else 0f
+        // Mund: spricht, grinst beim Hutziehen breiter.
+        val mouthOpen = if (talking) (0.5f + 0.5f * sin(t * 12f)).pow(1.5f) else 0.25f * hat
         drawArc(
             Color(0xFF3A0D12), 0f, 180f, true,
-            Offset(-20f, -112f - 4f * mouthOpen), Size(40f, 14f + 22f * mouthOpen),
+            Offset(-20f - 4f * hat, -112f - 4f * mouthOpen), Size(40f + 8f * hat, 14f + 22f * mouthOpen),
         )
 
-        // Arme winken.
-        val wave = sin(t * 7f) * 0.5f
-        withTransform({ rotate(-35f + wave * 40f, Offset(72f, -120f)) }) {
-            drawLine(lerp(color, Color.Black, 0.25f), Offset(72f, -120f), Offset(112f, -150f), 11f, StrokeCap.Round)
-            drawCircle(Color.White, 10f, Offset(115f, -153f))
-        }
-        drawLine(lerp(color, Color.Black, 0.25f), Offset(-72f, -110f), Offset(-104f, -88f), 11f, StrokeCap.Round)
-        drawCircle(Color.White, 10f, Offset(-107f, -86f))
-
-        // Deckel, hinten angeschlagen; klappert beim Sprechen, sonst hebt er sich ab und zu verschmitzt.
-        val peek = max(0f, sin(t * 1.3f)).pow(16)
-        val lidAngle = -(if (talking) 8f + 22f * mouthOpen else 26f * peek)
+        // Deckel: hinten angeschlagen, klappert beim Sprechen; beim Hutziehen hebt er sich ganz ab.
+        val peek = if (t > BinIdleFrom) max(0f, sin(t * 0.7f)).pow(20) else 0f
+        val lidAngle = -(if (talking && hat < 0.05f) 6f + 18f * mouthOpen else 22f * peek) - 14f * hat
         val hinge = Offset(-82f, -206f)
-        rotate(lidAngle, hinge) {
-            drawRoundRect(lerp(color, Color.Black, 0.28f), Offset(-86f, -222f), Size(172f, 20f), CornerRadius(10f))
-            drawRoundRect(lerp(color, Color.Black, 0.1f), Offset(-30f, -232f), Size(60f, 12f), CornerRadius(6f))
-        }
-        // Wenn der Deckel offen ist, schaut etwas heraus: eine Bananenschale.
-        val open = abs(lidAngle) / 30f
+        val lift = 38f * hat
+        // Unter dem Deckel: eine Bananenschale, die mit hochkommt.
+        val open = max(abs(lidAngle) / 30f, hat)
         if (open > 0.3f) {
+            val a = ((open - 0.3f) * 3f).coerceAtMost(1f)
             val banana = Path().apply {
                 moveTo(10f, -205f)
                 quadraticTo(26f, -232f - 20f * open, 50f, -226f - 16f * open)
                 quadraticTo(34f, -222f, 22f, -205f)
                 close()
             }
-            drawPath(banana, Color(0xFFFFD84D).copy(alpha = ((open - 0.3f) * 3f).coerceAtMost(1f)))
+            drawPath(banana, Color(0xFFFFD84D).copy(alpha = a))
+        }
+        withTransform({
+            translate(0f, -lift)
+            rotate(lidAngle, hinge)
+        }) {
+            drawRoundRect(outline, Offset(-90f, -226f), Size(180f, 28f), CornerRadius(14f))
+            drawRoundRect(outline, Offset(-34f, -236f), Size(68f, 20f), CornerRadius(10f))
+            drawRoundRect(lerp(color, Color.Black, 0.28f), Offset(-86f, -222f), Size(172f, 20f), CornerRadius(10f))
+            drawRoundRect(lerp(color, Color.Black, 0.1f), Offset(-30f, -232f), Size(60f, 12f), CornerRadius(6f))
         }
     }
 
-    // Zwei Fliegen kreisen über der Tonne.
-    for (k in 0 until 2) {
-        val a = t * (2.4f + k * 0.7f) + k * 2.5f
-        val center = Offset(cx + cos(a) * (70f + 20f * k) * u, ground - lift - (250f + 18f * sin(a * 1.7f)) * u)
-        val wing = 0.5f + 0.5f * sin(t * 60f + k)
-        drawOval(Color.White.copy(alpha = 0.55f), center + Offset(-7f * u, -9f * u * wing), Size(7f * u, 7f * u))
-        drawOval(Color.White.copy(alpha = 0.55f), center + Offset(0f, -9f * u * wing), Size(7f * u, 7f * u))
-        drawCircle(Color(0xFF1C1C1E), 4.5f * u, center)
-        // Flugbahn als kleine gestrichelte Spur.
-        for (j in 1..3) {
-            val b = a - j * 0.18f
-            val p = Offset(cx + cos(b) * (70f + 20f * k) * u, ground - lift - (250f + 18f * sin(b * 1.7f)) * u)
-            drawCircle(Color.White.copy(alpha = 0.25f / j), 2f * u, p)
-        }
+    // Eine Fliege kreist gemächlich, erst wenn die Tonne steht.
+    val flyIn = ((t - 2.5f) / 1f).coerceIn(0f, 1f)
+    if (flyIn > 0f) {
+        val a = t * 1.3f
+        fun flyAt(b: Float) = Offset(cx + cos(b) * 80f * u, ground - (255f + 14f * sin(b * 1.5f)) * u)
+        val center = flyAt(a)
+        val wing = 0.5f + 0.5f * sin(t * 50f)
+        drawOval(Color.White.copy(alpha = 0.7f * flyIn), center + Offset(-7f * u, -9f * u * wing), Size(7f * u, 7f * u))
+        drawOval(Color.White.copy(alpha = 0.7f * flyIn), center + Offset(0f, -9f * u * wing), Size(7f * u, 7f * u))
+        drawCircle(dark.copy(alpha = flyIn), 4.5f * u, center)
+        for (j in 1..2) drawCircle(Color.White.copy(alpha = 0.3f * flyIn / j), 2f * u, flyAt(a - j * 0.2f))
     }
-    // Duftwolken, zum Schmunzeln.
-    for (k in 0 until 3) {
-        val p = ((t * 0.5f + k / 3f) % 1f)
-        val x = cx + (-30f + 30f * k) * u + sin(p * 6f + k) * 8f * u
-        val y = ground - lift - (215f + 70f * p) * u
+    // Duftwolken, ruhig aufsteigend.
+    for (k in 0 until 2) {
+        val p = ((t * 0.3f + k / 2f) % 1f)
+        val wx = cx + (-20f + 40f * k) * u + sin(p * 4f + k) * 6f * u
+        val wy = ground - (215f + 70f * p) * u
         drawArc(
-            Color(0xFF9BE37A).copy(alpha = 0.5f * (1f - p)), 200f, 140f, false,
-            Offset(x - 10f * u, y - 8f * u), Size(20f * u, 16f * u), style = Stroke(3f * u, cap = StrokeCap.Round),
+            Color(0xFF9BE37A).copy(alpha = 0.55f * (1f - p) * idle), 200f, 140f, false,
+            Offset(wx - 10f * u, wy - 8f * u), Size(20f * u, 16f * u), style = Stroke(3f * u, cap = StrokeCap.Round),
         )
     }
 }

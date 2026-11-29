@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import de.heimdash.ui.components.SquircleShape
 import androidx.compose.foundation.shape.CircleShape
@@ -590,9 +589,9 @@ fun LiveActivityRestCards(activities: List<LiveActivity>, now: Instant, visible:
     var expandedId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(visible) { if (!visible) expandedId = null }
 
-    // Unten offen: Die Karte wächst aus dem unteren Displayrand, deshalb dort kein Inset.
+    // Die Karte schwebt knapp über dem unteren Displayrand und ist rundum abgerundet, auch zum Rand hin.
     Box(
-        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
+        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = RestCardEdgeGap),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
@@ -603,12 +602,11 @@ fun LiveActivityRestCards(activities: List<LiveActivity>, now: Instant, visible:
         ) {
             var shown by remember { mutableStateOf(activities) }
             if (activities.isNotEmpty()) shown = activities
-            // Oben runde Squircle-Ecken, unten eckig: Der Displayrand schneidet die Karte ab.
-            val shape = SquircleShape(topStart = 52.dp, topEnd = 52.dp, bottomEnd = 0.dp, bottomStart = 0.dp)
+            val shape = SquircleShape(52.dp)
             Column(
                 Modifier
                     .graphicsLayer {
-                        // Nur seitlich driften, damit die Karte am Rand bleibt.
+                        // Nur seitlich driften, damit der Abstand zum unteren Rand gleich bleibt.
                         translationX = driftX.dp.toPx()
                         this.alpha = alpha
                     }
@@ -618,8 +616,6 @@ fun LiveActivityRestCards(activities: List<LiveActivity>, now: Instant, visible:
                     // Fast deckend, damit die Karte auch auf hellen Fotos lesbar bleibt.
                     .background(Brush.verticalGradient(listOf(Color(0xE61C1C1E), Color(0xF00A0A0B))))
                     .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
-                    .navigationBarsPadding()
-                    .padding(bottom = 10.dp)
                     .animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
             ) {
                 val top = shown.take(MaxRestCards)
@@ -647,6 +643,9 @@ fun LiveActivityRestCards(activities: List<LiveActivity>, now: Instant, visible:
 }
 
 private const val MaxRestCards = 2
+
+/** Abstand der Ruhekarten zum unteren Displayrand. */
+private val RestCardEdgeGap = 20.dp
 
 // ----------------------------------------------------------------------------------------------------------------
 // Dynamic Island (beim Bedienen, zusammen mit den Timern)
