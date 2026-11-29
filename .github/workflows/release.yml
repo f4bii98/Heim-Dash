@@ -1,16 +1,21 @@
 # Baut bei einem Tag wie v1.2.0 die signierte APK und veröffentlicht sie als GitHub-Release.
 # HeimDash prüft auf dem Tablet das neueste Release und bietet das Update an (siehe data/AppUpdate.kt).
+# Startet der Lauf nach einem Tag-Push nicht von selbst: Actions → Release → „Run workflow“ und dort den Tag wählen,
+# oder `gh workflow run release.yml --ref v1.2.0`.
 name: Release
 
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   apk:
+    # Nur auf einem Versions-Tag; ein Branch als Ref hätte keine Versionsnummer.
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
