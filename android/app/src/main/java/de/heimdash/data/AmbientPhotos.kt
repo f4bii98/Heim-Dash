@@ -250,17 +250,20 @@ data class ClockPlacement(val fontSize: Float, val top: Float, val depth: Boolea
  * Sucht die größte Uhr, deren Ziffern höchstens [maxOcclusion] verdeckt sind: erst groß und weit oben, dann kleiner.
  * [occlusion] bekommt Schriftgröße und Oberkante (Anteile der Höhe) und liefert die Bedeckung der Ziffern 0..1.
  * Passt nichts, steht die Uhr groß da und die Personen treten nicht davor; so ist sie immer lesbar.
+ * [minTop]: Die Oberkante liegt mindestens so tief, etwa unter der Lasche der Live-Aktivitäten.
  */
 fun placeClock(
     occlusion: ((fontSize: Float, top: Float) -> Float)?,
     sizes: List<Float> = listOf(0.30f, 0.27f, 0.24f, 0.21f, 0.18f),
     tops: List<Float> = listOf(0.06f, 0.04f, 0.02f, 0.08f, 0.10f),
     maxOcclusion: Float = 0.12f,
+    minTop: Float = 0f,
 ): ClockPlacement {
+    val allowed = tops.map { maxOf(it, minTop) }.distinct()
     if (occlusion != null) {
-        for (size in sizes) for (top in tops) {
+        for (size in sizes) for (top in allowed) {
             if (occlusion(size, top) <= maxOcclusion) return ClockPlacement(size, top, depth = true)
         }
     }
-    return ClockPlacement(sizes.first(), tops.first(), depth = false)
+    return ClockPlacement(sizes.first(), maxOf(tops.first(), minTop), depth = false)
 }

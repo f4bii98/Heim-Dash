@@ -36,6 +36,17 @@ class ClockPlacementTest {
     }
 
     @Test
+    fun minTopKeepsTheClockBelowTheLiveTab() {
+        // Ohne Personen steht die Uhr sonst ganz oben; unter der Lasche rückt sie tiefer.
+        val p = placeClock(null, minTop = 0.3f)
+        assertEquals(0.3f, p.top)
+        // Mit Tiefeneffekt kommen nur Oberkanten ab minTop in Frage.
+        var lowest = 1f
+        placeClock({ _, top -> lowest = minOf(lowest, top); 0f }, minTop = 0.25f)
+        assertTrue(lowest >= 0.25f)
+    }
+
+    @Test
     fun coverageAveragesTheMaskInARectangle() {
         // Linke Hälfte voll bedeckt, rechte frei.
         val w = 8

@@ -58,6 +58,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -224,6 +229,13 @@ fun DynamicIsland(
         else -> IslandMode.Compact(primary)
     }
 
+    // Unterkante der Ruhe-Lasche melden, damit oben stehende Uhren ausweichen ([LiveTabInsets]). Auch beim Aufklappen
+    // aus der Ruhe bleibt der Abstand, damit die Uhr nicht hin und her springt.
+    var restBottom by remember { mutableFloatStateOf(0f) }
+    val clearing = !hidden && resting && restItems.isNotEmpty() && (mode is IslandMode.Rest || mode is IslandMode.Expanded)
+    SideEffect { LiveTabInsets.restBottomPx = if (clearing) restBottom else 0f }
+    DisposableEffect(Unit) { onDispose { LiveTabInsets.restBottomPx = 0f } }
+
     // Gegen Einbrennen driftet die Lasche in Ruhe langsam ein paar Punkte zur Seite; beim Bedienen steht sie mittig.
     val slot = liveNow.epochSecond / 120
     val drift by animateFloatAsState(
@@ -298,7 +310,10 @@ fun DynamicIsland(
                                 primaryKey = m.item.key
                                 expanded = true
                             }
-                            is IslandMode.Rest -> RestContent(m.activities, liveNow) { a ->
+                            is IslandMode.Rest -> RestContent(
+                                m.activities, liveNow,
+                                Modifier.onGloballyPositioned { restBottom = it.positionInWindow().y + it.size.height },
+                            ) { a ->
                                 primaryKey = "live-" + a.id
                                 expanded = true
                             }
@@ -337,8 +352,8 @@ fun DynamicIsland(
 
 /** Ruhezustand: eine oder zwei Aktivitäten groß, durch eine Linie getrennt. Antippen klappt die jeweilige auf. */
 @Composable
-private fun RestContent(activities: List<LiveActivity>, now: Instant, onTap: (LiveActivity) -> Unit) {
-    Column(Modifier.width(LiveWideWidth)) {
+private fun RestContent(activities: List<LiveActivity>, now: Instant, modifier: Modifier = Modifier, onTap: (LiveActivity) -> Unit) {
+    Column(modifier.width(LiveWideWidth)) {
         activities.forEachIndexed { i, a ->
             if (i > 0) Box(Modifier.padding(horizontal = 44.dp).fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.12f)))
             LiveActivityContent(

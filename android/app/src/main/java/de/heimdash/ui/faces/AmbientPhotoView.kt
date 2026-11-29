@@ -27,6 +27,7 @@ import de.heimdash.data.AmbientPhoto
 import de.heimdash.data.AmbientPhotos
 import de.heimdash.data.PhotoAlbum
 import de.heimdash.data.placeClock
+import de.heimdash.ui.island.rememberRestTabClearance
 import de.heimdash.ui.theme.InterDisplay
 import kotlinx.coroutines.delay
 import java.io.File
@@ -51,7 +52,9 @@ fun AmbientPhotoView(files: List<File>, modifier: Modifier = Modifier, album: Ph
     val current by rememberSlideshow(files, album, intervalMs)
     val now by rememberNow()
     val measurer = rememberTextMeasurer()
-    Crossfade(current, modifier.fillMaxSize().background(Color.Black), tween(1_600), label = "ambient") { shown ->
+    // Unter der Ruhe-Lasche der Live-Aktivitäten bleiben Datum und Uhr frei.
+    val (tracked, clearance) = rememberRestTabClearance()
+    Crossfade(current, modifier.fillMaxSize().then(tracked).background(Color.Black), tween(1_600), label = "ambient") { shown ->
         val photo = shown ?: return@Crossfade
         Canvas(Modifier.fillMaxSize()) {
             val (dstOffset, dstSize) = cover(photo)
@@ -92,6 +95,7 @@ fun AmbientPhotoView(files: List<File>, modifier: Modifier = Modifier, album: Ph
                         )
                     }
                 },
+                minTop = clearance / size.height,
             )
             val time = if (place.fontSize == ProbeSize) probe else time(place.fontSize)
             val top = size.height * place.top

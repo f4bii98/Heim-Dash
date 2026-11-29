@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.island.rememberRestTabClearance
 import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -256,7 +257,9 @@ private fun OwnPhotoFace(files: List<File>, modifier: Modifier, style: Int, colo
     val now by rememberNow()
     val depth = style == 0
     val measurer = rememberTextMeasurer()
-    Box(modifier.fillMaxSize().background(Color.Black).padding(if (depth) 0.dp else 24.dp)) {
+    // Unter der Ruhe-Lasche der Live-Aktivitäten bleiben Datum und Uhr frei.
+    val (tracked, clearance) = rememberRestTabClearance()
+    Box(modifier.fillMaxSize().then(tracked).background(Color.Black).padding(if (depth) 0.dp else 24.dp)) {
         AnimatedContent(
             targetState = current,
             transitionSpec = { fadeIn(tween(1_600)) togetherWith fadeOut(tween(1_600)) },
@@ -300,8 +303,9 @@ private fun OwnPhotoFace(files: List<File>, modifier: Modifier, style: Int, colo
                     now.format(photoDate).uppercase(Locale.GERMAN),
                     androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
                 )
-                val textTop = Offset((size.width - text.size.width) / 2, size.height * 0.08f)
-                drawText(date, topLeft = Offset((size.width - date.size.width) / 2, size.height * 0.05f))
+                val shift = (clearance - size.height * 0.05f).coerceAtLeast(0f)
+                val textTop = Offset((size.width - text.size.width) / 2, size.height * 0.08f + shift)
+                drawText(date, topLeft = Offset((size.width - date.size.width) / 2, size.height * 0.05f + shift))
                 drawText(text, topLeft = textTop)
                 // Personen nur vor die Uhr, wenn sie die Ziffern höchstens zu einem kleinen Teil verdecken.
                 val subject = photo.subject
@@ -342,7 +346,9 @@ private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, fon
     val now by rememberNow()
     val depth = style == 0
     val measurer = rememberTextMeasurer()
-    Box(modifier.fillMaxSize().background(Color.Black).padding(if (depth) 0.dp else 24.dp)) {
+    // Unter der Ruhe-Lasche der Live-Aktivitäten bleiben Datum und Uhr frei.
+    val (tracked, clearance) = rememberRestTabClearance()
+    Box(modifier.fillMaxSize().then(tracked).background(Color.Black).padding(if (depth) 0.dp else 24.dp)) {
         AnimatedContent(
             targetState = index,
             transitionSpec = { fadeIn(tween(1_600)) togetherWith fadeOut(tween(1_600)) },
@@ -382,8 +388,9 @@ private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, fon
                     now.format(photoDate).uppercase(Locale.GERMAN),
                     androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
                 )
-                drawText(date, topLeft = Offset((size.width - date.size.width) / 2, size.height * 0.05f))
-                drawText(text, topLeft = Offset((size.width - text.size.width) / 2, size.height * 0.08f))
+                val shift = (clearance - size.height * 0.05f).coerceAtLeast(0f)
+                drawText(date, topLeft = Offset((size.width - date.size.width) / 2, size.height * 0.05f + shift))
+                drawText(text, topLeft = Offset((size.width - text.size.width) / 2, size.height * 0.08f + shift))
                 drawLandscape(l, front = true)
             }
         }
