@@ -17,26 +17,21 @@ Feder für Breite und Höhe), der Inhalt blendet über. Laufende Timer teilen si
 - **Bedienung, kompakt**: eine schmalere Lasche (76 dp hoch): links Symbolkachel bzw. Timer-Zifferblatt, daneben der
   Name, rechts der wichtigste Wert (Restzeit, Ankunft, Fortschritt). Eine zweite Aktivität sitzt als runde Blase
   rechts daneben, ab drei mit „+n“; Antippen der Blase holt sie in die Lasche und klappt sie auf.
-- **Aufgeklappt** (Antippen, in Ruhe wie beim Bedienen): 1000 dp breit mit Timeline und `details`. Rechts daneben
-  **„In 30 Min.“** und **„In 1 Std.“**, bei der Müllabfuhr darunter über die volle Breite der Schieberegler
+- **Aufgeklappt** (Antippen, in Ruhe wie beim Bedienen): 1000 dp breit mit Timeline; die `details` stehen klein und
+  gedämpft in **einer Zeile** (mit „ · “ getrennt, eine Zeile mit „:“ am Ende leitet ein). Bei der Müllabfuhr darunter
+  über die volle Breite der Schieberegler
   **„Zum Erledigen schieben“** (siehe unten). Bei Timern Pause, +1 Min, Stopp. Antippen des Inhalts oder 20 Sekunden
   ohne Berührung klappt zu; Schieben am Regler hält sie offen. Ein abgelaufener Timer klappt die Lasche von selbst
   zur Meldung auf.
 - **In Apps** schwebt die Lasche rundum abgerundet unter der Kopfzeile, statt am Rand zu hängen; in der Timer-App und
   im Kochmodus bleibt sie weg.
 
-### Erledigt und später erinnern
+### Erledigt
 
 - **„Zum Erledigen schieben“** (nur Müllabfuhr): den runden Knopf nach rechts ziehen, ab 80 % rastet er ein. Das
   markiert den Abholtag als erledigt (`WasteReminders.done`, wie „Erledigt“ in der Müll-Erinnerung): Für diesen
   Abholtag kommt keine Erinnerung mit Tonne und Stimme mehr, und die Live-Aktivität verschwindet bis zur nächsten
   Abholung.
-- **„In 30 Min.“ / „In 1 Std.“** (jede Aktivität): blendet die Aktivität aus und zeigt sie zur gewählten Zeit wieder,
-  dann klappt die Lasche sie von selbst auf. Bei der Müllabfuhr kommt dazu die Erinnerung mit Tonne und Stimme
-  (wie in Einstellungen → Anzeige eingestellt), auch außerhalb des Erinnerungsfensters. Der Zeitpunkt steht in den
-  SharedPreferences (`live_snooze`) und übersteht einen Neustart der App. War das Tablet zur Erinnerungszeit mehr als
-  zwei Stunden aus, kommt die Aktivität still wieder. Ist die Aktivität bis dahin abgelaufen, wird nicht erinnert.
-  Logik: `LiveSnoozeState` in `data/LiveSnooze.kt`, Tests in `LiveSnoozeTest`.
 
 ### Fehler beim Aufklappen (behoben)
 
@@ -173,14 +168,15 @@ Bekannte kurze Namen: `work`, `home`, `town`/`city`, `road`, `roundabout`, `fore
 `dumbbell`/`fitness`, `car`, `train` und die übrigen `mdi:`-Namen aus der Tabelle oben.
 
 ```json
-["work:Arbeit","town:Altstadt","road:B10","cart:Lidl","roundabout:Kreisel","road:Boulevard","roundabout:2. Kreisel","home:Zuhause"]
+["work:Arbeit","town:Altstadt","road:B10","cart:Supermarkt","roundabout:Kreisel","road:Ringstraße","roundabout:2. Kreisel","home:Zuhause"]
 ```
 
-**Heimweg in diesem Haus:** `script.heimdash_heimweg_senden` legt jede Standortmeldung (das iPhone meldet etwa alle
-5 Minuten) auf die Route Arbeit → Altstadt → B10 → Kreisel → Boulevard → 2. Kreisel → Zuhause und merkt sich
-die weiteste Stelle (`input_number.heimdash_heimweg_strecke`), sodass Stationen zwischen zwei Meldungen trotzdem als
-passiert gelten. Ist eine Meldung höchstens 130 m von Netto, Aldi, Lidl, McDonald's, Burger King (alle Hauptstraße) oder dem Fitnessstudio entfernt, wird der Halt an seiner Stelle in die Route eingefügt
-(`input_text.heimdash_heimweg_halte`) und der Titel heißt „Anna ist beim Supermarkt“. Die Koordinaten stehen im Skript.
+**Beispiel Heimweg:** Ein Skript (etwa `script.heimdash_heimweg_senden`) legt jede Standortmeldung des Handys
+(meist alle paar Minuten) auf eine feste Route Arbeit → Altstadt → B10 → Kreisel → Ringstraße → 2. Kreisel → Zuhause
+und merkt sich die weiteste Stelle (`input_number.heimdash_heimweg_strecke`), sodass Stationen zwischen zwei Meldungen
+trotzdem als passiert gelten. Liegt eine Meldung nah an einem bekannten Halt (Supermarkt, Tankstelle, Fitnessstudio),
+wird der Halt an seiner Stelle in die Route eingefügt (`input_text.heimdash_heimweg_halte`) und der Titel heißt etwa
+„Anna ist beim Supermarkt“. Die Koordinaten der Stationen stehen nur im Skript in Home Assistant, nicht im Tablet.
 
 ## Weg 3: Event `heimdash_live_activity` (nur für Administratoren)
 

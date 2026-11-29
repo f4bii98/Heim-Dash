@@ -30,7 +30,9 @@ Dein Zuhause, deine Musik, deine Termine und eine KI, die zuhört – auf einen 
 
 ## Highlights
 
-- 🟢 **Live-Aktivitäten** – Heimweg, Müllabfuhr, Waschmaschine: Was gerade läuft, steht als Karte auf dem Ruhebildschirm und als Pille oben im Bild. Gespeist von Home Assistant. **Neu.**
+- 🟢 **Live-Aktivitäten** – Heimweg, Müllabfuhr, Waschmaschine: Was gerade läuft, hängt als Lasche oben am Bildschirmrand. Gespeist von Home Assistant. **Neu.**
+- 🗑️ **Müll-Erinnerung** – Am Vorabend sagt dir das Tablet, welche Tonne raus muss, und die Tonnen mit Gesicht warten oben in der Lasche. Aber nur, wenn jemand da ist. **Neu.**
+- 🎄 **Weihnachtszeit** – Schnee, der auf den Kacheln liegen bleibt, eine Lichterkette und ab und zu Besuch vom Weihnachtsmann. **Neu.**
 - 🛒 **Einkaufsliste per Sprache** – „Hey Jarvis, setz Milch auf die Einkaufsliste.“ Landet sofort in Home Assistant und auf Wunsch in den Apple-Erinnerungen. **Neu.**
 - 🎙️ **Eine KI, die zuhört** – Wakeword direkt auf dem Tablet, Antworten von Claude, OpenAI oder einem eigenen Ollama-Modell im Heimnetz. Gesprochen, während sie noch denkt.
 - 🍳 **Rezepte** – Ideen von der KI, ein Kochmodus mit Timern und Zeitplan und ein Vorrat, der weiß, was fehlt.
@@ -78,11 +80,27 @@ HeimDash verwandelt ein ganz normales Android-Tablet in einen Home-Hub für die 
 
 **Was gerade passiert, genau dann, wenn es wichtig ist.**
 
-Kennst du die Live-Aktivitäten vom iPhone? HeimDash bringt sie an die Wand. Auf dem Ruhebildschirm erscheint eine große Karte mit Fortschritt und Uhrzeit. Bedienst du gerade das Tablet, schrumpft sie zu einer kleinen Pille oben im Bild, ganz wie die Dynamic Island.
+Was gerade läuft, hängt als schwarze Lasche oben am Bildschirmrand. Im Ruhezustand ist sie groß und von weitem lesbar. Bedienst du das Tablet, wird sie schmal und macht Platz. Antippen klappt sie auf, mit Timeline, Ankunftszeit und einer kurzen Infozeile. Laufende Timer teilen sich die Lasche mit den Aktivitäten.
 
-- 🚗 **Heimweg** – Wer ist unterwegs, wo ungefähr, wann ist er da? Mit Timeline und Ankunftszeit aus Proximity und Waze.
-- 🗑️ **Müllabfuhr** – Rechtzeitig erinnert eine Karte an die richtige Tonne, direkt aus deinem Abfallkalender.
+- 🚗 **Heimweg** – Wer ist unterwegs, wo ungefähr, wann ist er da? Mit Timeline und Ankunftszeit, etwa aus Proximity und Waze.
+- 🗑️ **Müllabfuhr** – Rechtzeitig erinnert die Lasche an die richtige Tonne, direkt aus deinem Abfallkalender. Erledigt? Einfach zur Seite schieben.
 - ⏳ **Alles mit Anfang und Ende** – Waschmaschine, Paket, Zug, Backofen: Was Home Assistant kennt, kann zur Live-Aktivität werden.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/live-tab-expanded.png" alt="Aufgeklappte Lasche: Auf dem Heimweg mit Timeline von der Arbeit nach Hause, Ankunft und einer dezenten Infozeile"></td>
+    <td width="50%"><img src="docs/media/live-tab-waste.png" alt="Aufgeklappte Lasche: Morgen Gelber Sack und Papier, mit zwei Tonnen mit Gesicht und den nächsten Abholterminen"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Heimweg mit Timeline</sub></td>
+    <td align="center"><sub>Müllabfuhr aus dem Abfallkalender</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/media/live-tab-compact.png" alt="Startansicht mit schmaler Lasche oben: Auf dem Heimweg, daneben eine runde Blase mit zwei Mülltonnen" width="720"><br>
+  <sub>Beim Bedienen schmal: die wichtigste Aktivität in der Lasche, weitere als Blase daneben</sub>
+</p>
 
 Du brauchst dafür nichts zu installieren. Entweder bekommt eine Entität das Attribut `heimdash_live: true`, oder eine Automation schickt das Event `heimdash_live_activity`:
 
@@ -109,12 +127,28 @@ actions:
 
 Alle Felder, das Beenden einer Aktivität und weitere Beispiele: [Live-Aktivitäten einrichten](docs/live-activities.md).
 
-<p align="center">
-  <img src="docs/media/live-activity-pill.png" alt="Live-Aktivität als kompakte Pille oben auf dem Startbildschirm: Auf dem Heimweg, 12 Min" width="720"><br>
-  <img src="docs/media/live-activity-card.png" alt="Aufgeklappte Live-Aktivität: Auf dem Heimweg mit Timeline von der Arbeit nach Hause, Ankunft 16:34 in 12 Minuten, noch 3,4 km" width="560">
-</p>
+## Müll-Erinnerung
 
-<!-- TODO screenshot: Live-Aktivität als Karte auf dem Ruhebildschirm -->
+**Die Tonne meldet sich selbst.**
+
+Am Abend vor der Abholung sagt HeimDash dir, was raus muss. Mal freundlich, mal mit einem Augenzwinkern: „Der Müll bringt sich leider nicht von alleine raus.“ Oben in der Lasche stehen die Tonnen mit Gesicht, bis du sie rausgestellt hast.
+
+- 👀 **Nur, wenn jemand da ist** – Gesprochen wird erst, wenn die Kamera jemanden sieht oder das Tablet gerade benutzt wurde. Niemand redet mit einem leeren Raum.
+- 🗓️ **Aus deinem Abfallkalender** – Müllkalender aus Home Assistant oder ein beliebiger Kalender im Widget „Abholung“.
+- ✅ **Erledigt ist erledigt** – In der Lasche zur Seite schieben, und für diesen Abholtag ist Ruhe.
+- ⚙️ **Ganz nach Wunsch** – Vorabend oder Abholtag, Zeitfenster, Abstand und Stimme unter Einstellungen → Bildschirm.
+
+## Weihnachtszeit
+
+**Vom ersten Advent bis Heilige Drei Könige.**
+
+Pünktlich zum ersten Advent schneit es auf dem Tablet. Der Schnee bleibt auf den Kacheln liegen und rutscht herunter, wenn du wischst oder tippst. Oben am Sperrbildschirm hängt eine Lichterkette. Und ab und zu kommt Besuch vorbei: der Weihnachtsmann mit seinem Schlitten, ein Schneemann, ein Geschenk oder eine Sternschnuppe.
+
+Alles einzeln abschaltbar oder auf Wunsch das ganze Jahr: Einstellungen → Bildschirm → Weihnachten.
+
+<p align="center">
+  <img src="docs/media/christmas.gif" alt="Animation: Der Weihnachtsmann fliegt mit Rentierschlitten über die verschneite Startansicht" width="720">
+</p>
 
 ## Einkaufsliste per Sprache
 
@@ -245,9 +279,12 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 
 | ✅ Funktioniert | 🚧 In Arbeit |
 | --- | --- |
-| Faces, App-Raster, Gesten & Animationen | Live-Aktivitäten aus Home Assistant |
-| Home Assistant: Live-Status, Räume mit eigenen Symbolen, Szenen | Einkaufsliste per Sprache |
-| Licht, Schalter, Heizung, Rollläden, Schlösser, Lüfter, Media-Player | PIN-Schutz für Einstellungen und Schlösser |
+| Faces, App-Raster, Gesten & Animationen | PIN-Schutz für Einstellungen und Schlösser |
+| Home Assistant: Live-Status, Räume mit eigenen Symbolen, Szenen | |
+| Licht, Schalter, Heizung, Rollläden, Schlösser, Lüfter, Media-Player | |
+| Live-Aktivitäten aus Home Assistant, Müll-Erinnerung mit Animation | |
+| Einkaufsliste per Sprache | |
+| Weihnachtsdeko mit Schnee und Besuch | |
 | Kameras und Türklingel | |
 | YouTube Music, Spotify & Music Assistant | |
 | Kalender: Google, Android und geteilte Apple-Kalender (webcal) | |

@@ -23,7 +23,7 @@ HeimDash gibt Front- und Rückkamera des Tablets als MJPEG-Kameras im Heimnetz f
 Zwei Einträge der Integration **MJPEG IP Camera**: `camera.tablet_frontkamera` und `camera.tablet_ruckkamera`.
 Das Dashboard holt nur Standbilder, solange es offen ist; der Live-Stream läuft nur beim Öffnen der Kamera.
 
-Damit die Adresse stimmt, sollte das Tablet im Router eine feste IP haben (derzeit 192.168.1.42).
+Damit die Adresse stimmt, sollte das Tablet im Router eine feste IP haben (etwa per DHCP-Reservierung).
 
 ## HomeKit
 
