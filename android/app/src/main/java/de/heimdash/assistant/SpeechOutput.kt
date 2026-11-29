@@ -79,6 +79,12 @@ interface VoiceOutput {
 
     /** Wie schnell die Stimme ungefähr vorankommt, in Zeichen pro Sekunde. */
     val charsPerSecond: Double get() = 15.0
+    /**
+     * Eine Durchsage außerhalb eines Gesprächs, etwa die Müll-Erinnerung. Spricht unabhängig von [FeedbackMode], weil
+     * sie eigens eingeschaltet wurde; ohne Stimme ein Ton.
+     */
+    suspend fun announce(text: String) = respond(Cue.Answer, text)
+
     /** Ausgabe sofort beenden, Musik wieder laut. */
     fun end()
 
@@ -183,6 +189,15 @@ class AndroidVoiceOutput(
         if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         try {
             if (!say("Hallo, so klinge ich. Das Licht in der Küche ist jetzt aus, und draußen sind es 14 Grad.")) play(Earcon.Done)
+        } finally {
+            end()
+        }
+    }
+
+    override suspend fun announce(text: String) {
+        if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        try {
+            if (!say(spokenText(text))) play(Earcon.Done)
         } finally {
             end()
         }

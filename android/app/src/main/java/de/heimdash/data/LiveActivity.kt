@@ -318,7 +318,7 @@ data class WastePickup(val title: String, val date: LocalDate)
  */
 object WasteSchedule {
     const val Id = "heimdash.waste"
-    val showFrom: LocalTime = LocalTime.of(16, 0)
+    val showFrom: LocalTime = LocalTime.of(15, 0)
     val showUntil: LocalTime = LocalTime.of(10, 0)
 
     private val dayFormat = DateTimeFormatter.ofPattern("EEE d. MMM", Locale.GERMAN)

@@ -14,14 +14,14 @@ import java.util.Locale
 
 /**
  * Einstellung des Widgets „Abholung“: welche Kalender ([CalendarSource.id]) es liest und wann es erinnert.
- * Die Vorgabe entspricht der Live-Aktivität Müllabfuhr ([WasteSchedule]): ab 16 Uhr am Vortag bis 10 Uhr.
+ * Die Vorgabe entspricht der Live-Aktivität Müllabfuhr ([WasteSchedule]): ab 15 Uhr am Vortag bis 10 Uhr.
  * [leadDays] 1 heißt am Vortag, ab [fromHour] Uhr; am Abholtag selbst bleibt die Erinnerung bis [untilHour] Uhr stehen
  * (die Tonne steht dann meist schon draußen). Leere [calendarIds] heißt: Kalender mit Müll im Namen.
  */
 data class PickupRule(
     val calendarIds: Set<String> = emptySet(),
     val leadDays: Int = 1,
-    val fromHour: Int = 16,
+    val fromHour: Int = 15,
     val untilHour: Int = 10,
 )
 
@@ -88,7 +88,7 @@ object PickupReminders {
         rule = PickupRule(
             calendarIds = p.getStringSet("calendars", null).orEmpty(),
             leadDays = p.getInt("lead_days", 1),
-            fromHour = p.getInt("from_hour", 16),
+            fromHour = p.getInt("from_hour", 15),
             untilHour = p.getInt("until_hour", 10),
         )
     }
@@ -106,6 +106,16 @@ object PickupReminders {
     /** Kalender, die das Widget liest: die gewählten, sonst alle mit Müll im Namen. */
     fun sources(all: List<CalendarSource>, rule: PickupRule = this.rule): List<CalendarSource> =
         if (rule.calendarIds.isNotEmpty()) all.filter { it.id in rule.calendarIds } else all.filter { looksLikeWaste(it.name) }
+
+    /** Abholungen aus den Kalendern des Widgets ab [today] für die nächsten Wochen; leer ohne passende Kalender. */
+    fun pickups(today: LocalDate): List<WastePickup> {
+        val sources = sources(Calendars.pickupCandidates)
+        if (sources.isEmpty()) return emptyList()
+        val ids = sources.mapTo(HashSet()) { it.id }
+        return (0L..PickupLookaheadDays).flatMap { Calendars.eventsIn(ids, today.plusDays(it)) }
+            .filter { it.title.isNotBlank() }
+            .map { WastePickup(it.title.trim(), it.date) }
+    }
 
     /** Nächste Abholung jetzt; liest auch ausgeblendete Kalender, damit der Müllkalender den Kalender nicht füllen muss. */
     fun notice(now: LocalDateTime): PickupNotice? {

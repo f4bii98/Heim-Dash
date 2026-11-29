@@ -13,6 +13,9 @@ import de.heimdash.data.HomeAssistant
 import de.heimdash.data.LiveActivities
 import de.heimdash.data.LiveActivitySettings
 import de.heimdash.data.ChristmasMode
+import de.heimdash.data.WasteReminderDay
+import de.heimdash.data.WasteReminderSettings
+import de.heimdash.data.WasteReminders
 import de.heimdash.data.Seasonal
 import de.heimdash.data.SeasonalSettings
 import de.heimdash.data.isChristmasSeason
@@ -30,6 +33,8 @@ internal fun DisplaySettingsPage() {
     val sensor = remember { AmbientLight.hasSensor(context) }
 
     LiveActivitySection()
+
+    WasteReminderSection()
 
     val dimChoices = DisplaySettings.DimChoices
     RowSection(
@@ -131,7 +136,7 @@ private fun LiveActivitySection() {
         "Live-Aktivitäten",
         // Einrichtung in Home Assistant (input_text.heimdash_live_<id> mit JSON, Attribut heimdash_live, Event
         // heimdash_live_activity nur als Admin) steht in docs, nicht in der Oberfläche.
-        footnote = "Laufendes aus Home Assistant, etwa die Heimfahrt. Die Müllabfuhr erscheint ab 16 Uhr am Vortag.",
+        footnote = "Laufendes aus Home Assistant, etwa die Heimfahrt. Die Müllabfuhr erscheint ab 15 Uhr am Vortag.",
     ) {
         val count = LiveActivities.fromHomeAssistant.size + LiveActivities.fromEvents.size
         ToggleRow(
@@ -201,6 +206,52 @@ private fun ChristmasSection() {
                 icon = Sym.Visitors,
                 onClick = { Seasonal.demo() },
             )
+        }
+    }
+}
+
+/** Müll-Erinnerung: am Vorabend (oder Abholtag) ab einer Uhrzeit, wenn jemand da ist, mit Animation und Stimme. */
+@Composable
+private fun WasteReminderSection() {
+    val context = LocalContext.current
+    remember(context) { WasteReminders.load(context.applicationContext) }
+    val s = WasteReminders.settings
+    fun update(new: WasteReminderSettings) = WasteReminders.update(new)
+    val days = WasteReminderDay.entries
+    val from = WasteReminderSettings.FromChoices
+    val until = WasteReminderSettings.UntilChoices
+    val intervals = WasteReminderSettings.IntervalChoices
+    RowSection(
+        "Müll-Erinnerung",
+        footnote = "Liest den Müllkalender aus Home Assistant und die Kalender des Widgets „Abholung“. Erinnert nur, wenn " +
+            "jemand da ist; „Erledigt“ beendet sie für diesen Tag.",
+    ) {
+        ToggleRow("Ans Rausbringen erinnern", s.enabled, { update(s.copy(enabled = it)) }, icon = Sym.Waste)
+        if (s.enabled) {
+            RowDivider()
+            PickerRow("Erinnern", days.map { it.label }, days.indexOf(s.day), onSelect = { update(s.copy(day = days[it])) }, icon = Sym.Calendar)
+            RowDivider()
+            PickerRow(
+                "Ab", from.map { "%02d:00".format(it) }, from.indexOf(s.fromHour).coerceAtLeast(0),
+                onSelect = { update(s.copy(fromHour = from[it])) }, icon = Sym.From,
+            )
+            RowDivider()
+            PickerRow(
+                "Bis", until.map { "%02d:00".format(it) }, until.indexOf(s.untilHour).coerceAtLeast(0),
+                onSelect = { update(s.copy(untilHour = until[it])) }, icon = Sym.From,
+            )
+            RowDivider()
+            PickerRow(
+                "Höchstens alle", intervals.map { if (it % 60 == 0) (if (it == 60) "1 Stunde" else "${it / 60} Stunden") else "$it Minuten" },
+                intervals.indexOf(s.intervalMin).coerceAtLeast(0),
+                onSelect = { update(s.copy(intervalMin = intervals[it])) }, icon = Sym.Interval,
+            )
+            RowDivider()
+            ToggleRow("Mit Animation", s.animation, { update(s.copy(animation = it)) }, icon = Sym.Ai)
+            RowDivider()
+            ToggleRow("Sprachausgabe", s.speak, { update(s.copy(speak = it)) }, icon = Sym.Preview)
+            RowDivider()
+            ActionRow("Jetzt ausprobieren", icon = Sym.Test, onClick = { WasteReminders.test() })
         }
     }
 }

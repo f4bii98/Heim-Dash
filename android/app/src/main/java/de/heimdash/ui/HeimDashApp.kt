@@ -1678,6 +1678,60 @@ private fun HeimDashContent(homePresses: Int) {
             )
         }
 
+        var wasteLine by remember { mutableStateOf("") }
+        var wasteEve by remember { mutableStateOf(true) }
+        var wasteTalking by remember { mutableStateOf(false) }
+        var wasteTest by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            de.heimdash.data.WasteReminders.load(appContext)
+            var tick = 0
+            while (true) {
+                val reminders = de.heimdash.data.WasteReminders
+                val test = reminders.takeTest()
+                // Volle Prüfung alle 20 s; eine Vorführung aus den Einstellungen sofort.
+                if (test || tick % 20 == 0) {
+                    val now = LocalDateTime.now()
+                    val settings = reminders.settings
+                    // Da ist jemand: Die Kamera sieht jemanden, oder das Tablet wurde eben berührt.
+                    val present = !dimmed &&
+                        (Proximity.state.nearness != Nearness.Away || SystemClock.uptimeMillis() - lastTouch < 2 * 60_000L)
+                    val busy = assistant.active || ringing || reminders.showing != null
+                    val pickups = if (test || present) reminders.pickups(now.toLocalDate()) else emptyList()
+                    val due = when {
+                        test -> de.heimdash.data.wasteDue(pickups, now, settings)
+                            ?: de.heimdash.data.WasteDue(listOf("Gelber Sack"), now.toLocalDate().plusDays(1))
+                        present && !busy -> de.heimdash.data.wasteDue(pickups, now, settings)
+                            ?.takeIf { de.heimdash.data.wasteReminderDue(it, now, settings, reminders.lastAt, reminders.doneFor) }
+                        else -> null
+                    }
+                    if (due != null && !(test && busy)) {
+                        val eve = settings.day == de.heimdash.data.WasteReminderDay.Eve
+                        wasteEve = eve
+                        wasteLine = de.heimdash.data.wasteReminderSpeech(due, eve, reminders.count)
+                        wasteTest = test
+                        if (test) reminders.preview(due) else reminders.show(due, now)
+                        lastTouch = SystemClock.uptimeMillis()
+                        if (settings.speak) {
+                            launch {
+                                wasteTalking = true
+                                try {
+                                    assistant.announce(wasteLine)
+                                } finally {
+                                    wasteTalking = false
+                                    // Ohne Animation verschwindet die (unsichtbare) Erinnerung nach dem Sprechen.
+                                    if (!settings.animation && !test) reminders.dismiss()
+                                }
+                            }
+                        } else if (!settings.animation && !test) {
+                            reminders.dismiss()
+                        }
+                    }
+                }
+                tick++
+                delay(1_000)
+            }
+        }
+
         // Weihnachten (Einstellungen → Anzeige): Schnee und Besuch auf dem Sperrbildschirm und auf den Faces, solange
         // jemand da ist und nichts anderes offen ist. Abgedunkelt bleibt alles still.
         val faceShown = !ambientShown && sceneIdle && !launcherVisible
@@ -1740,6 +1794,17 @@ private fun HeimDashContent(homePresses: Int) {
             PrivacyState.report("face", PrivacySensor.Camera, identity.cameraLabel, identity.cameraActive)
             PrivacyState.report("enrollment", PrivacySensor.Camera, "Gesicht wird eingelernt", identity.cameraActive && identity.enrollment?.done == false)
         }
+        // Müll-Erinnerung (Einstellungen → Anzeige): am Erinnerungstag ab 15 Uhr höchstens einmal pro Stunde, wenn
+        // jemand da ist; mit Animation und Stimme.
+        val wasteDue = de.heimdash.data.WasteReminders.showing
+        de.heimdash.ui.live.WasteReminderOverlay(
+            due = wasteDue?.takeIf { de.heimdash.data.WasteReminders.settings.animation || wasteTest },
+            eve = wasteEve,
+            line = wasteLine,
+            talking = wasteTalking,
+            onDone = { wasteDue?.let { de.heimdash.data.WasteReminders.done(it) } },
+            onLater = { de.heimdash.data.WasteReminders.dismiss() },
+        )
         BlackoutLayer(black)
         ScreenBrightness(black)
         PrivacyIndicator(PrivacyState.cameraActive, PrivacyState.micActive, labels = { PrivacyState.labels })

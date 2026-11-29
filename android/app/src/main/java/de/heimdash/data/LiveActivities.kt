@@ -114,7 +114,8 @@ object LiveActivities {
             addAll(fromHomeAssistant)
             addAll(fromEvents)
             addAll(local(now))
-            if (s.waste) WasteSchedule.activity(wastePickups, local, zone)?.let(::add)
+            // Ohne Müllkalender aus Home Assistant zählen die Kalender des Widgets „Abholung“.
+            if (s.waste) WasteSchedule.activity(wastePickups.ifEmpty { WasteReminders.devicePickups(local.toLocalDate()) }, local, zone)?.let(::add)
             if (s.preview) addAll(preview(now, zone))
         }
         return LiveActivityContract.visible(all, now)

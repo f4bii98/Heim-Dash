@@ -120,9 +120,9 @@ class LiveActivityTest {
     )
 
     @Test
-    fun wasteWindowStartsAt16TheDayBefore() {
-        assertNull(WasteSchedule.activity(pickups, LocalDateTime.of(2026, 11, 11, 15, 59), zone))
-        val evening = WasteSchedule.activity(pickups, LocalDateTime.of(2026, 11, 11, 16, 0), zone)!!
+    fun wasteWindowStartsAt15TheDayBefore() {
+        assertNull(WasteSchedule.activity(pickups, LocalDateTime.of(2026, 11, 11, 14, 59), zone))
+        val evening = WasteSchedule.activity(pickups, LocalDateTime.of(2026, 11, 11, 15, 0), zone)!!
         assertEquals("Morgen: Gelber Sack und Papier", evening.title)
         assertEquals(thu.atTime(10, 0).atZone(zone).toInstant(), evening.expires)
         assertTrue(evening.details.any { "Restmüll" in it })

@@ -189,6 +189,12 @@ class AssistantCoordinator(
     private class AiThread(val assistant: AiAssistant, val history: List<AiTurn>, val expectsReply: Boolean)
     private var aiThread: AiThread? = null
 
+    /** Spricht eine Durchsage ohne Gespräch (etwa die Müll-Erinnerung). Läuft gerade ein Gespräch, bleibt sie stumm. */
+    suspend fun announce(text: String) {
+        if (active) return
+        output.announce(text)
+    }
+
     /**
      * Start durch das Wakeword: sofort zuhören, mit dem lückenlos weitergereichten Audio ab dem Treffer, ohne Startton
      * (er würde mit aufgenommen). Das Wakeword [word], etwa „Okay Nabu“, wird aus dem Transkript entfernt.
