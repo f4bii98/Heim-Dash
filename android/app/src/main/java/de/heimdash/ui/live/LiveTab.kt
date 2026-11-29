@@ -234,6 +234,10 @@ fun SnoozeButton(minutes: Int, onClick: () -> Unit, modifier: Modifier = Modifie
 @Composable
 fun SnoozeColumn(onSnooze: (Int) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Erneut erinnern", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.6f),
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
         LiveSnoozeState.Choices.forEach { m -> SnoozeButton(m, { onSnooze(m) }, Modifier.fillMaxWidth()) }
     }
 }

@@ -143,7 +143,11 @@ private sealed interface IslandMode {
     }
 }
 
-private val CompactHeight = 76.dp
+private val CompactHeight = 84.dp
+/** Abstand des Symbols zum Rand der kompakten Lasche, rundum gleich. */
+private val CompactInset = 14.dp
+/** Symbol in der kompakten Lasche; mit dem Rand ergibt das genau die Laschenhöhe. */
+private val CompactIcon = CompactHeight - CompactInset * 2
 private val ExpandedWidth = 640.dp
 private val LiveWideWidth = 1000.dp
 private val Secondary = Color.White.copy(alpha = 0.55f)
@@ -374,19 +378,22 @@ private fun RestContent(activities: List<LiveActivity>, now: Instant, modifier: 
 
 @Composable
 private fun CompactContent(item: IslandItem, clock: State<Long>, now: Instant, onTap: () -> Unit) {
+    // Ohne Wert rechts (etwa die Müllabfuhr) so schmal wie Symbol und Text, damit nichts nach links verrutscht; mit
+    // Wert mindestens 400 dp, dann steht er ganz rechts.
+    val hasTrailing = item is IslandItem.Timer || (item as IslandItem.Live).let { shortCountdown(it.activity.eta, now) != null || it.activity.fraction != null }
     Row(
         Modifier
             .height(CompactHeight)
-            .widthIn(min = 400.dp, max = 680.dp)
+            .widthIn(min = if (hasTrailing) 400.dp else 0.dp, max = 680.dp)
             .pressable(pressedScale = 0.97f, onClick = onTap)
-            .padding(start = 12.dp, end = 26.dp),
+            // Das Symbol sitzt rundum gleich weit vom Rand; rechts etwas mehr Luft, weil dort die Rundung beginnt.
+            .padding(start = CompactInset, end = CompactInset + 22.dp),
         verticalAlignment = Alignment.CenterVertically,
-        // So schmal wie der Inhalt, mindestens 320 dp; dann steht der Wert ganz rechts.
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Leading(item, clock, 54.dp)
-            Spacer(Modifier.width(14.dp))
+            Leading(item, clock, CompactIcon)
+            Spacer(Modifier.width(16.dp))
             Text(
                 item.name, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, color = Color.White,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 420.dp),
@@ -397,12 +404,16 @@ private fun CompactContent(item: IslandItem, clock: State<Long>, now: Instant, o
     }
 }
 
-/** Symbol links: das Zifferblatt eines Timers bzw. die Symbolkachel einer Aktivität. */
+/**
+ * Symbol links: das Zifferblatt eines Timers bzw. die Symbolkachel einer Aktivität. Die Kachel ist konzentrisch zur
+ * Kapsel der kompakten Lasche (Radius = halbe Laschenhöhe − Abstand), also rund, damit ihr Rand parallel zur
+ * Rundung der Lasche läuft.
+ */
 @Composable
 private fun Leading(item: IslandItem, clock: State<Long>, size: Dp) {
     when (item) {
         is IslandItem.Timer -> TimerDial(item.entry, clock, Modifier.size(size), compact = true)
-        is IslandItem.Live -> LiveIconTile(item.activity, size, animate = false)
+        is IslandItem.Live -> LiveIconTile(item.activity, size, animate = false, corner = size / 2)
     }
 }
 
@@ -436,7 +447,7 @@ private fun SecondaryBubble(item: IslandItem, clock: State<Long>, extra: Int, mo
             .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
-        Leading(item, clock, 54.dp)
+        Leading(item, clock, CompactIcon)
         if (extra > 0) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(2.dp).clip(CircleShape).background(Color(0xFF3A3A3C)).padding(horizontal = 6.dp, vertical = 1.dp),

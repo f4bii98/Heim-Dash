@@ -205,15 +205,20 @@ internal class WinterScene(private val random: Random = Random.Default) {
 
     // --- Schneewehe -----------------------------------------------------------------------------------------------
 
+    /**
+     * Höchste Höhe der Wehe je Abschnitt: deutlich hügelig, aus drei überlagerten Wellen (große Hügel, mittlere
+     * Buckel, kleine Dellen), zwischen 30 % und 120 % der Grundhöhe.
+     */
     private fun driftMax(bin: Int): Float {
-        val base = if (lockScreen) height * 0.034f else dp * 16f
-        val u = bin.toFloat() / driftBins
-        return base * (0.7f + 0.3f * sin(u * 9.1f + 0.6f) * sin(u * 3.3f + 2f))
+        val base = if (lockScreen) height * 0.045f else dp * 30f
+        val u = bin.toFloat() / driftBins * 2f * PI.toFloat()
+        val hills = 0.55f * sin(u * 2.3f + 0.6f) + 0.3f * sin(u * 5.7f + 2.1f) + 0.15f * sin(u * 13.1f + 4.4f)
+        return base * (0.75f + 0.45f * hills)
     }
 
     private fun seedDrift() {
         driftSeeded = true
-        for (i in 0 until driftBins) drift[i] = driftMax(i) * 0.35f
+        for (i in 0 until driftBins) drift[i] = driftMax(i) * 0.85f
     }
 
     private fun addToDrift(bin: Int, size: Float) {

@@ -366,7 +366,7 @@ object RecipeImages {
     private const val Tag = "RecipeImages"
     private const val UserAgent = "Mozilla/5.0 (Linux; Android 15; Tablet) HeimDash"
     /** Wikimedia und Openverse möchten erkennbare Programme statt Browser-Kennungen. */
-    private const val WikiAgent = "HeimDash/1.0 (Android-Tablet-App; https://github.com/f4bii98/Home-Dash)"
+    private const val WikiAgent = "HeimDash/1.0 (Android-Tablet-App; https://github.com/f4bii98/Heim-Dash)"
 }
 
 /**

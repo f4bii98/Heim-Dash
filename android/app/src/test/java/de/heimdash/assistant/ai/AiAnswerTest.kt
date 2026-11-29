@@ -63,7 +63,7 @@ class AiAnswerTest {
         val c = AssistantCoordinator(
             HomeState(), Said(heard), this, hereRoomId = { "kitchen" }, output = output,
             silenceLimit = 300, listenLimit = 800, firstAnswerLimit = 200,
-            ai = { AiAssistant(provider, speaker = { "Flix" }, onUsage = { usage += it }) },
+            ai = { AiAssistant(provider, speaker = { "Jo" }, onUsage = { usage += it }) },
         )
         c.start(micAllowed = true)
         withTimeout(3_000) {
@@ -105,7 +105,7 @@ class AiAnswerTest {
         assertEquals(listOf(AiUsage(input = 100, output = 20)), usage)
         val question = provider.requests.single().history.single() as AiTurn.User
         assertTrue(question.text.endsWith("wie hoch ist der mount everest"))
-        assertTrue(question.text.contains("Flix"))
+        assertTrue(question.text.contains("Jo"))
     }
 
     @Test fun spokenAnswerTextFollowsTheVoice() = runBlocking {

@@ -380,8 +380,8 @@ internal val LiveActivity.readableAccent: Color
  * gezeichnete Tonnen in ihren Farben, deren Deckel ab und zu kurz aufklappt.
  */
 @Composable
-fun LiveIconTile(activity: LiveActivity, size: Dp, animate: Boolean = true) {
-    val shape = RoundedCornerShape(size * 0.28f)
+fun LiveIconTile(activity: LiveActivity, size: Dp, animate: Boolean = true, corner: Dp = size * 0.28f) {
+    val shape = RoundedCornerShape(corner)
     val kinds = remember(activity.id, activity.title, activity.icon) { wasteKinds(activity) }
     if (kinds != null) {
         Box(
@@ -433,7 +433,7 @@ private fun WasteBins(colors: List<Color>, animate: Boolean, modifier: Modifier)
                 lids.forEachIndexed { i, lid ->
                     launch {
                         delay(i * 220L)
-                        lid.animateTo(-34f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
+                        lid.animateTo(34f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium))
                         delay(260)
                         lid.animateTo(0f, spring(dampingRatio = 0.32f, stiffness = Spring.StiffnessMediumLow))
                     }
@@ -530,7 +530,9 @@ private fun WasteBins(colors: List<Color>, animate: Boolean, modifier: Modifier)
             }
             drawPath(mouth, dark, style = Stroke(bw * 0.045f, cap = StrokeCap.Round))
             // Deckel mit Griff, dreht um das hintere (rechte) Scharnier
-            rotate(lids.getOrNull(i)?.value ?: 0f, pivot = Offset(left + bw * 0.96f, y0 + bh * 0.24f)) {
+            // Positiv = im Uhrzeigersinn um das rechte Scharnier: Die vordere (linke) Kante hebt sich. Nachfedern unter 0
+            // würde den Deckel in die Tonne drücken, daher abgeschnitten.
+            rotate((lids.getOrNull(i)?.value ?: 0f).coerceAtLeast(0f), pivot = Offset(left + bw * 0.96f, y0 + bh * 0.24f)) {
                 drawRoundRect(dark, Offset(left + bw * 0.02f, y0 + bh * 0.15f), Size(bw * 0.96f, bh * 0.1f), CornerRadius(bw * 0.05f))
                 drawRoundRect(dark, Offset(left + bw * 0.4f, y0 + bh * 0.1f), Size(bw * 0.2f, bh * 0.06f), CornerRadius(bw * 0.03f))
                 drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(left + bw * 0.06f, y0 + bh * 0.155f), Size(bw * 0.88f, bh * 0.025f), CornerRadius(bw * 0.02f))
@@ -621,7 +623,10 @@ internal fun LiveActivityContent(activity: LiveActivity, now: Instant, expanded:
             Spacer(Modifier.height(if (spec.large) 14.dp else 10.dp))
             Column(verticalArrangement = Arrangement.spacedBy((spec.detail * 0.4f).dp)) {
                 activity.details.forEach { line ->
-                    Row(verticalAlignment = Alignment.Top) {
+                    // Eine Zeile mit Doppelpunkt am Ende ist eine Überschrift („Nächste Abholungen:“), ohne Punkt davor.
+                    if (line.endsWith(":")) {
+                        Text(line, fontSize = spec.detail.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.6f))
+                    } else Row(verticalAlignment = Alignment.Top) {
                         Box(Modifier.padding(top = (spec.detail * 0.45f).dp).size((spec.detail * 0.32f).dp).clip(CircleShape).background(accent))
                         Spacer(Modifier.width((spec.detail * 0.55f).dp))
                         Text(line, fontSize = spec.detail.sp, color = Color.White.copy(alpha = 0.88f))

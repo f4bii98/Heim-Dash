@@ -339,13 +339,16 @@ object WasteSchedule {
         val kinds = pickups.filter { it.date == day }.map { it.title.trim() }.filter { it.isNotEmpty() }.distinct()
         if (kinds.isEmpty()) return null
         val today = day == now.toLocalDate()
+        fun dayLabel(date: LocalDate) = dayFormat.format(date).replace("..", ".")
         val upcoming = pickups.filter { it.date > day }
             .groupBy { it.date }.toSortedMap().entries.take(4)
-            .map { (date, list) -> dayFormat.format(date).replace("..", ".") + " · " + list.map { it.title.trim() }.distinct().joinToString(", ") }
+            .map { (date, list) ->
+                dayLabel(date) + " · " + list.map { it.title.trim() }.distinct().joinToString(", ") + " · " + inDays(now.toLocalDate(), date)
+            }
         return LiveActivity(
             id = Id,
             title = (if (today) "Heute: " else "Morgen: ") + joinGerman(kinds),
-            subtitle = if (today) "Wird heute abgeholt" else "Heute Abend rausstellen",
+            subtitle = if (today) "${dayLabel(day)} · wird heute abgeholt" else "${dayLabel(day)} · heute Abend rausstellen",
             icon = "mdi:trash-can",
             accent = accentFor(kinds),
             priority = 5,
@@ -364,6 +367,14 @@ object WasteSchedule {
             else LiveActivityContract.parseTime(start, zone)?.atZone(zone)?.toLocalDate()
             date?.let { WastePickup(row.optString("summary", "Müll").ifBlank { "Müll" }, it) }
         }
+
+    /** „morgen“, „übermorgen“, „in 5 Tagen“. */
+    fun inDays(today: LocalDate, date: LocalDate): String = when (val d = java.time.temporal.ChronoUnit.DAYS.between(today, date)) {
+        0L -> "heute"
+        1L -> "morgen"
+        2L -> "übermorgen"
+        else -> "in $d Tagen"
+    }
 
     private fun joinGerman(items: List<String>): String =
         if (items.size <= 1) items.joinToString() else items.dropLast(1).joinToString(", ") + " und " + items.last()
