@@ -20,6 +20,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -129,13 +130,22 @@ fun ControlCenter(home: HomeState, actions: ControlCenterActions, modifier: Modi
     var showAll by remember { mutableStateOf(false) }
     var choosingProfile by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier) {
-        // HomeView ist fast quadratisch; auf breiten Tablets (16:10 quer) stehen Musik, Regler und Knöpfe links und die
-        // Geräte rechts in so vielen Spalten, wie Platz ist. Schmal bleibt es eine Spalte wie bei HomeView.
+        // Wie Apples Kontrollzentrum: Die Module behalten ihre natürliche Größe und sammeln sich oben, nichts wird auf
+        // die Bildschirmhöhe gestreckt. Auf breiten Tablets (16:10 quer) stehen Musik, Regler und Knöpfe links und die
+        // Geräte rechts in so vielen Spalten, wie Platz ist; das Gerätefeld wächst nur mit seinem Inhalt (höchstens bis
+        // zum unteren Rand, dann scrollt es). Schmal bleibt es eine Spalte wie bei HomeView.
         val wide = maxWidth >= WideFrom
         val width = maxWidth.coerceAtMost(if (wide) 1240.dp else 640.dp)
         val gap = 16.dp
-        Column(Modifier.width(width).fillMaxHeight().align(Alignment.TopCenter)) {
-            Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        val fieldMax = (maxHeight - HeaderHeight - gap).coerceAtLeast(200.dp)
+        Column(
+            Modifier
+                .width(width)
+                .align(Alignment.TopCenter)
+                // Tippen ins Kontrollzentrum schließt es nicht; daneben (auch darunter) schon.
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
+            Row(Modifier.fillMaxWidth().height(HeaderHeight).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         now.format(headerDate).uppercase(Locale.GERMAN).replace(".", ""),
@@ -146,28 +156,28 @@ fun ControlCenter(home: HomeState, actions: ControlCenterActions, modifier: Modi
                 ProfilePill(people.active.name, onClick = { choosingProfile = !choosingProfile }) { ProfileAvatar(people.active, 40.dp) }
             }
             Spacer(Modifier.height(gap))
-            val field = @Composable { m: Modifier, columns: GridCells ->
-                DeviceField(home, showAll, columns, onToggleAll = { showAll = !showAll }, onOpenDevice = actions.onOpenDevice, m)
+            val field = @Composable { m: Modifier, columns: GridCells, max: androidx.compose.ui.unit.Dp ->
+                DeviceField(home, showAll, columns, max, onToggleAll = { showAll = !showAll }, onOpenDevice = actions.onOpenDevice, m)
             }
             if (wide) {
-                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    Column(Modifier.width((width * 0.4f).coerceIn(420.dp, 500.dp)).fillMaxHeight()) {
-                        MusicAndLevels(Modifier.fillMaxWidth().weight(1f).heightIn(max = 380.dp), gap)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.width((width * 0.4f).coerceIn(420.dp, 500.dp))) {
+                        MusicAndLevels(Modifier.fillMaxWidth().height(ModuleHeight), gap)
                         Spacer(Modifier.height(gap))
                         ButtonRow(actions, Modifier.fillMaxWidth())
                     }
-                    field(Modifier.weight(1f).fillMaxHeight(), GridCells.Adaptive(PillMinWidth))
+                    field(Modifier.weight(1f), GridCells.Adaptive(PillMinWidth), fieldMax)
                 }
             } else {
                 AnimatedVisibility(!showAll, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Column {
-                        MusicAndLevels(Modifier.fillMaxWidth().height(232.dp), gap)
+                        MusicAndLevels(Modifier.fillMaxWidth().height(ModuleHeight), gap)
                         Spacer(Modifier.height(gap))
                         ButtonRow(actions, Modifier.fillMaxWidth())
                         Spacer(Modifier.height(gap))
                     }
                 }
-                field(Modifier.fillMaxWidth().weight(1f), GridCells.Fixed(2))
+                field(Modifier.fillMaxWidth(), GridCells.Fixed(2), if (showAll) fieldMax else (fieldMax - ModuleHeight - 120.dp).coerceAtLeast(200.dp))
             }
         }
         if (choosingProfile) {
@@ -179,6 +189,12 @@ fun ControlCenter(home: HomeState, actions: ControlCenterActions, modifier: Modi
         }
     }
 }
+
+/** Höhe der Kopfzeile mit Datum, Uhrzeit und Profil. */
+private val HeaderHeight = 56.dp
+
+/** Höhe von Musik und Reglern: so hoch wie ein 2×2-Modul bei Apple, nicht über den ganzen Bildschirm. */
+private val ModuleHeight = 236.dp
 
 /** Ab dieser Breite stehen Musik, Regler und Knöpfe links und die Geräte rechts. */
 private val WideFrom = 900.dp
@@ -218,6 +234,7 @@ private fun ProfileChooser(people: ProfileStore, onClose: () -> Unit, modifier: 
     Column(
         modifier
             .widthIn(min = 220.dp)
+            .pointerInput(Unit) { detectTapGestures { } }
             .glass(SquircleShape(26.dp), Color(0xE6303036), useBackdrop = false)
             .padding(8.dp),
     ) {
@@ -306,14 +323,22 @@ private fun MoreDialog(actions: ControlCenterActions, onDismiss: () -> Unit) {
  * Antippen schaltet, langes Drücken öffnet bei Licht, Rollladen und Saugroboter die Vollansicht.
  */
 @Composable
-private fun DeviceField(home: HomeState, showAll: Boolean, columns: GridCells, onToggleAll: () -> Unit, onOpenDevice: (String) -> Unit, modifier: Modifier) {
-    Box(modifier.glass(SquircleShape(30.dp), PanelFill, useBackdrop = false)) {
+private fun DeviceField(
+    home: HomeState,
+    showAll: Boolean,
+    columns: GridCells,
+    maxHeight: androidx.compose.ui.unit.Dp,
+    onToggleAll: () -> Unit,
+    onOpenDevice: (String) -> Unit,
+    modifier: Modifier,
+) {
+    Box(modifier.animateContentSize(tween(220)).glass(SquircleShape(30.dp), PanelFill, useBackdrop = false)) {
         AnimatedContent(showAll, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "devices") { all ->
             val sections = if (all) allSections(home.devices, home.rooms, home.scenes) else listOf(PillSection(null, favoriteDevices(home.devices).map(PillItem::Thing)))
             LazyVerticalGrid(
                 columns,
-                Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp + 64.dp + 8.dp),
+                Modifier.fillMaxWidth().heightIn(max = maxHeight),
+                contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -341,18 +366,26 @@ private fun DeviceField(home: HomeState, showAll: Boolean, columns: GridCells, o
                 if (sections.all { it.items.isEmpty() }) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            "Noch keine Lieblingsgeräte. In Home Assistant das Label „Favorit“ vergeben oder über den Raster-Knopf alle zeigen.",
+                            "Noch keine Lieblingsgeräte. In Home Assistant das Label „Favorit“ vergeben oder über „Alle Geräte“ alle zeigen.",
                             fontSize = 15.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(12.dp),
                         )
                     }
                 }
+                // Umschalter zwischen Lieblingsgeräten und allen Szenen und Geräten als letzte Pille.
+                item(key = "toggle-all") {
+                    Pill(
+                        R.drawable.ic_apps,
+                        iconFill = if (all) GridYellow else Color.White.copy(alpha = 0.16f),
+                        title = if (all) "Favoriten" else "Alle Geräte",
+                        subtitle = if (all) "Nur Lieblingsgeräte" else "Szenen und Räume",
+                        fill = Color.White.copy(alpha = 0.12f),
+                        light = false,
+                        onClick = onToggleAll,
+                        onLongClick = null,
+                    )
+                }
             }
         }
-        RoundButton(
-            R.drawable.ic_apps, if (showAll) "Nur Lieblingsgeräte zeigen" else "Alle Szenen und Geräte zeigen",
-            active = showAll, activeFill = GridYellow, activeTint = HdColors.TextOnLight, onClick = onToggleAll,
-            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp).size(64.dp), fill = Color(0x66303036),
-        )
     }
 }
 

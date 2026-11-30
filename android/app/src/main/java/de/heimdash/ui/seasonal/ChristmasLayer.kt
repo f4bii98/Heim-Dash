@@ -9,7 +9,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +37,9 @@ import kotlinx.coroutines.isActive
  * abgedunkelt) und Weihnachten in den Einstellungen aktiv ist; sonst zeichnet sie nichts und kostet nichts.
  * Fängt keine Berührungen ab. [scrollPx] liefert die Wischposition der Faces in Pixeln: Beim Wechsel zwischen den
  * Faces wandert der Schnee mit, vordere Flocken ganz, hintere weniger (Tiefe).
+ *
+ * Auf dem Sperrbildschirm zeichnet diese Ebene nur den Vordergrund (nahe Flocken, Schneewehe). Was hinter die
+ * Personen des Fotos gehört (Lichterkette, Besuch, ferne Flocken), malt [ChristmasBackdrop] im Foto selbst.
  */
 @Composable
 fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = Modifier, scrollPx: () -> Float = { 0f }) {
@@ -53,6 +61,15 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
     scene.visitors = settings.visitors
     scene.lockScreen = lockScreen
 
+    val lights = lockScreen && settings.lights
+    SideEffect {
+        ChristmasBackdropState.scene = if (lockScreen) scene else null
+        ChristmasBackdropState.sprite = sprite
+        ChristmasBackdropState.lights = lights
+        ChristmasBackdropState.alpha = alpha
+    }
+    DisposableEffect(scene) { onDispose { ChristmasBackdropState.scene = null } }
+
     LaunchedEffect(scene) {
         var last = 0L
         while (isActive) {
@@ -62,6 +79,7 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
                 scene.scrollTo(scrollPx())
                 scene.step(dt, demo = Seasonal.takeDemo())
                 frame.longValue = nanos
+                ChristmasBackdropState.frame.longValue = nanos
             }
         }
     }
@@ -75,7 +93,33 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
         frame.longValue
         scene.width = size.width
         scene.height = size.height
-        drawWinterScene(scene, sprite, showLights = lockScreen && settings.lights)
+        drawWinterScene(scene, sprite, showLights = lights, pass = if (lockScreen) WinterPass.Front else WinterPass.All)
+    }
+}
+
+/** Geteilte Szene zwischen [ChristmasLayer] (steuert und malt den Vordergrund) und [ChristmasBackdrop]. */
+private object ChristmasBackdropState {
+    var scene by mutableStateOf<WinterScene?>(null)
+    var sprite: ImageBitmap? = null
+    var lights by mutableStateOf(false)
+    var alpha by mutableFloatStateOf(0f)
+    val frame = mutableLongStateOf(0L)
+}
+
+/**
+ * Hinterer Teil der Weihnachtsszene auf dem Sperrbildschirm: Lichterkette, Schlitten, Weihnachtsmann, Schneemann,
+ * Polarlicht und ferne Flocken. Gehört ins Foto zwischen Bild und freigestellte Personen, damit sie davor stehen.
+ * Zeichnet nur, solange [ChristmasLayer] auf dem Sperrbildschirm läuft; Größe wie die Ebene (bildschirmfüllend).
+ */
+@Composable
+fun ChristmasBackdrop(modifier: Modifier = Modifier) {
+    val state = ChristmasBackdropState
+    val scene = state.scene ?: return
+    val sprite = state.sprite ?: return
+    Canvas(modifier.graphicsLayer { alpha = state.alpha }) {
+        state.frame.longValue
+        if (scene.width <= 0f) return@Canvas
+        drawWinterScene(scene, sprite, showLights = state.lights, pass = WinterPass.Back)
     }
 }
 

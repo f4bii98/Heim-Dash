@@ -1517,9 +1517,9 @@ private fun HeimDashContent(homePresses: Int) {
                             scaleY = 0.92f + 0.08f * p
                             translationY = -(1f - p) * 120.dp.toPx()
                             transformOrigin = TransformOrigin(1f, 0f)
-                        }
-                        // Tippen im Panel schließt es nicht; daneben schon.
-                        .pointerInput(Unit) { detectTapGestures { } },
+                        },
+                    // Tippen ins Panel schließt es nicht, daneben schon: Das regelt ControlCenter selbst, damit auch die
+                    // freie Fläche unter den Modulen schließt.
                 ) {
                     ControlCenter(
                         home,
@@ -1655,6 +1655,8 @@ private fun HeimDashContent(homePresses: Int) {
             AmbientPhotoView(
                 AmbientPhotos.files,
                 intervalMs = PhotoDrop.interval(DropTarget.Lock) * 1_000L,
+                // Lichterkette und Besuch hinter den Personen; wird mit dem Foto abgedunkelt.
+                backdrop = { de.heimdash.ui.seasonal.ChristmasBackdrop(Modifier.fillMaxSize()) },
                 modifier =
                 Modifier
                     .graphicsLayer {
@@ -1744,7 +1746,10 @@ private fun HeimDashContent(homePresses: Int) {
         de.heimdash.ui.seasonal.ChristmasLayer(
             visible = !black && !reducedMotion && (ambientShown || faceShown && !dimmed),
             lockScreen = ambientShown,
-            modifier = Modifier.fillMaxSize(),
+            // Auf dem Sperrbildschirm wird der Schnee davor mit dem Foto abgedunkelt.
+            modifier = Modifier.fillMaxSize().graphicsLayer {
+                renderEffect = if (ambientShown && dim > 0.01f) nightFilter(dim) else null
+            },
             scrollPx = { (pager.currentPage + pager.currentPageOffsetFraction) * rootWidth },
         )
 

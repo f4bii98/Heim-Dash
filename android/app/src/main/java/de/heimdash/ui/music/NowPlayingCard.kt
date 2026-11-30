@@ -250,14 +250,12 @@ fun CompactNowPlaying(modifier: Modifier = Modifier) {
     if (service == MusicService.MusicAssistant) WatchMusicAssistant()
     val track = ActiveMusic.track
     var choosing by remember { mutableStateOf(false) }
-    Box(modifier) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        // Schmal (wie ein 2×2-Modul bei Apple) steht der Titel unter Cover und Ausgabe-Knopf, damit er lesbar bleibt.
+        val stacked = maxWidth < 320.dp
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val cover = Modifier.size(60.dp).clip(de.heimdash.ui.components.SquircleShape(12.dp))
-                if (track != null) DirectArtwork(track.artwork, cover) { CoverPlaceholder(service, Modifier.fillMaxSize()) }
-                else CoverPlaceholder(service, cover)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
+            val title = @Composable { m: Modifier ->
+                Column(m) {
                     Text(
                         track?.title ?: if (service != null) "Läuft noch nichts" else "Musik",
                         fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -267,6 +265,25 @@ fun CompactNowPlaying(modifier: Modifier = Modifier) {
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+            if (stacked) {
+                Column {
+                    Row(verticalAlignment = Alignment.Top) {
+                        val cover = Modifier.size(56.dp).clip(de.heimdash.ui.components.SquircleShape(12.dp))
+                        if (track != null) DirectArtwork(track.artwork, cover) { CoverPlaceholder(service, Modifier.fillMaxSize()) }
+                        else CoverPlaceholder(service, cover)
+                        Spacer(Modifier.weight(1f))
+                        OutputButton(40.dp, onClick = { choosing = true })
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    title(Modifier.fillMaxWidth())
+                }
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                val cover = Modifier.size(60.dp).clip(de.heimdash.ui.components.SquircleShape(12.dp))
+                if (track != null) DirectArtwork(track.artwork, cover) { CoverPlaceholder(service, Modifier.fillMaxSize()) }
+                else CoverPlaceholder(service, cover)
+                Spacer(Modifier.width(12.dp))
+                title(Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
                 OutputButton(44.dp, onClick = { choosing = true })
             }
@@ -281,12 +298,12 @@ fun CompactNowPlaying(modifier: Modifier = Modifier) {
                     },
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                TransportButton(R.drawable.ic_skip_previous, "Vorheriger Titel", 52.dp, enabled = ActiveMusic.hasPrevious, onClick = ActiveMusic::previous)
+                TransportButton(R.drawable.ic_skip_previous, "Vorheriger Titel", if (stacked) 46.dp else 52.dp, enabled = ActiveMusic.hasPrevious, onClick = ActiveMusic::previous)
                 TransportButton(
                     if (ActiveMusic.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (ActiveMusic.playing) "Pause" else "Abspielen",
-                    60.dp, enabled = track != null, onClick = ActiveMusic::toggle,
+                    if (stacked) 54.dp else 60.dp, enabled = track != null, onClick = ActiveMusic::toggle,
                 )
-                TransportButton(R.drawable.ic_skip_next, "Nächster Titel", 52.dp, enabled = ActiveMusic.hasNext, onClick = ActiveMusic::next)
+                TransportButton(R.drawable.ic_skip_next, "Nächster Titel", if (stacked) 46.dp else 52.dp, enabled = ActiveMusic.hasNext, onClick = ActiveMusic::next)
             }
         }
         AnimatedVisibility(choosing, Modifier.matchParentSize(), enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {

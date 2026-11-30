@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,9 +50,16 @@ private val ambientDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GE
  * Sperrbildschirm im Apple-Stil für „Im Raum“: Foto randlos, oben mittig Datum und große Uhrzeit. Sind Personen
  * freigestellt, stehen sie vor der Uhr (Tiefeneffekt), aber nur so weit, dass die Ziffern lesbar bleiben: Die Uhr wird
  * dafür kleiner oder rückt nach oben; reicht das nicht, entfällt der Effekt. Mehrere Fotos blenden alle [intervalMs] über.
+ * [backdrop] liegt zwischen Foto und Uhr bzw. Personen (etwa die Weihnachtsdeko), die Personen stehen immer davor.
  */
 @Composable
-fun AmbientPhotoView(files: List<File>, modifier: Modifier = Modifier, album: PhotoAlbum = AmbientPhotos, intervalMs: Long = 60_000) {
+fun AmbientPhotoView(
+    files: List<File>,
+    modifier: Modifier = Modifier,
+    album: PhotoAlbum = AmbientPhotos,
+    intervalMs: Long = 60_000,
+    backdrop: @Composable () -> Unit = {},
+) {
     val current by rememberSlideshow(files, album, intervalMs)
     val now by rememberNow()
     val measurer = rememberTextMeasurer()
@@ -63,9 +71,23 @@ fun AmbientPhotoView(files: List<File>, modifier: Modifier = Modifier, album: Ph
     )
     Crossfade(current, modifier.fillMaxSize().then(tracked).background(Color.Black), tween(1_600), label = "ambient") { shown ->
         val photo = shown ?: return@Crossfade
+        // Getrennte Ebenen, damit eine bewegte [backdrop] nur sich selbst neu zeichnet: Foto, Deko, Personen, darüber
+        // die Uhr (und vor ihr noch einmal die Personen, wenn der Tiefeneffekt passt).
+        Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
             val (dstOffset, dstSize) = cover(photo)
             drawImage(photo.photo, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High)
+        }
+        Box(Modifier.fillMaxSize()) { backdrop() }
+        photo.subject?.let { subject ->
+            // Personen vor der Deko, auch wenn sie vor der Uhr nicht stehen dürfen (dann bleibt die Uhr vor ihnen).
+            Canvas(Modifier.fillMaxSize()) {
+                val (dstOffset, dstSize) = cover(photo)
+                drawImage(subject, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High)
+            }
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            val (dstOffset, dstSize) = cover(photo)
             // Leichter Schleier oben, damit Weiß auch auf hellem Himmel lesbar bleibt.
             drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.22f), 0.5f to Color.Transparent))
 
@@ -123,6 +145,7 @@ fun AmbientPhotoView(files: List<File>, modifier: Modifier = Modifier, album: Ph
 
             // Personen nur dann vor der Uhr, wenn die Ziffern dabei lesbar bleiben; unten nie (dort ist sie frei).
             if (place.depth && dateBelow < 0.5f) photo.subject?.let { drawImage(it, dstOffset = dstOffset, dstSize = dstSize, filterQuality = FilterQuality.High) }
+        }
         }
     }
 }

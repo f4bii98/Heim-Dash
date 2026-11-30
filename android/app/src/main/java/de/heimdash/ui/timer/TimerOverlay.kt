@@ -10,7 +10,7 @@ import de.heimdash.ui.live.rememberCornerActivities
 /**
  * Laufende und abgelaufene Timer und die Live-Aktivitäten (Müllabfuhr, Heimfahrt) in der Lasche am oberen Rand
  * ([DynamicIsland]). [live]: Live-Aktivitäten zeigen. [resting]: Ruhezustand, die Aktivitäten stehen groß.
- * [chrome]: In einer App schwebt die Lasche unter deren Kopfzeile statt am Rand zu hängen. [appOpen]: In der
+ * [chrome]: Eine App ist offen (die Lasche hängt trotzdem am Rand, mittig über der Kopfzeile). [appOpen]: In der
  * Timer-App und im Kochmodus bleibt sie weg, dort steht alles groß.
  */
 @Composable
@@ -32,8 +32,9 @@ fun TimerOverlay(
         hidden = appOpen,
         resting = resting,
         dimmed = dimmed,
-        attached = !chrome,
-        top = if (chrome) 84.dp else 0.dp,
+        // Auch in Apps hängt die Lasche am oberen Rand (wie Apples Insel), die Mitte der Kopfzeile ist dort frei.
+        attached = true,
+        top = 0.dp,
         onOpenTimers = onOpen,
         modifier = modifier,
     )

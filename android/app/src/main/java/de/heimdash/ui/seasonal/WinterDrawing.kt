@@ -57,29 +57,48 @@ private fun rise(p: Float, inEnd: Float = 0.18f, outStart: Float = 0.82f): Float
     else -> 1f
 }
 
-/** Zeichnet die ganze Winterszene. [sprite] ist eine weiche, runde Flocke. */
-internal fun DrawScope.drawWinterScene(scene: WinterScene, sprite: ImageBitmap, showLights: Boolean) {
+/** Welcher Teil der Szene gezeichnet wird: alles, nur was hinter den Personen eines Fotos liegt, oder nur davor. */
+internal enum class WinterPass { All, Back, Front }
+
+/**
+ * Zeichnet die Winterszene. [sprite] ist eine weiche, runde Flocke. Mit [pass] lässt sie sich auf dem Sperrbildschirm
+ * teilen: [WinterPass.Back] (ferne Flocken, Polarlicht, Schlitten, Sternschnuppe, Besuch, Lichterkette) liegt zwischen
+ * Foto und freigestellten Personen, [WinterPass.Front] (nahe Flocken, Schneewehe, Funken) darüber.
+ */
+internal fun DrawScope.drawWinterScene(scene: WinterScene, sprite: ImageBitmap, showLights: Boolean, pass: WinterPass = WinterPass.All) {
     val t = scene.time
     val v = scene.visitor
-    if (v?.kind == VisitorKind.Aurora) drawAurora(scene, v)
-    if (scene.snow) drawFlakes(scene, sprite, back = true)
-    when (v?.kind) {
-        VisitorKind.ShootingStar -> drawShootingStar(scene, v)
-        VisitorKind.Sleigh -> drawSleigh(scene, v)
-        else -> Unit
+    val back = pass != WinterPass.Front
+    val front = pass != WinterPass.Back
+    if (back) {
+        if (v?.kind == VisitorKind.Aurora) drawAurora(scene, v)
+        if (scene.snow) drawFlakes(scene, sprite, back = true)
+        when (v?.kind) {
+            VisitorKind.ShootingStar -> drawShootingStar(scene, v)
+            VisitorKind.Sleigh -> drawSleigh(scene, v)
+            else -> Unit
+        }
     }
-    drawPiles(scene, t)
-    drawChunks(scene)
-    when (v?.kind) {
-        VisitorKind.Gift -> drawGift(scene, v)
-        VisitorKind.SantaPeek -> drawSantaPeek(scene, v)
-        VisitorKind.Snowman -> drawSnowman(scene, v)
-        else -> Unit
+    if (front) {
+        drawPiles(scene, t)
+        drawChunks(scene)
     }
-    if (scene.snow) drawDrift(scene)
-    if (scene.snow) drawFlakes(scene, sprite, back = false)
-    drawSparks(scene)
-    if (showLights) drawLights(scene, t)
+    if (back) {
+        when (v?.kind) {
+            VisitorKind.Gift -> drawGift(scene, v)
+            VisitorKind.SantaPeek -> drawSantaPeek(scene, v)
+            VisitorKind.Snowman -> drawSnowman(scene, v)
+            else -> Unit
+        }
+        // Getrennt hängt die Kette hinter den Personen; sonst wie bisher ganz vorn (siehe unten).
+        if (showLights && pass == WinterPass.Back) drawLights(scene, t)
+    }
+    if (front) {
+        if (scene.snow) drawDrift(scene)
+        if (scene.snow) drawFlakes(scene, sprite, back = false)
+        drawSparks(scene)
+        if (showLights && pass == WinterPass.All) drawLights(scene, t)
+    }
 }
 
 // --- Schnee -----------------------------------------------------------------------------------------------------
@@ -223,19 +242,24 @@ private val wirePath = Path()
 private fun DrawScope.drawLights(scene: WinterScene, t: Float) {
     val dp = scene.dp
     val w = size.width
-    val sag = size.height * 0.036f
     val top = -dp * 3f
     val perSwag = 8
-    // Zwei Bögen; in der Mitte hängt die Kette hoch, damit Datum und Uhr frei bleiben.
+    // Zwei Bögen; in der Mitte hängt die Kette hoch, damit Datum und Uhr frei bleiben. Jeder Bogen schwingt langsam
+    // wie im Luftzug: Er hängt mal etwas tiefer und pendelt leicht zur Seite, in der Mitte am meisten.
     for (swag in 0 until 2) {
         val xa = w * swag / 2f
         val xb = w * (swag + 1) / 2f
-        fun yAt(u: Float) = top + sag * (1f - (2f * u - 1f).pow(2))
+        val phase = swag * 2.3f
+        val sag = size.height * 0.036f * (1f + 0.09f * sin(t * 0.55f + phase) + 0.04f * sin(t * 1.3f + phase * 1.7f))
+        val swing = dp * 7f * sin(t * 0.8f + phase) + dp * 2.5f * sin(t * 1.9f + phase)
+        fun bow(u: Float) = 1f - (2f * u - 1f).pow(2)
+        fun xAt(u: Float) = xa + (xb - xa) * u + swing * bow(u)
+        fun yAt(u: Float) = top + sag * bow(u)
         for (strand in 0 until 2) {
             wirePath.reset()
             for (j in 0..32) {
                 val u = j / 32f
-                val x = xa + (xb - xa) * u
+                val x = xAt(u)
                 val y = yAt(u) + if (strand == 1) sin(u * 40f) * dp * 1.2f else 0f
                 if (j == 0) wirePath.moveTo(x, y) else wirePath.lineTo(x, y)
             }
@@ -243,26 +267,34 @@ private fun DrawScope.drawLights(scene: WinterScene, t: Float) {
         }
         for (k in 0 until perSwag) {
             val u = (k + 0.5f) / perSwag
-            val x = xa + (xb - xa) * u
+            val x = xAt(u)
             val y = yAt(u)
+            // Die Birne hängt an der Fassung und pendelt mit der Bewegung der Kette leicht nach.
+            val tilt = (swing * bow(u) / (dp * 7f)) * -10f + 3f * sin(t * 1.6f + k * 0.9f + phase)
             val idx = swag * perSwag + k
             val base = BulbColors[idx % BulbColors.size]
-            val speed = 0.9f + ((idx * 37) % 7) * 0.17f
-            // Langsames Atmen plus ab und zu ein kurzes Funkeln.
-            val breathe = 0.5f + 0.5f * sin(t * speed + idx * 1.7f)
+            val speed = 0.8f + ((idx * 37) % 7) * 0.12f
+            // Weiches Auf- und Abglimmen je Birne, eine langsame Welle über die Kette und ab und zu ein Funkeln.
+            val own = 0.5f + 0.5f * sin(t * speed * 1.4f + idx * 1.7f)
+            val wave = 0.5f + 0.5f * sin(t * 1.1f - idx * 0.55f)
             val sparkle = max(0f, sin(t * 0.7f + idx * 2.9f)).pow(30)
-            val b = (0.45f + 0.45f * breathe + 0.4f * sparkle).coerceAtMost(1f)
+            val b = (0.18f + 0.5f * smooth(own) + 0.32f * smooth(wave) + 0.4f * sparkle).coerceAtMost(1f)
             val center = Offset(x, y + dp * 10f)
             drawCircle(
-                Brush.radialGradient(listOf(base.copy(alpha = 0.5f * b), base.copy(alpha = 0.12f * b), Color.Transparent), center, dp * 30f),
-                dp * 30f, center,
+                Brush.radialGradient(listOf(base.copy(alpha = 0.55f * b), base.copy(alpha = 0.14f * b), Color.Transparent), center, dp * 32f),
+                dp * 32f, center,
             )
-            drawRoundRect(Color(0xFF243A2B), Offset(x - dp * 2.6f, y), Size(dp * 5.2f, dp * 4.5f), CornerRadius(dp))
-            drawOval(lerp(base.copy(alpha = 1f), Color.Black, 0.45f * (1f - b)), Offset(x - dp * 4f, y + dp * 3.5f), Size(dp * 8f, dp * 12f))
-            drawOval(Color.White.copy(alpha = 0.55f * b), Offset(x - dp * 2.2f, y + dp * 5.5f), Size(dp * 2.4f, dp * 4.5f))
+            withTransform({ rotate(tilt, Offset(x, y)) }) {
+                drawRoundRect(Color(0xFF243A2B), Offset(x - dp * 2.6f, y), Size(dp * 5.2f, dp * 4.5f), CornerRadius(dp))
+                drawOval(lerp(base.copy(alpha = 1f), Color.Black, 0.55f * (1f - b)), Offset(x - dp * 4f, y + dp * 3.5f), Size(dp * 8f, dp * 12f))
+                drawOval(Color.White.copy(alpha = 0.6f * b), Offset(x - dp * 2.2f, y + dp * 5.5f), Size(dp * 2.4f, dp * 4.5f))
+            }
         }
     }
 }
+
+/** Weicher Übergang (Smoothstep) für 0…1, damit das Glimmen an den Enden sanft verweilt. */
+private fun smooth(x: Float) = x * x * (3f - 2f * x)
 
 // --- Polarlicht -------------------------------------------------------------------------------------------------
 
