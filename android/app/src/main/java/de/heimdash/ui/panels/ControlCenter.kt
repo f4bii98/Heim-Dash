@@ -76,7 +76,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
+import de.heimdash.data.AmbientLight
 import de.heimdash.data.Device
+import de.heimdash.data.DisplayRest
 import de.heimdash.data.HomeState
 import de.heimdash.data.HouseholdProfile
 import de.heimdash.data.Kiosk
@@ -485,18 +487,20 @@ private class Level(initial: Float, private val apply: (Float) -> Unit) {
     }
 }
 
-/** Helligkeit nur für das eigene Fenster, dafür braucht es keine Berechtigung. */
+/**
+ * Helligkeit nur für das eigene Fenster, dafür braucht es keine Berechtigung. Gesetzt wird sie von [ScreenBrightness];
+ * mit Automatik verschiebt der Regler sie nur heller oder dunkler (wie bei iOS), ohne schaltet er sie fest.
+ */
 @Composable
 private fun rememberBrightness(): Level {
     val activity = LocalActivity.current
     val context = LocalContext.current
-    return remember(activity) {
+    val auto = DisplayRest.settings.autoBrightness
+    return remember(activity, auto) {
         val window = activity?.window
         val current = window?.attributes?.screenBrightness?.takeIf { it >= 0f }
             ?: (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
-        Level(current) { v ->
-            window?.let { it.attributes = it.attributes.apply { screenBrightness = v.coerceAtLeast(0.01f) } }
-        }
+        Level(current) { v -> AmbientLight.userSet(v, auto) }
     }
 }
 
