@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +50,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -99,7 +107,8 @@ private val Soft = Color.White.copy(alpha = 0.62f)
 private val Accent = HdColors.Vacuum
 private val MopBlue = Color(0xFF0A84FF)
 private val Danger = Color(0xFFFF453A)
-private val MapCard = Color(0xFFEFF2F5)
+/** Fläche hinter der Karte; passt zu Weiß nach [DarkMap]. */
+private val MapCard = Color(0xFF0C0E12)
 
 /** Zuletzt geladene Karte je Sauger, damit die Ansicht nicht leer anfängt. */
 private val mapCache = ConcurrentHashMap<String, ImageBitmap>()
@@ -190,19 +199,19 @@ private fun VacuumView(
         ) { padding ->
             Row(
                 Modifier.fillMaxSize().padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding())
-                    .padding(horizontal = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    .padding(start = 28.dp, end = 28.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
             ) {
                 // Links: Karte oder große Raumauswahl.
-                Box(Modifier.weight(1.15f).fillMaxHeight()) {
+                Box(Modifier.weight(1.1f).fillMaxHeight()) {
                     val map = info.mapCamera
                     if (map != null) {
                         VacuumMap(map, live = info.busy || info.activity == VacuumActivity.Paused, Modifier.fillMaxSize())
                     } else if (rooms.isNotEmpty()) {
                         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                             RoomsHeader(selected.isNotEmpty(), onClearRooms)
-                            Spacer(Modifier.height(14.dp))
-                            RoomGrid(rooms, selected, info, big = true, enabled = !busy, onToggle = onToggleRoom)
+                            Spacer(Modifier.height(12.dp))
+                            RoomGrid(rooms, selected, info, columns = 2, enabled = !busy, onToggle = onToggleRoom)
                         }
                     } else {
                         StatusHero(info, Modifier.align(Alignment.Center), large = true)
@@ -212,7 +221,7 @@ private fun VacuumView(
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Column(
                         Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
                         if (info.mapCamera != null || rooms.isNotEmpty()) StatusHero(info, Modifier.fillMaxWidth(), large = false)
                         Controls(info, busy, onCommand)
@@ -226,24 +235,18 @@ private fun VacuumView(
                         if (info.mapCamera != null && rooms.isNotEmpty()) {
                             Column {
                                 RoomsHeader(selected.isNotEmpty(), onClearRooms)
-                                Spacer(Modifier.height(12.dp))
-                                RoomGrid(rooms, selected, info, big = false, enabled = !busy, onToggle = onToggleRoom)
+                                Spacer(Modifier.height(10.dp))
+                                RoomGrid(rooms, selected, info, columns = 3, enabled = !busy, onToggle = onToggleRoom)
                             }
                         }
                         if (info.supports(VacuumFeature.FanSpeed) && info.fanSpeeds.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 SectionTitle("Saugstufe")
                                 Segmented(info.fanSpeeds.map { it to fanSpeedLabel(it) }, info.fanSpeed, enabled = !busy, onSelect = onFanSpeed)
                             }
                         }
-                        if (info.canLocate) {
-                            Text(
-                                "Sauger suchen", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Soft,
-                                modifier = Modifier.pressable(pressedScale = 0.94f) { if (!busy) onCommand(VacuumCommand.Locate) }.padding(vertical = 6.dp),
-                            )
-                        }
                     }
-                    CleanBar(info, rooms, selected, busy, onSweep, onMop, Modifier.padding(top = 16.dp))
+                    CleanBar(info, rooms, selected, busy, onSweep, onMop, Modifier.padding(top = 12.dp))
                 }
             }
         }
@@ -277,22 +280,49 @@ private fun VacuumMap(entityId: String, live: Boolean, modifier: Modifier) {
             delay(if (live) 4_000 else 30_000)
         }
     }
-    Box(modifier.clip(RoundedCornerShape(32.dp)).background(MapCard), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.clip(RoundedCornerShape(28.dp)).background(MapCard).border(1.dp, TileLine, RoundedCornerShape(28.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
         AnimatedContent(image, transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(400)) }, label = "vacuumMap") { bitmap ->
             if (bitmap != null) {
+                // Ganz sichtbar (Fit) mit Rand, damit die abgerundeten Ecken nichts abschneiden; dunkel eingefärbt.
                 Image(
                     bitmap, contentDescription = "Karte des Saugroboters", contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(24.dp),
+                    colorFilter = DarkMap,
+                    modifier = Modifier.fillMaxSize().padding(28.dp),
                 )
             } else {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(painterResource(R.drawable.ic_robot_vacuum), null, tint = Color(0xFF9AA4AE), modifier = Modifier.size(56.dp))
+                    Icon(painterResource(R.drawable.ic_robot_vacuum), null, tint = Soft, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(10.dp))
-                    Text(if (failed) "Karte nicht verfügbar" else "Karte lädt …", fontSize = 17.sp, color = Color(0xFF6B7682))
+                    Text(if (failed) "Karte nicht verfügbar" else "Karte lädt …", fontSize = 16.sp, color = Soft)
                 }
             }
         }
     }
+}
+
+/**
+ * Macht die helle Karte dunkel, ohne die Farben zu verlieren: Helligkeit umkehren und den Farbton um 180° drehen (wie
+ * CSS `invert(1) hue-rotate(180deg)`). Weiß wird fast Schwarz wie [MapCard], helle Raumfarben werden satte dunkle Töne
+ * gleicher Farbe, dunkle Wände hell. Durchsichtiges bleibt durchsichtig.
+ */
+private val DarkMap: ColorFilter = run {
+    // Farbtonmatrix für 180° (cos = -1, sin = 0); Invertieren ergibt −H·v + 255, da jede Zeile von H die Summe 1 hat.
+    val h = floatArrayOf(-0.574f, 1.43f, 0.144f, 0.426f, 0.43f, 0.144f, 0.426f, 1.43f, -0.856f)
+    val k = 0.86f
+    val floor = 12f
+    ColorFilter.colorMatrix(
+        ColorMatrix(
+            floatArrayOf(
+                -h[0] * k, -h[1] * k, -h[2] * k, 0f, 255f * k + floor,
+                -h[3] * k, -h[4] * k, -h[5] * k, 0f, 255f * k + floor + 2f,
+                -h[6] * k, -h[7] * k, -h[8] * k, 0f, 255f * k + floor + 6f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        ),
+    )
 }
 
 // ----------------------------------------------------------------------------------------------------------------
@@ -312,23 +342,23 @@ private fun StatusHero(info: VacuumInfo, modifier: Modifier, large: Boolean) {
     )
     Column(modifier, horizontalAlignment = if (large) Alignment.CenterHorizontally else Alignment.Start) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(if (large) 96.dp else 68.dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_robot_vacuum), null, tint = Color.White, modifier = Modifier.size(if (large) 56.dp else 40.dp))
+            Box(Modifier.size(if (large) 88.dp else 56.dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_robot_vacuum), null, tint = Color.White, modifier = Modifier.size(if (large) 50.dp else 32.dp))
             }
-            if (!large) Spacer(Modifier.width(18.dp))
-            if (!large) Column(Modifier.weight(1f)) { StatusTexts(info, 40.sp) }
+            if (!large) Spacer(Modifier.width(16.dp))
+            if (!large) Column(Modifier.weight(1f)) { StatusTexts(info, 32.sp) }
         }
         if (large) {
             Spacer(Modifier.height(18.dp))
-            StatusTexts(info, 64.sp, center = true)
+            StatusTexts(info, 56.sp, center = true)
         }
         val progress = info.progress?.takeIf { it in 0..100 }
         val active = info.activeRooms.mapNotNull(info::roomName)
         if (progress != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             ProgressBar(progress / 100f, if (info.mopping) MopBlue else Accent)
         } else if (active.size >= 2) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             RoomSteps(active, info.currentRoom, if (info.mopping) MopBlue else Accent)
         }
     }
@@ -344,7 +374,7 @@ private fun StatusTexts(info: VacuumInfo, size: androidx.compose.ui.unit.TextUni
     AnimatedContent(label, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "vacuumLabel") { text ->
         Text(
             text, style = TextStyle(fontFamily = InterDisplay), fontWeight = FontWeight.Bold, fontSize = size, lineHeight = size * 1.05f,
-            color = Color.White, maxLines = 2, textAlign = if (center) TextAlign.Center else TextAlign.Start,
+            color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = if (center) TextAlign.Center else TextAlign.Start,
         )
     }
     val active = info.activeRooms.mapNotNull(info::roomName)
@@ -361,7 +391,7 @@ private fun StatusTexts(info: VacuumInfo, size: androidx.compose.ui.unit.TextUni
     }
     if (parts.isNotEmpty()) {
         Text(
-            parts.joinToString(" · "), fontSize = 20.sp, color = if (info.activity == VacuumActivity.Error) Color(0xFFFFB4AE) else Soft,
+            parts.joinToString(" · "), fontSize = 17.sp, color = if (info.activity == VacuumActivity.Error) Color(0xFFFFB4AE) else Soft,
             maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (center) TextAlign.Center else TextAlign.Start,
             modifier = Modifier.padding(top = 4.dp),
         )
@@ -380,17 +410,18 @@ private fun ProgressBar(fraction: Float, color: Color) {
     }
 }
 
-/** Räume des Auftrags als Punkte; erledigte und der aktuelle sind gefärbt. */
+/** Räume des Auftrags; erledigte und der aktuelle sind gefärbt. Bricht um statt über den Rand zu laufen. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoomSteps(rooms: List<String>, current: String?, color: Color) {
     val at = current?.let(rooms::indexOf) ?: -1
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rooms.forEachIndexed { i, room ->
             val done = i <= at
             Text(
                 room,
-                Modifier.clip(CircleShape).background(if (done) color.copy(alpha = if (i == at) 1f else 0.4f) else Tile).padding(horizontal = 12.dp, vertical = 6.dp),
-                fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1,
+                Modifier.clip(CircleShape).background(if (done) color.copy(alpha = if (i == at) 1f else 0.4f) else Tile).padding(horizontal = 10.dp, vertical = 5.dp),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1,
             )
         }
     }
@@ -406,6 +437,7 @@ private fun Controls(info: VacuumInfo, busy: Boolean, onCommand: (VacuumCommand)
                 Pill(R.drawable.ic_pause, "Pause", info.canPause && !busy, fill = Color.White, ink = Color.Black) { onCommand(VacuumCommand.Pause) }
         }
         Pill(R.drawable.ic_home, "Zur Station", info.canReturn && !busy) { onCommand(VacuumCommand.Return) }
+        if (info.canLocate) Pill(R.drawable.ic_search, "Suchen", !busy) { onCommand(VacuumCommand.Locate) }
     }
 }
 
@@ -425,7 +457,7 @@ private fun CleanBar(info: VacuumInfo, rooms: List<VacuumRoom>, selected: List<S
     Column(modifier) {
         Text(
             if (selected.isEmpty()) "Ganze Wohnung" else "Auswahl: $target",
-            fontSize = 16.sp, color = Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp),
+            fontSize = 15.sp, color = Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Pill(R.drawable.ic_robot_vacuum, "Saugen", !busy, fill = Accent, large = true, modifier = Modifier.weight(1.4f), onClick = onSweep)
@@ -453,52 +485,56 @@ private fun RoomsHeader(hasSelection: Boolean, onClear: () -> Unit) {
     }
 }
 
-/** Räume als Kacheln mit Raumsymbol; ausgewählte leuchten in der Akzentfarbe mit ihrer Reihenfolge, der aktuelle Raum ist markiert. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Räume als festes Raster mit [columns] Spalten, das immer in die verfügbare Breite passt: Symbol, Name einzeilig mit
+ * Ellipse, rechts die Reihenfolge der Auswahl bzw. ein Punkt für den Raum, der gerade gereinigt wird.
+ */
 @Composable
-private fun RoomGrid(rooms: List<VacuumRoom>, selected: List<String>, info: VacuumInfo, big: Boolean, enabled: Boolean, onToggle: (String) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        rooms.forEach { room ->
-            val order = selected.indexOf(room.id)
-            val cleaning = room.name == info.currentRoom || room.id in info.activeRooms
-            RoomTile(room, order, cleaning, big, enabled) { onToggle(room.id) }
+private fun RoomGrid(rooms: List<VacuumRoom>, selected: List<String>, info: VacuumInfo, columns: Int, enabled: Boolean, onToggle: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rooms.chunked(columns).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { room ->
+                    val order = selected.indexOf(room.id)
+                    val cleaning = room.name == info.currentRoom || room.id in info.activeRooms
+                    RoomChip(room, order, cleaning, large = columns <= 2, enabled = enabled, modifier = Modifier.weight(1f)) { onToggle(room.id) }
+                }
+                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
 }
 
 @Composable
-private fun RoomTile(room: VacuumRoom, order: Int, cleaning: Boolean, big: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun RoomChip(room: VacuumRoom, order: Int, cleaning: Boolean, large: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val chosen = order >= 0
     val fill by animateColorAsState(if (chosen) Accent else Tile, tween(180), label = "roomFill")
     val ink = if (chosen) Color(0xFF04201C) else Color.White
-    Box(
-        Modifier
-            .width(if (big) 200.dp else 156.dp)
-            .height(if (big) 128.dp else 96.dp)
+    val shape = RoundedCornerShape(if (large) 20.dp else 16.dp)
+    Row(
+        modifier
+            .height(if (large) 64.dp else 48.dp)
             .alpha(if (enabled) 1f else 0.5f)
-            .pressable(pressedScale = 0.94f, onClick = { if (enabled) onClick() })
-            .clip(RoundedCornerShape(24.dp))
+            .pressable(pressedScale = 0.95f, onClick = { if (enabled) onClick() })
+            .clip(shape)
             .background(fill)
-            .border(1.dp, if (chosen) Color.Transparent else TileLine, RoundedCornerShape(24.dp))
-            .padding(16.dp),
+            .border(1.dp, if (chosen) Color.Transparent else TileLine, shape)
+            .padding(start = 12.dp, end = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painterResource(RoomIcon.guess(room.name).icon), null, tint = ink,
-            modifier = Modifier.size(if (big) 36.dp else 28.dp).align(Alignment.TopStart),
-        )
-        if (chosen) {
-            Box(
-                Modifier.size(28.dp).clip(CircleShape).background(Color(0xFF04201C)).align(Alignment.TopEnd),
-                contentAlignment = Alignment.Center,
-            ) { Text("${order + 1}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Accent) }
-        } else if (cleaning) {
-            Box(Modifier.size(12.dp).clip(CircleShape).background(Accent).align(Alignment.TopEnd))
-        }
+        Icon(painterResource(RoomIcon.guess(room.name).icon), null, tint = ink, modifier = Modifier.size(if (large) 26.dp else 20.dp))
+        Spacer(Modifier.width(8.dp))
         Text(
-            room.name, fontSize = if (big) 21.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = ink,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = if (big) 24.sp else 21.sp,
-            modifier = Modifier.align(Alignment.BottomStart),
+            room.name, Modifier.weight(1f), fontSize = if (large) 18.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = ink,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+        when {
+            chosen -> Box(
+                Modifier.padding(start = 6.dp).size(22.dp).clip(CircleShape).background(Color(0xFF04201C)),
+                contentAlignment = Alignment.Center,
+            ) { Text("${order + 1}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Accent) }
+            cleaning -> Box(Modifier.padding(start = 6.dp).size(9.dp).clip(CircleShape).background(Accent))
+        }
     }
 }
 
@@ -508,10 +544,10 @@ private fun RoomTile(room: VacuumRoom, order: Int, cleaning: Boolean, big: Boole
 
 @Composable
 private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+    Text(text, modifier, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White)
 }
 
-/** Akku oben rechts im Kopf: kleiner Balken mit Prozent; unter 20 % rot, beim Laden grün. */
+/** Akku oben rechts im Kopf: gezeichnete Batterie mit Pluspol, Füllstand innen; unter 20 % rot, beim Laden grün mit Blitz. */
 @Composable
 private fun BatteryChip(level: Int, charging: Boolean) {
     val color = when {
@@ -520,17 +556,60 @@ private fun BatteryChip(level: Int, charging: Boolean) {
         else -> Color.White
     }
     Row(
-        Modifier.semantics { contentDescription = "Akku $level Prozent" }.clip(CircleShape).background(Tile).padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.semantics { contentDescription = "Akku $level Prozent" + if (charging) ", lädt" else "" }
+            .clip(CircleShape).background(Tile).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(34.dp).height(16.dp).border(1.5.dp, Soft, RoundedCornerShape(5.dp)).padding(2.5.dp)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(level / 100f).clip(RoundedCornerShape(3.dp)).background(color))
+        BatteryIcon(level / 100f, color, charging, Modifier.width(38.dp).height(18.dp))
+        Spacer(Modifier.width(9.dp))
+        Text("$level %", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"))
+    }
+}
+
+/** Batterie wie in der Statusleiste von iOS: Rahmen, Pluspol rechts, Füllstand innen, beim Laden ein Blitz darüber. */
+@Composable
+private fun BatteryIcon(fraction: Float, fill: Color, charging: Boolean, modifier: Modifier) {
+    Canvas(modifier) {
+        val stroke = 1.6.dp.toPx()
+        val nub = 2.5.dp.toPx()
+        val bodyW = size.width - nub - 1.dp.toPx()
+        val r = 4.dp.toPx()
+        drawRoundRect(
+            Soft, topLeft = Offset(stroke / 2, stroke / 2), size = Size(bodyW - stroke, size.height - stroke),
+            cornerRadius = CornerRadius(r), style = Stroke(stroke),
+        )
+        // Pluspol
+        val nubH = size.height * 0.38f
+        drawRoundRect(
+            Soft, topLeft = Offset(size.width - nub, (size.height - nubH) / 2), size = Size(nub, nubH),
+            cornerRadius = CornerRadius(nub / 2),
+        )
+        val inset = stroke + 1.5.dp.toPx()
+        val innerW = (bodyW - 2 * inset) * fraction.coerceIn(0f, 1f)
+        if (innerW > 0f) {
+            drawRoundRect(
+                fill, topLeft = Offset(inset, inset), size = Size(innerW.coerceAtLeast(1.5.dp.toPx()), size.height - 2 * inset),
+                cornerRadius = CornerRadius(r * 0.55f),
+            )
         }
-        if (charging && level < 100) {
-            Icon(painterResource(R.drawable.ic_bolt), null, tint = color, modifier = Modifier.padding(start = 6.dp).size(18.dp))
+        if (charging) {
+            // Blitz mittig im Körper, mit dunklem Rand, damit er auf der grünen Füllung lesbar bleibt.
+            val cx = bodyW / 2
+            val h = size.height * 0.78f
+            val w = h * 0.55f
+            val top = (size.height - h) / 2
+            val bolt = Path().apply {
+                moveTo(cx + w * 0.15f, top)
+                lineTo(cx - w * 0.5f, top + h * 0.56f)
+                lineTo(cx - w * 0.02f, top + h * 0.56f)
+                lineTo(cx - w * 0.15f, top + h)
+                lineTo(cx + w * 0.5f, top + h * 0.42f)
+                lineTo(cx + w * 0.02f, top + h * 0.42f)
+                close()
+            }
+            drawPath(bolt, Color.Black.copy(alpha = 0.55f), style = Stroke(1.6.dp.toPx()))
+            drawPath(bolt, Color.White)
         }
-        Spacer(Modifier.width(8.dp))
-        Text("$level %", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"))
     }
 }
 
@@ -547,18 +626,18 @@ private fun Pill(
 ) {
     Row(
         modifier
-            .height(if (large) 68.dp else 58.dp)
+            .height(if (large) 60.dp else 50.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .pressable(pressedScale = 0.94f, onClick = { if (enabled) onClick() })
             .clip(CircleShape)
             .background(fill)
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(if (large) 28.dp else 24.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(label, fontSize = if (large) 21.sp else 18.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
+        Icon(painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(if (large) 26.dp else 22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = if (large) 19.sp else 17.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
     }
 }
 
@@ -581,8 +660,8 @@ private fun RowScope.SegmentItem(label: String, chosen: Boolean, enabled: Boolea
             .pressable(pressedScale = 0.95f, onClick = { if (enabled) onClick() })
             .clip(CircleShape)
             .background(fill)
-            .padding(vertical = 12.dp),
-        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (chosen) Color.Black else Color.White,
+            .padding(vertical = 10.dp),
+        fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (chosen) Color.Black else Color.White,
         textAlign = TextAlign.Center, maxLines = 1,
     )
 }
