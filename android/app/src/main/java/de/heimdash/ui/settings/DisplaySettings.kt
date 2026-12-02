@@ -110,12 +110,16 @@ internal fun DisplaySettingsPage() {
 
     RowSection(
         "Helligkeit",
-        footnote = if (sensor) null else "Ohne Lichtsensor misst die Frontkamera die Helligkeit. Bilder werden nicht gespeichert.",
+        footnote = "Tagsüber heller, nachts dunkler. Der Regler im Kontrollzentrum macht die Automatik nur heller oder dunkler." +
+            if (sensor) "" else " Ohne Lichtsensor misst die Frontkamera die Helligkeit. Bilder werden nicht gespeichert.",
     ) {
         ToggleRow(
             "Automatische Helligkeit",
             settings.autoBrightness,
-            { update(settings.copy(autoBrightness = it)) },
+            {
+                AmbientLight.resetUser()
+                update(settings.copy(autoBrightness = it))
+            },
             value = AmbientLight.reading?.takeIf { settings.autoBrightness },
             icon = Sym.Brightness,
         )

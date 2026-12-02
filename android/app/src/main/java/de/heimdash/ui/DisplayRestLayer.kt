@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,11 +23,16 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import de.heimdash.data.AmbientLight
 import de.heimdash.data.DisplayRest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
 
 /**
- * Regelt die Fensterhelligkeit: im Schwarz-Fenster auf das Minimum, mit Auto-Helligkeit nach [AmbientLight], sonst
- * wie vom System eingestellt. Die Helligkeit gleitet in kleinen Schritten, damit kein Sprung auffällt.
+ * Regelt die Fensterhelligkeit: im Schwarz-Fenster auf das Minimum, mit Auto-Helligkeit nach [AmbientLight] samt
+ * Versatz des Reglers, sonst nach dem Regler oder wie vom System eingestellt.
+ *
+ * Neue Ziele der Automatik blendet sie über mehrere Sekunden über (immer langsamer zum Ziel hin), damit kein Sprung
+ * auffällt; dem Regler folgt sie sofort. Das Fenster wird dabei höchstens alle [FadeTickMs] angefasst und nur, solange
+ * sich etwas ändert.
  */
 @Composable
 fun ScreenBrightness(black: Boolean) {
@@ -37,34 +43,48 @@ fun ScreenBrightness(black: Boolean) {
         AmbientLight.listen(context, auto)
         onPauseOrDispose { AmbientLight.listen(context, false) }
     }
+    // Die Uhrzeit fließt in die Kurve ein; einmal pro Minute genügt. Nur im snapshotFlow gelesen, also ohne Neukomposition.
+    val minute = produceState(AmbientLight.nowMinute()) {
+        while (true) {
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
+            value = AmbientLight.nowMinute()
+        }
+    }
     var applied by remember { mutableFloatStateOf(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) }
     LaunchedEffect(activity, black, auto) {
+        var fromBlack = applied == 0f
         snapshotFlow {
             when {
                 black -> 0f
-                auto -> AmbientLight.level ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                else -> AmbientLight.target(auto, minute.value)
             }
-        }.collect { target ->
+        }.collectLatest { target ->
             fun set(value: Float) {
                 applied = value
                 activity.window.attributes = activity.window.attributes.apply { screenBrightness = value }
             }
-            // Zurück zur Systemhelligkeit oder in die Nacht: sofort; sonst sanft nachführen.
-            if (target < 0f || applied < 0f || black) {
+            // Systemhelligkeit, ins oder aus dem Schwarz-Fenster und beim Ziehen am Regler: sofort.
+            if (target < 0f || applied < 0f || black || fromBlack || AmbientLight.userActive()) {
+                fromBlack = black
                 set(target)
-                return@collect
+                return@collectLatest
             }
-            while (abs(applied - target) > 0.005f) {
-                set(applied + (target - applied).coerceIn(-BrightnessStep, BrightnessStep))
-                delay(40)
+            while (abs(applied - target) > FadeDone) {
+                val d = target - applied
+                val step = maxOf(abs(d) * FadeTickMs / FadeTauMs, FadeMinStep).coerceAtMost(abs(d))
+                set(applied + if (d > 0f) step else -step)
+                delay(FadeTickMs)
             }
             set(target)
         }
     }
 }
 
-private const val BrightnessStep = 0.02f
+private const val FadeTickMs = 50L
+/** Zeitkonstante des Überblendens: nach etwa 1,5 s ist knapp zwei Drittel geschafft, nach 5–8 s alles. */
+private const val FadeTauMs = 1_500f
+private const val FadeMinStep = 0.002f
+private const val FadeDone = 0.5f / 255f
 
 /** Schwarzes Bild im Ruhe-Fenster; der Bildschirm bleibt an, die erste Berührung weckt nur auf. */
 @Composable
