@@ -26,7 +26,8 @@ enum class DeviceKind(@DrawableRes val icon: Int, val color: Color, val hasLevel
     val hasDetail get() = hasLevel || this == Vacuum || this == Alarm
 
     /** Antippen öffnet die eigene Ansicht statt zu schalten: Eine Alarmanlage schaltet man nie aus Versehen. */
-    val tapOpensDetail get() = this == Alarm
+    /** Antippen öffnet das Vollbild statt zu schalten: Alarmanlage und Saugroboter fahren bzw. schalten nur ausdrücklich. */
+    val tapOpensDetail get() = this == Alarm || this == Vacuum
 }
 
 /**
@@ -277,15 +278,9 @@ class HomeState {
 
     fun toggle(id: String) {
         val before = device(id) ?: return
-        // Alarmanlagen schalten nur über ihr Vollbild, nie per Antippen.
-        if (before.kind == DeviceKind.Alarm) return
-        if (before.kind == DeviceKind.Vacuum) {
-            // Antippen pausiert oder startet; den neuen Zustand meldet Home Assistant selbst zurück.
-            val command = before.vacuum?.let(::tapCommand) ?: return
-            remote?.let { return it.toggle(before) }
-            updateVacuum(id) { it.copy(activity = if (command == VacuumCommand.Pause) VacuumActivity.Paused else VacuumActivity.Cleaning) }
-            return
-        }
+        // Alarmanlagen und Saugroboter schalten nur über ihr Vollbild bzw. per Sprache, nie per Antippen
+        // ([DeviceKind.tapOpensDetail]): Ein versehentlicher Tipp soll den Sauger nicht losschicken.
+        if (before.kind == DeviceKind.Alarm || before.kind == DeviceKind.Vacuum) return
         update(id) {
             val turningOn = !it.isOn
             it.copy(isOn = turningOn, level = if (turningOn && it.level == 0) 100 else it.level)

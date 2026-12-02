@@ -23,17 +23,14 @@ class VacuumTest {
         assertTrue(docked.canStart)
         assertFalse(docked.canPause)
         assertFalse(docked.canReturn)
-        assertEquals(VacuumCommand.Start, tapCommand(docked))
 
         val cleaning = docked.copy(activity = VacuumActivity.Cleaning)
         assertFalse(cleaning.canStart)
         assertTrue(cleaning.canPause)
         assertTrue(cleaning.canReturn)
-        assertEquals(VacuumCommand.Pause, tapCommand(cleaning))
 
-        val noFeatures = VacuumInfo(VacuumActivity.Docked)
-        assertNull(tapCommand(noFeatures))
-        assertNull(tapCommand(VacuumInfo(VacuumActivity.Unavailable, features = all)))
+        assertFalse(VacuumInfo(VacuumActivity.Docked).canStart)
+        assertFalse(VacuumInfo(VacuumActivity.Unavailable, features = all).canStart)
     }
 
     @Test
@@ -80,7 +77,11 @@ class VacuumTest {
         home.vacuumCommand(id, VacuumCommand.Start)
         assertEquals(VacuumActivity.Cleaning, home.device(id)!!.vacuum!!.activity)
         assertTrue(home.device(id)!!.isOn)
+        // Antippen schaltet den Sauger nie; das geht nur über sein Vollbild oder per Sprache.
         home.toggle(id)
+        assertEquals(VacuumActivity.Cleaning, home.device(id)!!.vacuum!!.activity)
+        assertTrue(DeviceKind.Vacuum.tapOpensDetail)
+        home.vacuumCommand(id, VacuumCommand.Pause)
         assertEquals(VacuumActivity.Paused, home.device(id)!!.vacuum!!.activity)
         home.vacuumCleanRooms(id, listOf("2"))
         assertEquals("Küche", home.device(id)!!.vacuum!!.currentRoom)

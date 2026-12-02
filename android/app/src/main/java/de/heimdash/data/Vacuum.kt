@@ -140,13 +140,6 @@ fun roomList(names: List<String>): String = when (names.size) {
 /** Befehle aus Kachel und Steuerung. */
 enum class VacuumCommand { Start, Pause, Return, Locate }
 
-/** Was ein Antippen der Kachel tut: reinigt oder fährt er, pausieren; sonst starten bzw. fortsetzen. */
-fun tapCommand(info: VacuumInfo): VacuumCommand? = when {
-    info.canPause -> VacuumCommand.Pause
-    info.canStart -> VacuumCommand.Start
-    else -> null
-}
-
 /** Saugstufen lesbar: „silent“ → „Leise“, „turbo“ → „Turbo“; Unbekanntes mit großem Anfangsbuchstaben. */
 fun fanSpeedLabel(speed: String): String = when (speed.lowercase(Locale.ROOT)) {
     "silent", "quiet", "gentle", "low" -> "Leise"

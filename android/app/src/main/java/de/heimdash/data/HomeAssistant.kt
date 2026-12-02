@@ -542,21 +542,8 @@ object HomeAssistant : HomeRemote {
                 val on = listOf("heat", "heat_cool", "auto", "cool").firstOrNull { it in modes } ?: modes.firstOrNull { it != "off" } ?: "heat"
                 call("climate", "set_hvac_mode", id, JSONObject().put("hvac_mode", if (device.isOn) "off" else on))
             }
-            DeviceKind.Vacuum -> when (device.vacuum?.let(::tapCommand)) {
-                VacuumCommand.Pause -> call("vacuum", "pause", id)
-                VacuumCommand.Start -> {
-                    // Antippen startet immer nur Saugen; war zuletzt Wischen eingestellt, erst zurückstellen.
-                    val info = device.vacuum ?: return
-                    val sweep = cleaningModeFor(false, info.cleaningModes)
-                    if (info.activity != VacuumActivity.Paused && info.mopping && info.modeSelect != null && sweep != null) {
-                        call("select", "select_option", info.modeSelect, JSONObject().put("option", sweep))
-                    }
-                    call("vacuum", "start", id)
-                }
-                else -> Unit
-            }
-            // Alarmanlagen schalten nur über ihr Vollbild ([alarmCommand]).
-            DeviceKind.Alarm -> Unit
+            // Alarmanlagen und Saugroboter schalten nur über ihr Vollbild ([alarmCommand], [vacuumCommand]) bzw. per Sprache.
+            DeviceKind.Alarm, DeviceKind.Vacuum -> Unit
             else -> call(id.substringBefore('.'), "toggle", id)
         }
     }

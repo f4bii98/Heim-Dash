@@ -383,7 +383,7 @@ private fun DeviceSlot(
             .pressable(
                 pressedScale = 0.95f,
                 onLongClick = if (editing || !d.kind.hasDetail) null else ({ onOpenLevel(d.id) }),
-                onClick = { if (editing) onEdit() else toggle() },
+                onClick = { if (editing) onEdit() else if (d.kind.tapOpensDetail) onOpenLevel(d.id) else toggle() },
             )
             .tileSurface(tint, fill, shape),
         contentAlignment = Alignment.Center,
