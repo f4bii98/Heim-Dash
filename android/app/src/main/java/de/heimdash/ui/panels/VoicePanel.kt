@@ -1,5 +1,7 @@
 package de.heimdash.ui.panels
 
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import android.Manifest
 import android.app.Activity
 import android.content.ContextWrapper
@@ -171,13 +173,16 @@ private const val DetachAt = 0.85f
  */
 private const val ReleaseAt = 0.6f
 
-private val CapsuleGap = 20.dp
+/** Die Blase hängt wie die Lasche der Live-Aktivitäten direkt am oberen Rand. */
+private val CapsuleGap = 0.dp
 private val CapsuleRadius = 36.dp
+/** Breite der nach außen gewölbten Flanken, mit denen die Blase oben in den Rand übergeht (wie [LiveTabShape]). */
+private val CapsuleFlare = 38.dp
 private val SymbolSize = 52.dp
 
-/** Dunkles Glas der Kapsel wie bei „Search or Ask“ auf dem Mac. */
-private val CapsuleFill = Color(0xFF0C0C12).copy(alpha = 0.78f)
-private val CapsuleShape = RoundedCornerShape(CapsuleRadius)
+/** Fläche wie die Lasche: deckend, oben schwarz wie der Displayrand. Für Karten darunter der dunkle Grundton. */
+private val CapsuleFill = Color(0xFF0C0C12).copy(alpha = 0.92f)
+private val CapsuleShape = de.heimdash.ui.live.LiveTabShape(CapsuleRadius, CapsuleFlare)
 private val Placeholder = Color.White.copy(alpha = 0.42f)
 
 /** Grad pro Sekunde, mit denen das Farbspiel bei Tempo 1 kreist. */
@@ -656,7 +661,6 @@ private fun LineWave(motion: VoiceMotion, meter: HeardMeter, modifier: Modifier)
  * Liegt außerhalb der Kapsel, wird also nicht von deren Form abgeschnitten.
  */
 private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier = drawWithCache {
-    val r = CapsuleRadius.toPx()
     val hair = 1.dp.toPx()
     val cx = size.width / 2f
     val cy = size.height / 2f
@@ -666,15 +670,28 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
     val thinkLine = SolidColor(ThinkColor)
     val neutralLine = SolidColor(NeutralColor)
     val matrix = android.graphics.Matrix()
-    val edge = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.42f), 0.45f to Color.White.copy(alpha = 0.1f), 1f to Color.White.copy(alpha = 0.2f),
-    )
-    val inner = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.1f), 0.3f to Color.Transparent)
+    // Umriss der Lasche; die Ringe sind derselbe Umriss, um [o] Pixel nach außen gezogen. Pfade werden wiederverwendet.
+    val base = Path().apply {
+        when (val outline = CapsuleShape.createOutline(size, layoutDirection, this@drawWithCache)) {
+            is Outline.Generic -> addPath(outline.path)
+            is Outline.Rounded -> addRoundRect(outline.roundRect)
+            is Outline.Rectangle -> addRect(outline.rect)
+        }
+    }
+    val ringPath = Path()
+    val scale = androidx.compose.ui.graphics.Matrix()
+    fun grown(o: Float): Path {
+        ringPath.reset()
+        ringPath.addPath(base)
+        scale.reset()
+        scale.translate(cx, cy)
+        scale.scale((size.width + 2 * o) / size.width, (size.height + 2 * o) / size.height)
+        scale.translate(-cx, -cy)
+        ringPath.transform(scale)
+        return ringPath
+    }
     onDrawWithContent {
         drawContent()
-        // Glas: heller Schimmer innen oben und eine feine Lichtkante.
-        drawRoundRect(inner, Offset(hair * 2, hair * 2), Size(size.width - hair * 4, size.height - hair * 4), CornerRadius(r - hair * 2), style = Stroke(hair * 3))
-        drawRoundRect(edge, Offset(hair / 2, hair / 2), Size(size.width - hair, size.height - hair), CornerRadius(r - hair / 2), style = Stroke(hair))
         // Pegel beim Zuhören, Sprechtakt beim Sprechen; beim Warten ein fester Grund, auf dem das Pulsieren liegt.
         val voice = motion.voice()
         val glow = motion.energy.value * (0.3f + 0.7f * voice + 0.4f * motion.await.value + 0.12f * motion.breathe().coerceAtLeast(0f))
@@ -687,9 +704,8 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
             // normal gezeichnet statt addiert, damit sie auch vor einem hellen Hintergrund zu sehen ist.
             GlowLayers.forEachIndexed { layer, (spread, width, alpha) ->
                 val o = hair * (spread + 3f * voice)
-                drawRoundRect(
-                    brush, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(r + o),
-                    alpha = (alpha * k).coerceAtMost(1f), style = Stroke(hair * (width + 3f * voice)),
+                drawPath(
+                    grown(o), brush, alpha = (alpha * k).coerceAtMost(1f), style = Stroke(hair * (width + 3f * voice)),
                     blendMode = if (layer == GlowLayers.lastIndex) BlendMode.SrcOver else BlendMode.Plus,
                 )
             }
@@ -707,8 +723,8 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
             // Ohne Bewegung ein stehender Ring.
             val phase = if (animate) motion.ripplePhase() else 0.3f
             val o = hair * (2f + 22f * phase)
-            drawRoundRect(
-                ListenAccent, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(r + o),
+            drawPath(
+                grown(o), ListenAccent,
                 alpha = (ripple * 0.55f * (1f - phase) * (1f - phase)).coerceIn(0f, 1f), style = Stroke(hair * (2.5f - 1.5f * phase)),
             )
         }
@@ -917,10 +933,12 @@ private fun VoiceCapsule(
                 .voiceEdge(motion, animate)
                 .shadow(24.dp, CapsuleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
                 .then(if (animate) Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) else Modifier)
-                .glass(CapsuleShape, fill = CapsuleFill, edge = false)
+                .clip(CapsuleShape)
+                .background(de.heimdash.ui.live.LiveTabBrush)
+                .padding(horizontal = CapsuleFlare)
                 .voiceTint(motion, animate)
                 .clickable(interactionSource = null, indication = null, onClick = onTap)
-                .padding(start = 14.dp, end = 22.dp, top = 14.dp, bottom = 14.dp),
+                .padding(start = 14.dp, end = 22.dp, top = 18.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
