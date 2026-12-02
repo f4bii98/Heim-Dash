@@ -96,7 +96,7 @@ class PiperTts(val store: ModelStore<PiperVoice>, private val voice: () -> Piper
             launch(Dispatchers.Default) {
                 try {
                     generating.withLock {
-                        tts.generateWithCallback(text, sid = 0, speed = Speed * tempo, callback = ChunkSink(start, chunks, going))
+                        tts.generateWithCallback(text, sid = 0, speed = (if (tempo > 1.2f) 1f else Speed) * tempo, callback = ChunkSink(start, chunks, going))
                     }
                 } finally {
                     chunks.close()
@@ -116,7 +116,8 @@ class PiperTts(val store: ModelStore<PiperVoice>, private val voice: () -> Piper
     companion object {
         private const val Tag = "PiperTts"
         private const val Threads = 4
-        /** Thorsten spricht von sich aus zügig; einen Hauch langsamer klingt am Tablet ruhiger. */
+        /** Thorsten spricht von sich aus zügig; einen Hauch langsamer klingt am Tablet ruhiger. Gilt nur für die ruhigen
+         * Tempi: Wer „Flott“ oder schneller wählt, will es wirklich schnell. */
         private const val Speed = 0.95f
 
         private var instance: PiperTts? = null

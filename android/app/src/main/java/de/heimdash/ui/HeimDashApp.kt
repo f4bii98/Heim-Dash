@@ -90,6 +90,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlurEffect
@@ -137,7 +138,6 @@ import de.heimdash.ui.components.longPressAnywhere
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.components.rememberBackdrop
 import de.heimdash.ui.components.snapNow
-import de.heimdash.ui.components.swipePastEnd
 import de.heimdash.ui.faces.AnalogFace
 import de.heimdash.ui.faces.CalendarFace
 import de.heimdash.ui.faces.DigitalFace
@@ -1064,37 +1064,6 @@ private fun HeimDashContent(homePresses: Int) {
                     },
                 )
             }
-            // Auf dem Startbildschirm nach rechts wischen führt zurück zum letzten Face.
-            .pointerInput(Unit) {
-                val tracker = VelocityTracker()
-                // Nur Gesten, die auf dem fertig geöffneten Startbildschirm beginnen. Bewusst nicht als
-                // Schlüssel, sonst bricht ein Neustart die Geste ab, sobald der Bildschirm sich bewegt.
-                var tracking = false
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        tracker.resetTracking()
-                        tracking = onHomeScreen && !panelVisible && !overlayOpen
-                        if (tracking) launcherAxis = Axis.Horizontal
-                    },
-                    onHorizontalDrag = { change, dx ->
-                        if (!tracking) return@detectHorizontalDragGestures
-                        tracker.addPointerInputChange(change)
-                        change.consume()
-                        launcher.snapNow(scope, (launcher.value - dx / (size.width * 0.6f)).coerceIn(0f, 1f))
-                    },
-                    onDragEnd = {
-                        if (!tracking) return@detectHorizontalDragGestures
-                        val vx = tracker.calculateVelocity().x
-                        val target = when {
-                            vx > 600f -> 0f
-                            vx < -600f -> 1f
-                            else -> if (launcher.value > 0.5f) 1f else 0f
-                        }
-                        launcher.settle(target, -vx / (size.width * 0.6f))
-                    },
-                    onDragCancel = { if (tracking) launcher.settle(if (launcher.value > 0.5f) 1f else 0f) },
-                )
-            },
     ) {
         // Hinter dem Kontrollzentrum wird alles unscharf, wie bei iOS.
         Box(
@@ -1137,25 +1106,6 @@ private fun HeimDashContent(homePresses: Int) {
                             // Nicht abgedunkelt: Um die Glasscheibe des Startbildschirms bleibt der Hintergrund hell wie bei Apple.
                         }
                     }
-                    // Über das letzte Face hinaus gewischt: der Finger zieht den Startbildschirm von rechts herein.
-                    .swipePastEnd(
-                        active = {
-                            !editingFaces && !launcherVisible &&
-                                pager.currentPage == faces.lastIndex && abs(pager.currentPageOffsetFraction) < 0.05f
-                        },
-                        onDrag = { dx ->
-                            launcherAxis = Axis.Horizontal
-                            launcher.snapNow(scope, (launcher.value - dx / (rootWidth * 0.6f)).coerceIn(0f, 1f))
-                        },
-                        onEnd = { vx ->
-                            val target = when {
-                                vx < -600f -> 1f
-                                vx > 600f -> 0f
-                                else -> if (launcher.value > 0.4f) 1f else 0f
-                            }
-                            launcher.settle(target, -vx / (rootWidth * 0.6f))
-                        },
-                    )
                     .longPressAnywhere(enabled = !editingFaces && !launcherVisible) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         editingFaces = true
@@ -1172,7 +1122,6 @@ private fun HeimDashContent(homePresses: Int) {
                     beyondViewportPageCount = 1,
                     // Ohne Overscroll: Das Einrasten endet mit Restschwung, den der Pager an den Overscroll-Effekt
                     // weiterreicht. Der schob danach alle Faces noch einmal ~30 px weiter und federte zurück.
-                    // Über das letzte Face hinaus übernimmt ohnehin swipePastEnd.
                     overscrollEffect = null,
                     // Gegen Einbrennen wandert nur der Inhalt; der Hintergrund bleibt stehen, sonst blitzt
                     // am Rand ein ungefilterter Streifen des Hintergrunds hervor.
@@ -1759,6 +1708,24 @@ private fun HeimDashContent(homePresses: Int) {
             exit = fadeOut(tween(300)),
         ) {
             DoorbellView(home, onClose = { ringing = false })
+        }
+
+        // Home-Balken wie beim iPad: zeigt in Apps und auf dem Startbildschirm, dass ein Wisch vom unteren Rand nach
+        // Hause führt (die Geste selbst ist edgeSwipe oben). Wandert beim Hochwischen einer App ein Stück mit.
+        if (launcherVisible && !panelVisible && !ringing && !ambientShown && !editingFaces) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Box(
+                Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                    .padding(bottom = 10.dp)
+                    .graphicsLayer {
+                        alpha = (launcher.value * (1f - appDismiss.value * 3f)).coerceIn(0f, 1f)
+                        translationY = -appDismiss.value * 40.dp.toPx()
+                    }
+                    .size(width = 180.dp, height = 6.dp)
+                    .shadow(4.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.85f)),
+            )
         }
 
         // Gegensprechen (Durchsage) als Vollbild; geöffnet über Intercom.open() (Sprachbefehl „Durchsage“, Knöpfe).

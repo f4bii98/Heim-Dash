@@ -31,6 +31,9 @@ object NameCorrector {
                     if (window.any { it.second }) continue
                     val heard = key(window.joinToString("") { it.first })
                     if (heard.isEmpty() || (heard in known && heard != target)) continue
+                    // Steckt im Fenster schon ein anderer vollständiger Name, wird er nicht zu einem längeren
+                    // „ergänzt“: „vom Schlafzimmer“ bleibt das Schlafzimmer und wird nicht zum „Flur Schlafzimmer“.
+                    if (containsOtherName(window.map { it.first }, known, target)) continue
                     if (digits(heard) != digits(target) || sound(heard.first()) != sound(target.first())) continue
                     val score = similarity(heard, target) + if (k == size) Tiny else 0.0
                     if (score >= threshold(target) && (best == null || score > best.third)) best = Triple(start, k, score)
@@ -41,6 +44,15 @@ object NameCorrector {
             words = (words.subList(0, start) + (replaced to true) + words.subList(start + k, words.size)).toMutableList()
         }
         return words.joinToString(" ") { it.first }
+    }
+
+    private fun containsOtherName(tokens: List<String>, known: Set<String>, target: String): Boolean {
+        for (a in tokens.indices) for (b in a until tokens.size) {
+            if (a == 0 && b == tokens.size - 1) continue
+            val part = key(tokens.subList(a, b + 1).joinToString(""))
+            if (part.length >= MinLetters && part in known && part != target) return true
+        }
+        return false
     }
 
     /** Nur Buchstaben und Ziffern, klein, Umlaute ausgeschrieben; Leerzeichen zählen nicht („Flureingang“ = „Flur Eingang“). */

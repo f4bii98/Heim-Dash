@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -591,6 +592,61 @@ private fun VoiceWave(motion: VoiceMotion, modifier: Modifier = Modifier) {
     )
 }
 
+/** Verlauf des Mikrofonpegels für [LineWave]; wird nur beim Zeichnen fortgeschrieben, ohne Allokationen. */
+private class HeardMeter {
+    val history = FloatArray(LineBars)
+    var head = 0
+    var lastClock = -1f
+    /** 0 = still, 1 = Stimme kommt an; steigt schnell, fällt langsam. */
+    var presence by mutableFloatStateOf(0f)
+
+    fun push(level: Float, clock: Float) {
+        if (lastClock >= 0f && clock - lastClock < LineStep) return
+        lastClock = clock
+        history[head] = level
+        head = (head + 1) % history.size
+        val target = if (level > 0.06f) 1f else 0f
+        presence += (target - presence) * if (target > presence) 0.5f else 0.04f
+    }
+}
+
+private const val LineBars = 56
+/** Sekunden je Balken: Der Verlauf läuft gemächlich von rechts nach links. */
+private const val LineStep = 0.045f
+
+/**
+ * Wellenform in der Textzeile, solange noch kein Wort erkannt ist: der Pegel der letzten Augenblicke als Balken,
+ * die neuesten rechts. Blendet mit [HeardMeter.presence] ein.
+ */
+@Composable
+private fun LineWave(motion: VoiceMotion, meter: HeardMeter, modifier: Modifier) {
+    Spacer(
+        modifier.drawWithCache {
+            val n = LineBars
+            val step = size.width / n
+            val bw = (step * 0.5f).coerceAtLeast(2f)
+            val cy = size.height / 2f
+            val maxH = size.height * 0.62f
+            val radius = CornerRadius(bw / 2f)
+            onDrawBehind {
+                val t = motion.clock
+                meter.push(motion.level.value, t)
+                val a = meter.presence
+                if (a < 0.01f) return@onDrawBehind
+                for (k in 0 until n) {
+                    // k = 0 ist der älteste Wert (links), n-1 der neueste (rechts).
+                    val v = meter.history[(meter.head + k) % n]
+                    val ripple = 0.5f + 0.5f * sin(t * 7f + k * 0.6f)
+                    val h = maxOf(bw, (0.06f + v.coerceIn(0f, 1f) * (0.75f + 0.25f * ripple)) * maxH)
+                    val fade = (k + 1f) / n
+                    val c = waveColor(k % Bars, motion)
+                    drawRoundRect(c, Offset(k * step + (step - bw) / 2f, cy - h / 2f), Size(bw, h), radius, alpha = (0.25f + 0.75f * fade) * a)
+                }
+            }
+        },
+    )
+}
+
 /**
  * Glaskante und Leuchtrand der Kapsel: Eine feine helle Kante, oben heller als unten, lässt das dunkle Glas
  * dicker wirken. Darum ein weicher Farbrand in der Phasenfarbe, überblendet zwischen den Phasen:
@@ -894,7 +950,17 @@ private fun VoiceCapsule(
                 if (waiting) {
                     Row(Modifier.height(SymbolSize), verticalAlignment = Alignment.CenterVertically) {
                         Cursor(animate)
-                        Text("Frag etwas …", style = TextStyle(fontFamily = Inter, fontSize = 26.sp, color = Placeholder), modifier = Modifier.padding(start = 6.dp))
+                        // Sobald die Stimme ankommt, weicht der Platzhalter einer laufenden Wellenform, bis die ersten
+                        // Wörter erkannt sind. So ist sofort zu sehen, dass das Tablet zuhört.
+                        val heard = remember { HeardMeter() }
+                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                            Text(
+                                "Frag etwas …",
+                                style = TextStyle(fontFamily = Inter, fontSize = 26.sp, color = Placeholder),
+                                modifier = Modifier.padding(start = 6.dp).graphicsLayer { alpha = 1f - heard.presence },
+                            )
+                            if (animate) LineWave(motion, heard, Modifier.fillMaxSize().padding(start = 10.dp, end = 4.dp))
+                        }
                     }
                 } else {
                     key(state.textKey(title)) {
@@ -1073,7 +1139,8 @@ private fun AnswerSheet(
                 }
             }
         } else text(Modifier)
-        val others = state.cards.filter { it !is AnswerCard.Image }
+        // Die App zur Antwort (Wetter, Kalender …) ist schon hinter der Blase offen; eine Karte dafür wäre doppelt.
+        val others = state.cards.filter { it !is AnswerCard.Image && it !is AnswerCard.App }
         if (others.isNotEmpty()) AnswerCards(others, CardColors.Light, onCard)
     }
 }
@@ -1350,9 +1417,11 @@ private fun PreviewNotUnderstood() = CapsulePreview(AssistantState.NotUnderstood
 
 private fun AssistantState.hasAnswerImage() = this is AssistantState.Answer && cards.any { it is AnswerCard.Image }
 
-/** Karten unter der Antwort: aus Tool-Ergebnissen der KI oder die App zu einem lokal ausgeführten Befehl. */
+/**
+ * Karten unter der Antwort aus Tool-Ergebnissen der KI (Rezept, Bild …). Die App zum Thema ist bereits hinter der
+ * Blase aufgegangen, dafür gibt es keine eigene Karte mehr: Sie wäre doppelt.
+ */
 private fun AssistantState.answerCards(): List<AnswerCard> = when (this) {
-    is AssistantState.Answer -> cards
-    is AssistantState.Done -> listOfNotNull(app?.let(AnswerCard::App))
+    is AssistantState.Answer -> cards.filter { it !is AnswerCard.App }
     else -> emptyList()
 }
