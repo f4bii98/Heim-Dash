@@ -23,6 +23,7 @@ enum class ChristmasMode(val label: String) {
  * - [snowOnTiles]: Schnee bleibt auf den Kacheln der Faces liegen und rutscht beim Wischen oder Antippen herunter
  * - [visitors]: ab und zu kommt Besuch vorbei (Schlitten, Weihnachtsmann, Schneemann, Geschenk, Sternschnuppe …)
  * - [lights]: Lichterkette oben am Sperrbildschirm
+ * - [advent]: Adventskranz auf dem Sperrbildschirm, an jedem Adventssonntag brennt eine Kerze mehr
  */
 data class SeasonalSettings(
     val christmas: ChristmasMode = ChristmasMode.Season,
@@ -30,6 +31,7 @@ data class SeasonalSettings(
     val snowOnTiles: Boolean = true,
     val visitors: Boolean = true,
     val lights: Boolean = true,
+    val advent: Boolean = true,
 ) {
     fun christmasActive(date: LocalDate): Boolean = when (christmas) {
         ChristmasMode.Off -> false
@@ -47,6 +49,17 @@ fun isChristmasSeason(date: LocalDate): Boolean {
 /** Der vierte Advent ist der letzte Sonntag vor dem 25. Dezember; der erste liegt drei Wochen davor. */
 fun firstAdvent(year: Int): LocalDate =
     LocalDate.of(year, Month.DECEMBER, 24).with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)).minusWeeks(3)
+
+/**
+ * Wie viele Kerzen am Adventskranz brennen: ab dem ersten Advent eine, an jedem weiteren Adventssonntag eine mehr, ab
+ * dem vierten Advent bis zum 6. Januar alle vier. Außerhalb der Weihnachtszeit keine (dann gibt es keinen Kranz).
+ */
+fun adventCandles(date: LocalDate): Int {
+    if (date.month == Month.JANUARY) return if (date.dayOfMonth <= 6) 4 else 0
+    val first = firstAdvent(date.year)
+    if (date.isBefore(first)) return 0
+    return (1 + java.time.temporal.ChronoUnit.DAYS.between(first, date) / 7).toInt().coerceAtMost(4)
+}
 
 object Seasonal {
     private const val Prefs = "seasonal"
@@ -70,6 +83,7 @@ object Seasonal {
             snowOnTiles = p.getBoolean("snow_on_tiles", d.snowOnTiles),
             visitors = p.getBoolean("visitors", d.visitors),
             lights = p.getBoolean("lights", d.lights),
+            advent = p.getBoolean("advent", d.advent),
         )
     }
 
@@ -81,6 +95,7 @@ object Seasonal {
             putBoolean("snow_on_tiles", settings.snowOnTiles)
             putBoolean("visitors", settings.visitors)
             putBoolean("lights", settings.lights)
+            putBoolean("advent", settings.advent)
         }
     }
 

@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import de.heimdash.data.Seasonal
+import de.heimdash.data.adventCandles
 import de.heimdash.ui.faces.rememberNow
 import kotlinx.coroutines.isActive
 
@@ -60,6 +61,9 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
     scene.tiles = settings.snowOnTiles
     scene.visitors = settings.visitors
     scene.lockScreen = lockScreen
+    val today = now.toLocalDate()
+    scene.christmasEve = today.monthValue == 12 && today.dayOfMonth == 24
+    scene.adventCandles = if (lockScreen && settings.advent) adventCandles(today) else 0
 
     val lights = lockScreen && settings.lights
     SideEffect {
@@ -107,8 +111,8 @@ private object ChristmasBackdropState {
 }
 
 /**
- * Hinterer Teil der Weihnachtsszene auf dem Sperrbildschirm: Lichterkette, Schlitten, Weihnachtsmann, Schneemann,
- * Polarlicht und ferne Flocken. Gehört ins Foto zwischen Bild und freigestellte Personen, damit sie davor stehen.
+ * Hinterer Teil der Weihnachtsszene auf dem Sperrbildschirm: Lichterkette, Adventskranz, Schlitten, Weihnachtsmann,
+ * Schneemann, Pinguin, Rotkehlchen, Rentier, Polarlicht, Sternschnuppen und ferne Flocken. Gehört ins Foto zwischen Bild und freigestellte Personen, damit sie davor stehen.
  * Zeichnet nur, solange [ChristmasLayer] auf dem Sperrbildschirm läuft; Größe wie die Ebene (bildschirmfüllend).
  */
 @Composable
