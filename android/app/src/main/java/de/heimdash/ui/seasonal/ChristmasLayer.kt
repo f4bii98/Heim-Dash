@@ -67,7 +67,8 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
 
     val lights = lockScreen && settings.lights
     SideEffect {
-        ChristmasBackdropState.scene = if (lockScreen) scene else null
+        ChristmasBackdropState.scene = scene
+        ChristmasBackdropState.lockScreen = lockScreen
         ChristmasBackdropState.sprite = sprite
         ChristmasBackdropState.lights = lights
         ChristmasBackdropState.alpha = alpha
@@ -97,7 +98,7 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
         frame.longValue
         scene.width = size.width
         scene.height = size.height
-        drawWinterScene(scene, sprite, showLights = lights, pass = if (lockScreen) WinterPass.Front else WinterPass.All)
+        drawWinterScene(scene, sprite, showLights = lights, pass = if (lockScreen) WinterPass.Front else WinterPass.FlakesInFront)
     }
 }
 
@@ -106,6 +107,7 @@ private object ChristmasBackdropState {
     var scene by mutableStateOf<WinterScene?>(null)
     var sprite: ImageBitmap? = null
     var lights by mutableStateOf(false)
+    var lockScreen by mutableStateOf(false)
     var alpha by mutableFloatStateOf(0f)
     val frame = mutableLongStateOf(0L)
 }
@@ -116,14 +118,25 @@ private object ChristmasBackdropState {
  * Zeichnet nur, solange [ChristmasLayer] auf dem Sperrbildschirm läuft; Größe wie die Ebene (bildschirmfüllend).
  */
 @Composable
-fun ChristmasBackdrop(modifier: Modifier = Modifier) {
+fun ChristmasBackdrop(modifier: Modifier = Modifier) = Backdrop(lockScreen = true, modifier)
+
+/**
+ * Ferne Schneeflocken auf den Faces: gehört zwischen Hintergrundbild und Faces, damit sie hinter Kacheln und Uhren
+ * fallen; die nahen zeichnet [ChristmasLayer] davor.
+ */
+@Composable
+fun ChristmasFacesBackdrop(modifier: Modifier = Modifier) = Backdrop(lockScreen = false, modifier)
+
+@Composable
+private fun Backdrop(lockScreen: Boolean, modifier: Modifier) {
     val state = ChristmasBackdropState
+    if (state.lockScreen != lockScreen) return
     val scene = state.scene ?: return
     val sprite = state.sprite ?: return
     Canvas(modifier.graphicsLayer { alpha = state.alpha }) {
         state.frame.longValue
         if (scene.width <= 0f) return@Canvas
-        drawWinterScene(scene, sprite, showLights = state.lights, pass = WinterPass.Back)
+        drawWinterScene(scene, sprite, showLights = state.lights, pass = if (lockScreen) WinterPass.Back else WinterPass.FlakesBehind)
     }
 }
 

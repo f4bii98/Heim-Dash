@@ -59,7 +59,13 @@ private fun rise(p: Float, inEnd: Float = 0.18f, outStart: Float = 0.82f): Float
 }
 
 /** Welcher Teil der Szene gezeichnet wird: alles, nur was hinter den Personen eines Fotos liegt, oder nur davor. */
-internal enum class WinterPass { All, Back, Front }
+internal enum class WinterPass {
+    All, Back, Front,
+    /** Faces: nur die fernen Flocken, hinter Kacheln und Uhren. */
+    FlakesBehind,
+    /** Faces: alles außer den fernen Flocken, vor Kacheln und Uhren. */
+    FlakesInFront,
+}
 
 /**
  * Zeichnet die Winterszene. [sprite] ist eine weiche, runde Flocke. Mit [pass] lässt sie sich auf dem Sperrbildschirm
@@ -69,11 +75,15 @@ internal enum class WinterPass { All, Back, Front }
 internal fun DrawScope.drawWinterScene(scene: WinterScene, sprite: ImageBitmap, showLights: Boolean, pass: WinterPass = WinterPass.All) {
     val t = scene.time
     val v = scene.visitor
+    if (pass == WinterPass.FlakesBehind) {
+        if (scene.snow) drawFlakes(scene, sprite, back = true)
+        return
+    }
     val back = pass != WinterPass.Front
     val front = pass != WinterPass.Back
     if (back) {
         if (v?.kind == VisitorKind.Aurora) drawAurora(scene, v)
-        if (scene.snow) drawFlakes(scene, sprite, back = true)
+        if (scene.snow && pass != WinterPass.FlakesInFront) drawFlakes(scene, sprite, back = true)
         when (v?.kind) {
             VisitorKind.ShootingStar -> drawShootingStar(scene, v)
             VisitorKind.Sleigh -> drawSleigh(scene, v)
@@ -103,7 +113,7 @@ internal fun DrawScope.drawWinterScene(scene: WinterScene, sprite: ImageBitmap, 
         if (scene.snow) drawDrift(scene)
         if (scene.snow) drawFlakes(scene, sprite, back = false)
         drawSparks(scene)
-        if (showLights && pass == WinterPass.All) drawLights(scene, t)
+        if (showLights && (pass == WinterPass.All || pass == WinterPass.FlakesInFront)) drawLights(scene, t)
     }
 }
 

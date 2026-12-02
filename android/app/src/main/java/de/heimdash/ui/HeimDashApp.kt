@@ -1111,6 +1111,8 @@ private fun HeimDashContent(homePresses: Int) {
                         editingFaces = true
                     },
             ) {
+                // Weihnachten: Die fernen Flocken fallen hinter Kacheln und Uhren, die nahen davor (ChristmasLayer).
+                de.heimdash.ui.seasonal.ChristmasFacesBackdrop(Modifier.fillMaxSize())
                 // Kein Liquid Glass auf den Faces: Die Kacheln nehmen das vorberechnete Milchglas (glass()). Liquid Glass
                 // rechnete für jede Kachel Unschärfe und Lichtbrechung als Shader, bei jeder Bewegung neu; auf dem Honor Pad
                 // war das der größte GPU-Posten. Das Milchglas zeigt denselben unscharfen Hintergrund, nur ohne Brechung am Rand.
