@@ -41,7 +41,7 @@ internal class WinterScene(private val random: Random = Random.Default) {
     /** An Heiligabend kommt öfter Besuch. */
     var christmasEve = false
 
-    /** Brennende Kerzen am Adventskranz (nur Sperrbildschirm); 0 = kein Kranz. Er steht rechts unten auf der Wehe. */
+    /** Brennende Adventskerzen (nur Sperrbildschirm); 0 = keine Kerzen. Sie stehen rechts unten in der Wehe. */
     var adventCandles = 0
 
     var time = 0f
@@ -371,7 +371,7 @@ internal class WinterScene(private val random: Random = Random.Default) {
         var kind = forced ?: bag.removeAt(0)
         if (!lockScreen && kind == VisitorKind.Aurora) kind = VisitorKind.ShootingStar
         var dir = if (random.nextBoolean()) 1f else -1f
-        // Steht der Adventskranz rechts unten, schauen Weihnachtsmann, Schneemann und Rentier von links herein.
+        // Stehen die Adventskerzen rechts unten, schauen Weihnachtsmann, Schneemann und Rentier von links herein.
         if (adventCandles > 0) dir = when (kind) {
             VisitorKind.SantaPeek -> -1f
             VisitorKind.Snowman, VisitorKind.ReindeerPeek -> 1f
@@ -513,7 +513,7 @@ internal class WinterScene(private val random: Random = Random.Default) {
         return Offset(x, driftTopAt(x) + dp * 4f)
     }
 
-    /** Wo das Rotkehlchen landet: links und in der Mitte, nicht beim Adventskranz. */
+    /** Wo das Rotkehlchen landet: links und in der Mitte, nicht bei den Adventskerzen. */
     fun robinPerch(v: Visitor): Offset {
         val x = width * (0.15f + 0.55f * v.a)
         return Offset(x, driftTopAt(x) + dp * 2f)

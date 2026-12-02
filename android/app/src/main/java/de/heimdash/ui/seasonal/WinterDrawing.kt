@@ -69,7 +69,7 @@ internal enum class WinterPass {
 
 /**
  * Zeichnet die Winterszene. [sprite] ist eine weiche, runde Flocke. Mit [pass] lässt sie sich auf dem Sperrbildschirm
- * teilen: [WinterPass.Back] (ferne Flocken, Polarlicht, Schlitten, Sternschnuppen, Besuch, Adventskranz, Lichterkette)
+ * teilen: [WinterPass.Back] (ferne Flocken, Polarlicht, Schlitten, Sternschnuppen, Besuch, Adventskerzen, Lichterkette)
  * liegt zwischen Foto und freigestellten Personen, [WinterPass.Front] (nahe Flocken, Schneewehe, Funken) darüber.
  */
 internal fun DrawScope.drawWinterScene(scene: WinterScene, sprite: ImageBitmap, showLights: Boolean, pass: WinterPass = WinterPass.All) {
@@ -96,7 +96,7 @@ internal fun DrawScope.drawWinterScene(scene: WinterScene, sprite: ImageBitmap, 
         drawChunks(scene)
     }
     if (back) {
-        if (scene.adventCandles > 0) drawAdventWreath(scene, t)
+        if (scene.adventCandles > 0) drawAdventCandles(scene, t)
         when (v?.kind) {
             VisitorKind.Gift -> drawGift(scene, v)
             VisitorKind.Penguin -> drawPenguin(scene, v)
@@ -881,13 +881,10 @@ private fun DrawScope.drawReindeerPeek(scene: WinterScene, v: Visitor) {
     }
 }
 
-// --- Adventskranz -------------------------------------------------------------------------------------------------
+// --- Adventskerzen ------------------------------------------------------------------------------------------------
 
-private const val WreathRx = 62f
-private const val WreathRy = 20f
-private val WreathBase = Color(0xFF1F4D2B)
-private val WreathDark = Color(0xFF2A6236)
-private val WreathLight = Color(0xFF3F8A4A)
+private val FirDark = Color(0xFF2A6236)
+private val FirLight = Color(0xFF3F8A4A)
 private val CandleRed = Color(0xFFC62828)
 private val CandleShade = Color(0xFF9A1B1B)
 private val CandleTop = Color(0xFFE35151)
@@ -895,44 +892,25 @@ private val FlameOuter = Color(0xFFFFB238)
 private val FlameInner = Color(0xFFFFF4C8)
 private val FlameGlow = Color(0xFFFFC46B)
 
-/** Winkel der vier Kerzen auf dem Kranz, in der Reihenfolge, in der sie angezündet werden. */
-private val CandleAngles = floatArrayOf(140f, 220f, 320f, 40f)
+/** Abstand der Kerzen und ihre volle Höhe, in Einheiten von [drawAdventCandles]. */
+private const val CandleGap = 26f
+private const val CandleHeight = 52f
 
-private val wreathStroke = Stroke(18f)
+private val sprigStroke = Stroke(1.7f, cap = StrokeCap.Round)
 
-/** Nadelbüschel des Kranzes, einmal berechnet: 0 hinten dunkel, 1 hinten hell, 2 vorn dunkel, 3 vorn hell. */
-private val wreathPaths: Array<Path> = Array(4) { Path() }.also { paths ->
-    val n = 44
-    for (ring in 0 until 2) {
-        val scale = if (ring == 0) 1.08f else 0.84f
-        for (i in 0 until n) {
-            val th = (i + ring * 0.5f) / n * 2f * PI.toFloat()
-            val bx = cos(th) * WreathRx * scale
-            val by = sin(th) * WreathRy * scale
-            // Schräg zur Umlaufrichtung, abwechselnd nach außen und innen; in der Höhe flach wie im Blick von schräg oben.
-            val ang = th + PI.toFloat() / 2f + if ((i + ring) % 2 == 0) 0.7f else -0.7f
-            val dx = cos(ang)
-            val dy = sin(ang) * 0.55f
-            val len = 17f
-            val tipX = bx + dx * len
-            val tipY = by + dy * len - 3f
-            val mx = (bx + tipX) / 2f
-            val my = (by + tipY) / 2f
-            val nl = sqrt(dx * dx + dy * dy)
-            val nx = -dy / nl * 5f
-            val ny = dx / nl * 5f
-            val path = paths[(if (by < 0f) 0 else 2) + (i + ring) % 2]
-            path.moveTo(bx, by)
-            path.quadraticTo(mx + nx, my + ny, tipX, tipY)
-            path.quadraticTo(mx - nx, my - ny, bx, by)
-            path.close()
-        }
+/** Tannenzweig, der flach auf dem Schnee liegt: Ast von links nach rechts, Nadeln schräg nach vorn. Einmal gebaut. */
+private val sprigPath = Path().apply {
+    moveTo(-13f, 1f)
+    lineTo(13f, -2f)
+    for (i in 0 until 9) {
+        val x = -11f + i * 2.8f
+        val y = 1f - (x + 13f) / 26f * 3f
+        moveTo(x, y)
+        lineTo(x + 4.5f, y - 4.5f)
+        moveTo(x, y)
+        lineTo(x + 4.5f, y + 3f)
     }
 }
-
-/** Beeren (rot) und Kugeln (gold) auf dem Kranz, als Winkel in Grad. */
-private val wreathBerries = floatArrayOf(15f, 75f, 100f, 165f, 195f, 250f, 285f, 345f)
-private val wreathBaubles = floatArrayOf(60f, 180f, 270f, 120f)
 
 private val flamePath = Path().apply {
     moveTo(0f, 0f)
@@ -942,80 +920,74 @@ private val flamePath = Path().apply {
 }
 
 /**
- * Adventskranz rechts unten auf der Schneewehe (nur Sperrbildschirm): Tannengrün mit Beeren, Kugeln und Schleife,
- * vier rote Kerzen. An jedem Adventssonntag brennt eine mehr; früher angezündete sind schon weiter heruntergebrannt.
+ * Vier Adventskerzen in einer Reihe rechts unten, in die Schneewehe gesteckt (nur Sperrbildschirm). Jede steht auf
+ * der Wehe an ihrer Stelle; die Wehe davor verdeckt die Füße. Dazwischen liegt etwas Tannengrün, um jeden Fuß ein
+ * kleiner Schneehaufen. Es brennen so viele, wie Adventssonntage erreicht sind, von links nach rechts; früher
+ * angezündete sind weiter heruntergebrannt. Goldene Punkte (1 bis 4) unterscheiden sie dezent.
  */
-private fun DrawScope.drawAdventWreath(scene: WinterScene, t: Float) {
-    val s = size.height * 0.0015f
-    val x = size.width * 0.89f
+private fun DrawScope.drawAdventCandles(scene: WinterScene, t: Float) {
+    val s = size.height * 0.0012f
+    val cx = size.width * 0.9f
     val lit = scene.adventCandles.coerceIn(0, 4)
-    units(Offset(x, scene.driftTopAt(x) - 22f * s), s) {
-        // Warmer Schein der Kerzen auf dem Foto dahinter.
-        val warm = Offset(0f, -40f)
-        drawCircle(Brush.radialGradient(listOf(FlameGlow.copy(alpha = 0.06f * lit), Color.Transparent), warm, 150f), 150f, warm)
-        drawOval(WreathBase, Offset(-WreathRx * 0.95f, -WreathRy * 0.95f), Size(WreathRx * 1.9f, WreathRy * 1.9f), style = wreathStroke)
-        drawPath(wreathPaths[0], WreathDark)
-        drawPath(wreathPaths[1], WreathLight)
-        drawCandle(1, lit, t)
-        drawCandle(2, lit, t)
-        drawPath(wreathPaths[2], WreathDark)
-        drawPath(wreathPaths[3], WreathLight)
-        for (deg in wreathBerries) {
-            val a = deg * PI.toFloat() / 180f
-            val c = Offset(cos(a) * WreathRx * 0.98f, sin(a) * WreathRy * 0.98f - 2f)
-            drawCircle(SantaRed, 3.4f, c)
-            drawCircle(Color.White.copy(alpha = 0.5f), 1f, c + Offset(-1f, -1.2f))
+    val sink = 3f * s
+    // Warmer Schein auf dem Foto hinter der Reihe, mit jeder brennenden Kerze etwas kräftiger.
+    if (lit > 0) {
+        val warm = Offset(cx, scene.driftTopAt(cx) - 46f * s)
+        val r = 120f * s
+        drawCircle(Brush.radialGradient(listOf(FlameGlow.copy(alpha = 0.05f * lit), Color.Transparent), warm, r), r, warm)
+    }
+    for (k in 0 until 4) {
+        val x = cx + (k - 1.5f) * CandleGap * s
+        units(Offset(x, scene.driftTopAt(x) + sink), s) { drawCandle(k, lit, t) }
+    }
+    // Tannengrün zwischen und neben den Kerzen, abwechselnd gespiegelt.
+    for (j in 0 until 5) {
+        val x = cx + (j - 2f) * CandleGap * s
+        units(Offset(x, scene.driftTopAt(x) + sink * 0.5f), s, flip = j % 2 == 1) {
+            drawPath(sprigPath, if (j % 2 == 0) FirDark else FirLight, style = sprigStroke)
         }
-        for (k in wreathBaubles.indices) {
-            val a = wreathBaubles[k] * PI.toFloat() / 180f
-            val c = Offset(cos(a) * WreathRx * 0.9f, sin(a) * WreathRy * 0.9f - 3f)
-            drawCircle(Gold, 4.6f, c)
-            drawCircle(Color.White.copy(alpha = 0.55f), 1.4f, c + Offset(-1.5f, -1.6f))
-            val glint = max(0f, sin(t * 1.3f + k * 2.1f)).pow(14)
-            if (glint > 0.05f) drawTwinkle(c + Offset(-1.5f, -1.6f), 6f * glint, Color.White.copy(alpha = glint))
+    }
+    // Schnee um jeden Fuß, von brennenden Kerzen warm angestrahlt.
+    for (k in 0 until 4) {
+        val x = cx + (k - 1.5f) * CandleGap * s
+        units(Offset(x, scene.driftTopAt(x) + sink), s) {
+            drawOval(SnowShade, Offset(-12f, -5f), Size(24f, 10f))
+            drawOval(SnowTop, Offset(-11f, -7f), Size(22f, 9f))
+            if (k < lit) drawOval(FlameGlow.copy(alpha = 0.22f), Offset(-8f, -7f), Size(16f, 5f))
         }
-        // Schleife vorn.
-        val bow = Offset(0f, WreathRy - 2f)
-        drawLine(SantaRedDark, bow, bow + Offset(-7f, 15f), 4.5f, StrokeCap.Round)
-        drawLine(SantaRedDark, bow, bow + Offset(8f, 14f), 4.5f, StrokeCap.Round)
-        units(bow, 1f, degrees = -18f) { drawOval(SantaRed, Offset(-17f, -6f), Size(17f, 11f)) }
-        units(bow, 1f, degrees = 18f) { drawOval(SantaRed, Offset(0f, -6f), Size(17f, 11f)) }
-        drawCircle(SantaRedDark, 4f, bow)
-        drawCandle(0, lit, t)
-        drawCandle(3, lit, t)
     }
 }
 
+/** Eine Kerze, Fuß bei (0, 0). */
 private fun DrawScope.drawCandle(k: Int, lit: Int, t: Float) {
-    val a = CandleAngles[k] * PI.toFloat() / 180f
-    val cx = cos(a) * WreathRx * 0.8f
-    val cy = sin(a) * WreathRy * 0.8f
     val burning = k < lit
-    val height = 46f - if (burning) (lit - 1 - k) * 7f else 0f
-    val top = cy - height
-    drawRoundRect(CandleRed, Offset(cx - 7f, top), Size(14f, height + 2f), CornerRadius(3f))
-    drawRect(CandleShade, Offset(cx + 3f, top + 2f), Size(4f, height - 1f))
-    drawRect(Color.White.copy(alpha = 0.22f), Offset(cx - 5f, top + 3f), Size(3f, height - 5f))
-    drawOval(CandleTop, Offset(cx - 7f, top - 2.5f), Size(14f, 5f))
+    val height = CandleHeight - if (burning) (lit - 1 - k) * 6f else 0f
+    val top = -height
+    drawRoundRect(CandleRed, Offset(-6.5f, top), Size(13f, height + 2f), CornerRadius(2.5f))
+    drawRect(CandleShade, Offset(2.5f, top + 2f), Size(4f, height - 1f))
+    drawRect(Color.White.copy(alpha = 0.2f), Offset(-4.5f, top + 3f), Size(2.5f, height - 5f))
+    drawOval(CandleTop, Offset(-6.5f, top - 2f), Size(13f, 4f))
+    // Dezente Nummer: ein bis vier goldene Punkte untereinander.
+    for (d in 0..k) drawCircle(Gold.copy(alpha = 0.85f), 1.3f, Offset(0f, top + 9f + d * 4.5f))
     if (!burning) {
-        drawLine(Coal, Offset(cx, top), Offset(cx, top - 5f), 1.4f, StrokeCap.Round)
+        drawLine(Coal, Offset(0f, top), Offset(0f, top - 4.5f), 1.3f, StrokeCap.Round)
         return
     }
-    // Flamme: flackert in der Höhe und neigt sich leicht wie im Luftzug.
-    val flicker = 1f + 0.1f * sin(t * 11f + k * 1.9f) + 0.06f * sin(t * 17.3f + k)
-    val sway = 7f * sin(t * 2.3f + k * 1.3f) + 3f * sin(t * 7f + k)
-    drawLine(Coal, Offset(cx, top), Offset(cx + sway * 0.05f, top - 5f), 1.4f, StrokeCap.Round)
-    val base = Offset(cx, top - 3f)
-    val glowAt = base + Offset(0f, -9f)
-    drawCircle(Brush.radialGradient(listOf(FlameGlow.copy(alpha = 0.4f * flicker), Color.Transparent), glowAt, 30f), 30f, glowAt)
+    // Flamme: flackert weich in der Höhe und neigt sich leicht wie im Luftzug.
+    val flicker = 1f + 0.08f * sin(t * 9f + k * 1.9f) + 0.05f * sin(t * 14.3f + k)
+    val sway = 6f * sin(t * 2.1f + k * 1.3f) + 2.5f * sin(t * 6.3f + k)
+    drawLine(Coal, Offset(0f, top), Offset(sway * 0.05f, top - 4.5f), 1.3f, StrokeCap.Round)
+    val base = Offset(0f, top - 3f)
+    val glowAt = base + Offset(0f, -8f)
+    drawCircle(Brush.radialGradient(listOf(FlameGlow.copy(alpha = 0.38f * flicker), Color.Transparent), glowAt, 26f), 26f, glowAt)
     withTransform({
         translate(base.x, base.y + 1.5f)
         rotate(sway, Offset.Zero)
-        scale(8f, 20f * flicker, Offset.Zero)
+        scale(7f, 18f * flicker, Offset.Zero)
     }) { drawPath(flamePath, FlameOuter) }
     withTransform({
         translate(base.x, base.y + 0.5f)
         rotate(sway, Offset.Zero)
-        scale(4.5f, 11f * flicker, Offset.Zero)
+        scale(4f, 10f * flicker, Offset.Zero)
     }) { drawPath(flamePath, FlameInner) }
 }
