@@ -183,6 +183,8 @@ private val SymbolSize = 52.dp
 /** Fläche wie die Lasche: deckend, oben schwarz wie der Displayrand. Für Karten darunter der dunkle Grundton. */
 private val CapsuleFill = Color(0xFF0C0C12).copy(alpha = 0.92f)
 private val CapsuleShape = de.heimdash.ui.live.LiveTabShape(CapsuleRadius, CapsuleFlare)
+/** Schwarz wie die Lasche, nach unten ein Hauch heller. */
+private val CapsuleBrush = Brush.verticalGradient(listOf(Color.Black, Color(0xFF111116)))
 private val Placeholder = Color.White.copy(alpha = 0.42f)
 
 /** Grad pro Sekunde, mit denen das Farbspiel bei Tempo 1 kreist. */
@@ -375,9 +377,12 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
         val top = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() } + CapsuleGap
         // Leichte Abdunklung vom oberen Rand, damit die Kapsel vor jedem Hintergrund steht, auch vor einer App.
         val scrim = remember {
-            Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.35f to Color.Black.copy(alpha = 0.16f), 1f to Color.Black.copy(alpha = 0.06f))
+            Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.42f), 0.45f to Color.Black.copy(alpha = 0.16f), 1f to Color.Transparent)
         }
-        Spacer(Modifier.fillMaxSize().drawBehind { drawRect(scrim, alpha = progress().coerceIn(0f, 1f)) })
+        // Nur ein schmaler Streifen oben: Die Blase ist deckend und braucht keine Abdunklung über den ganzen Bildschirm.
+        Spacer(Modifier.fillMaxWidth().height(260.dp).drawBehind { drawRect(scrim, alpha = progress().coerceIn(0f, 1f)) })
+        // Solange der Assistent da ist, schimmert der ganze Bildschirmrand.
+        ScreenGlow(motion, !reducedMotion, visible = { progress() * motion.energy.value }, modifier = Modifier.fillMaxSize())
         VoiceCapsule(
             state = state,
             activity = activity,
@@ -661,7 +666,9 @@ private fun LineWave(motion: VoiceMotion, meter: HeardMeter, modifier: Modifier)
  * Liegt außerhalb der Kapsel, wird also nicht von deren Form abgeschnitten.
  */
 private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier = drawWithCache {
+    val r = CapsuleRadius.toPx()
     val hair = 1.dp.toPx()
+    val flare = CapsuleFlare.toPx()
     val cx = size.width / 2f
     val cy = size.height / 2f
     fun sweep(colors: LongArray) = android.graphics.SweepGradient(cx, cy, (colors + colors.first()).map { Color(it).toArgb() }.toIntArray(), null)
@@ -670,26 +677,12 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
     val thinkLine = SolidColor(ThinkColor)
     val neutralLine = SolidColor(NeutralColor)
     val matrix = android.graphics.Matrix()
-    // Umriss der Lasche; die Ringe sind derselbe Umriss, um [o] Pixel nach außen gezogen. Pfade werden wiederverwendet.
-    val base = Path().apply {
-        when (val outline = CapsuleShape.createOutline(size, layoutDirection, this@drawWithCache)) {
-            is Outline.Generic -> addPath(outline.path)
-            is Outline.Rounded -> addRoundRect(outline.roundRect)
-            is Outline.Rectangle -> addRect(outline.rect)
-        }
-    }
-    val ringPath = Path()
-    val scale = androidx.compose.ui.graphics.Matrix()
-    fun grown(o: Float): Path {
-        ringPath.reset()
-        ringPath.addPath(base)
-        scale.reset()
-        scale.translate(cx, cy)
-        scale.scale((size.width + 2 * o) / size.width, (size.height + 2 * o) / size.height)
-        scale.translate(-cx, -cy)
-        ringPath.transform(scale)
-        return ringPath
-    }
+    // Die Ringe laufen als einfache abgerundete Rechtecke um den Körper der Lasche; oben ragen sie über den
+    // Bildschirmrand hinaus, sodass nur Seiten und Unterkante leuchten. Das ist pro Bild günstig.
+    val left = flare
+    val top = -r * 2f
+    val w = size.width - 2 * flare
+    val h = size.height - top
     onDrawWithContent {
         drawContent()
         // Pegel beim Zuhören, Sprechtakt beim Sprechen; beim Warten ein fester Grund, auf dem das Pulsieren liegt.
@@ -700,12 +693,11 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
         shaders.forEach { it.setLocalMatrix(matrix) }
         fun ring(brush: Brush, k: Float) {
             if (k <= 0.01f) return
-            // Von außen nach innen: breiter weicher Schein, dann eine klare Linie auf der Kante. Die Linie wird
-            // normal gezeichnet statt addiert, damit sie auch vor einem hellen Hintergrund zu sehen ist.
             GlowLayers.forEachIndexed { layer, (spread, width, alpha) ->
                 val o = hair * (spread + 3f * voice)
-                drawPath(
-                    grown(o), brush, alpha = (alpha * k).coerceAtMost(1f), style = Stroke(hair * (width + 3f * voice)),
+                drawRoundRect(
+                    brush, Offset(left - o, top - o), Size(w + 2 * o, h + 2 * o), CornerRadius(r + o),
+                    alpha = (alpha * k).coerceAtMost(1f), style = Stroke(hair * (width + 3f * voice)),
                     blendMode = if (layer == GlowLayers.lastIndex) BlendMode.SrcOver else BlendMode.Plus,
                 )
             }
@@ -720,16 +712,66 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
         // Mikrofon offen: ein Ring läuft immer wieder von der Kante nach außen und verblasst.
         val ripple = motion.ripple.value
         if (ripple > 0.01f) {
-            // Ohne Bewegung ein stehender Ring.
             val phase = if (animate) motion.ripplePhase() else 0.3f
             val o = hair * (2f + 22f * phase)
-            drawPath(
-                grown(o), ListenAccent,
+            drawRoundRect(
+                ListenAccent, Offset(left - o, top - o), Size(w + 2 * o, h + 2 * o), CornerRadius(r + o),
                 alpha = (ripple * 0.55f * (1f - phase) * (1f - phase)).coerceIn(0f, 1f), style = Stroke(hair * (2.5f - 1.5f * phase)),
             )
         }
     }
 }
+
+/**
+ * Leuchtrand um den ganzen Bildschirm, solange der Assistent aktiv ist: ein weicher, langsam kreisender blauer Schimmer
+ * (beim Denken violett, beim Sprechen grün), der mit der Stimme etwas kräftiger wird. Nur abgerundete Rechtecke mit
+ * Verlaufsfarbe, also pro Bild günstig.
+ */
+@Composable
+private fun ScreenGlow(motion: VoiceMotion, animate: Boolean, visible: () -> Float, modifier: Modifier) {
+    Spacer(
+        modifier.drawWithCache {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            fun sweep(colors: LongArray) = android.graphics.SweepGradient(cx, cy, (colors + colors.first()).map { Color(it).toArgb() }.toIntArray(), null)
+            val listen = sweep(ListenColors)
+            val think = sweep(ThinkColors)
+            val speak = sweep(SpeakColors)
+            val brushes = listOf(ShaderBrush(listen), ShaderBrush(think), ShaderBrush(speak))
+            val matrix = android.graphics.Matrix()
+            val dp = 1.dp.toPx()
+            val corner = 28.dp.toPx()
+            onDrawBehind {
+                val v = visible().coerceIn(0f, 1f)
+                if (v <= 0.01f) return@onDrawBehind
+                matrix.setRotate(if (animate) motion.spin * 0.6f else 0f, cx, cy)
+                listen.setLocalMatrix(matrix)
+                think.setLocalMatrix(matrix)
+                speak.setLocalMatrix(matrix)
+                val voice = motion.voice()
+                val parts = floatArrayOf(
+                    (1f - motion.think.value - motion.speak.value).coerceIn(0f, 1f), motion.think.value, motion.speak.value,
+                )
+                val strength = v * (0.55f + 0.45f * voice)
+                for (i in brushes.indices) {
+                    val k = parts[i] * strength
+                    if (k <= 0.01f) continue
+                    // Innen nach außen: breiter weicher Schein, dann eine feine helle Kante am Rand.
+                    for ((width, alpha) in ScreenGlowLayers) {
+                        val w = width * dp * (1f + 0.6f * voice)
+                        drawRoundRect(
+                            brushes[i], Offset(w / 2f, w / 2f), Size(size.width - w, size.height - w), CornerRadius(corner),
+                            alpha = (alpha * k).coerceAtMost(1f), style = Stroke(w), blendMode = BlendMode.Plus,
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** Breite in dp und Deckkraft der Schichten des Bildschirm-Leuchtrands. */
+private val ScreenGlowLayers = listOf(28f to 0.07f, 14f to 0.12f, 6f to 0.22f, 2f to 0.5f)
 
 /**
  * Farbiger Schimmer innen im Glas, hinter dem Text: Er trägt die Phasenfarbe auch dorthin, wo der Leuchtrand vor
@@ -755,7 +797,8 @@ private fun Modifier.voiceTint(motion: VoiceMotion, animate: Boolean): Modifier 
     onDrawBehind {
         val voice = motion.voice()
         fun fill(brush: Brush, k: Float) {
-            if (k > 0.005f) drawRoundRect(brush, cornerRadius = r, alpha = k.coerceAtMost(1f))
+            // Nur ein Hauch: Die Blase bleibt schwarz wie die Lasche, die Farbe zeigt sich vor allem am Rand.
+            if (k > 0.005f) drawRoundRect(brush, cornerRadius = r, alpha = (k * TintStrength).coerceAtMost(1f))
         }
         fill(listen, (0.14f + 0.2f * voice + 0.06f * motion.await.value) * motion.listenGlow(animate))
         fill(speak, (0.1f + 0.22f * voice) * motion.speak.value)
@@ -769,6 +812,9 @@ private fun Modifier.voiceTint(motion: VoiceMotion, animate: Boolean): Modifier 
         }
     }
 }
+
+/** Anteil des farbigen Schimmers im Inneren der Blase. */
+private const val TintStrength = 0.3f
 
 /** Schichten des Leuchtrands: Abstand nach außen und Breite in dp, Deckkraft. */
 private val GlowLayers = listOf(Triple(5f, 8f, 0.08f), Triple(2.5f, 4f, 0.16f), Triple(0.5f, 1.5f, 0.75f))
@@ -931,10 +977,10 @@ private fun VoiceCapsule(
                 .fillMaxWidth()
                 // Der Leuchtrand liegt außen um alles; Schatten und Größenanimation dürfen ihn nicht abschneiden.
                 .voiceEdge(motion, animate)
-                .shadow(24.dp, CapsuleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
                 .then(if (animate) Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) else Modifier)
-                .clip(CapsuleShape)
-                .background(de.heimdash.ui.live.LiveTabBrush)
+                // Gefüllt statt zugeschnitten und ohne Schatten: Beides entlang der geschwungenen Form kostete bei jedem
+                // Bild der Größenanimation viel Zeit, die Blase ruckelte beim Ein- und Ausblenden.
+                .background(CapsuleBrush, CapsuleShape)
                 .padding(horizontal = CapsuleFlare)
                 .voiceTint(motion, animate)
                 .clickable(interactionSource = null, indication = null, onClick = onTap)

@@ -44,7 +44,14 @@ import kotlinx.coroutines.isActive
  * Personen des Fotos gehört (Lichterkette, Besuch, ferne Flocken), malt [ChristmasBackdrop] im Foto selbst.
  */
 @Composable
-fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = Modifier, scrollPx: () -> Float = { 0f }) {
+fun ChristmasLayer(
+    visible: Boolean,
+    lockScreen: Boolean,
+    modifier: Modifier = Modifier,
+    /** Angehalten: Die Flocken bleiben stehen und es wird nichts neu gezeichnet (siehe Aufrufer). */
+    paused: Boolean = false,
+    scrollPx: () -> Float = { 0f },
+) {
     val context = LocalContext.current
     remember(context) { Seasonal.load(context.applicationContext) }
     val settings = Seasonal.settings
@@ -76,7 +83,8 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
     }
     DisposableEffect(scene) { onDispose { ChristmasBackdropState.scene = null } }
 
-    LaunchedEffect(scene) {
+    LaunchedEffect(scene, paused) {
+        if (paused) return@LaunchedEffect
         var last = 0L
         while (isActive) {
             withFrameNanos { nanos ->

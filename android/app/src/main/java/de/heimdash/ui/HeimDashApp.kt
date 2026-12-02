@@ -1078,6 +1078,10 @@ private fun HeimDashContent(homePresses: Int) {
                 .graphicsLayer {
                     val radius = if (panelKind == TopPanel.Controls) panel.value * 40.dp.toPx() else 0f
                     renderEffect = if (radius > 0.5f) BlurEffect(radius, radius, TileMode.Clamp) else null
+                    // Liegt die Sprachblase darüber, steht alles hier still: als fertiges Bild zwischenspeichern, statt
+                    // bei jedem Bild ihrer Animation alle Kacheln neu zu zeichnen. Das kostete die GPU gut 20 ms pro Bild.
+                    compositingStrategy = if (panel.value > 0.001f && panelKind == TopPanel.Voice) CompositingStrategy.Offscreen
+                    else CompositingStrategy.Auto
                 },
         ) {
             // Hinter dem Startbildschirm gehen die Faces in den vorab unscharf gerechneten Hintergrund über.
@@ -1703,6 +1707,9 @@ private fun HeimDashContent(homePresses: Int) {
         de.heimdash.ui.seasonal.ChristmasLayer(
             visible = !black && !reducedMotion && (ambientShown || faceShown && !dimmed),
             lockScreen = ambientShown,
+            // Jedes Schneebild zeichnet das ganze Fenster neu; damit kommt die GPU des Tablets gerade so hin. Solange
+            // Sprachblase oder Kontrollzentrum offen sind und selbst animieren, steht der Schnee still, sonst ruckeln sie.
+            paused = panelVisible,
             // Auf dem Sperrbildschirm wird der Schnee davor mit dem Foto abgedunkelt.
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 renderEffect = if (ambientShown && dim > 0.01f) nightFilter(dim) else null
