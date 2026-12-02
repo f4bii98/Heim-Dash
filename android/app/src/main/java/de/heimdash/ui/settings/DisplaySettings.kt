@@ -181,7 +181,8 @@ private fun ChristmasSection() {
     RowSection(
         "Weihnachten",
         footnote = "Auf dem Sperrbildschirm und den Faces, solange jemand da ist. Schnee auf den Kacheln rutscht beim Wischen " +
-            "oder Antippen herunter. Ab und zu kommt Besuch vorbei.",
+            "oder Antippen herunter. Ab und zu kommt Besuch vorbei, an Heiligabend öfter. Am Adventskranz brennt an jedem " +
+            "Adventssonntag eine Kerze mehr.",
     ) {
         PickerRow(
             "Weihnachtsstimmung",
@@ -199,6 +200,8 @@ private fun ChristmasSection() {
             ToggleRow("Besuch vom Weihnachtsmann", seasonal.visitors, { update(seasonal.copy(visitors = it)) }, icon = Sym.Visitors)
             RowDivider()
             ToggleRow("Lichterkette", seasonal.lights, { update(seasonal.copy(lights = it)) }, icon = Sym.Lights)
+            RowDivider()
+            ToggleRow("Adventskranz", seasonal.advent, { update(seasonal.copy(advent = it)) }, icon = Sym.Advent)
             RowDivider()
             ActionRow(
                 "Besuch jetzt vorführen",
