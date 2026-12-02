@@ -35,6 +35,8 @@ object TabletAudio {
     internal var service: TabletAudioService? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var reportJob: Job? = null
+    private var retryJob: Job? = null
+    private const val REPORT_FAILED = "Zustand konnte nicht an Home Assistant gemeldet werden. Neuer Versuch läuft."
 
     fun init(context: Context) {
         if (this::context.isInitialized) return
@@ -59,6 +61,13 @@ object TabletAudio {
     internal fun connectionError() {
         connected = false
         error = "Tablet nicht verbunden. HeimDash Tablet Player in Home Assistant installieren und mit dieser Tablet-ID einrichten."
+        // Später erneut abonnieren, etwa wenn HA die alte Verbindung erst noch abbauen musste oder die Integration
+        // inzwischen eingerichtet ist. Ohne diesen Versuch bliebe der Player bis zum nächsten Neustart tot.
+        if (retryJob?.isActive == true) return
+        retryJob = scope.launch {
+            delay(30_000)
+            if (enabled && !connected) HomeAssistant.retainMusicReceiver(true)
+        }
     }
     internal fun connectionLost() {
         connected = false
@@ -75,7 +84,13 @@ object TabletAudio {
             try {
                 HomeAssistant.musicRequest(data.put("type", "heimdash_player/state").put("tablet_id", id))
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { connectionError() }
+            catch (_: Exception) {
+                // Ein einzelner Fehlschlag (kurzer Aussetzer) trennt nicht: das Abo bleibt, es wird erneut gemeldet.
+                // Bricht die Verbindung wirklich ab, setzt HomeAssistant über connectionLost() zurück.
+                error = REPORT_FAILED
+                delay(5_000)
+                if (connected) { if (error == REPORT_FAILED) error = null; report() }
+            }
         }
     }
 }
@@ -93,8 +108,17 @@ class TabletAudioService : Service() {
     private var playWhenReady = true
     private var resumeAfterFocus = false
     private val handler = Handler(Looper.getMainLooper())
+    // Nur während der Wiedergabe regelmäßig melden; im Leerlauf/Pause genügt die Meldung bei jeder Änderung (publish).
+    private var ticking = false
     private val tick = object : Runnable {
-        override fun run() { TabletAudio.report(); handler.postDelayed(this, 2000) }
+        override fun run() {
+            if (state != "playing") { ticking = false; return }
+            TabletAudio.report(); handler.postDelayed(this, 5000)
+        }
+    }
+    private fun updateTick() {
+        if (state == "playing" && !ticking) { ticking = true; handler.postDelayed(tick, 5000) }
+        else if (state != "playing" && ticking) { ticking = false; handler.removeCallbacks(tick) }
     }
     override fun onCreate() {
         super.onCreate()
@@ -123,7 +147,6 @@ class TabletAudioService : Service() {
         TabletAudio.enabled = true
         TabletAudio.error = null
         HomeAssistant.retainMusicReceiver(true)
-        handler.postDelayed(tick, 2000)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Explicit retry also covers pairing the HA integration after the first connection attempt.
@@ -213,6 +236,7 @@ class TabletAudioService : Service() {
         if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification())
         }
+        updateTick()
         TabletAudio.report()
     }
     private fun notification(): Notification {
@@ -224,6 +248,7 @@ class TabletAudioService : Service() {
     }
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        ticking = false
         TabletAudio.connected = false
         TabletAudio.enabled = false
         TabletAudio.service = null
