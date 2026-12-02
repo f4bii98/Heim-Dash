@@ -97,7 +97,9 @@ class SherpaSpeechToText(
 
     override fun listen(): Flow<Hearing> = listen(null)
 
-    override fun listen(feed: WakeAudioFeed?): Flow<Hearing> = flow {
+    override fun listen(feed: WakeAudioFeed?): Flow<Hearing> = listen(feed, null)
+
+    override fun listen(feed: WakeAudioFeed?, complete: ((String) -> Boolean)?): Flow<Hearing> = flow {
         val m = model()
         val since = feed?.detectedAt ?: SystemClock.uptimeMillis()
         fun timing(what: String) = Log.d(TimingTag, "HeimDash/${m.label}: $what nach ${SystemClock.uptimeMillis() - since} ms" + if (feed != null) " ab Wakeword" else "")
@@ -142,7 +144,7 @@ class SherpaSpeechToText(
             timing("Erkenner bereit")
             emit(Hearing.Ready)
             val endpointer = if (feed != null) Endpointer.afterWake(feed.preRollMs) else Endpointer()
-            val loop = RecognitionLoop(engine.decoder(feed?.preRollMs), engine.vad(), endpointer)
+            val loop = RecognitionLoop(engine.decoder(feed?.preRollMs), engine.vad(), endpointer, complete)
             var partials = 0
             while (!loop.finished) {
                 currentCoroutineContext().ensureActive()

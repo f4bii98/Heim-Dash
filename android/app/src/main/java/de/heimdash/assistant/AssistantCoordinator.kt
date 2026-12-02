@@ -15,6 +15,7 @@ import de.heimdash.assistant.ai.AiUsage
 import de.heimdash.assistant.ai.ExpectsReplyTool
 import de.heimdash.assistant.ai.ToolOutcome
 import de.heimdash.assistant.ai.SentenceChunker
+import de.heimdash.assistant.intent.Catalog
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.assistant.intent.NameCorrector
@@ -527,8 +528,15 @@ class AssistantCoordinator(
         var recognizing = false
         var speechStarted = false
         val ready = CompletableDeferred<Unit>()
+        // Ein einfacher Hausbefehl („Licht im Schlafzimmer an“) gilt schon nach kurzer Stille als fertig, nicht erst nach
+        // der langen Pause, die für längere Fragen gedacht ist. Nach einer Rückfrage nicht: Dort wird geantwortet.
+        val catalog = home.voiceCatalog(hereRoomId())
+        val quick: ((String) -> Boolean)? = if (prompt != null) null else { text ->
+            val said = NameCorrector.correct(word?.let { stripWakeWord(text, it) } ?: text, catalog)
+            isQuickCommand(said, catalog)
+        }
         val heard = async {
-            speech.listen(feed)
+            speech.listen(feed, quick)
                 .transformWhile { emit(it); !it.isEnd() }
                 .onEach { h ->
                     // Wer schon Pegel oder Text liefert, ist auch bereit.
@@ -582,6 +590,16 @@ class AssistantCoordinator(
     }
 
     private fun Hearing.isEnd() = this is Hearing.Final || this is Hearing.Error
+
+    /** Eindeutige Haussteuerung ohne Rückfrage und ohne KI: darf die Aufnahme früh beenden. */
+    private fun isQuickCommand(text: String, catalog: Catalog): Boolean {
+        if (text.isBlank() || VoiceCommands.needsAi(text, catalog)) return false
+        val run = VoiceCommands.interpret(text, catalog) as? Interpretation.Run ?: return false
+        return when (run.command) {
+            is Command.SetPower, is Command.SetLevel, is Command.ActivateScene, is Command.SetColor, is Command.Cover -> true
+            else -> false
+        }
+    }
 
     /**
      * Lokal zuerst; ist sich der Parser nicht sicher, entscheidet die KI, falls eingerichtet: bei Licht- und

@@ -31,6 +31,9 @@ internal class Endpointer(
 ) {
     private var speechMs = 0
     private var silenceMs = 0
+
+    /** Der Zwischenstand ist schon ein vollständiger Befehl: dann genügt [QuickSilenceMs] Stille. */
+    var complete = false
     private var skippedMs = 0
 
     val heardSpeech get() = speechMs >= minSpeechMs
@@ -48,7 +51,7 @@ internal class Endpointer(
         }
         if (!heardSpeech) return false
         silenceMs += ms
-        return silenceMs >= trailingSilenceMs
+        return silenceMs >= if (complete) minOf(QuickSilenceMs, trailingSilenceMs) else trailingSilenceMs
     }
 
     companion object {
@@ -63,6 +66,9 @@ internal class Endpointer(
         const val AfterWakeSilenceMs = 1_400
         const val AfterWakeMinSpeechMs = 400
 
+        /** Stille nach einem vollständigen Befehl („Licht im Schlafzimmer an“): kurz, damit er sofort ausgeführt wird. */
+        const val QuickSilenceMs = 400
+
         /** Für Audio ab dem Wakeword mit [preRollMs] Vorlauf. */
         fun afterWake(preRollMs: Int) = Endpointer(AfterWakeSilenceMs, AfterWakeMinSpeechMs, ignoreMs = preRollMs)
     }
@@ -76,6 +82,8 @@ internal class RecognitionLoop(
     private val decoder: SttDecoder,
     private val vad: VoiceActivity,
     private val endpointer: Endpointer = Endpointer(),
+    /** Ob ein Zwischenstand schon ein vollständiger Befehl ist (siehe [Endpointer.complete]). */
+    private val complete: ((String) -> Boolean)? = null,
 ) {
     private val window = FloatArray(WindowSamples)
     private var filled = 0
@@ -105,6 +113,7 @@ internal class RecognitionLoop(
             if (text.isNotEmpty() && text != lastPartial) {
                 lastPartial = text
                 out += Hearing.Partial(text)
+                endpointer.complete = complete?.let { runCatching { it(text) }.getOrDefault(false) } == true
             }
         }
         if (end) out += finish()
