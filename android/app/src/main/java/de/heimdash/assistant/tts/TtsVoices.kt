@@ -65,6 +65,8 @@ enum class SpeechTempo(val label: String, val factor: Float) {
     Normal("Normal", 1.15f),
     Brisk("Flott", 1.3f),
     Fast("Schnell", 1.5f),
+    /** Darüber beginnt Piper zu nuscheln. */
+    VeryFast("Sehr schnell", 1.75f),
     ;
 
     /** Gemessen: Piper spricht bei 1,0 etwa 13,5 Zeichen pro Sekunde. */

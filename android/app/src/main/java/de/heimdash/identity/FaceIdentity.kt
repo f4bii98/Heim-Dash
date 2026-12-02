@@ -341,7 +341,6 @@ class FaceIdentity private constructor(private val context: Context) {
         cameraActive = false
         analyzer.mode = Mode.Off
         if (wanted == Mode.Off) {
-            AmbientLight.clearCamera()
             // Ohne Kamera weiß HeimDash nicht, wer da ist; beim nächsten Start fängt die Nähe neu an.
             analyzer.resetProximity = true
             Proximity.state = ProximityState()
@@ -648,11 +647,10 @@ class FaceIdentity private constructor(private val context: Context) {
                 }
             }
             val mean = total.toFloat() / grid.size
-            if (now - lastLight > LightIntervalMs) {
+            if (now - lastLight >= LightIntervalMs) {
                 lastLight = now
-                val e = exposureSec
-                val i = iso
-                main.post { AmbientLight.fromCamera(mean, e, i) }
+                // Threadsicher; glättet selbst und weckt den Hauptthread nur bei einer echten Änderung.
+                AmbientLight.fromCamera(mean, exposureSec, iso)
             }
             var moved = false
             if (hasPrevious) {
@@ -783,8 +781,8 @@ class FaceIdentity private constructor(private val context: Context) {
         private const val FastIntervalMs = 200L
         /** Bewegungsmodus: etwa 3 Bilder pro Sekunde. */
         private const val MotionIntervalMs = 330L
-        /** Helligkeit misst die Kamera während der Gesichtssuche nur gelegentlich mit. */
-        private const val LightIntervalMs = 2_000L
+        /** Helligkeit misst die Kamera höchstens einmal pro Sekunde mit (nur ohne Lichtsensor). */
+        private const val LightIntervalMs = 1_000L
         /** Ohne Gesicht so lange, bis die Suche in den Bewegungsmodus zurückfällt; länger als die Abwesenheit im Tracker. */
         private const val SearchIdleMs = 20_000L
         // Bewegungsraster: Felder, Schwelle je Feld (0..255) und Anteil geänderter Felder.

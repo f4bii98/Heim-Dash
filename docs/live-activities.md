@@ -294,6 +294,15 @@ wählbar). Jeder Termin ist eine Abholung, sein Titel die Tonne. Die Aktivität 
 von **16:00 am Vortag bis 10:00 am Abholtag** zu sehen. Mehrere Abholungen am selben Tag werden zusammengefasst.
 Aufgeklappt zeigt sie die nächsten Termine. Der Kalender wird alle 30 Minuten und nach jedem Neuverbinden geladen.
 
+## Eingebaut: Saugroboter
+
+Solange ein freigegebener Saugroboter (`vacuum.*`) reinigt, pausiert oder zur Station fährt, erscheint ohne
+Konfiguration eine Aktivität (`data/VacuumLive.kt`, ID `heimdash.vacuum.<entity_id>`): Titel „Robertus saugt“ bzw.
+„… wischt“, darunter der Raum („Flur · 2 von 3“). Bei mehreren Räumen im Auftrag (Dreame: `active_segments`) zeigt die
+Timeline die Räume mit dem aktuellen als erreichtem Schritt. Rechts in der kompakten Lasche steht der echte Fortschritt,
+falls der Sauger ihn meldet (`cleaning_progress`), sonst die Dauer. Details: Dauer, Fläche, Akku. Aufgeklappt gibt es
+**Pause** bzw. **Fortsetzen** und **Zur Station**.
+
 ## Code
 
 - `android/app/src/main/java/de/heimdash/data/LiveActivity.kt`: Modell, Parser des Vertrags und Zeitfenster der Müllabfuhr

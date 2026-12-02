@@ -26,7 +26,8 @@ enum class DeviceKind(@DrawableRes val icon: Int, val color: Color, val hasLevel
     val hasDetail get() = hasLevel || this == Vacuum || this == Alarm
 
     /** Antippen öffnet die eigene Ansicht statt zu schalten: Eine Alarmanlage schaltet man nie aus Versehen. */
-    val tapOpensDetail get() = this == Alarm
+    /** Antippen öffnet das Vollbild statt zu schalten: Alarmanlage und Saugroboter fahren bzw. schalten nur ausdrücklich. */
+    val tapOpensDetail get() = this == Alarm || this == Vacuum
 }
 
 /**
@@ -118,12 +119,13 @@ interface HomeRemote {
     }
 
     /** Saugroboter: Befehl senden und auf die Antwort warten; wirft bei Ablehnung. */
-    suspend fun vacuumCommand(id: String, command: VacuumCommand) {
+    /** [mop]: nur bei [VacuumCommand.Start] – wischen statt nur saugen. */
+    suspend fun vacuumCommand(id: String, command: VacuumCommand, mop: Boolean = false) {
         throw UnsupportedOperationException("Saugroboter nicht verfügbar")
     }
 
-    /** Saugroboter: nur diese Räume ([VacuumRoom.id]) reinigen; wirft bei Ablehnung. */
-    suspend fun vacuumCleanRooms(id: String, rooms: List<String>) {
+    /** Saugroboter: nur diese Räume ([VacuumRoom.id]) reinigen, mit [mop] auch wischen; wirft bei Ablehnung. */
+    suspend fun vacuumCleanRooms(id: String, rooms: List<String>, mop: Boolean = false) {
         throw UnsupportedOperationException("Raumreinigung nicht verfügbar")
     }
 
@@ -148,6 +150,9 @@ private val DemoVacuum = VacuumInfo(
     fanSpeed = "standard", fanSpeeds = listOf("silent", "standard", "strong", "turbo"),
     roomMode = VacuumRoomMode.Segments,
     rooms = listOf(VacuumRoom("1", "Wohnzimmer"), VacuumRoom("2", "Küche"), VacuumRoom("3", "Schlafzimmer"), VacuumRoom("4", "Flur")),
+    cleaningMode = "sweeping",
+    cleaningModes = listOf("sweeping", "mopping", "sweeping_and_mopping", "mopping_after_sweeping"),
+    modeSelect = "select.demo_cleaning_mode",
 )
 
 /** Geräte, deren An/Aus nach einem Befehl gehalten wird, bis Home Assistant es bestätigt. */
@@ -273,15 +278,9 @@ class HomeState {
 
     fun toggle(id: String) {
         val before = device(id) ?: return
-        // Alarmanlagen schalten nur über ihr Vollbild, nie per Antippen.
-        if (before.kind == DeviceKind.Alarm) return
-        if (before.kind == DeviceKind.Vacuum) {
-            // Antippen pausiert oder startet; den neuen Zustand meldet Home Assistant selbst zurück.
-            val command = before.vacuum?.let(::tapCommand) ?: return
-            remote?.let { return it.toggle(before) }
-            updateVacuum(id) { it.copy(activity = if (command == VacuumCommand.Pause) VacuumActivity.Paused else VacuumActivity.Cleaning) }
-            return
-        }
+        // Alarmanlagen und Saugroboter schalten nur über ihr Vollbild bzw. per Sprache, nie per Antippen
+        // ([DeviceKind.tapOpensDetail]): Ein versehentlicher Tipp soll den Sauger nicht losschicken.
+        if (before.kind == DeviceKind.Alarm || before.kind == DeviceKind.Vacuum) return
         update(id) {
             val turningOn = !it.isOn
             it.copy(isOn = turningOn, level = if (turningOn && it.level == 0) 100 else it.level)
@@ -383,23 +382,35 @@ class HomeState {
      * Saugroboter steuern. Mit Home Assistant kommt der echte Zustand danach von dort; in der Demo
      * ändert sich die Anzeige sofort. Wirft, wenn Home Assistant ablehnt.
      */
-    suspend fun vacuumCommand(id: String, command: VacuumCommand) {
+    suspend fun vacuumCommand(id: String, command: VacuumCommand, mop: Boolean = false) {
         require(device(id)?.kind == DeviceKind.Vacuum)
-        remote?.let { return it.vacuumCommand(id, command) }
+        remote?.let { return it.vacuumCommand(id, command, mop) }
         val next = when (command) {
             VacuumCommand.Start -> VacuumActivity.Cleaning
             VacuumCommand.Pause -> VacuumActivity.Paused
             VacuumCommand.Return -> VacuumActivity.Docked
             VacuumCommand.Locate -> return
         }
-        updateVacuum(id) { it.copy(activity = next, currentRoom = null) }
+        updateVacuum(id) {
+            val fresh = command == VacuumCommand.Start && it.activity != VacuumActivity.Paused
+            it.copy(
+                activity = next, currentRoom = null,
+                cleaningMode = if (fresh) cleaningModeFor(mop, it.cleaningModes)?.let(::cleaningModeKey) ?: it.cleaningMode else it.cleaningMode,
+                activeRooms = if (fresh || next == VacuumActivity.Docked) emptyList() else it.activeRooms,
+            )
+        }
     }
 
-    suspend fun vacuumCleanRooms(id: String, rooms: List<String>) {
+    suspend fun vacuumCleanRooms(id: String, rooms: List<String>, mop: Boolean = false) {
         val info = device(id)?.vacuum ?: return
         require(rooms.isNotEmpty() && rooms.all { r -> info.rooms.any { it.id == r } })
-        remote?.let { return it.vacuumCleanRooms(id, rooms) }
-        updateVacuum(id) { v -> v.copy(activity = VacuumActivity.Cleaning, currentRoom = v.rooms.firstOrNull { it.id == rooms.first() }?.name) }
+        remote?.let { return it.vacuumCleanRooms(id, rooms, mop) }
+        updateVacuum(id) { v ->
+            v.copy(
+                activity = VacuumActivity.Cleaning, currentRoom = v.rooms.firstOrNull { it.id == rooms.first() }?.name, activeRooms = rooms,
+                cleaningMode = cleaningModeFor(mop, v.cleaningModes)?.let(::cleaningModeKey) ?: v.cleaningMode,
+            )
+        }
     }
 
     suspend fun vacuumFanSpeed(id: String, speed: String) {

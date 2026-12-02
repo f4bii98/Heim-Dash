@@ -26,6 +26,17 @@ class NameCorrectorTest {
         assertEquals("lass die Mondlampe noch an", fix("lass die Mundlampe noch an"))
     }
 
+    @Test fun aSpokenRoomIsNotStretchedIntoALongerOne() {
+        val house = Catalog(
+            rooms = listOf(Catalog.Room("sz", "Schlafzimmer"), Catalog.Room("fs", "Flur Schlafzimmer")),
+            devices = emptyList(),
+            scenes = emptyList(),
+        )
+        assertEquals("Licht vom Schlafzimmer aus", NameCorrector.correct("Licht vom Schlafzimmer aus", house))
+        assertEquals("Licht im Schlafzimmer aus", NameCorrector.correct("Licht im Schlafzimmer aus", house))
+        assertEquals("Licht im Flur Schlafzimmer aus", NameCorrector.correct("Licht im Flurschlafzimmer aus", house))
+    }
+
     @Test fun correctTextStaysUntouched() {
         val text = "Mach die Mondlampe und die Stehlampe Papier an, dann das Wohnzimmer auf 30 Prozent."
         assertEquals(text, fix(text))

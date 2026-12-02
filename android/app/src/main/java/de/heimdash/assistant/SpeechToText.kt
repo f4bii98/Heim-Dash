@@ -64,5 +64,10 @@ interface SpeechToText {
     fun listen(): Flow<Hearing>
     /** Wie [listen], aber mit dem Audio ab dem Wakeword statt eigenem Mikrofonstart; ohne Unterstützung wie [listen]. */
     fun listen(feed: WakeAudioFeed?): Flow<Hearing> = listen()
+    /**
+     * Wie [listen] mit [feed]; [complete] sagt zu einem Zwischenstand, ob er schon ein vollständiger, eindeutiger Befehl
+     * ist. Dann darf die Aufnahme nach kurzer Stille enden statt nach der üblichen langen Pause.
+     */
+    fun listen(feed: WakeAudioFeed?, complete: ((String) -> Boolean)?): Flow<Hearing> = listen(feed)
     fun download() {}
 }

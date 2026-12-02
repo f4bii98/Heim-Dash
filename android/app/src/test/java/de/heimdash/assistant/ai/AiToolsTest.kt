@@ -248,4 +248,29 @@ class AiToolsTest {
         assertTrue(catalog.contains("Das Tablet hängt in: Küche [kitchen]"))
         assertTrue(catalog.contains("Film [movie]"))
     }
+
+    @Test fun vacuumToolSweepsRoomsAndAsksBeforeMopping() = runBlocking {
+        val home = HomeState()
+        val toolbox = AiToolbox(home)
+        assertTrue(toolbox.catalog().contains("Räume des Saugers: Wohnzimmer [1], Küche [2]"))
+        val dispatcher = de.heimdash.assistant.ActionDispatcher(home)
+        var request = 0L
+        val run: suspend (de.heimdash.assistant.intent.Command) -> de.heimdash.assistant.Outcome = { dispatcher.run(it, request++) }
+
+        val bad = toolbox.execute(call("vacuum", """{"action":"start","room_ids":["99"]}"""), run) as ToolOutcome.Result
+        assertTrue(bad.isError)
+
+        val mop = toolbox.execute(call("vacuum", """{"action":"start","room_ids":["2"],"mop":true}"""), run)
+        assertTrue("$mop", mop is ToolOutcome.Ask)
+        assertEquals(de.heimdash.assistant.ActionDispatcher.MopQuestion, (mop as ToolOutcome.Ask).question)
+        assertEquals(de.heimdash.data.VacuumActivity.Docked, home.device("v1")?.vacuum?.activity)
+
+        val sweep = toolbox.execute(call("vacuum", """{"action":"start","room_ids":["2","4"]}"""), run) as ToolOutcome.Result
+        assertFalse(sweep.content, sweep.isError)
+        assertEquals("Saugroboter saugt Küche und Flur", sweep.shown)
+        assertEquals(false, home.device("v1")?.vacuum?.mopping)
+
+        val back = toolbox.execute(call("vacuum", """{"action":"return"}"""), run) as ToolOutcome.Result
+        assertEquals("Saugroboter fährt zur Station", back.shown)
+    }
 }

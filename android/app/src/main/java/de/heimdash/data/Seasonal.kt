@@ -10,31 +10,58 @@ import java.time.LocalDate
 import java.time.Month
 import java.time.temporal.TemporalAdjusters
 
-/** Wann die Weihnachtsdekoration zu sehen ist. */
-enum class ChristmasMode(val label: String) {
-    Off("Aus"),
-    Season("Advent bis 6. Januar"),
-    Always("Immer"),
+/** Wann ein Anlass zu sehen ist: nie, in seinem Zeitraum oder immer. */
+enum class OccasionMode { Off, Season, Always }
+
+/**
+ * Jahreszeiten und Anlässe mit eigener Dekoration, jeder mit Zeitraum und eigenem Schalter in den Einstellungen.
+ * Bisher nur Weihnachten; weitere (Halloween, Frühling …) kommen hier als neuer Eintrag dazu, mit [inSeason] und
+ * einem eigenen Abschnitt in den Einstellungen. [key] ist der Name in den gespeicherten Einstellungen.
+ */
+enum class SeasonalOccasion(val label: String, val seasonLabel: String, val key: String) {
+    Christmas("Weihnachten", "Advent bis 6. Januar", "christmas");
+
+    fun inSeason(date: LocalDate): Boolean = when (this) {
+        Christmas -> isChristmasSeason(date)
+    }
+
+    fun modeLabel(mode: OccasionMode): String = when (mode) {
+        OccasionMode.Off -> "Aus"
+        OccasionMode.Season -> seasonLabel
+        OccasionMode.Always -> "Immer"
+    }
 }
 
 /**
- * Saisonale Dekoration auf Sperrbildschirm und Faces. Bisher nur Weihnachten.
+ * Saisonale Dekoration auf Sperrbildschirm und Faces.
+ * - [enabled]: Hauptschalter für alle saisonalen Effekte
+ * - [modes]: je Anlass, wann er zu sehen ist (fehlt einer, gilt sein Zeitraum)
+ *
+ * Weihnachten:
  * - [snow]: Schneefall in drei Tiefen, mit Schneewehe am unteren Rand
  * - [snowOnTiles]: Schnee bleibt auf den Kacheln der Faces liegen und rutscht beim Wischen oder Antippen herunter
  * - [visitors]: ab und zu kommt Besuch vorbei (Schlitten, Weihnachtsmann, Schneemann, Geschenk, Sternschnuppe …)
  * - [lights]: Lichterkette oben am Sperrbildschirm
+ * - [advent]: vier Adventskerzen auf dem Sperrbildschirm, an jedem Adventssonntag brennt eine mehr
  */
 data class SeasonalSettings(
-    val christmas: ChristmasMode = ChristmasMode.Season,
+    val enabled: Boolean = true,
+    val modes: Map<SeasonalOccasion, OccasionMode> = emptyMap(),
     val snow: Boolean = true,
     val snowOnTiles: Boolean = true,
     val visitors: Boolean = true,
     val lights: Boolean = true,
+    val advent: Boolean = true,
 ) {
-    fun christmasActive(date: LocalDate): Boolean = when (christmas) {
-        ChristmasMode.Off -> false
-        ChristmasMode.Always -> true
-        ChristmasMode.Season -> isChristmasSeason(date)
+    fun mode(occasion: SeasonalOccasion): OccasionMode = modes[occasion] ?: OccasionMode.Season
+
+    fun withMode(occasion: SeasonalOccasion, mode: OccasionMode) = copy(modes = modes + (occasion to mode))
+
+    /** Ist die Dekoration für [occasion] heute zu sehen? */
+    fun active(occasion: SeasonalOccasion, date: LocalDate): Boolean = enabled && when (mode(occasion)) {
+        OccasionMode.Off -> false
+        OccasionMode.Always -> true
+        OccasionMode.Season -> occasion.inSeason(date)
     }
 }
 
@@ -47,6 +74,17 @@ fun isChristmasSeason(date: LocalDate): Boolean {
 /** Der vierte Advent ist der letzte Sonntag vor dem 25. Dezember; der erste liegt drei Wochen davor. */
 fun firstAdvent(year: Int): LocalDate =
     LocalDate.of(year, Month.DECEMBER, 24).with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY)).minusWeeks(3)
+
+/**
+ * Wie viele Adventskerzen brennen: ab dem ersten Advent eine, an jedem weiteren Adventssonntag eine mehr, ab
+ * dem vierten Advent bis zum 6. Januar alle vier. Außerhalb der Weihnachtszeit keine (dann stehen keine da).
+ */
+fun adventCandles(date: LocalDate): Int {
+    if (date.month == Month.JANUARY) return if (date.dayOfMonth <= 6) 4 else 0
+    val first = firstAdvent(date.year)
+    if (date.isBefore(first)) return 0
+    return (1 + java.time.temporal.ChronoUnit.DAYS.between(first, date) / 7).toInt().coerceAtMost(4)
+}
 
 object Seasonal {
     private const val Prefs = "seasonal"
@@ -65,22 +103,28 @@ object Seasonal {
         val p = context.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
         val d = SeasonalSettings()
         settings = SeasonalSettings(
-            christmas = p.getString("christmas", null)?.let { raw -> ChristmasMode.entries.firstOrNull { it.name == raw } } ?: d.christmas,
+            enabled = p.getBoolean("enabled", d.enabled),
+            modes = SeasonalOccasion.entries.associateWith { o ->
+                p.getString(o.key, null)?.let { raw -> OccasionMode.entries.firstOrNull { it.name == raw } } ?: OccasionMode.Season
+            },
             snow = p.getBoolean("snow", d.snow),
             snowOnTiles = p.getBoolean("snow_on_tiles", d.snowOnTiles),
             visitors = p.getBoolean("visitors", d.visitors),
             lights = p.getBoolean("lights", d.lights),
+            advent = p.getBoolean("advent", d.advent),
         )
     }
 
     fun update(context: Context, settings: SeasonalSettings) {
         this.settings = settings
         context.getSharedPreferences(Prefs, Context.MODE_PRIVATE).edit {
-            putString("christmas", settings.christmas.name)
+            putBoolean("enabled", settings.enabled)
+            for (o in SeasonalOccasion.entries) putString(o.key, settings.mode(o).name)
             putBoolean("snow", settings.snow)
             putBoolean("snow_on_tiles", settings.snowOnTiles)
             putBoolean("visitors", settings.visitors)
             putBoolean("lights", settings.lights)
+            putBoolean("advent", settings.advent)
         }
     }
 

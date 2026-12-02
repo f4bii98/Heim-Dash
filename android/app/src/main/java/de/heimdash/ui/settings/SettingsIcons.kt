@@ -35,6 +35,8 @@ internal object Sym {
     val SnowTiles = RowIcon(R.drawable.ic_widgets, Tint.Blue)
     val Visitors = RowIcon(R.drawable.ic_star, Tint.Yellow)
     val Lights = RowIcon(R.drawable.ic_sparkle, Tint.Orange)
+    val Advent = RowIcon(R.drawable.ic_flame, Tint.Red)
+    val Seasonal = RowIcon(R.drawable.ic_calendar_month, Tint.Indigo)
     val From = RowIcon(R.drawable.ic_schedule, Tint.Gray)
     val Brightness = RowIcon(R.drawable.ic_brightness_auto, Tint.Yellow)
     val Live = RowIcon(R.drawable.ic_notifications_active, Tint.Green)

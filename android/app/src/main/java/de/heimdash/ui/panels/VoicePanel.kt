@@ -1,5 +1,7 @@
 package de.heimdash.ui.panels
 
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import android.Manifest
 import android.app.Activity
 import android.content.ContextWrapper
@@ -32,6 +34,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -170,13 +173,16 @@ private const val DetachAt = 0.85f
  */
 private const val ReleaseAt = 0.6f
 
-private val CapsuleGap = 20.dp
+/** Die Blase hängt wie die Lasche der Live-Aktivitäten direkt am oberen Rand. */
+private val CapsuleGap = 0.dp
 private val CapsuleRadius = 36.dp
+/** Breite der nach außen gewölbten Flanken, mit denen die Blase oben in den Rand übergeht (wie [LiveTabShape]). */
+private val CapsuleFlare = 38.dp
 private val SymbolSize = 52.dp
 
-/** Dunkles Glas der Kapsel wie bei „Search or Ask“ auf dem Mac. */
-private val CapsuleFill = Color(0xFF0C0C12).copy(alpha = 0.78f)
-private val CapsuleShape = RoundedCornerShape(CapsuleRadius)
+/** Fläche wie die Lasche: deckend, oben schwarz wie der Displayrand. Für Karten darunter der dunkle Grundton. */
+private val CapsuleFill = Color(0xFF0C0C12).copy(alpha = 0.92f)
+private val CapsuleShape = de.heimdash.ui.live.LiveTabShape(CapsuleRadius, CapsuleFlare)
 private val Placeholder = Color.White.copy(alpha = 0.42f)
 
 /** Grad pro Sekunde, mit denen das Farbspiel bei Tempo 1 kreist. */
@@ -591,6 +597,61 @@ private fun VoiceWave(motion: VoiceMotion, modifier: Modifier = Modifier) {
     )
 }
 
+/** Verlauf des Mikrofonpegels für [LineWave]; wird nur beim Zeichnen fortgeschrieben, ohne Allokationen. */
+private class HeardMeter {
+    val history = FloatArray(LineBars)
+    var head = 0
+    var lastClock = -1f
+    /** 0 = still, 1 = Stimme kommt an; steigt schnell, fällt langsam. */
+    var presence by mutableFloatStateOf(0f)
+
+    fun push(level: Float, clock: Float) {
+        if (lastClock >= 0f && clock - lastClock < LineStep) return
+        lastClock = clock
+        history[head] = level
+        head = (head + 1) % history.size
+        val target = if (level > 0.06f) 1f else 0f
+        presence += (target - presence) * if (target > presence) 0.5f else 0.04f
+    }
+}
+
+private const val LineBars = 56
+/** Sekunden je Balken: Der Verlauf läuft gemächlich von rechts nach links. */
+private const val LineStep = 0.045f
+
+/**
+ * Wellenform in der Textzeile, solange noch kein Wort erkannt ist: der Pegel der letzten Augenblicke als Balken,
+ * die neuesten rechts. Blendet mit [HeardMeter.presence] ein.
+ */
+@Composable
+private fun LineWave(motion: VoiceMotion, meter: HeardMeter, modifier: Modifier) {
+    Spacer(
+        modifier.drawWithCache {
+            val n = LineBars
+            val step = size.width / n
+            val bw = (step * 0.5f).coerceAtLeast(2f)
+            val cy = size.height / 2f
+            val maxH = size.height * 0.62f
+            val radius = CornerRadius(bw / 2f)
+            onDrawBehind {
+                val t = motion.clock
+                meter.push(motion.level.value, t)
+                val a = meter.presence
+                if (a < 0.01f) return@onDrawBehind
+                for (k in 0 until n) {
+                    // k = 0 ist der älteste Wert (links), n-1 der neueste (rechts).
+                    val v = meter.history[(meter.head + k) % n]
+                    val ripple = 0.5f + 0.5f * sin(t * 7f + k * 0.6f)
+                    val h = maxOf(bw, (0.06f + v.coerceIn(0f, 1f) * (0.75f + 0.25f * ripple)) * maxH)
+                    val fade = (k + 1f) / n
+                    val c = waveColor(k % Bars, motion)
+                    drawRoundRect(c, Offset(k * step + (step - bw) / 2f, cy - h / 2f), Size(bw, h), radius, alpha = (0.25f + 0.75f * fade) * a)
+                }
+            }
+        },
+    )
+}
+
 /**
  * Glaskante und Leuchtrand der Kapsel: Eine feine helle Kante, oben heller als unten, lässt das dunkle Glas
  * dicker wirken. Darum ein weicher Farbrand in der Phasenfarbe, überblendet zwischen den Phasen:
@@ -600,7 +661,6 @@ private fun VoiceWave(motion: VoiceMotion, modifier: Modifier = Modifier) {
  * Liegt außerhalb der Kapsel, wird also nicht von deren Form abgeschnitten.
  */
 private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier = drawWithCache {
-    val r = CapsuleRadius.toPx()
     val hair = 1.dp.toPx()
     val cx = size.width / 2f
     val cy = size.height / 2f
@@ -610,15 +670,28 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
     val thinkLine = SolidColor(ThinkColor)
     val neutralLine = SolidColor(NeutralColor)
     val matrix = android.graphics.Matrix()
-    val edge = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.42f), 0.45f to Color.White.copy(alpha = 0.1f), 1f to Color.White.copy(alpha = 0.2f),
-    )
-    val inner = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.1f), 0.3f to Color.Transparent)
+    // Umriss der Lasche; die Ringe sind derselbe Umriss, um [o] Pixel nach außen gezogen. Pfade werden wiederverwendet.
+    val base = Path().apply {
+        when (val outline = CapsuleShape.createOutline(size, layoutDirection, this@drawWithCache)) {
+            is Outline.Generic -> addPath(outline.path)
+            is Outline.Rounded -> addRoundRect(outline.roundRect)
+            is Outline.Rectangle -> addRect(outline.rect)
+        }
+    }
+    val ringPath = Path()
+    val scale = androidx.compose.ui.graphics.Matrix()
+    fun grown(o: Float): Path {
+        ringPath.reset()
+        ringPath.addPath(base)
+        scale.reset()
+        scale.translate(cx, cy)
+        scale.scale((size.width + 2 * o) / size.width, (size.height + 2 * o) / size.height)
+        scale.translate(-cx, -cy)
+        ringPath.transform(scale)
+        return ringPath
+    }
     onDrawWithContent {
         drawContent()
-        // Glas: heller Schimmer innen oben und eine feine Lichtkante.
-        drawRoundRect(inner, Offset(hair * 2, hair * 2), Size(size.width - hair * 4, size.height - hair * 4), CornerRadius(r - hair * 2), style = Stroke(hair * 3))
-        drawRoundRect(edge, Offset(hair / 2, hair / 2), Size(size.width - hair, size.height - hair), CornerRadius(r - hair / 2), style = Stroke(hair))
         // Pegel beim Zuhören, Sprechtakt beim Sprechen; beim Warten ein fester Grund, auf dem das Pulsieren liegt.
         val voice = motion.voice()
         val glow = motion.energy.value * (0.3f + 0.7f * voice + 0.4f * motion.await.value + 0.12f * motion.breathe().coerceAtLeast(0f))
@@ -631,9 +704,8 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
             // normal gezeichnet statt addiert, damit sie auch vor einem hellen Hintergrund zu sehen ist.
             GlowLayers.forEachIndexed { layer, (spread, width, alpha) ->
                 val o = hair * (spread + 3f * voice)
-                drawRoundRect(
-                    brush, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(r + o),
-                    alpha = (alpha * k).coerceAtMost(1f), style = Stroke(hair * (width + 3f * voice)),
+                drawPath(
+                    grown(o), brush, alpha = (alpha * k).coerceAtMost(1f), style = Stroke(hair * (width + 3f * voice)),
                     blendMode = if (layer == GlowLayers.lastIndex) BlendMode.SrcOver else BlendMode.Plus,
                 )
             }
@@ -651,8 +723,8 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
             // Ohne Bewegung ein stehender Ring.
             val phase = if (animate) motion.ripplePhase() else 0.3f
             val o = hair * (2f + 22f * phase)
-            drawRoundRect(
-                ListenAccent, Offset(-o, -o), Size(size.width + 2 * o, size.height + 2 * o), CornerRadius(r + o),
+            drawPath(
+                grown(o), ListenAccent,
                 alpha = (ripple * 0.55f * (1f - phase) * (1f - phase)).coerceIn(0f, 1f), style = Stroke(hair * (2.5f - 1.5f * phase)),
             )
         }
@@ -861,10 +933,12 @@ private fun VoiceCapsule(
                 .voiceEdge(motion, animate)
                 .shadow(24.dp, CapsuleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
                 .then(if (animate) Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) else Modifier)
-                .glass(CapsuleShape, fill = CapsuleFill, edge = false)
+                .clip(CapsuleShape)
+                .background(de.heimdash.ui.live.LiveTabBrush)
+                .padding(horizontal = CapsuleFlare)
                 .voiceTint(motion, animate)
                 .clickable(interactionSource = null, indication = null, onClick = onTap)
-                .padding(start = 14.dp, end = 22.dp, top = 14.dp, bottom = 14.dp),
+                .padding(start = 14.dp, end = 22.dp, top = 18.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -894,7 +968,17 @@ private fun VoiceCapsule(
                 if (waiting) {
                     Row(Modifier.height(SymbolSize), verticalAlignment = Alignment.CenterVertically) {
                         Cursor(animate)
-                        Text("Frag etwas …", style = TextStyle(fontFamily = Inter, fontSize = 26.sp, color = Placeholder), modifier = Modifier.padding(start = 6.dp))
+                        // Sobald die Stimme ankommt, weicht der Platzhalter einer laufenden Wellenform, bis die ersten
+                        // Wörter erkannt sind. So ist sofort zu sehen, dass das Tablet zuhört.
+                        val heard = remember { HeardMeter() }
+                        Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+                            Text(
+                                "Frag etwas …",
+                                style = TextStyle(fontFamily = Inter, fontSize = 26.sp, color = Placeholder),
+                                modifier = Modifier.padding(start = 6.dp).graphicsLayer { alpha = 1f - heard.presence },
+                            )
+                            if (animate) LineWave(motion, heard, Modifier.fillMaxSize().padding(start = 10.dp, end = 4.dp))
+                        }
                     }
                 } else {
                     key(state.textKey(title)) {
@@ -1073,7 +1157,8 @@ private fun AnswerSheet(
                 }
             }
         } else text(Modifier)
-        val others = state.cards.filter { it !is AnswerCard.Image }
+        // Die App zur Antwort (Wetter, Kalender …) ist schon hinter der Blase offen; eine Karte dafür wäre doppelt.
+        val others = state.cards.filter { it !is AnswerCard.Image && it !is AnswerCard.App }
         if (others.isNotEmpty()) AnswerCards(others, CardColors.Light, onCard)
     }
 }
@@ -1350,9 +1435,11 @@ private fun PreviewNotUnderstood() = CapsulePreview(AssistantState.NotUnderstood
 
 private fun AssistantState.hasAnswerImage() = this is AssistantState.Answer && cards.any { it is AnswerCard.Image }
 
-/** Karten unter der Antwort: aus Tool-Ergebnissen der KI oder die App zu einem lokal ausgeführten Befehl. */
+/**
+ * Karten unter der Antwort aus Tool-Ergebnissen der KI (Rezept, Bild …). Die App zum Thema ist bereits hinter der
+ * Blase aufgegangen, dafür gibt es keine eigene Karte mehr: Sie wäre doppelt.
+ */
 private fun AssistantState.answerCards(): List<AnswerCard> = when (this) {
-    is AssistantState.Answer -> cards
-    is AssistantState.Done -> listOfNotNull(app?.let(AnswerCard::App))
+    is AssistantState.Answer -> cards.filter { it !is AnswerCard.App }
     else -> emptyList()
 }

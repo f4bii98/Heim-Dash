@@ -12,7 +12,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** Wer ab und zu vorbeikommt. */
-internal enum class VisitorKind { Sleigh, ShootingStar, SantaPeek, Gift, Snowman, Aurora, Gust }
+internal enum class VisitorKind { Sleigh, ShootingStar, SantaPeek, Gift, Snowman, Aurora, Gust, Penguin, Robin, ReindeerPeek, StarShower }
 
 internal class Visitor(val kind: VisitorKind, val start: Float, val duration: Float, val dir: Float, val a: Float, val b: Float) {
     /** Fortschritt 0..1. */
@@ -37,6 +37,12 @@ internal class WinterScene(private val random: Random = Random.Default) {
     var tiles = true
     var visitors = true
     var lockScreen = true
+
+    /** An Heiligabend kommt öfter Besuch. */
+    var christmasEve = false
+
+    /** Brennende Adventskerzen (nur Sperrbildschirm); 0 = keine Kerzen. Sie stehen rechts unten in der Wehe. */
+    var adventCandles = 0
 
     var time = 0f
         private set
@@ -364,7 +370,13 @@ internal class WinterScene(private val random: Random = Random.Default) {
         }
         var kind = forced ?: bag.removeAt(0)
         if (!lockScreen && kind == VisitorKind.Aurora) kind = VisitorKind.ShootingStar
-        val dir = if (random.nextBoolean()) 1f else -1f
+        var dir = if (random.nextBoolean()) 1f else -1f
+        // Stehen die Adventskerzen rechts unten, schauen Weihnachtsmann, Schneemann und Rentier von links herein.
+        if (adventCandles > 0) dir = when (kind) {
+            VisitorKind.SantaPeek -> -1f
+            VisitorKind.Snowman, VisitorKind.ReindeerPeek -> 1f
+            else -> dir
+        }
         val duration = when (kind) {
             VisitorKind.Sleigh -> 12f
             VisitorKind.ShootingStar -> 1.9f
@@ -373,11 +385,16 @@ internal class WinterScene(private val random: Random = Random.Default) {
             VisitorKind.Snowman -> 8f
             VisitorKind.Aurora -> 18f
             VisitorKind.Gust -> 4.5f
+            VisitorKind.Penguin -> 11f
+            VisitorKind.Robin -> 15f
+            VisitorKind.ReindeerPeek -> 8f
+            VisitorKind.StarShower -> 9f
         }
         visitor = Visitor(kind, time, duration, dir, random.nextFloat(), random.nextFloat())
         giftPopped = false
         gustShaken = false
-        nextVisitorAt = time + duration + 35f + random.nextFloat() * 45f
+        // Sonst ruhig alle ein bis zwei Minuten; an Heiligabend etwa doppelt so oft.
+        nextVisitorAt = time + duration + if (christmasEve) 18f + random.nextFloat() * 22f else 35f + random.nextFloat() * 45f
     }
 
     private fun stepVisitor(dt: Float) {
@@ -426,6 +443,25 @@ internal class WinterScene(private val random: Random = Random.Default) {
                 // Der Windstoß weht von ein, zwei Kacheln den Schnee herunter.
                 piles.values.shuffled(random).take(2).forEach { shake(it, v.dir * dp * 500f, -dp * 80f, puff = false) }
             }
+            VisitorKind.Penguin -> if (p > penguinSlideStart && p < 0.97f && random.nextFloat() < 0.6f) {
+                // Schneestaub hinter dem rutschenden Pinguin.
+                val pos = penguinPosition(v, time)
+                spawnSpark(
+                    pos.x - v.dir * dp * 14f, pos.y - dp * 4f,
+                    -v.dir * dp * (20f + random.nextFloat() * 60f), -dp * (30f + random.nextFloat() * 50f),
+                    0.6f + random.nextFloat() * 0.4f, dp * (1.6f + random.nextFloat() * 1.6f), Color.White, gravity = dp * 260f,
+                )
+            }
+            VisitorKind.StarShower -> if (p < 0.85f && random.nextFloat() < 0.22f) {
+                // Goldener Glitzer rieselt langsam herab, wie nach einem Wunsch.
+                val gold = random.nextFloat() < 0.75f
+                spawnSpark(
+                    width * (0.08f + random.nextFloat() * 0.84f), height * (0.02f + random.nextFloat() * 0.3f),
+                    (random.nextFloat() - 0.5f) * dp * 14f, dp * (14f + random.nextFloat() * 18f),
+                    2.6f + random.nextFloat() * 1.6f, dp * (2.2f + random.nextFloat() * 2.2f),
+                    if (gold) Color(0xFFFFD580) else Color.White, gravity = dp * 4f,
+                )
+            }
             else -> Unit
         }
         if (time >= v.start + v.duration) visitor = null
@@ -444,14 +480,43 @@ internal class WinterScene(private val random: Random = Random.Default) {
         return Offset(x, y)
     }
 
-    fun shootingStarHead(v: Visitor, t: Float): Offset {
+    fun shootingStarHead(v: Visitor, t: Float): Offset = starHead(v.a, v.b, v.dir, v.progress(t), 0.5f)
+
+    /** Kopf einer Sternschnuppe bei Fortschritt [p]; [a], [b] wählen Start und Winkel, [length] in Bildbreiten. */
+    fun starHead(a: Float, b: Float, dir: Float, p: Float, length: Float): Offset {
+        val e = 1f - (1f - p.coerceIn(0f, 1f)).pow(2)
+        val start = Offset(width * (0.1f + 0.5f * a), height * (0.05f + 0.15f * b))
+        val angle = (18f + 16f * b) * PI.toFloat() / 180f
+        val len = width * length
+        val dx = kotlin.math.cos(angle) * len * dir
+        return Offset(if (dir > 0) start.x + dx * e else (width - start.x) + dx * e, start.y + sin(angle) * len * e)
+    }
+
+    /** Ab hier rutscht der Pinguin auf dem Bauch; davor watschelt er herein. */
+    val penguinSlideStart = 0.42f
+
+    fun penguinScale() = height * 0.0013f
+
+    /** Füße des Pinguins: watschelt vom Rand bis gut ein Viertel ins Bild, rutscht dann immer schneller hinaus. */
+    fun penguinPosition(v: Visitor, t: Float): Offset {
         val p = v.progress(t)
-        val e = 1f - (1f - p).pow(2)
-        val start = Offset(width * (0.1f + 0.5f * v.a), height * (0.05f + 0.15f * v.b))
-        val angle = (18f + 16f * v.b) * PI.toFloat() / 180f
-        val len = width * 0.5f
-        val dx = kotlin.math.cos(angle) * len * v.dir
-        return Offset(if (v.dir > 0) start.x + dx * e else (width - start.x) + dx * e, start.y + sin(angle) * len * e)
+        val edge = penguinScale() * 60f
+        val walkEnd = width * 0.24f
+        val u = if (p < penguinSlideStart) {
+            -edge + (walkEnd + edge) * (p / penguinSlideStart)
+        } else {
+            val q = (p - penguinSlideStart) / (1f - penguinSlideStart)
+            walkEnd + (width + edge * 2f - walkEnd) * (0.35f * q + 0.65f * q * q)
+        }
+        val x = if (v.dir > 0) u else width - u
+        // Die Füße stecken ein wenig im Schnee (die Wehe liegt davor).
+        return Offset(x, driftTopAt(x) + dp * 4f)
+    }
+
+    /** Wo das Rotkehlchen landet: links und in der Mitte, nicht bei den Adventskerzen. */
+    fun robinPerch(v: Visitor): Offset {
+        val x = width * (0.15f + 0.55f * v.a)
+        return Offset(x, driftTopAt(x) + dp * 2f)
     }
 
     fun driftTopAt(x: Float): Float {

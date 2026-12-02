@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
@@ -58,24 +59,35 @@ private fun rise(p: Float, inEnd: Float = 0.18f, outStart: Float = 0.82f): Float
 }
 
 /** Welcher Teil der Szene gezeichnet wird: alles, nur was hinter den Personen eines Fotos liegt, oder nur davor. */
-internal enum class WinterPass { All, Back, Front }
+internal enum class WinterPass {
+    All, Back, Front,
+    /** Faces: nur die fernen Flocken, hinter Kacheln und Uhren. */
+    FlakesBehind,
+    /** Faces: alles außer den fernen Flocken, vor Kacheln und Uhren. */
+    FlakesInFront,
+}
 
 /**
  * Zeichnet die Winterszene. [sprite] ist eine weiche, runde Flocke. Mit [pass] lässt sie sich auf dem Sperrbildschirm
- * teilen: [WinterPass.Back] (ferne Flocken, Polarlicht, Schlitten, Sternschnuppe, Besuch, Lichterkette) liegt zwischen
- * Foto und freigestellten Personen, [WinterPass.Front] (nahe Flocken, Schneewehe, Funken) darüber.
+ * teilen: [WinterPass.Back] (ferne Flocken, Polarlicht, Schlitten, Sternschnuppen, Besuch, Adventskerzen, Lichterkette)
+ * liegt zwischen Foto und freigestellten Personen, [WinterPass.Front] (nahe Flocken, Schneewehe, Funken) darüber.
  */
 internal fun DrawScope.drawWinterScene(scene: WinterScene, sprite: ImageBitmap, showLights: Boolean, pass: WinterPass = WinterPass.All) {
     val t = scene.time
     val v = scene.visitor
+    if (pass == WinterPass.FlakesBehind) {
+        if (scene.snow) drawFlakes(scene, sprite, back = true)
+        return
+    }
     val back = pass != WinterPass.Front
     val front = pass != WinterPass.Back
     if (back) {
         if (v?.kind == VisitorKind.Aurora) drawAurora(scene, v)
-        if (scene.snow) drawFlakes(scene, sprite, back = true)
+        if (scene.snow && pass != WinterPass.FlakesInFront) drawFlakes(scene, sprite, back = true)
         when (v?.kind) {
             VisitorKind.ShootingStar -> drawShootingStar(scene, v)
             VisitorKind.Sleigh -> drawSleigh(scene, v)
+            VisitorKind.StarShower -> drawStarShower(scene, v)
             else -> Unit
         }
     }
@@ -84,8 +96,12 @@ internal fun DrawScope.drawWinterScene(scene: WinterScene, sprite: ImageBitmap, 
         drawChunks(scene)
     }
     if (back) {
+        if (scene.adventCandles > 0) drawAdventCandles(scene, t)
         when (v?.kind) {
             VisitorKind.Gift -> drawGift(scene, v)
+            VisitorKind.Penguin -> drawPenguin(scene, v)
+            VisitorKind.Robin -> drawRobin(scene, v)
+            VisitorKind.ReindeerPeek -> drawReindeerPeek(scene, v)
             VisitorKind.SantaPeek -> drawSantaPeek(scene, v)
             VisitorKind.Snowman -> drawSnowman(scene, v)
             else -> Unit
@@ -97,7 +113,7 @@ internal fun DrawScope.drawWinterScene(scene: WinterScene, sprite: ImageBitmap, 
         if (scene.snow) drawDrift(scene)
         if (scene.snow) drawFlakes(scene, sprite, back = false)
         drawSparks(scene)
-        if (showLights && pass == WinterPass.All) drawLights(scene, t)
+        if (showLights && (pass == WinterPass.All || pass == WinterPass.FlakesInFront)) drawLights(scene, t)
     }
 }
 
@@ -335,24 +351,45 @@ private fun DrawScope.drawAurora(scene: WinterScene, v: Visitor) {
 
 // --- Sternschnuppe ----------------------------------------------------------------------------------------------
 
-private fun DrawScope.drawShootingStar(scene: WinterScene, v: Visitor) {
+private fun DrawScope.drawShootingStar(scene: WinterScene, v: Visitor) =
+    drawStarStreak(scene, v.a, v.b, v.dir, v.progress(scene.time), 0.05f / v.duration, length = 0.5f, scale = 1f)
+
+/**
+ * Sternschnuppen-Regen: vier kleinere Schnuppen nacheinander aus derselben Richtung, dazu rieselt goldener Glitzer
+ * (Funken, siehe [WinterScene]).
+ */
+private fun DrawScope.drawStarShower(scene: WinterScene, v: Visitor) {
     val p = v.progress(scene.time)
+    val span = 0.24f
+    for (k in 0 until 4) {
+        val q = (p - k * 0.19f) / span
+        if (q <= 0f || q >= 1f) continue
+        val a = (v.a + k * 0.37f) % 1f
+        val b = (v.b + k * 0.53f) % 1f
+        drawStarStreak(scene, a, b, v.dir, q, 0.05f / (v.duration * span), length = 0.32f, scale = 0.7f)
+    }
+}
+
+/** Eine Sternschnuppe bei Fortschritt [p]; [step] ist der Fortschritt in 50 ms (für die Richtung des Schweifs). */
+private fun DrawScope.drawStarStreak(scene: WinterScene, a: Float, b: Float, dir: Float, p: Float, step: Float, length: Float, scale: Float) {
+    if (p <= 0f || p >= 1f) return
     val fade = (p / 0.1f).coerceAtMost(1f) * (1f - ((p - 0.7f) / 0.3f).coerceIn(0f, 1f))
     if (fade <= 0f) return
-    val head = scene.shootingStarHead(v, scene.time)
-    val before = scene.shootingStarHead(v, scene.time - 0.05f)
+    val head = scene.starHead(a, b, dir, p, length)
+    val before = scene.starHead(a, b, dir, p - step, length)
     var dx = head.x - before.x
     var dy = head.y - before.y
     val len = sqrt(dx * dx + dy * dy)
     if (len < 0.01f) return
     dx /= len
     dy /= len
-    val tail = head - Offset(dx, dy) * (size.width * 0.16f)
+    val tail = head - Offset(dx, dy) * (size.width * 0.16f * scale)
     drawLine(
         Brush.linearGradient(listOf(Color.Transparent, Color(0xFFCFE2FF).copy(alpha = 0.8f * fade), Color.White.copy(alpha = fade)), tail, head),
-        tail, head, scene.dp * 2.6f, StrokeCap.Round,
+        tail, head, scene.dp * 2.6f * scale, StrokeCap.Round,
     )
-    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = fade), Color(0x66CFE2FF), Color.Transparent), head, scene.dp * 14f), scene.dp * 14f, head)
+    val glow = scene.dp * 14f * scale
+    drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = fade), Color(0x66CFE2FF), Color.Transparent), head, glow), glow, head)
 }
 
 // --- Schlitten mit Rentieren -----------------------------------------------------------------------------------
@@ -634,4 +671,323 @@ private fun DrawScope.drawGift(scene: WinterScene, v: Visitor) {
         drawOval(ribbon.copy(alpha = alpha), Offset(1f, -37f), Size(14f, 11f))
         drawCircle(lerp(ribbon, Color.Black, 0.15f).copy(alpha = alpha), 3.5f, Offset(0f, -28f))
     }
+}
+
+private fun mix(a: Float, b: Float, f: Float) = a + (b - a) * f
+
+// --- Pinguin rutscht über die Schneewehe -------------------------------------------------------------------------
+
+private val PenguinBlack = Color(0xFF1E2430)
+private val PenguinFlipper = Color(0xFF2B3342)
+private val PenguinOrange = Color(0xFFFF9F2E)
+
+private val penguinBeak = Path().apply {
+    moveTo(13f, -48f)
+    lineTo(25f, -44f)
+    lineTo(13f, -40f)
+    close()
+}
+
+private val penguinHat = Path().apply {
+    moveTo(-14f, -57f)
+    cubicTo(-14f, -74f, -24f, -82f, -33f, -77f)
+    cubicTo(-20f, -80f, 0f, -80f, 14f, -57f)
+    close()
+}
+
+/** Watschelt mit Mütze und Schal herein, wirft sich auf den Bauch und rutscht immer schneller aus dem Bild. */
+private fun DrawScope.drawPenguin(scene: WinterScene, v: Visitor) {
+    val p = v.progress(scene.time)
+    val t = scene.time
+    val pos = scene.penguinPosition(v, t)
+    val lean = ease((p - scene.penguinSlideStart) / 0.05f)
+    val walk = t * 9f
+    val waddle = 7f * sin(walk) * (1f - lean)
+    val bob = -abs(sin(walk)) * 2f * (1f - lean)
+    units(pos, scene.penguinScale(), flip = v.dir < 0, degrees = waddle) {
+        // Liegend dreht sich der Körper um die Bauchmitte nach vorn; der Bauch liegt dann auf dem Schnee.
+        withTransform({
+            translate(0f, bob)
+            rotate(84f * lean, Offset(0f, -19f))
+        }) {
+            val lift = 4f * (1f - lean)
+            drawOval(PenguinOrange, Offset(-12f, -4f - max(0f, sin(walk)) * lift), Size(13f, 6f))
+            drawOval(PenguinOrange, Offset(1f, -4f - max(0f, -sin(walk)) * lift), Size(14f, 6f))
+            drawOval(PenguinBlack, Offset(-19f, -66f), Size(38f, 64f))
+            drawOval(Color.White, Offset(-6f, -52f), Size(24f, 48f))
+            // Flügel: schwingt beim Watscheln, liegt beim Rutschen angelegt nach hinten.
+            val flipper = mix(12f * sin(walk + 0.8f), -30f, lean)
+            withTransform({ rotate(flipper, Offset(1f, -34f)) }) {
+                drawOval(PenguinFlipper, Offset(-4f, -36f), Size(10f, 26f))
+            }
+            drawCircle(Color.White, 4.2f, Offset(9f, -47f))
+            drawCircle(Coal, 2.2f, Offset(10.5f, -47f))
+            drawCircle(Color.White, 0.8f, Offset(11.2f, -48.2f))
+            drawCircle(Color(0xFFF29C9C).copy(alpha = 0.5f), 2.6f, Offset(12f, -40f))
+            drawPath(penguinBeak, PenguinOrange)
+            // Schal, dessen Ende im Fahrtwind flattert.
+            val flutter = sin(t * 14f) * 3f * lean
+            drawLine(PineGreen, Offset(-12f, -34f), Offset(-22f - 4f * lean, -24f + flutter - 8f * lean), 6f, StrokeCap.Round)
+            drawRoundRect(PineGreen, Offset(-17f, -38f), Size(35f, 7f), CornerRadius(3.5f))
+            // Zipfelmütze mit Bommel.
+            drawPath(penguinHat, SantaRed)
+            drawRoundRect(Fur, Offset(-16f, -61f), Size(32f, 7f), CornerRadius(3.5f))
+            drawCircle(Fur, 5f, Offset(-33f, -77f))
+        }
+    }
+}
+
+// --- Rotkehlchen landet auf der Wehe -----------------------------------------------------------------------------
+
+private val RobinBrown = Color(0xFF7A5B3F)
+private val RobinBrownDark = Color(0xFF5C4330)
+private val RobinBreast = Color(0xFFE8622F)
+private val RobinCream = Color(0xFFF3E6D2)
+
+/** Fliegt herein, landet auf der Schneewehe, hüpft zweimal, pickt im Schnee und fliegt wieder davon. */
+private fun DrawScope.drawRobin(scene: WinterScene, v: Visitor) {
+    val p = v.progress(scene.time)
+    val t = scene.time
+    val w = size.width
+    val h = size.height
+    val perch = scene.robinPerch(v)
+    val inEnd = 0.2f
+    val outStart = 0.82f
+    fun hop(at: Float) = ((p - at) / 0.04f).coerceIn(0f, 1f)
+    val h1 = hop(0.31f)
+    val h2 = hop(0.57f)
+    val s = h * 0.0016f
+    val gx = perch.x + (ease(h1) + ease(h2)) * 16f * s * v.dir
+    val gy = scene.driftTopAt(gx) + scene.dp * 2f - (sin(h1 * PI.toFloat()) + sin(h2 * PI.toFloat())) * 9f * s
+    val flying = p < inEnd || p > outStart
+    val pos: Offset
+    var tilt = 0f
+    when {
+        p < inEnd -> {
+            val e = 1f - (1f - p / inEnd).pow(2)
+            val sx = if (v.dir > 0) -w * 0.06f else w * 1.06f
+            val sy = h * (0.3f + 0.15f * v.b)
+            pos = Offset(mix(sx, gx, e), mix(sy, gy, e) - sin(e * PI.toFloat()) * h * 0.06f)
+            tilt = 10f * (1f - e)
+        }
+        p > outStart -> {
+            val e = ((p - outStart) / (1f - outStart)).pow(2)
+            pos = Offset(gx + v.dir * w * 0.7f * e, gy - h * 0.45f * e)
+            tilt = -18f * ease(e * 4f)
+        }
+        else -> {
+            pos = Offset(gx, gy)
+            // Zweimal pickt es ein paar Mal in den Schnee.
+            fun peck(a: Float) = if (p in a..a + 0.13f) abs(sin((p - a) / 0.13f * 3f * PI.toFloat())) else 0f
+            tilt = 38f * max(peck(0.37f), peck(0.63f))
+        }
+    }
+    units(pos, s, flip = v.dir < 0) {
+        withTransform({ rotate(tilt, Offset(0f, -4f)) }) {
+            if (!flying) {
+                drawLine(RobinBrownDark, Offset(-1f, -7f), Offset(-3f, 0f), 1.6f, StrokeCap.Round)
+                drawLine(RobinBrownDark, Offset(4f, -7f), Offset(5f, 0f), 1.6f, StrokeCap.Round)
+            }
+            // Schwanz, der leicht wippt.
+            withTransform({ rotate(-12f + 6f * sin(t * 2.6f), Offset(-10f, -14f)) }) {
+                drawOval(RobinBrownDark, Offset(-27f, -18f), Size(19f, 7f))
+            }
+            drawOval(RobinBrown, Offset(-15f, -27f), Size(30f, 22f))
+            drawOval(RobinCream, Offset(-6f, -15f), Size(16f, 9f))
+            drawOval(RobinBreast, Offset(1f, -26f), Size(15f, 17f))
+            drawCircle(RobinBrown, 8.5f, Offset(9f, -29f))
+            drawCircle(RobinBreast, 5.5f, Offset(12.5f, -26f))
+            drawCircle(Coal, 1.7f, Offset(11.5f, -31f))
+            drawCircle(Color.White, 0.6f, Offset(12.1f, -31.6f))
+            drawLine(Coal, Offset(16.5f, -29f), Offset(21.5f, -28f), 2.2f, StrokeCap.Round)
+            // Flügel: angelegt, im Flug schnell auf und ab.
+            if (flying) {
+                withTransform({ rotate(50f + 45f * sin(t * 32f), Offset(-1f, -22f)) }) {
+                    drawOval(RobinBrownDark, Offset(-21f, -27f), Size(22f, 9f))
+                }
+            } else {
+                withTransform({ rotate(-8f, Offset(-2f, -19f)) }) {
+                    drawOval(RobinBrownDark, Offset(-11f, -24f), Size(19f, 10f))
+                }
+            }
+        }
+    }
+}
+
+// --- Rentier schaut herein ---------------------------------------------------------------------------------------
+
+private val ReindeerSnout = Color(0xFFB98563)
+private val ReindeerEar = Color(0xFFE8B49A)
+private val NoseRed = Color(0xFFE53935)
+
+/** Ein Rentier schiebt den Kopf vom Bildrand herein, legt ihn schief, zwinkert, und die Nase glimmt rot. */
+private fun DrawScope.drawReindeerPeek(scene: WinterScene, v: Visitor) {
+    val p = v.progress(scene.time)
+    val t = scene.time
+    val h = size.height
+    val s = h * 0.0017f
+    val r = rise(p, 0.2f, 0.8f)
+    val left = v.dir > 0
+    val at = Offset(if (left) 0f else size.width, h * (0.56f + 0.12f * v.a))
+    val curious = if (p in 0.3f..0.7f) ease((p - 0.3f) / 0.1f) * (1f - ease((p - 0.6f) / 0.1f)) else 0f
+    val twitch = max(0f, sin(t * 2.2f)).pow(16) * 18f
+    val blink = p in 0.42f..0.45f || p in 0.66f..0.685f
+    units(at, s, flip = !left) {
+        withTransform({
+            translate(-160f * (1f - r), 0f)
+            rotate(-12f * curious + 2f * sin(t * 1.3f), Offset(-60f, 10f))
+        }) {
+            // Hals mit Halsband und Glöckchen.
+            drawLine(Reindeer, Offset(-130f, 70f), Offset(-30f, 6f), 44f, StrokeCap.Round)
+            drawLine(SantaRed, Offset(-72f, 12f), Offset(-56f, 58f), 9f, StrokeCap.Round)
+            drawCircle(Gold, 6f, Offset(-58f, 54f))
+            drawLine(Coal, Offset(-61f, 56f), Offset(-55f, 56f), 1.4f, StrokeCap.Round)
+            val glint = max(0f, sin(t * 2.7f)).pow(12)
+            if (glint > 0.05f) drawTwinkle(Offset(-56f, 51f), 8f * glint, Color.White.copy(alpha = glint))
+            // Geweih und hinteres Ohr liegen hinter dem Kopf.
+            fun antler(dx: Float, c: Color) {
+                drawLine(c, Offset(-10f + dx, -30f), Offset(-20f + dx, -70f), 4.5f, StrokeCap.Round)
+                drawLine(c, Offset(-14f + dx, -48f), Offset(-30f + dx, -58f), 3.5f, StrokeCap.Round)
+                drawLine(c, Offset(-18f + dx, -62f), Offset(-6f + dx, -82f), 3.5f, StrokeCap.Round)
+                drawLine(c, Offset(-20f + dx, -70f), Offset(-30f + dx, -86f), 3f, StrokeCap.Round)
+            }
+            antler(-12f, lerp(Antler, Color.Black, 0.25f))
+            antler(4f, Antler)
+            units(Offset(-20f, -26f), 1f, degrees = -40f - twitch) { drawOval(ReindeerDark, Offset(-22f, -6f), Size(24f, 12f)) }
+            // Kopf, Schnauze, Maul.
+            drawOval(Reindeer, Offset(-40f, -34f), Size(66f, 50f))
+            drawOval(ReindeerSnout, Offset(10f, -18f), Size(42f, 30f))
+            drawArc(ReindeerDark, 20f, 110f, false, Offset(22f, -8f), Size(16f, 9f), style = Stroke(2f, cap = StrokeCap.Round))
+            // Auge mit Lichtpunkt; ab und zu blinzelt es.
+            if (blink) {
+                drawLine(Coal, Offset(0f, -16f), Offset(9f, -15f), 2.4f, StrokeCap.Round)
+            } else {
+                drawOval(Coal, Offset(0f, -22f), Size(9f, 11f))
+                drawCircle(Color.White, 2f, Offset(6.5f, -19.5f))
+            }
+            drawLine(ReindeerDark, Offset(-2f, -26f), Offset(9f, -27f), 2.4f, StrokeCap.Round)
+            // Rote Nase, die sanft glimmt.
+            val g = 0.5f + 0.5f * sin(t * 2.4f)
+            val nose = Offset(50f, -8f)
+            drawCircle(Brush.radialGradient(listOf(NoseRed.copy(alpha = 0.45f * g), Color.Transparent), nose, 30f), 30f, nose)
+            drawCircle(lerp(NoseRed, Color(0xFFFF8A80), 0.35f * g), 8.5f, nose)
+            drawCircle(Color.White.copy(alpha = 0.6f), 2.5f, Offset(47f, -11f))
+            // Vorderes Ohr, zuckt ab und zu.
+            units(Offset(-24f, -27f), 1f, degrees = -25f - twitch) {
+                drawOval(Reindeer, Offset(-25f, -7f), Size(26f, 13f))
+                drawOval(ReindeerEar, Offset(-20f, -4f), Size(16f, 7f))
+            }
+        }
+    }
+}
+
+// --- Adventskerzen ------------------------------------------------------------------------------------------------
+
+private val FirDark = Color(0xFF2A6236)
+private val FirLight = Color(0xFF3F8A4A)
+private val CandleRed = Color(0xFFC62828)
+private val CandleShade = Color(0xFF9A1B1B)
+private val CandleTop = Color(0xFFE35151)
+private val FlameOuter = Color(0xFFFFB238)
+private val FlameInner = Color(0xFFFFF4C8)
+private val FlameGlow = Color(0xFFFFC46B)
+
+/** Abstand der Kerzen und ihre volle Höhe, in Einheiten von [drawAdventCandles]. */
+private const val CandleGap = 26f
+private const val CandleHeight = 52f
+
+private val sprigStroke = Stroke(1.7f, cap = StrokeCap.Round)
+
+/** Tannenzweig, der flach auf dem Schnee liegt: Ast von links nach rechts, Nadeln schräg nach vorn. Einmal gebaut. */
+private val sprigPath = Path().apply {
+    moveTo(-13f, 1f)
+    lineTo(13f, -2f)
+    for (i in 0 until 9) {
+        val x = -11f + i * 2.8f
+        val y = 1f - (x + 13f) / 26f * 3f
+        moveTo(x, y)
+        lineTo(x + 4.5f, y - 4.5f)
+        moveTo(x, y)
+        lineTo(x + 4.5f, y + 3f)
+    }
+}
+
+private val flamePath = Path().apply {
+    moveTo(0f, 0f)
+    cubicTo(-0.6f, 0f, -0.5f, -0.45f, 0f, -1f)
+    cubicTo(0.5f, -0.45f, 0.6f, 0f, 0f, 0f)
+    close()
+}
+
+/**
+ * Vier Adventskerzen in einer Reihe rechts unten, in die Schneewehe gesteckt (nur Sperrbildschirm). Jede steht auf
+ * der Wehe an ihrer Stelle; die Wehe davor verdeckt die Füße. Dazwischen liegt etwas Tannengrün, um jeden Fuß ein
+ * kleiner Schneehaufen. Es brennen so viele, wie Adventssonntage erreicht sind, von links nach rechts; früher
+ * angezündete sind weiter heruntergebrannt. Goldene Punkte (1 bis 4) unterscheiden sie dezent.
+ */
+private fun DrawScope.drawAdventCandles(scene: WinterScene, t: Float) {
+    val s = size.height * 0.0012f
+    val cx = size.width * 0.9f
+    val lit = scene.adventCandles.coerceIn(0, 4)
+    val sink = 3f * s
+    // Warmer Schein auf dem Foto hinter der Reihe, mit jeder brennenden Kerze etwas kräftiger.
+    if (lit > 0) {
+        val warm = Offset(cx, scene.driftTopAt(cx) - 46f * s)
+        val r = 120f * s
+        drawCircle(Brush.radialGradient(listOf(FlameGlow.copy(alpha = 0.05f * lit), Color.Transparent), warm, r), r, warm)
+    }
+    for (k in 0 until 4) {
+        val x = cx + (k - 1.5f) * CandleGap * s
+        units(Offset(x, scene.driftTopAt(x) + sink), s) { drawCandle(k, lit, t) }
+    }
+    // Tannengrün zwischen und neben den Kerzen, abwechselnd gespiegelt.
+    for (j in 0 until 5) {
+        val x = cx + (j - 2f) * CandleGap * s
+        units(Offset(x, scene.driftTopAt(x) + sink * 0.5f), s, flip = j % 2 == 1) {
+            drawPath(sprigPath, if (j % 2 == 0) FirDark else FirLight, style = sprigStroke)
+        }
+    }
+    // Schnee um jeden Fuß, von brennenden Kerzen warm angestrahlt.
+    for (k in 0 until 4) {
+        val x = cx + (k - 1.5f) * CandleGap * s
+        units(Offset(x, scene.driftTopAt(x) + sink), s) {
+            drawOval(SnowShade, Offset(-12f, -5f), Size(24f, 10f))
+            drawOval(SnowTop, Offset(-11f, -7f), Size(22f, 9f))
+            if (k < lit) drawOval(FlameGlow.copy(alpha = 0.22f), Offset(-8f, -7f), Size(16f, 5f))
+        }
+    }
+}
+
+/** Eine Kerze, Fuß bei (0, 0). */
+private fun DrawScope.drawCandle(k: Int, lit: Int, t: Float) {
+    val burning = k < lit
+    val height = CandleHeight - if (burning) (lit - 1 - k) * 6f else 0f
+    val top = -height
+    drawRoundRect(CandleRed, Offset(-6.5f, top), Size(13f, height + 2f), CornerRadius(2.5f))
+    drawRect(CandleShade, Offset(2.5f, top + 2f), Size(4f, height - 1f))
+    drawRect(Color.White.copy(alpha = 0.2f), Offset(-4.5f, top + 3f), Size(2.5f, height - 5f))
+    drawOval(CandleTop, Offset(-6.5f, top - 2f), Size(13f, 4f))
+    // Dezente Nummer: ein bis vier goldene Punkte untereinander.
+    for (d in 0..k) drawCircle(Gold.copy(alpha = 0.85f), 1.3f, Offset(0f, top + 9f + d * 4.5f))
+    if (!burning) {
+        drawLine(Coal, Offset(0f, top), Offset(0f, top - 4.5f), 1.3f, StrokeCap.Round)
+        return
+    }
+    // Flamme: flackert weich in der Höhe und neigt sich leicht wie im Luftzug.
+    val flicker = 1f + 0.08f * sin(t * 9f + k * 1.9f) + 0.05f * sin(t * 14.3f + k)
+    val sway = 6f * sin(t * 2.1f + k * 1.3f) + 2.5f * sin(t * 6.3f + k)
+    drawLine(Coal, Offset(0f, top), Offset(sway * 0.05f, top - 4.5f), 1.3f, StrokeCap.Round)
+    val base = Offset(0f, top - 3f)
+    val glowAt = base + Offset(0f, -8f)
+    drawCircle(Brush.radialGradient(listOf(FlameGlow.copy(alpha = 0.38f * flicker), Color.Transparent), glowAt, 26f), 26f, glowAt)
+    withTransform({
+        translate(base.x, base.y + 1.5f)
+        rotate(sway, Offset.Zero)
+        scale(7f, 18f * flicker, Offset.Zero)
+    }) { drawPath(flamePath, FlameOuter) }
+    withTransform({
+        translate(base.x, base.y + 0.5f)
+        rotate(sway, Offset.Zero)
+        scale(4f, 10f * flicker, Offset.Zero)
+    }) { drawPath(flamePath, FlameInner) }
 }

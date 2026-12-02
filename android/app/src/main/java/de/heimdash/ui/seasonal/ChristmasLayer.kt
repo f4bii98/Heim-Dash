@@ -28,13 +28,15 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import de.heimdash.data.Seasonal
+import de.heimdash.data.SeasonalOccasion
+import de.heimdash.data.adventCandles
 import de.heimdash.ui.faces.rememberNow
 import kotlinx.coroutines.isActive
 
 /**
  * Weihnachtliche Ebene über Sperrbildschirm ([lockScreen]) oder Faces: Schneefall in drei Tiefen, Schneewehe unten,
  * Schnee auf den Kacheln, Lichterkette und ab und zu Besuch. Läuft nur, solange [visible] ist (jemand da, nicht
- * abgedunkelt) und Weihnachten in den Einstellungen aktiv ist; sonst zeichnet sie nichts und kostet nichts.
+ * abgedunkelt) und saisonale Effekte samt Weihnachten in den Einstellungen aktiv sind; sonst zeichnet sie nichts und kostet nichts.
  * Fängt keine Berührungen ab. [scrollPx] liefert die Wischposition der Faces in Pixeln: Beim Wechsel zwischen den
  * Faces wandert der Schnee mit, vordere Flocken ganz, hintere weniger (Tiefe).
  *
@@ -47,7 +49,7 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
     remember(context) { Seasonal.load(context.applicationContext) }
     val settings = Seasonal.settings
     val now by rememberNow()
-    val active = visible && settings.christmasActive(now.toLocalDate())
+    val active = visible && settings.active(SeasonalOccasion.Christmas, now.toLocalDate())
     val alpha by animateFloatAsState(if (active) 1f else 0f, tween(if (active) 1_500 else 600), label = "christmas")
     if (!active && alpha == 0f) return
 
@@ -60,10 +62,14 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
     scene.tiles = settings.snowOnTiles
     scene.visitors = settings.visitors
     scene.lockScreen = lockScreen
+    val today = now.toLocalDate()
+    scene.christmasEve = today.monthValue == 12 && today.dayOfMonth == 24
+    scene.adventCandles = if (lockScreen && settings.advent) adventCandles(today) else 0
 
     val lights = lockScreen && settings.lights
     SideEffect {
-        ChristmasBackdropState.scene = if (lockScreen) scene else null
+        ChristmasBackdropState.scene = scene
+        ChristmasBackdropState.lockScreen = lockScreen
         ChristmasBackdropState.sprite = sprite
         ChristmasBackdropState.lights = lights
         ChristmasBackdropState.alpha = alpha
@@ -93,7 +99,7 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
         frame.longValue
         scene.width = size.width
         scene.height = size.height
-        drawWinterScene(scene, sprite, showLights = lights, pass = if (lockScreen) WinterPass.Front else WinterPass.All)
+        drawWinterScene(scene, sprite, showLights = lights, pass = if (lockScreen) WinterPass.Front else WinterPass.FlakesInFront)
     }
 }
 
@@ -102,24 +108,36 @@ private object ChristmasBackdropState {
     var scene by mutableStateOf<WinterScene?>(null)
     var sprite: ImageBitmap? = null
     var lights by mutableStateOf(false)
+    var lockScreen by mutableStateOf(false)
     var alpha by mutableFloatStateOf(0f)
     val frame = mutableLongStateOf(0L)
 }
 
 /**
- * Hinterer Teil der Weihnachtsszene auf dem Sperrbildschirm: Lichterkette, Schlitten, Weihnachtsmann, Schneemann,
- * Polarlicht und ferne Flocken. Gehört ins Foto zwischen Bild und freigestellte Personen, damit sie davor stehen.
+ * Hinterer Teil der Weihnachtsszene auf dem Sperrbildschirm: Lichterkette, Adventskerzen, Schlitten, Weihnachtsmann,
+ * Schneemann, Pinguin, Rotkehlchen, Rentier, Polarlicht, Sternschnuppen und ferne Flocken. Gehört ins Foto zwischen Bild und freigestellte Personen, damit sie davor stehen.
  * Zeichnet nur, solange [ChristmasLayer] auf dem Sperrbildschirm läuft; Größe wie die Ebene (bildschirmfüllend).
  */
 @Composable
-fun ChristmasBackdrop(modifier: Modifier = Modifier) {
+fun ChristmasBackdrop(modifier: Modifier = Modifier) = Backdrop(lockScreen = true, modifier)
+
+/**
+ * Ferne Schneeflocken auf den Faces: gehört zwischen Hintergrundbild und Faces, damit sie hinter Kacheln und Uhren
+ * fallen; die nahen zeichnet [ChristmasLayer] davor.
+ */
+@Composable
+fun ChristmasFacesBackdrop(modifier: Modifier = Modifier) = Backdrop(lockScreen = false, modifier)
+
+@Composable
+private fun Backdrop(lockScreen: Boolean, modifier: Modifier) {
     val state = ChristmasBackdropState
+    if (state.lockScreen != lockScreen) return
     val scene = state.scene ?: return
     val sprite = state.sprite ?: return
     Canvas(modifier.graphicsLayer { alpha = state.alpha }) {
         state.frame.longValue
         if (scene.width <= 0f) return@Canvas
-        drawWinterScene(scene, sprite, showLights = state.lights, pass = WinterPass.Back)
+        drawWinterScene(scene, sprite, showLights = state.lights, pass = if (lockScreen) WinterPass.Back else WinterPass.FlakesBehind)
     }
 }
 
