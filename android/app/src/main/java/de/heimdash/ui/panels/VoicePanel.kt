@@ -61,6 +61,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -95,6 +96,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
@@ -382,7 +385,8 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
         // Nur ein schmaler Streifen oben: Die Blase ist deckend und braucht keine Abdunklung über den ganzen Bildschirm.
         Spacer(Modifier.fillMaxWidth().height(260.dp).drawBehind { drawRect(scrim, alpha = progress().coerceIn(0f, 1f)) })
         // Solange der Assistent da ist, schimmert der ganze Bildschirmrand.
-        ScreenGlow(motion, !reducedMotion, visible = { progress() * motion.energy.value }, modifier = Modifier.fillMaxSize())
+        var tabBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        ScreenGlow(motion, !reducedMotion, visible = { progress() * motion.energy.value }, tab = { tabBounds }, modifier = Modifier.fillMaxSize())
         VoiceCapsule(
             state = state,
             activity = activity,
@@ -397,6 +401,7 @@ fun VoiceOverlay(progress: () -> Float, assistant: AssistantCoordinator, onClose
             onCancel = onClose,
             // Karte angetippt (z. B. Rezept): Inhalt nach vorn holen, Blase schließen.
             onCard = { card -> card.open(); onClose() },
+            onTabBounds = { tabBounds = it },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .offset { IntOffset(0, top.roundToPx()) }
@@ -666,9 +671,7 @@ private fun LineWave(motion: VoiceMotion, meter: HeardMeter, modifier: Modifier)
  * Liegt außerhalb der Kapsel, wird also nicht von deren Form abgeschnitten.
  */
 private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier = drawWithCache {
-    val r = CapsuleRadius.toPx()
     val hair = 1.dp.toPx()
-    val flare = CapsuleFlare.toPx()
     val cx = size.width / 2f
     val cy = size.height / 2f
     fun sweep(colors: LongArray) = android.graphics.SweepGradient(cx, cy, (colors + colors.first()).map { Color(it).toArgb() }.toIntArray(), null)
@@ -677,12 +680,27 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
     val thinkLine = SolidColor(ThinkColor)
     val neutralLine = SolidColor(NeutralColor)
     val matrix = android.graphics.Matrix()
-    // Die Ringe laufen als einfache abgerundete Rechtecke um den Körper der Lasche; oben ragen sie über den
-    // Bildschirmrand hinaus, sodass nur Seiten und Unterkante leuchten. Das ist pro Bild günstig.
-    val left = flare
-    val top = -r * 2f
-    val w = size.width - 2 * flare
-    val h = size.height - top
+    // Die Ringe folgen dem Umriss der Lasche samt den Flanken oben. Je Schicht ein fester, um ihren Abstand nach außen
+    // gezogener Pfad, einmal pro Größe berechnet: Mit festen Pfaden und Strichbreiten kann das Tablet die Striche
+    // zwischenspeichern; die Stimme verändert nur die Deckkraft.
+    val base = Path().apply {
+        when (val outline = CapsuleShape.createOutline(size, layoutDirection, this@drawWithCache)) {
+            is Outline.Generic -> addPath(outline.path)
+            is Outline.Rounded -> addRoundRect(outline.roundRect)
+            is Outline.Rectangle -> addRect(outline.rect)
+        }
+    }
+    fun grown(o: Float): Path = Path().apply {
+        addPath(base)
+        transform(androidx.compose.ui.graphics.Matrix().apply {
+            translate(cx, 0f)
+            // Oben bleibt die Kante am Bildschirmrand, nach unten und zur Seite wächst der Ring um o.
+            scale((size.width + 2 * o) / size.width, (size.height + o) / size.height)
+            translate(-cx, 0f)
+        })
+    }
+    val layers = GlowLayers.map { (spread, width, alpha) -> Triple(grown(hair * spread), Stroke(hair * width), alpha) }
+    val ripplePaths = List(RippleSteps) { i -> grown(hair * (2f + 22f * i / (RippleSteps - 1))) }
     onDrawWithContent {
         drawContent()
         // Pegel beim Zuhören, Sprechtakt beim Sprechen; beim Warten ein fester Grund, auf dem das Pulsieren liegt.
@@ -693,13 +711,14 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
         shaders.forEach { it.setLocalMatrix(matrix) }
         fun ring(brush: Brush, k: Float) {
             if (k <= 0.01f) return
-            GlowLayers.forEachIndexed { layer, (spread, width, alpha) ->
-                val o = hair * (spread + 3f * voice)
-                drawRoundRect(
-                    brush, Offset(left - o, top - o), Size(w + 2 * o, h + 2 * o), CornerRadius(r + o),
-                    alpha = (alpha * k).coerceAtMost(1f), style = Stroke(hair * (width + 3f * voice)),
-                    blendMode = if (layer == GlowLayers.lastIndex) BlendMode.SrcOver else BlendMode.Plus,
-                )
+            // Die Oberkante der Lasche liegt am Bildschirmrand und leuchtet nicht: nur Flanken, Seiten und Unterkante.
+            clipRect(top = hair * 3f) {
+                layers.forEachIndexed { layer, (path, stroke, alpha) ->
+                    drawPath(
+                        path, brush, alpha = (alpha * k * (1f + 0.8f * voice)).coerceAtMost(1f), style = stroke,
+                        blendMode = if (layer == layers.lastIndex) BlendMode.SrcOver else BlendMode.Plus,
+                    )
+                }
             }
         }
         val think = motion.think.value
@@ -709,18 +728,21 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
         ring(speakBrush, glow * motion.speak.value)
         ring(warmBrush, glow * motion.warn.value)
         ring(neutralLine, glow * motion.neutral() * 0.3f)
-        // Mikrofon offen: ein Ring läuft immer wieder von der Kante nach außen und verblasst.
+        // Mikrofon offen: ein Ring läuft immer wieder von der Kante nach außen und verblasst (in festen Stufen).
         val ripple = motion.ripple.value
         if (ripple > 0.01f) {
             val phase = if (animate) motion.ripplePhase() else 0.3f
-            val o = hair * (2f + 22f * phase)
-            drawRoundRect(
-                ListenAccent, Offset(left - o, top - o), Size(w + 2 * o, h + 2 * o), CornerRadius(r + o),
+            val step = (phase * (RippleSteps - 1)).toInt().coerceIn(0, RippleSteps - 1)
+            drawPath(
+                ripplePaths[step], ListenAccent,
                 alpha = (ripple * 0.55f * (1f - phase) * (1f - phase)).coerceIn(0f, 1f), style = Stroke(hair * (2.5f - 1.5f * phase)),
             )
         }
     }
 }
+
+/** Stufen, in denen der Pulsring nach außen läuft; feste Pfade statt einer neuen Form pro Bild. */
+private const val RippleSteps = 12
 
 /**
  * Leuchtrand um den ganzen Bildschirm, solange der Assistent aktiv ist: ein weicher, langsam kreisender blauer Schimmer
@@ -728,7 +750,7 @@ private fun Modifier.voiceEdge(motion: VoiceMotion, animate: Boolean): Modifier 
  * Verlaufsfarbe, also pro Bild günstig.
  */
 @Composable
-private fun ScreenGlow(motion: VoiceMotion, animate: Boolean, visible: () -> Float, modifier: Modifier) {
+private fun ScreenGlow(motion: VoiceMotion, animate: Boolean, visible: () -> Float, tab: () -> androidx.compose.ui.geometry.Rect?, modifier: Modifier) {
     Spacer(
         modifier.drawWithCache {
             val cx = size.width / 2f
@@ -741,6 +763,7 @@ private fun ScreenGlow(motion: VoiceMotion, animate: Boolean, visible: () -> Flo
             val matrix = android.graphics.Matrix()
             val dp = 1.dp.toPx()
             val corner = 28.dp.toPx()
+            val strokes = ScreenGlowLayers.associate { (width, _) -> width to Stroke(width * dp * 2f) }
             onDrawBehind {
                 val v = visible().coerceIn(0f, 1f)
                 if (v <= 0.01f) return@onDrawBehind
@@ -753,16 +776,24 @@ private fun ScreenGlow(motion: VoiceMotion, animate: Boolean, visible: () -> Flo
                     (1f - motion.think.value - motion.speak.value).coerceIn(0f, 1f), motion.think.value, motion.speak.value,
                 )
                 val strength = v * (0.55f + 0.45f * voice)
+                val t = tab()
                 for (i in brushes.indices) {
                     val k = parts[i] * strength
                     if (k <= 0.01f) continue
                     // Innen nach außen: breiter weicher Schein, dann eine feine helle Kante am Rand.
                     for ((width, alpha) in ScreenGlowLayers) {
-                        val w = width * dp * (1f + 0.6f * voice)
-                        drawRoundRect(
-                            brushes[i], Offset(w / 2f, w / 2f), Size(size.width - w, size.height - w), CornerRadius(corner),
-                            alpha = (alpha * k).coerceAtMost(1f), style = Stroke(w), blendMode = BlendMode.Plus,
-                        )
+                        // Feste Breite: Dann rechnet das Tablet den Strich nur einmal; die Stimme hebt nur die Helligkeit.
+                        val w = width * dp
+                        // Strich mittig auf der Bildschirmkante, die äußere Hälfte liegt außerhalb. Oben im Bereich der
+                        // Lasche ausgespart: Dort läuft der Rand der Lasche weiter, ihre Flanken treffen genau hier auf.
+                        val cut = t?.takeIf { it.width >= 1f }
+                        if (cut != null) {
+                            clipRect(cut.left + CapsuleFlare.toPx() * 0.5f, -w, cut.right - CapsuleFlare.toPx() * 0.5f, cut.bottom, ClipOp.Difference) {
+                                drawRoundRect(brushes[i], Offset.Zero, size, CornerRadius(corner), alpha = (alpha * k * (1f + 0.6f * voice)).coerceAtMost(1f), style = strokes.getValue(width), blendMode = BlendMode.Plus)
+                            }
+                        } else {
+                            drawRoundRect(brushes[i], Offset.Zero, size, CornerRadius(corner), alpha = (alpha * k * (1f + 0.6f * voice)).coerceAtMost(1f), style = strokes.getValue(width), blendMode = BlendMode.Plus)
+                        }
                     }
                 }
             }
@@ -890,6 +921,8 @@ private fun VoiceCapsule(
     onCancel: () -> Unit,
     onCard: (AnswerCard) -> Unit,
     modifier: Modifier,
+    /** Lage der Lasche im Fenster, `null` ohne Lasche (etwa bei einer Antwortkarte); für den Leuchtrand. */
+    onTabBounds: (androidx.compose.ui.geometry.Rect?) -> Unit = {},
 ) {
     val lines = state.lines()
     val listening = state is AssistantState.Listening
@@ -960,6 +993,7 @@ private fun VoiceCapsule(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (state is AssistantState.Answer) {
+            SideEffect { onTabBounds(null) }
             AnswerSheet(
                 state = state,
                 activity = activity,
@@ -972,10 +1006,12 @@ private fun VoiceCapsule(
             )
             return@Column
         }
+        DisposableEffect(Unit) { onDispose { onTabBounds(null) } }
         Row(
             Modifier
                 .fillMaxWidth()
-                // Der Leuchtrand liegt außen um alles; Schatten und Größenanimation dürfen ihn nicht abschneiden.
+                .onGloballyPositioned { onTabBounds(it.boundsInRoot()) }
+                // Farbiger Rand um die Lasche; er schließt oben an den Leuchtrand des Bildschirms an (ScreenGlow).
                 .voiceEdge(motion, animate)
                 .then(if (animate) Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) else Modifier)
                 // Gefüllt statt zugeschnitten und ohne Schatten: Beides entlang der geschwungenen Form kostete bei jedem

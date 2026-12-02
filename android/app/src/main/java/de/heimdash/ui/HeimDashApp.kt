@@ -41,6 +41,8 @@ import de.heimdash.ui.faces.WorldClockApp
 import de.heimdash.ui.home.LevelHost
 import de.heimdash.ui.panels.DoorbellView
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
@@ -278,6 +280,9 @@ private const val HomePullRevealTravel = 0.6f
 /** Randzone, in der Wischgesten vom oberen oder unteren Rand beginnen. */
 private val EdgeZone = 56.dp
 
+/** So weit unten parkt der geschlossene Startbildschirm, außerhalb jedes Bildschirms. */
+private const val ParkedOffset = 100_000
+
 /**
  * Höhe der rechten oberen Ecke, aus der das Kontrollzentrum kommt. Die Geste beginnt auch direkt an der Kante; blendet
  * Android dabei kurz seine Leisten ein, nimmt HeimDash sie gleich wieder weg (siehe MainActivity).
@@ -483,6 +488,12 @@ private fun HeimDashContent(homePresses: Int) {
     val black = dimmed && DisplayRest.settings.isNight(restNow.toLocalTime())
 
     val launcherVisible by remember { derivedStateOf { launcher.value > 0.001f } }
+    // Siehe Startbildschirm unten: wird einmal vorab aufgebaut, damit das erste Hochwischen sofort reagiert.
+    var launcherWarm by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(4_000)
+        launcherWarm = true
+    }
     // Ob das App-Raster gerade scrollt; nur in der Ebene des Startbildschirms gelesen, komponiert also nichts neu.
     var gridScrolling by remember { mutableStateOf(false) }
     val onHomeScreen by remember { derivedStateOf { launcher.value > 0.999f && openApp == null } }
@@ -1224,10 +1235,15 @@ private fun HeimDashContent(homePresses: Int) {
                 PresenceBadge(seen?.let(people::byId))
             }
 
-            if (launcherVisible) {
+            // Der Startbildschirm wird einmal kurz nach dem Start aufgebaut und bleibt danach bereit, solange er zu ist
+            // außerhalb des Bildschirms geparkt (nicht gezeichnet, nicht antippbar). Ihn erst beim Hochwischen
+            // aufzubauen kostete auf dem Tablet ein Bild von rund 400 ms, der Startbildschirm erschien spürbar verzögert.
+            if (launcherVisible || launcherWarm) {
                 Box(
                     Modifier
                         .fillMaxSize()
+                        // Liest nur „offen/zu“ (abgeleiteter Zustand), nicht den Fortschritt: sonst würde er bei jedem Bild neu platziert.
+                        .offset { if (launcherVisible) IntOffset.Zero else IntOffset(0, ParkedOffset) }
                         .graphicsLayer {
                             val p = launcher.value
                             alpha = (p * 1.6f).coerceAtMost(1f)
@@ -1708,8 +1724,8 @@ private fun HeimDashContent(homePresses: Int) {
             visible = !black && !reducedMotion && (ambientShown || faceShown && !dimmed),
             lockScreen = ambientShown,
             // Jedes Schneebild zeichnet das ganze Fenster neu; damit kommt die GPU des Tablets gerade so hin. Solange
-            // Sprachblase oder Kontrollzentrum offen sind und selbst animieren, steht der Schnee still, sonst ruckeln sie.
-            paused = panelVisible,
+            // Sprachblase, Kontrollzentrum oder Startbildschirm offen sind bzw. hereingleiten, steht der Schnee still, sonst ruckeln sie.
+            paused = panelVisible || launcherVisible,
             // Auf dem Sperrbildschirm wird der Schnee davor mit dem Foto abgedunkelt.
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 renderEffect = if (ambientShown && dim > 0.01f) nightFilter(dim) else null

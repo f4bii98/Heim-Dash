@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -101,7 +102,12 @@ fun ChristmasLayer(
     Canvas(
         modifier
             .onGloballyPositioned { scene.origin = it.positionInRoot() }
-            .graphicsLayer { this.alpha = alpha },
+            .graphicsLayer {
+                this.alpha = alpha
+                // Transparenz je Zeichenbefehl statt über einen bildschirmgroßen Zwischenpuffer, der beim Ein- und
+                // Ausblenden in jedem Bild neu gerendert würde (gemessen bis 22 ms pro Bild).
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            },
     ) {
         // Nur im Zeichnen gelesen: Jedes Bild zeichnet neu, ohne die Ebene neu zu komponieren.
         frame.longValue
@@ -142,7 +148,12 @@ private fun Backdrop(lockScreen: Boolean, modifier: Modifier) {
     if (state.lockScreen != lockScreen) return
     val scene = state.scene ?: return
     val sprite = state.sprite ?: return
-    Canvas(modifier.graphicsLayer { alpha = state.alpha }) {
+    Canvas(
+        modifier.graphicsLayer {
+            alpha = state.alpha
+            compositingStrategy = CompositingStrategy.ModulateAlpha
+        },
+    ) {
         state.frame.longValue
         if (scene.width <= 0f) return@Canvas
         drawWinterScene(scene, sprite, showLights = state.lights, pass = if (lockScreen) WinterPass.Back else WinterPass.FlakesBehind)
