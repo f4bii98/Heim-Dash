@@ -47,7 +47,31 @@ data class VacuumInfo(
     val roomMode: VacuumRoomMode = VacuumRoomMode.None,
     val rooms: List<VacuumRoom> = emptyList(),
     val currentRoom: String? = null,
+    /** Reinigungsmodus laut Sauger, z. B. `sweeping` oder `sweeping_and_mopping` (Dreame); null, wenn er keinen meldet. */
+    val cleaningMode: String? = null,
+    /** Mögliche Reinigungsmodi in der Schreibweise des Selects ([modeSelect]). */
+    val cleaningModes: List<String> = emptyList(),
+    /** `select.*` desselben Geräts, das den Reinigungsmodus setzt; ohne es kann HeimDash nur so reinigen, wie eingestellt. */
+    val modeSelect: String? = null,
+    /** Kamera-Entität mit der Karte des Saugers (Dreame: `camera.*_map`), null ohne Karte. */
+    val mapCamera: String? = null,
+    /** Laufende bzw. letzte Reinigung: Minuten und Quadratmeter, soweit der Sauger sie meldet. */
+    val cleaningMinutes: Int? = null,
+    val cleanedArea: Int? = null,
+    /** Fortschritt 0..100, falls der Sauger ihn meldet. */
+    val progress: Int? = null,
+    /** IDs der Räume ([rooms]) im laufenden Auftrag, in Reihenfolge. */
+    val activeRooms: List<String> = emptyList(),
 ) {
+    /** Wischt er gerade bzw. ist Wischen eingestellt? */
+    val mopping: Boolean get() = cleaningMode?.let(::isMopMode) == true
+
+    /** Kann HeimDash zwischen Saugen und Wischen wählen? */
+    val canChooseMode: Boolean get() = modeSelect != null && cleaningModeFor(mop = true, cleaningModes) != null
+
+    /** Name des Raums mit dieser ID. */
+    fun roomName(id: String): String? = rooms.firstOrNull { it.id == id }?.name
+
     fun supports(feature: Int) = features and feature != 0
 
     val busy get() = activity == VacuumActivity.Cleaning || activity == VacuumActivity.Returning
@@ -81,15 +105,40 @@ object VacuumFeature {
     const val CleanArea = 16384
 }
 
+/** „Sweeping and mopping“ → `sweeping_and_mopping`, wie die Selects von Dreame ihre Optionen schreiben. */
+fun cleaningModeKey(label: String): String = label.trim().lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_')
+
+/** Ob ein Reinigungsmodus wischt. */
+fun isMopMode(mode: String): Boolean = "mop" in cleaningModeKey(mode)
+
+/**
+ * Welcher Modus für Saugen bzw. Wischen gesetzt wird. Saugen: reines Saugen (`sweeping`). Wischen: lieber „Saugen und
+ * Wischen“ als nur Wischen, damit kein Staub verschmiert wird. Null, wenn es keinen passenden Modus gibt.
+ */
+fun cleaningModeFor(mop: Boolean, modes: List<String>): String? {
+    val keys = modes.associateBy(::cleaningModeKey)
+    return if (!mop) {
+        keys["sweeping"] ?: keys.entries.firstOrNull { "sweep" in it.key && "mop" !in it.key }?.value
+            ?: keys.entries.firstOrNull { "vacuum" in it.key && "mop" !in it.key }?.value
+    } else {
+        keys["sweeping_and_mopping"] ?: keys.entries.firstOrNull { "mop" in it.key && ("sweep" in it.key || "vacuum" in it.key) && "after" !in it.key }?.value
+            ?: keys.entries.firstOrNull { "mop" in it.key }?.value
+    }
+}
+
+/** Gerätename ohne doppelte Wörter: „Robertus   Robertus“ → „Robertus“. */
+fun vacuumDisplayName(name: String): String =
+    name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.distinctBy { it.lowercase(Locale.ROOT) }.joinToString(" ").ifEmpty { name }
+
+/** Räume als Text: „Küche“, „Küche und Flur“, „Bad, Küche und Flur“. */
+fun roomList(names: List<String>): String = when (names.size) {
+    0 -> ""
+    1 -> names.single()
+    else -> names.dropLast(1).joinToString(", ") + " und " + names.last()
+}
+
 /** Befehle aus Kachel und Steuerung. */
 enum class VacuumCommand { Start, Pause, Return, Locate }
-
-/** Was ein Antippen der Kachel tut: reinigt oder fährt er, pausieren; sonst starten bzw. fortsetzen. */
-fun tapCommand(info: VacuumInfo): VacuumCommand? = when {
-    info.canPause -> VacuumCommand.Pause
-    info.canStart -> VacuumCommand.Start
-    else -> null
-}
 
 /** Saugstufen lesbar: „silent“ → „Leise“, „turbo“ → „Turbo“; Unbekanntes mit großem Anfangsbuchstaben. */
 fun fanSpeedLabel(speed: String): String = when (speed.lowercase(Locale.ROOT)) {

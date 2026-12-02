@@ -71,8 +71,8 @@ class VoiceCommandsTest {
         is Command.ActivateScene -> "szene ${c.sceneId}"
         is Command.SetColor -> "farbe ${de.heimdash.data.NamedColor.closest(c.color)?.key}" + (c.percent?.let { " $it%" } ?: "") +
             " " + c.deviceIds.joinToString(",")
-        is Command.Vacuum -> "sauger ${c.command.name.lowercase()} ${c.vacuumId}"
-        is Command.CleanRooms -> "saugen ${c.roomIds.joinToString(",")} ${c.vacuumId}"
+        is Command.Vacuum -> "sauger ${c.command.name.lowercase()}${if (c.mop) " wischen" else ""} ${c.vacuumId}"
+        is Command.CleanRooms -> "${if (c.mop) "wischen" else "saugen"} ${c.roomIds.joinToString(",")} ${c.vacuumId}"
         is Command.QueryWeather -> "wetter ${c.day}"
         is Command.Cover -> "rollo ${c.action}" + (c.position?.let { " $it" } ?: "") + " " + c.deviceIds.joinToString(",")
         is Command.Climate -> "heizung " + (c.temperature?.let { "$it" } ?: c.delta?.let { if (it > 0) "+" else "-" } ?: c.mode) +
@@ -475,6 +475,73 @@ class VoiceCommandsTest {
             ),
             catalog,
         )
+    }
+
+    /** Wie zu Hause: Dreame „Robertus“ mit den Räumen aus seiner Karte, gerufen als „Robi“. */
+    private val robertus = home.copy(
+        rooms = listOf(
+            Catalog.Room("bad", "Bad"), Catalog.Room("kuche", "Küche"), Catalog.Room("wohnzimmer", "Wohnzimmer"),
+            Catalog.Room("flur_eingang", "Flur Eingang"), Catalog.Room("waschraum", "Waschraum"), Catalog.Room("klo", "Gäste WC"),
+            Catalog.Room("flur", "Flur Schlafzimmer/Büro/Bad"),
+        ),
+        devices = emptyList(), scenes = emptyList(),
+        vacuums = listOf(
+            Catalog.Vacuum(
+                "vacuum.robertus", "Robertus Robertus",
+                rooms = listOf(
+                    Catalog.Room("1", "Gäste Klo"), Catalog.Room("2", "Waschkammer"), Catalog.Room("3", "Badezimmer"),
+                    Catalog.Room("4", "Flur"), Catalog.Room("5", "Büro"), Catalog.Room("6", "Schlafzimmer"), Catalog.Room("7", "Wohnzimmer"),
+                    Catalog.Room("8", "Esszimmer"), Catalog.Room("9", "Eingang"), Catalog.Room("10", "Küche"),
+                ),
+            ),
+        ),
+    )
+
+    @Test fun vacuumByNicknameAndRooms() = check(
+        listOf(
+            "Robi, sauge die Küche" to "saugen 10 vacuum.robertus",
+            "Robi sauge die Küche" to "saugen 10 vacuum.robertus",
+            "Robbie saug das Wohnzimmer" to "saugen 7 vacuum.robertus",
+            "Mach im Bad sauber" to "saugen 3 vacuum.robertus",
+            "Robi mach im Bad sauber" to "saugen 3 vacuum.robertus",
+            "Staubsauger ins Wohnzimmer" to "saugen 7 vacuum.robertus",
+            "Robi, Küche und Flur" to "saugen 10,4 vacuum.robertus",
+            "Sauge Esszimmer, Küche und Eingang" to "saugen 8,10,9 vacuum.robertus",
+            "Putz die Waschkammer" to "saugen 2 vacuum.robertus",
+            "Sauge den Waschraum" to "saugen 2 vacuum.robertus",
+            "Sauge das Klo" to "saugen 1 vacuum.robertus",
+            "Sauge das Badezimmer" to "saugen 3 vacuum.robertus",
+            "Sauge im Eingang" to "saugen 9 vacuum.robertus",
+            "Sauge den Flur" to "saugen 4 vacuum.robertus",
+            "Robertus saug die Küche" to "saugen 10 vacuum.robertus",
+            "Robi starten" to "sauger start vacuum.robertus",
+            "Robi stopp" to "sauger pause vacuum.robertus",
+            "Robi nach Hause" to "sauger return vacuum.robertus",
+            "Robi fahr zur Station" to "sauger return vacuum.robertus",
+            "Robi, sauge die ganze Wohnung" to "sauger start vacuum.robertus",
+            "Sauge den Keller" to "nein",
+        ),
+        robertus,
+    )
+
+    @Test fun mopOnlyWhenAsked() = check(
+        listOf(
+            "Wisch die Küche" to "wischen 10 vacuum.robertus",
+            "Robi, wische das Bad" to "wischen 3 vacuum.robertus",
+            "Sauge und wische die Küche" to "wischen 10 vacuum.robertus",
+            "Küche wischen" to "wischen 10 vacuum.robertus",
+            "Robi wischen" to "sauger start wischen vacuum.robertus",
+            "Sauge die Küche" to "saugen 10 vacuum.robertus",
+            // Stopp und Heimfahrt wischen nie.
+            "Wischroboter stopp" to "sauger pause vacuum.robertus",
+        ),
+        robertus,
+    )
+
+    @Test fun nicknameAloneIsNoCommand() {
+        assertTrue(VoiceCommands.interpret("Robi", robertus) is Interpretation.NotUnderstood)
+        // „Sauber“ ohne Raum ist kein Auftrag für den Sauger.
+        assertTrue(VoiceCommands.interpret("Mach sauber", robertus) is Interpretation.NotUnderstood)
     }
 
     @Test fun noVacuumIsForTheAi() {

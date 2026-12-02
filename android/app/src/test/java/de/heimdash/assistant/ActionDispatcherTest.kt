@@ -179,6 +179,29 @@ class ActionDispatcherTest {
         assertEquals(Outcome.Done("Saugroboter ist schon an der Station"), home.say("Saugroboter zur Ladestation"))
     }
 
+    @Test fun moppingAsksFirst() = runBlocking {
+        val home = demo()
+        val asked = home.say("Wisch die Küche")
+        assertTrue("$asked", asked is Outcome.Confirm)
+        asked as Outcome.Confirm
+        assertEquals(ActionDispatcher.MopQuestion, asked.question)
+        // Vor dem Ja fährt er nicht los.
+        assertEquals(de.heimdash.data.VacuumActivity.Docked, home.device("v1")?.vacuum?.activity)
+        assertEquals(Outcome.Done("Saugroboter wischt Küche"), ActionDispatcher(home).run(asked.command, requestId = 2))
+        val info = home.device("v1")?.vacuum
+        assertEquals(de.heimdash.data.VacuumActivity.Cleaning, info?.activity)
+        assertEquals(true, info?.mopping)
+    }
+
+    @Test fun sweepingResetsMopMode() = runBlocking {
+        val home = demo()
+        val asked = home.say("Robi wischen") as Outcome.Confirm
+        assertEquals(Outcome.Done("Saugroboter wischt die ganze Wohnung"), ActionDispatcher(home).run(asked.command, requestId = 2))
+        assertEquals(Outcome.Done("Saugroboter fährt zur Station"), home.say("Robi nach Hause"))
+        assertEquals(Outcome.Done("Saugroboter saugt Küche"), home.say("Robi, sauge die Küche"))
+        assertEquals(false, home.device("v1")?.vacuum?.mopping)
+    }
+
     @Test fun colorOnlyForCapableLights() = runBlocking {
         val home = demo()
         val noColor = home.say("Licht auf blau")

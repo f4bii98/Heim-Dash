@@ -12,6 +12,7 @@ import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
 import de.heimdash.data.LightColor
 import de.heimdash.data.NamedColor
+import de.heimdash.data.VacuumCommand
 import de.heimdash.data.WeatherReport
 import de.heimdash.data.statusText
 import org.json.JSONArray
@@ -133,6 +134,24 @@ class AiToolbox(
         )
         add(
             AiTool(
+                "vacuum",
+                "Saugroboter: start (ohne room_ids die ganze Wohnung, mit room_ids nur diese Räume, auch mehrere), pause, " +
+                    "return (zur Ladestation) oder locate. Standard ist immer nur Saugen. mop=true nur, wenn ausdrücklich Wischen " +
+                    "verlangt wird; HeimDash fragt dann selbst nach, weil der Mopp lange trocknen muss.",
+                properties = mapOf(
+                    "action" to mapOf("type" to "string", "enum" to listOf("start", "pause", "return", "locate")),
+                    "vacuum_id" to mapOf("type" to "string", "description" to "Geräte-ID des Saugroboters; weglassen, wenn es nur einen gibt"),
+                    "room_ids" to mapOf(
+                        "type" to "array", "items" to mapOf("type" to "string"),
+                        "description" to "Raum-IDs des Saugers aus dem Katalog (\"Räume des Saugers\"), nicht die Haus-Räume",
+                    ),
+                    "mop" to mapOf("type" to "boolean", "description" to "Wischen statt nur Saugen; nur auf ausdrücklichen Wunsch"),
+                ),
+                required = listOf("action"),
+            ),
+        )
+        add(
+            AiTool(
                 "get_weather",
                 "Wetter jetzt, heute und die nächsten Tage. Ohne place am Ort des Tablets, mit place für einen anderen Ort.",
                 properties = mapOf("place" to mapOf("type" to "string", "description" to "Ortsname, z. B. „Stuttgart“; weglassen für hier")),
@@ -195,7 +214,14 @@ class AiToolbox(
         extra?.catalog()?.let { appendLine(it) }
     }.trimEnd()
 
-    private fun deviceLine(d: Device) = "${d.name} [${d.id}], ${kindLabel(d.kind)}${colorLabel(d)}${aliases(d.aliases)}"
+    private fun deviceLine(d: Device) = "${d.name} [${d.id}], ${kindLabel(d.kind)}${colorLabel(d)}${aliases(d.aliases)}${vacuumRooms(d)}"
+
+    /** Räume, die ein Saugroboter einzeln reinigen kann, mit ihren IDs für das Werkzeug `vacuum`. */
+    private fun vacuumRooms(d: Device): String {
+        val rooms = d.vacuum?.rooms.orEmpty()
+        if (d.kind != DeviceKind.Vacuum || rooms.isEmpty()) return ""
+        return ", Räume des Saugers: " + rooms.joinToString(", ") { "${it.name} [${it.id}]" }
+    }
 
     private fun colorLabel(d: Device) = when {
         d.kind != DeviceKind.Light -> ""
@@ -236,6 +262,7 @@ class AiToolbox(
             else command(Command.ActivateScene(id), run)
         }
         "timer" -> timer(call.input).then(run)
+        "vacuum" -> vacuum(call.input).then(run)
         "get_weather" -> weather(call.input.optString("place").trim().ifEmpty { null })
         "music" -> music(call.input)
         ShowImage.Name -> ShowImage.execute(call.input)
@@ -376,6 +403,28 @@ class AiToolbox(
             ToolOutcome.Result("Ausgeführt: $shown", shown = shown)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) { error("Home Assistant hat die Aktion abgelehnt oder nicht bestätigt. Möglicherweise wurde ein Teil bereits ausgeführt; Zustand erneut abfragen.") }
+    }
+
+    /** Saugroboter prüfen und in einen Befehl übersetzen; Wischen fragt der [ActionDispatcher] selbst nach. */
+    private fun vacuum(input: JSONObject): Parsed {
+        val vacuums = home.devices.filter { it.kind == DeviceKind.Vacuum }
+        if (vacuums.isEmpty()) return Parsed.Bad("Kein Saugroboter freigegeben.")
+        val id = input.optString("vacuum_id").trim().ifEmpty { vacuums.singleOrNull()?.id ?: return Parsed.Bad("Mehrere Saugroboter: vacuum_id angeben.") }
+        val device = vacuums.firstOrNull { it.id == id } ?: return Parsed.Bad("Unbekannter Saugroboter „$id“. Nur IDs aus dem Katalog.")
+        val rooms = input.strings("room_ids").distinct()
+        val known = device.vacuum?.rooms.orEmpty()
+        val unknown = rooms.filter { r -> known.none { it.id == r } }
+        if (unknown.isNotEmpty()) {
+            return Parsed.Bad("Unbekannte Raum-ID ${unknown.joinToString()}. Gültig: " + known.joinToString { "${it.name} [${it.id}]" })
+        }
+        val mop = input.optBoolean("mop")
+        return when (input.optString("action")) {
+            "start" -> Parsed.Ok(if (rooms.isEmpty()) Command.Vacuum(id, VacuumCommand.Start, mop = mop) else Command.CleanRooms(id, rooms, mop = mop))
+            "pause" -> Parsed.Ok(Command.Vacuum(id, VacuumCommand.Pause))
+            "return" -> Parsed.Ok(Command.Vacuum(id, VacuumCommand.Return))
+            "locate" -> Parsed.Ok(Command.Vacuum(id, VacuumCommand.Locate))
+            else -> Parsed.Bad("action muss start, pause, return oder locate sein.")
+        }
     }
 
     private fun timer(input: JSONObject): Parsed {

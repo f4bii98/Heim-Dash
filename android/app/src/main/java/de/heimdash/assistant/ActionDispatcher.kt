@@ -15,6 +15,8 @@ import de.heimdash.data.NamedColor
 import de.heimdash.data.TimerKind
 import de.heimdash.data.VacuumActivity
 import de.heimdash.data.VacuumCommand
+import de.heimdash.data.roomList
+import de.heimdash.data.vacuumDisplayName
 import de.heimdash.data.WeatherReport
 import de.heimdash.data.TimerEntry
 import de.heimdash.data.TimerPhase
@@ -173,12 +175,22 @@ class ActionDispatcher(
     private suspend fun vacuum(command: Command.Vacuum): Outcome {
         val device = home.device(command.vacuumId) ?: return Outcome.Failed("Saugroboter nicht gefunden")
         val info = device.vacuum ?: return Outcome.Failed("${device.name} meldet sich nicht")
-        if (info.activity == VacuumActivity.Unavailable) return Outcome.Failed("${device.name} ist nicht erreichbar")
+        val name = vacuumDisplayName(device.name)
+        if (info.activity == VacuumActivity.Unavailable) return Outcome.Failed("$name ist nicht erreichbar")
+        val mop = command.mop && command.command == VacuumCommand.Start
         val text = when (command.command) {
             VacuumCommand.Start -> {
-                if (info.activity == VacuumActivity.Cleaning) return Outcome.Done("${device.name} saugt schon")
-                if (!info.canStart) return Outcome.Failed("${device.name} lässt sich nicht starten")
-                "${device.name} saugt"
+                if (info.activity == VacuumActivity.Cleaning) return Outcome.Done(if (info.mopping) "$name wischt schon" else "$name saugt schon")
+                if (!info.canStart) return Outcome.Failed("$name lässt sich nicht starten")
+                if (mop) {
+                    if (!info.canChooseMode) return Outcome.Failed("$name kann von hier aus nicht wischen")
+                    if (!command.confirmed) return Outcome.Confirm(MopQuestion, command.copy(confirmed = true))
+                }
+                when {
+                    mop -> "$name wischt die ganze Wohnung"
+                    info.activity == VacuumActivity.Paused -> "$name macht weiter"
+                    else -> "$name saugt"
+                }
             }
             VacuumCommand.Pause -> {
                 if (!info.canPause) return Outcome.Done("${device.name} saugt gerade nicht")
@@ -191,20 +203,23 @@ class ActionDispatcher(
             }
             VacuumCommand.Locate -> "${device.name} meldet sich"
         }
-        home.vacuumCommand(device.id, command.command)
+        home.vacuumCommand(device.id, command.command, mop)
         return Outcome.Done(text)
     }
 
     private suspend fun cleanRooms(command: Command.CleanRooms): Outcome {
         val device = home.device(command.vacuumId) ?: return Outcome.Failed("Saugroboter nicht gefunden")
         val info = device.vacuum ?: return Outcome.Failed("${device.name} meldet sich nicht")
-        if (info.activity == VacuumActivity.Unavailable) return Outcome.Failed("${device.name} ist nicht erreichbar")
+        val name = vacuumDisplayName(device.name)
+        if (info.activity == VacuumActivity.Unavailable) return Outcome.Failed("$name ist nicht erreichbar")
         val rooms = command.roomIds.mapNotNull { id -> info.rooms.firstOrNull { it.id == id } }
-        if (rooms.isEmpty() || rooms.size != command.roomIds.size) return Outcome.Failed("${device.name} kennt diesen Raum nicht")
-        home.vacuumCleanRooms(device.id, rooms.map { it.id })
-        val names = rooms.map { it.name }
-        val list = if (names.size == 1) names.single() else names.dropLast(1).joinToString(", ") + " und " + names.last()
-        return Outcome.Done("${device.name} saugt $list")
+        if (rooms.isEmpty() || rooms.size != command.roomIds.size) return Outcome.Failed("$name kennt diesen Raum nicht")
+        if (command.mop) {
+            if (!info.canChooseMode) return Outcome.Failed("$name kann von hier aus nicht wischen")
+            if (!command.confirmed) return Outcome.Confirm(MopQuestion, command.copy(confirmed = true))
+        }
+        home.vacuumCleanRooms(device.id, rooms.map { it.id }, command.mop)
+        return Outcome.Done("$name ${if (command.mop) "wischt" else "saugt"} ${roomList(rooms.map { it.name })}")
     }
 
     /** Kurze Auskunft zum Vorlesen: „Jetzt 5 °C, bewölkt. Heute 3 bis 9 °C.“ */
@@ -427,6 +442,9 @@ class ActionDispatcher(
 
     companion object {
         private const val VolumeStep = 10
+
+        /** Rückfrage vor dem Wischen: Der Mopp muss danach lange trocknen. */
+        const val MopQuestion = "Wischen dauert lange, weil der Mopp trocknen muss. Wirklich wischen?"
 
         /** „Es ist 14:05 Uhr.“ bzw. „Heute ist Samstag, der 14. November.“ */
         fun clockText(now: LocalDateTime, date: Boolean): String =

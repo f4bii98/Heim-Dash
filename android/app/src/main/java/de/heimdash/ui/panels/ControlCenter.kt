@@ -357,7 +357,7 @@ private fun DeviceField(
                                 val device = home.device(item.device.id) ?: item.device
                                 DevicePill(
                                     device,
-                                    onClick = { home.toggle(device.id) },
+                                    onClick = { if (device.kind.tapOpensDetail) onOpenDevice(device.id) else home.toggle(device.id) },
                                     onLongClick = if (device.kind.hasDetail) ({ onOpenDevice(device.id) }) else null,
                                 )
                             }

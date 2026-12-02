@@ -126,6 +126,7 @@ fun liveIcon(mdi: String?): Int {
     fun has(vararg words: String) = words.any { it in n }
     return when {
         n.isEmpty() -> R.drawable.ic_notifications_active
+        has("robot", "vacuum") -> R.drawable.ic_robot_vacuum
         has("trash", "delete", "recycle", "bin") -> R.drawable.ic_delete
         has("cart", "shopping", "basket", "store", "shop") -> R.drawable.ic_shopping_cart
         has("roundabout", "kreisel") -> R.drawable.ic_roundabout

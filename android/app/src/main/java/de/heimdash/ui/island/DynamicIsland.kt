@@ -18,6 +18,8 @@ import de.heimdash.data.LiveActivities
 import de.heimdash.data.LiveSnoozes
 import de.heimdash.data.WasteReminders
 import de.heimdash.data.WasteSchedule
+import de.heimdash.data.VacuumCommand
+import de.heimdash.data.VacuumLive
 import de.heimdash.ui.live.ExpandedSpec
 import de.heimdash.ui.live.SlideToConfirm
 import de.heimdash.ui.live.LiveTabBrush
@@ -431,8 +433,8 @@ private fun Trailing(item: IslandItem, clock: State<Long>, now: Instant) {
         }
         is IslandItem.Live -> {
             val a = item.activity
-            val value = shortCountdown(a.eta, now)
-                ?: a.fraction?.let { "${(it * 100).toInt()} %" }
+            val value = if (VacuumLive.isVacuum(a.id)) VacuumLive.trailing(a)
+            else shortCountdown(a.eta, now) ?: a.fraction?.let { "${(it * 100).toInt()} %" }
             if (value != null) {
                 Text(value, style = TextStyle(fontSize = 25.sp, fontWeight = FontWeight.Bold, color = a.readableAccent, fontFeatureSettings = "tnum"), maxLines = 1)
             }
@@ -502,6 +504,29 @@ private fun LiveExpanded(activity: LiveActivity, now: Instant, onInteract: () ->
             activity, now, expanded = true, spec = ExpandedSpec,
             modifier = Modifier.fillMaxWidth().pointerInput(activity.id) { detectTapGestures { onCollapse() } },
         )
+        if (VacuumLive.isVacuum(activity.id)) {
+            // Saugroboter: Pause bzw. Fortsetzen und zurück zur Station.
+            val entity = VacuumLive.entityId(activity.id)
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (activity.state) {
+                    VacuumLive.Cleaning -> Pill("Pause", Color(0xFF3A3A3C), Modifier.weight(1f)) {
+                        onInteract()
+                        VacuumLive.command(entity, VacuumCommand.Pause)
+                    }
+                    VacuumLive.Paused -> Pill("Fortsetzen", Color(0xFF3A3A3C), Modifier.weight(1f)) {
+                        onInteract()
+                        VacuumLive.command(entity, VacuumCommand.Start)
+                    }
+                }
+                if (activity.state != VacuumLive.Returning) {
+                    Pill("Zur Station", Color(0xFF3A3A3C), Modifier.weight(1f)) {
+                        VacuumLive.command(entity, VacuumCommand.Return)
+                        onCollapse()
+                    }
+                }
+            }
+        }
         if (isWaste) {
             Spacer(Modifier.height(28.dp))
             SlideToConfirm(

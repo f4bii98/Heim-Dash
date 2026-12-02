@@ -16,8 +16,11 @@ sealed interface Intent {
     /** Licht oder Szene. [words] sind die übrigen Wörter, aus denen [EntityResolver] Raum, Gerät oder Szene liest. */
     data class Home(val action: HomeAction, val words: List<String>) : Intent
 
-    /** Saugroboter. [words]: übrige Wörter mit Räumen („Küche Flur“) oder dem Namen des Saugers. */
-    data class Vacuum(val action: VacuumAction, val words: List<String>) : Intent
+    /**
+     * Saugroboter. [words]: übrige Wörter mit Räumen („Küche Flur“) oder dem Namen des Saugers. [mop]: ausdrücklich
+     * Wischen verlangt („wisch die Küche“); sonst wird immer nur gesaugt.
+     */
+    data class Vacuum(val action: VacuumAction, val words: List<String>, val mop: Boolean = false) : Intent
 
     /** Wetter am Ort des Tablets; [day]: 0 heute, 1 morgen, 2 übermorgen. */
     data class Weather(val day: Int) : Intent
@@ -94,19 +97,38 @@ object IntentParser {
      * („in 10 Minuten“) bleibt es der KI überlassen, denn sofort losfahren wäre falsch.
      */
     private fun vacuum(words: List<String>): Intent? {
-        if (words.none(::isVacuumWord)) return null
+        val named = words.any { it in VacuumNicknames }
+        val mop = words.any(::isMopWord)
+        // „Mach im Bad sauber“, „putz die Küche“: nur mit Raum, sonst klingt es zu sehr nach etwas anderem.
+        val clean = words.any(::isCleanWord)
+        if (words.none(::isVacuumWord) && !named && !mop && !clean) return null
         if (duration(words) != null) return null
         val action = when {
             words.any { it in VacuumReturnWords } || words.containsSequence("nach", "hause") -> VacuumAction.Return
             words.any { it in VacuumPauseWords } -> VacuumAction.Pause
             else -> VacuumAction.Clean
         }
-        val rest = words.filter { !isVacuumWord(it) && it !in VacuumGlue && it !in VacuumReturnWords && it !in VacuumPauseWords }
-        return Intent.Vacuum(action, rest)
+        val rest = words.filter {
+            !isVacuumWord(it) && !isMopWord(it) && !isCleanWord(it) && it !in VacuumGlue && it !in VacuumReturnWords && it !in VacuumPauseWords
+        }
+        if (words.none(::isVacuumWord) && !named && !mop && rest.isEmpty()) return null
+        // „Robi“ allein ohne Befehl ist kein Auftrag; das darf die KI deuten.
+        if (named && words.none(::isVacuumWord) && !mop && !clean && action == VacuumAction.Clean &&
+            words.none { it in VacuumStartWords } && rest.all { it in VacuumNicknames }
+        ) return null
+        return Intent.Vacuum(action, rest, mop = mop && action == VacuumAction.Clean)
     }
 
     private fun isVacuumWord(word: String) =
         word.startsWith("saug") || word.startsWith("staubsaug") || word == "roboter" || word == "saugroboter"
+
+    /** „wisch“, „wischen“, „wische“, „Wischroboter“. */
+    private fun isMopWord(word: String) = word.startsWith("wisch")
+
+    private fun isCleanWord(word: String) = word == "sauber" || word.startsWith("putz") || word == "reinigen" || word == "reinige"
+
+    /** Spitznamen, mit denen der Sauger gerufen wird („Robi, sauge die Küche“); sie zählen wie „Saugroboter“. */
+    val VacuumNicknames = setOf("robi", "robbi", "robby", "roby", "robbie", "robie", "robbe")
 
     /**
      * „Wie wird das Wetter morgen?“, „Wird es heute regnen?“. Nur ohne Ortsangabe und Uhrzeit; „Wetter in Berlin“
@@ -336,7 +358,9 @@ object IntentParser {
     private val VacuumGlue = setOf(
         "im", "in", "ins", "am", "auf", "zur", "zum", "nach", "fahr", "fahre", "fahren", "faehrt", "schick", "schicke", "schicken",
         "starten", "los", "an", "ein", "eine", "einen", "mal", "soll", "sollst", "bei", "beim", "von", "vom",
+        "mach", "mache", "machen", "und", "nur", "auch", "noch", "jetzt", "gleich", "sofort", "kannst", "du", "bitte",
     )
+    private val VacuumStartWords = setOf("starten", "start", "los", "an")
     private val WeatherWords = setOf(
         "wetter", "wettervorhersage", "wetterbericht", "vorhersage", "regnen", "regnet", "regen", "regenschirm", "jacke", "schirm",
         "schneien", "schneit", "sonnig", "sonne",
