@@ -2,6 +2,8 @@ package de.heimdash
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
+import android.util.Log
 import android.view.MotionEvent
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -67,6 +69,7 @@ class MainActivity : ComponentActivity() {
         // HeimDash zeigt die Systemleisten nie. Damit das kurze show() in dismissBars nichts verschiebt, sieht das Layout
         // die Leisten gar nicht: Ihr Platz wird schon an der Wurzel aus den Insets gestrichen, auch während Animationen.
         ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
+            noticeSwipeHome(insets)
             ViewCompat.onApplyWindowInsets(view, withoutSystemBars(insets))
         }
         ViewCompat.setWindowInsetsAnimationCallback(
@@ -94,6 +97,7 @@ class MainActivity : ComponentActivity() {
      * Erst ein kurzes show() mit sofortigem hide() bricht das vorübergehende Einblenden ab.
      */
     private val dismissBars = Runnable {
+        selfShowUntil = SystemClock.uptimeMillis() + 600
         window.insetsController?.show(WindowInsets.Type.systemBars())
         window.decorView.postDelayed({ hideSystemBars() }, 32)
     }
@@ -107,14 +111,45 @@ class MainActivity : ComponentActivity() {
             .build()
     }
 
+    /** Bis dahin stammt ein Einblenden der Leisten von [dismissBars] selbst und ist keine Geste. */
+    private var selfShowUntil = 0L
+    /** Letzte Berührung, die HeimDash selbst am oberen bzw. unteren Rand bekommen hat. */
+    private var topTouchAt = -10_000L
+    private var bottomTouchAt = -10_000L
+    private var navBarShown = false
+
+    /**
+     * Home-Geste vom äußersten unteren Rand: Diesen Wisch fängt die Gestensteuerung von MagicOS ab, HeimDash bekommt
+     * die Berührung gar nicht, nur die untere Leiste blendet kurz ein. Taucht sie auf, ohne dass HeimDash selbst eine
+     * Berührung am Rand hatte (dann regelt das edgeSwipe), gilt das als Home-Druck: aus einer App zum Startbildschirm,
+     * von dort zu den Faces. Danach werden die Leisten gleich wieder ausgeblendet.
+     */
+    private fun noticeSwipeHome(insets: WindowInsetsCompat) {
+        val shown = insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+        val was = navBarShown
+        navBarShown = shown
+        if (!shown || was) return
+        val now = SystemClock.uptimeMillis()
+        if (now < selfShowUntil || now - topTouchAt < 1_500 || now - bottomTouchAt < 1_500) return
+        Log.i("HeimDash", "Untere Leiste eingeblendet: Home-Geste")
+        homePresses.intValue++
+        window.decorView.removeCallbacks(dismissBars)
+        window.decorView.postDelayed(dismissBars, 250)
+    }
+
     /** Die laufende Berührung begann am oberen oder unteren Rand, wo das System die Leisten einblendet. */
     private var touchedEdge = false
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val density = resources.displayMetrics.density
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN ->
-                touchedEdge = ev.y < 48 * density || ev.y > window.decorView.height - 48 * density
+            MotionEvent.ACTION_DOWN -> {
+                val top = ev.y < 48 * density
+                val bottom = ev.y > window.decorView.height - 48 * density
+                touchedEdge = top || bottom
+                if (top) topTouchAt = SystemClock.uptimeMillis()
+                if (bottom) bottomTouchAt = SystemClock.uptimeMillis()
+            }
             // Erst wenn die Leisten fertig eingeblendet sind, lässt sich das Einblenden abbrechen.
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (touchedEdge) {
                 touchedEdge = false
