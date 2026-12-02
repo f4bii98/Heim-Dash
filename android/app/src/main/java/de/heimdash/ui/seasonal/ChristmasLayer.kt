@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import de.heimdash.data.Seasonal
+import de.heimdash.data.SeasonalOccasion
 import de.heimdash.data.adventCandles
 import de.heimdash.ui.faces.rememberNow
 import kotlinx.coroutines.isActive
@@ -35,7 +36,7 @@ import kotlinx.coroutines.isActive
 /**
  * Weihnachtliche Ebene über Sperrbildschirm ([lockScreen]) oder Faces: Schneefall in drei Tiefen, Schneewehe unten,
  * Schnee auf den Kacheln, Lichterkette und ab und zu Besuch. Läuft nur, solange [visible] ist (jemand da, nicht
- * abgedunkelt) und Weihnachten in den Einstellungen aktiv ist; sonst zeichnet sie nichts und kostet nichts.
+ * abgedunkelt) und saisonale Effekte samt Weihnachten in den Einstellungen aktiv sind; sonst zeichnet sie nichts und kostet nichts.
  * Fängt keine Berührungen ab. [scrollPx] liefert die Wischposition der Faces in Pixeln: Beim Wechsel zwischen den
  * Faces wandert der Schnee mit, vordere Flocken ganz, hintere weniger (Tiefe).
  *
@@ -48,7 +49,7 @@ fun ChristmasLayer(visible: Boolean, lockScreen: Boolean, modifier: Modifier = M
     remember(context) { Seasonal.load(context.applicationContext) }
     val settings = Seasonal.settings
     val now by rememberNow()
-    val active = visible && settings.christmasActive(now.toLocalDate())
+    val active = visible && settings.active(SeasonalOccasion.Christmas, now.toLocalDate())
     val alpha by animateFloatAsState(if (active) 1f else 0f, tween(if (active) 1_500 else 600), label = "christmas")
     if (!active && alpha == 0f) return
 
@@ -113,7 +114,7 @@ private object ChristmasBackdropState {
 }
 
 /**
- * Hinterer Teil der Weihnachtsszene auf dem Sperrbildschirm: Lichterkette, Adventskranz, Schlitten, Weihnachtsmann,
+ * Hinterer Teil der Weihnachtsszene auf dem Sperrbildschirm: Lichterkette, Adventskerzen, Schlitten, Weihnachtsmann,
  * Schneemann, Pinguin, Rotkehlchen, Rentier, Polarlicht, Sternschnuppen und ferne Flocken. Gehört ins Foto zwischen Bild und freigestellte Personen, damit sie davor stehen.
  * Zeichnet nur, solange [ChristmasLayer] auf dem Sperrbildschirm läuft; Größe wie die Ebene (bildschirmfüllend).
  */

@@ -29,7 +29,29 @@ class SeasonalTest {
     @Test
     fun modeOverridesTheSeason() {
         val summer = LocalDate.of(2027, 7, 1)
-        assertTrue(SeasonalSettings(christmas = ChristmasMode.Always).christmasActive(summer))
-        assertFalse(SeasonalSettings(christmas = ChristmasMode.Off).christmasActive(LocalDate.of(2026, 12, 24)))
+        val xmas = SeasonalOccasion.Christmas
+        assertTrue(SeasonalSettings().withMode(xmas, OccasionMode.Always).active(xmas, summer))
+        assertFalse(SeasonalSettings().withMode(xmas, OccasionMode.Off).active(xmas, LocalDate.of(2026, 12, 24)))
+        assertTrue(SeasonalSettings().active(xmas, LocalDate.of(2026, 12, 24)))
+        assertFalse(SeasonalSettings().active(xmas, summer))
+    }
+
+    @Test
+    fun masterSwitchTurnsEverythingOff() {
+        val xmas = SeasonalOccasion.Christmas
+        val off = SeasonalSettings(enabled = false).withMode(xmas, OccasionMode.Always)
+        assertFalse(off.active(xmas, LocalDate.of(2026, 12, 24)))
+    }
+
+    @Test
+    fun adventCandlesCountTheSundays() {
+        // 2026: 1. Advent am 29. November, 4. Advent am 20. Dezember.
+        assertEquals(0, adventCandles(LocalDate.of(2026, 11, 28)))
+        assertEquals(1, adventCandles(LocalDate.of(2026, 11, 29)))
+        assertEquals(1, adventCandles(LocalDate.of(2026, 12, 5)))
+        assertEquals(2, adventCandles(LocalDate.of(2026, 12, 6)))
+        assertEquals(4, adventCandles(LocalDate.of(2026, 12, 20)))
+        assertEquals(4, adventCandles(LocalDate.of(2027, 1, 6)))
+        assertEquals(0, adventCandles(LocalDate.of(2027, 1, 7)))
     }
 }
