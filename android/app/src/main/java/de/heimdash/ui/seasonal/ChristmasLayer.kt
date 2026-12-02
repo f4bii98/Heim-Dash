@@ -51,6 +51,10 @@ fun ChristmasLayer(
     modifier: Modifier = Modifier,
     /** Angehalten: Die Flocken bleiben stehen und es wird nichts neu gezeichnet (siehe Aufrufer). */
     paused: Boolean = false,
+    /** Ohne Ausblenden verschwinden, weil etwas darüber liegt; das Ausblenden würde nur unsichtbar Zeit kosten. */
+    hideInstantly: Boolean = false,
+    /** Zusätzliche Deckkraft, etwa beim Hereingleiten des Startbildschirms; nur im Zeichnen gelesen. */
+    cover: () -> Float = { 1f },
     scrollPx: () -> Float = { 0f },
 ) {
     val context = LocalContext.current
@@ -58,7 +62,11 @@ fun ChristmasLayer(
     val settings = Seasonal.settings
     val now by rememberNow()
     val active = visible && settings.active(SeasonalOccasion.Christmas, now.toLocalDate())
-    val alpha by animateFloatAsState(if (active) 1f else 0f, tween(if (active) 1_500 else 600), label = "christmas")
+    val alpha by animateFloatAsState(
+        if (active) 1f else 0f,
+        if (!active && hideInstantly) androidx.compose.animation.core.snap() else tween(if (active) 1_500 else 600),
+        label = "christmas",
+    )
     if (!active && alpha == 0f) return
 
     val density = LocalDensity.current.density
@@ -103,10 +111,11 @@ fun ChristmasLayer(
         modifier
             .onGloballyPositioned { scene.origin = it.positionInRoot() }
             .graphicsLayer {
-                this.alpha = alpha
-                // Transparenz je Zeichenbefehl statt über einen bildschirmgroßen Zwischenpuffer, der beim Ein- und
-                // Ausblenden in jedem Bild neu gerendert würde (gemessen bis 22 ms pro Bild).
-                compositingStrategy = CompositingStrategy.ModulateAlpha
+                this.alpha = alpha * cover().coerceIn(0f, 1f)
+                // Angehalten ist der Inhalt fest: als fertiges Bild zwischenspeichern, dann kostet das Überblenden nur
+                // das Zusammensetzen. Läuft der Schnee, Transparenz je Zeichenbefehl statt über einen bildschirmgroßen
+                // Zwischenpuffer, der in jedem Bild neu gerendert würde.
+                compositingStrategy = if (paused) CompositingStrategy.Offscreen else CompositingStrategy.ModulateAlpha
             },
     ) {
         // Nur im Zeichnen gelesen: Jedes Bild zeichnet neu, ohne die Ebene neu zu komponieren.

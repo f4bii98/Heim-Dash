@@ -1155,6 +1155,9 @@ private fun HeimDashContent(homePresses: Int) {
                         translationX = dx.dp.toPx()
                         translationY = dy.dp.toPx() - lift * size.height * 0.06f
                         alpha = 1f - lift
+                        // Beim Ausblenden als fertiges Bild überblenden: Ohne eigene Ebene rechnete Android alle Kacheln in
+                        // jedem Bild in einen bildschirmgroßen Zwischenpuffer neu (gemessen bis 22 ms pro Bild).
+                        compositingStrategy = if (lift > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                     },
                 ) { page ->
                     Box(Modifier.fillMaxSize()) {
@@ -1261,7 +1264,7 @@ private fun HeimDashContent(homePresses: Int) {
                             // ändert sich ohnehin jedes Frame alles, und die Ebene kostete nur einen zusätzlichen
                             // bildschirmgroßen Durchgang (erst hinein rendern, dann auf den Bildschirm), der das Scrollen
                             // auf dem Tablet über 16 ms pro Frame hob. Nach dem Scrollen entsteht sie in Ruhe neu.
-                            compositingStrategy = if (openApp == null && !gridScrolling) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                            compositingStrategy = if (openApp == null && !gridScrolling && p > 0.001f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                         }
                         // Glas misst hier statt am Bildschirm: Das Einfahren verschiebt nur die fertige Ebene.
                         .glassFrame(launcherFrame)
@@ -1719,9 +1722,17 @@ private fun HeimDashContent(homePresses: Int) {
         // Weihnachten (Einstellungen → Anzeige): Schnee und Besuch auf dem Sperrbildschirm und auf den Faces, solange
         // nichts anderes offen ist. Auf dem Sperrbildschirm schneit es auch abgedunkelt, auf den Faces nur, wenn jemand
         // da ist; nachts (schwarz) bleibt alles still. Beim Wischen zwischen den Faces wandert der Schnee mit.
-        val faceShown = !ambientShown && sceneIdle && !launcherVisible
+        // Auf den Faces bleibt der Schnee auch unter Sprachblase, Kontrollzentrum und dem hereingleitenden
+        // Startbildschirm stehen (angehalten, siehe paused) und verschwindet erst, wenn etwas ihn ganz verdeckt.
+        // Ein Ausblenden zeichnete ihn in jedem Bild neu; Schneewehe und Schnee auf den Kacheln sind Formen, die das
+        // Tablet dafür jedes Mal auf der CPU rastert und hochlädt, das kostete beim Hochwischen den Großteil der Zeit.
+        val snowOnFaces = !ambientShown && openApp == null && !overlayOpen && !editingFaces && levelId == null && !ringing &&
+            launcher.value < 0.999f
         de.heimdash.ui.seasonal.ChristmasLayer(
-            visible = !black && !reducedMotion && (ambientShown || faceShown && !dimmed),
+            visible = !black && !reducedMotion && (ambientShown || snowOnFaces && !dimmed),
+            hideInstantly = launcherVisible || panelVisible,
+            // Blendet mit dem hereingleitenden Startbildschirm bzw. dem Panel aus, ohne neu gezeichnet zu werden.
+            cover = { (1f - (launcher.value * 1.6f).coerceAtMost(1f)) * (1f - panel.value.coerceIn(0f, 1f)) },
             lockScreen = ambientShown,
             // Jedes Schneebild zeichnet das ganze Fenster neu; damit kommt die GPU des Tablets gerade so hin. Solange
             // Sprachblase, Kontrollzentrum oder Startbildschirm offen sind bzw. hereingleiten, steht der Schnee still, sonst ruckeln sie.
