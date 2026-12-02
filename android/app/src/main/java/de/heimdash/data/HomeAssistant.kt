@@ -409,6 +409,13 @@ object HomeAssistant : HomeRemote {
         image("/api/camera_proxy/$entityId?width=$maxSize", maxSize, maxBytes = 8 * 1024 * 1024, opaque = true)
 
     /**
+     * Karte eines Saugroboters aus seiner Kamera-Entität (Dreame: `camera.*_map`). Anders als [cameraSnapshot] mit
+     * Transparenz, weil Karten oft einen durchsichtigen Hintergrund haben. Null, wenn sie nicht antwortet.
+     */
+    suspend fun vacuumMap(entityId: String, maxSize: Int = 1400): ImageBitmap? =
+        image("/api/camera_proxy/$entityId", maxSize, maxBytes = 8 * 1024 * 1024, opaque = false)
+
+    /**
      * Legt eine Datei unter „Meine Medien“ von Home Assistant ab (`/api/media_source/local_source/upload`) und liefert
      * ihre Media-Source-ID. Braucht in HA Admin-Rechte; ohne sie wirft der Aufruf, und der Aufrufer nimmt einen anderen
      * Weg (Durchsagen: das Tablet liefert die Datei selbst aus).
@@ -537,7 +544,15 @@ object HomeAssistant : HomeRemote {
             }
             DeviceKind.Vacuum -> when (device.vacuum?.let(::tapCommand)) {
                 VacuumCommand.Pause -> call("vacuum", "pause", id)
-                VacuumCommand.Start -> call("vacuum", "start", id)
+                VacuumCommand.Start -> {
+                    // Antippen startet immer nur Saugen; war zuletzt Wischen eingestellt, erst zurückstellen.
+                    val info = device.vacuum ?: return
+                    val sweep = cleaningModeFor(false, info.cleaningModes)
+                    if (info.activity != VacuumActivity.Paused && info.mopping && info.modeSelect != null && sweep != null) {
+                        call("select", "select_option", info.modeSelect, JSONObject().put("option", sweep))
+                    }
+                    call("vacuum", "start", id)
+                }
                 else -> Unit
             }
             // Alarmanlagen schalten nur über ihr Vollbild ([alarmCommand]).
@@ -560,8 +575,10 @@ object HomeAssistant : HomeRemote {
         }
     }
 
-    override suspend fun vacuumCommand(id: String, command: VacuumCommand) {
+    override suspend fun vacuumCommand(id: String, command: VacuumCommand, mop: Boolean) {
         val info = requireVacuum(id)
+        // Neuer Auftrag (nicht Fortsetzen): erst Saugen bzw. Wischen einstellen.
+        if (command == VacuumCommand.Start && info.activity != VacuumActivity.Paused) setCleaningMode(info, mop)
         val service = when (command) {
             VacuumCommand.Start -> "start".also { require(info.supports(VacuumFeature.Start)) { "Starten wird nicht unterstützt" } }
             VacuumCommand.Pause -> "pause".also { require(info.supports(VacuumFeature.Pause)) { "Pausieren wird nicht unterstützt" } }
@@ -571,9 +588,10 @@ object HomeAssistant : HomeRemote {
         callAndWait("vacuum", service, listOf(id))
     }
 
-    override suspend fun vacuumCleanRooms(id: String, rooms: List<String>) {
+    override suspend fun vacuumCleanRooms(id: String, rooms: List<String>, mop: Boolean) {
         val info = requireVacuum(id)
         require(rooms.isNotEmpty() && rooms.all { r -> info.rooms.any { it.id == r } }) { "Unbekannter Raum" }
+        setCleaningMode(info, mop)
         when (info.roomMode) {
             VacuumRoomMode.Segments -> {
                 val platform = session?.platform(id)
@@ -596,6 +614,21 @@ object HomeAssistant : HomeRemote {
         val info = requireVacuum(id)
         require(info.supports(VacuumFeature.FanSpeed) && speed in info.fanSpeeds) { "Saugstufe nicht unterstützt" }
         callAndWait("vacuum", "set_fan_speed", listOf(id), JSONObject().put("fan_speed", speed))
+    }
+
+    /**
+     * Stellt vor einem neuen Auftrag Saugen oder Wischen ein, sofern der Sauger einen Modus-Select hat (Dreame). Standard
+     * ist immer nur Saugen; ist schon der richtige Modus eingestellt, passiert nichts. Wischen ohne passenden Modus wirft.
+     */
+    private suspend fun setCleaningMode(info: VacuumInfo, mop: Boolean) {
+        val select = info.modeSelect
+        val mode = cleaningModeFor(mop, info.cleaningModes)
+        if (select == null || mode == null) {
+            require(!mop) { "Dieser Sauger kann von HeimDash aus nicht wischen." }
+            return
+        }
+        if (info.cleaningMode == cleaningModeKey(mode)) return
+        callAndWait("select", "select_option", listOf(select), JSONObject().put("option", mode))
     }
 
     /** Freigegebener Saugroboter mit aktuellem Zustand; wirft sonst. */
@@ -1293,6 +1326,16 @@ object HomeAssistant : HomeRemote {
                 else -> VacuumRoomMode.None to emptyList()
             }
             val current = attrs.optStringOrNull("current_segment")?.let { c -> segments.firstOrNull { it.id == c }?.name }
+            // Teile desselben Geräts (Dreame): Select für den Reinigungsmodus und Kamera mit der Karte.
+            val parts = siblings(id).filter(::enabled)
+            val modeSelect = parts.filter { it.startsWith("select.") && it.endsWith("_cleaning_mode") && "_room_" !in it }.minByOrNull { it.length }
+            val modes = modeSelect?.let(stateOf)?.optJSONObject("attributes")?.optJSONArray("options").strings().filter { it.isNotBlank() }
+                .ifEmpty { attrs.optJSONArray("cleaning_mode_list").strings().filter { it.isNotBlank() }.map(::cleaningModeKey) }
+            val mapCamera = parts.filter { it.startsWith("camera.") && it.endsWith("_map") }.minByOrNull { it.length }
+                ?: parts.firstOrNull { it.startsWith("camera.") && "map" in it && !it.endsWith("_data") }
+            val active = attrs.optJSONArray("active_segments")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+                .filter { a -> segments.any { it.id == a } }
+            val working = activity == VacuumActivity.Cleaning || activity == VacuumActivity.Paused
             return VacuumInfo(
                 activity = activity,
                 battery = battery?.coerceIn(0, 100),
@@ -1303,7 +1346,15 @@ object HomeAssistant : HomeRemote {
                 fanSpeeds = attrs.optJSONArray("fan_speed_list").strings().filter { it.isNotBlank() },
                 roomMode = mode,
                 rooms = rooms,
-                currentRoom = current.takeIf { activity == VacuumActivity.Cleaning },
+                currentRoom = current.takeIf { working },
+                cleaningMode = attrs.optStringOrNull("cleaning_mode")?.let(::cleaningModeKey),
+                cleaningModes = modes,
+                modeSelect = modeSelect,
+                mapCamera = mapCamera,
+                cleaningMinutes = attrs.optIntOrNull("cleaning_time"),
+                cleanedArea = attrs.optIntOrNull("cleaned_area"),
+                progress = attrs.optIntOrNull("cleaning_progress"),
+                activeRooms = active.takeIf { working }.orEmpty(),
             )
         }
 

@@ -48,10 +48,13 @@ sealed interface Command {
     data class ActivateScene(val sceneId: String) : Command
     /** Farbe oder Weißton, optional mit Helligkeit; schaltet ausgeschaltete Lichter ein. Bisher nur über die KI. */
     data class SetColor(val deviceIds: List<String>, val color: LightColor, val percent: Int? = null) : Command
-    /** Saugroboter starten, pausieren oder zur Station schicken. */
-    data class Vacuum(val vacuumId: String, val command: VacuumCommand) : Command
-    /** Nur diese Räume saugen; [roomIds] sind IDs aus [Catalog.Vacuum.rooms]. */
-    data class CleanRooms(val vacuumId: String, val roomIds: List<String>) : Command
+    /**
+     * Saugroboter starten, pausieren oder zur Station schicken. [mop]: beim Start wischen statt nur saugen; das geht erst
+     * nach Rückfrage ([confirmed]), weil der Mopp danach lange trocknen muss.
+     */
+    data class Vacuum(val vacuumId: String, val command: VacuumCommand, val mop: Boolean = false, val confirmed: Boolean = false) : Command
+    /** Nur diese Räume saugen; [roomIds] sind IDs aus [Catalog.Vacuum.rooms]. [mop]/[confirmed] wie bei [Vacuum]. */
+    data class CleanRooms(val vacuumId: String, val roomIds: List<String>, val mop: Boolean = false, val confirmed: Boolean = false) : Command
     /** Wetter am Ort des Tablets; [day]: 0 heute, 1 morgen, 2 übermorgen. */
     data class QueryWeather(val day: Int = 0) : Command
     /** Rollläden: [action] `open`, `close`, `stop` oder `position` mit [position] (100 = offen). */
@@ -144,7 +147,7 @@ object EntityResolver {
         is Intent.TimerResume -> Interpretation.Run(Command.ResumeTimer(intent.name))
         is Intent.TimerCancel -> Interpretation.Run(Command.CancelTimer(intent.name, all = intent.all))
         is Intent.Home -> home(intent, catalog)
-        is Intent.Vacuum -> vacuum(intent.action, intent.words, catalog)
+        is Intent.Vacuum -> vacuum(intent.action, intent.words, catalog, intent.mop)
         is Intent.Weather -> Interpretation.Run(Command.QueryWeather(intent.day))
         is Intent.Cover -> devices(Catalog.Kind.Cover, intent.words, catalog, "Rollläden", QuickParser::isCoverWord) { ids ->
             when (val a = intent.action) {
@@ -237,23 +240,27 @@ object EntityResolver {
      * „Sauge die Küche“: Sauger wählen (der einzige, sonst per Name), dann die genannten Räume unter seinen Räumen
      * suchen, auch über die Aliasse der gleichnamigen Räume aus Home Assistant. Ohne Raum reinigt er alles.
      */
-    private fun vacuum(action: VacuumAction, said: List<String>, catalog: Catalog): Interpretation {
+    private fun vacuum(action: VacuumAction, said: List<String>, catalog: Catalog, mop: Boolean = false): Interpretation {
         if (catalog.vacuums.isEmpty()) return Interpretation.Refused("Kein Saugroboter freigegeben", unmatched = true)
         val words = said.filter { it !in Ignored && it != "licht" }
         val named = catalog.vacuums.filter { v -> nameWords(v).isNotEmpty() && nameWords(v).all { n -> words.any { similarity(n, it) >= Threshold } } }
         val candidates = named.ifEmpty { catalog.vacuums }
         fun forVacuum(v: Catalog.Vacuum): Interpretation {
-            val rest = words.filter { w -> nameWords(v).none { similarity(it, w) >= Threshold } }
+            // Spitznamen wie „Robi“ gehören zum Sauger, nicht zu den Räumen.
+            val rest = words.filter { w -> nameWords(v).none { similarity(it, w) >= Threshold } && w !in IntentParser.VacuumNicknames }
             return when (action) {
                 VacuumAction.Pause -> Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Pause))
                 VacuumAction.Return -> Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Return))
                 VacuumAction.Clean -> {
-                    if (rest.isEmpty()) return Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Start))
+                    if (rest.isEmpty()) return Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Start, mop = mop))
                     if (v.rooms.isEmpty()) return Interpretation.Refused("${v.name} kann keine einzelnen Räume reinigen")
                     val (rooms, unknown) = vacuumRooms(rest, v, catalog)
                     when {
-                        unknown.isNotEmpty() -> Interpretation.Refused("${v.name} kennt keinen Raum „${unknown.joinToString(" ")}“", unmatched = true)
-                        else -> Interpretation.Run(Command.CleanRooms(v.id, rooms.map { it.id }))
+                        // „Sauge die ganze Wohnung“: alles.
+                        rooms.isEmpty() && unknown.all { it in WholeHome } -> Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Start, mop = mop))
+                        unknown.any { it !in WholeHome } ->
+                            Interpretation.Refused("${v.name} kennt keinen Raum „${unknown.filter { it !in WholeHome }.joinToString(" ")}“", unmatched = true)
+                        else -> Interpretation.Run(Command.CleanRooms(v.id, rooms.map { it.id }, mop = mop))
                     }
                 }
             }
@@ -276,7 +283,11 @@ object EntityResolver {
         // Jeder Raum des Saugers mit allen Namen: eigener Name und Aliasse des passenden HA-Raums.
         val names = vacuum.rooms.associateWith { r ->
             val house = catalog.rooms.filter { h -> h.id == r.id || similarity(key(h.name), key(r.name)) >= Threshold }
-            (listOf(r.name) + r.aliases + house.flatMap { listOf(it.name) + it.aliases }).map(::key).filter { it.isNotEmpty() }.distinct()
+            val all = (listOf(r.name) + r.aliases + house.flatMap { listOf(it.name) + it.aliases })
+            val keys = all.map(::key).filter { it.isNotEmpty() }
+            // „Vickys Klo“ heißt auch nur „Klo“; dazu gängige Gleichnamige („Bad“ ↔ „Badezimmer“).
+            val last = all.mapNotNull { n -> Normalizer.name(n).filter { it !in Ignored }.takeIf { it.size > 1 }?.last() }.filter { it.length >= 3 }
+            (keys + last + (keys + last).flatMap { RoomSynonyms[it].orEmpty() }).distinct()
         }
         val rest = words.toMutableList()
         val found = mutableListOf<Pair<Int, Catalog.Room>>()
@@ -504,4 +515,21 @@ object EntityResolver {
     )
     /** Gattungswörter in Saugernamen („Saugroboter Robbi“), die kein Erkennungsmerkmal sind. */
     private val VacuumNameWords = setOf("saugroboter", "staubsauger", "sauger", "roboter", "robot", "vacuum")
+
+    /** „Die ganze Wohnung“, „überall“: kein einzelner Raum. */
+    private val WholeHome = setOf("ganze", "ganzen", "wohnung", "haus", "ueberall", "alles", "alle", "raeume", "komplett", "einmal", "durch")
+
+    /** Gleichnamige Räume, in beide Richtungen; Schlüssel wie aus [key] (ohne Umlaute, zusammengeschrieben). */
+    private val RoomSynonyms: Map<String, List<String>> = listOf(
+        listOf("bad", "badezimmer", "badzimmer"),
+        listOf("klo", "toilette", "wc", "gaesteklo", "gaeste wc"),
+        listOf("waschkammer", "waschraum", "waschkueche", "hauswirtschaftsraum"),
+        listOf("buero", "arbeitszimmer"),
+        listOf("wohnzimmer", "stube"),
+        listOf("flur", "diele", "gang"),
+        listOf("eingang", "eingangsbereich", "windfang"),
+        listOf("esszimmer", "essbereich"),
+        listOf("schlafzimmer", "schlafraum"),
+        listOf("kinderzimmer", "kinder zimmer"),
+    ).flatMap { group -> group.map { it.replace(" ", "") }.let { g -> g.map { k -> k to (g - k) } } }.toMap()
 }

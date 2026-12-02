@@ -87,4 +87,66 @@ class VacuumTest {
         home.vacuumCommand(id, VacuumCommand.Return)
         assertFalse(home.device(id)!!.isOn)
     }
+
+    @Test
+    fun choosesSweepOrMopMode() {
+        val dreame = listOf("sweeping", "mopping", "sweeping_and_mopping", "mopping_after_sweeping")
+        assertEquals("sweeping", cleaningModeFor(false, dreame))
+        assertEquals("sweeping_and_mopping", cleaningModeFor(true, dreame))
+        assertEquals("mopping", cleaningModeFor(true, listOf("sweeping", "mopping")))
+        assertNull(cleaningModeFor(true, listOf("sweeping")))
+        assertNull(cleaningModeFor(false, emptyList()))
+        assertEquals("sweeping_and_mopping", cleaningModeKey("Sweeping and mopping"))
+        assertTrue(isMopMode("Mopping after sweeping"))
+        assertFalse(isMopMode("Sweeping"))
+    }
+
+    @Test
+    fun displayNameDropsRepeats() {
+        assertEquals("Robertus", vacuumDisplayName("Robertus   Robertus "))
+        assertEquals("Saugroboter Oben", vacuumDisplayName("Saugroboter Oben"))
+        assertEquals("Küche und Flur", roomList(listOf("Küche", "Flur")))
+        assertEquals("Bad, Küche und Flur", roomList(listOf("Bad", "Küche", "Flur")))
+    }
+
+    private val rooms = listOf(VacuumRoom("3", "Badezimmer"), VacuumRoom("4", "Flur"), VacuumRoom("10", "Küche"))
+    private fun robertus(info: VacuumInfo) = Device("vacuum.robertus", "Robertus   Robertus", "bad", DeviceKind.Vacuum, isOn = info.busy, vacuum = info)
+
+    @Test
+    fun liveActivityOnlyWhileBusy() {
+        assertNull(VacuumLive.activity(robertus(VacuumInfo(VacuumActivity.Docked, battery = 100))))
+        assertNull(VacuumLive.activity(robertus(VacuumInfo(VacuumActivity.Idle))))
+        val returning = VacuumLive.activity(robertus(VacuumInfo(VacuumActivity.Returning, battery = 40)))!!
+        assertEquals("Robertus fährt heim", returning.title)
+        assertEquals(VacuumLive.Returning, returning.state)
+    }
+
+    @Test
+    fun liveActivityShowsRoomsDurationAndBattery() {
+        val info = VacuumInfo(
+            VacuumActivity.Cleaning, battery = 80, rooms = rooms, activeRooms = listOf("10", "4", "3"), currentRoom = "Flur",
+            cleaningMinutes = 12, cleanedArea = 9, cleaningMode = "sweeping",
+        )
+        val a = VacuumLive.activity(robertus(info))!!
+        assertEquals("heimdash.vacuum.vacuum.robertus", a.id)
+        assertEquals("vacuum.robertus", VacuumLive.entityId(a.id))
+        assertEquals("Robertus saugt", a.title)
+        assertEquals("Flur · 2 von 3", a.subtitle)
+        assertEquals(listOf("Küche", "Flur", "Badezimmer"), a.steps)
+        assertEquals(1, a.step)
+        assertEquals(listOf("Seit 12 Min", "9 m²", "Akku 80 %"), a.details)
+        assertEquals("12 Min", VacuumLive.trailing(a))
+        assertTrue(a.isVisible(java.time.Instant.now()))
+
+        val mop = VacuumLive.activity(robertus(info.copy(cleaningMode = "sweeping_and_mopping", activeRooms = listOf("10"), progress = 40)))!!
+        assertEquals("Robertus wischt", mop.title)
+        assertEquals("Küche", mop.subtitle)
+        assertEquals("40 %", VacuumLive.trailing(mop))
+        assertEquals(VacuumLive.MopAccent, mop.accent)
+
+        val paused = VacuumLive.activity(robertus(info.copy(activity = VacuumActivity.Paused)))!!
+        assertEquals("Robertus pausiert", paused.title)
+        assertEquals(VacuumLive.Paused, paused.state)
+        assertTrue(paused.isVisible(java.time.Instant.now()))
+    }
 }
