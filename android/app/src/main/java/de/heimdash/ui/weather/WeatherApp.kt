@@ -380,7 +380,7 @@ private val tempStops = listOf(
     32f to Color(0xFFE8543A),
 )
 
-private fun tempColor(t: Float): Color {
+internal fun tempColor(t: Float): Color {
     if (t <= tempStops.first().first) return tempStops.first().second
     tempStops.zipWithNext().forEach { (a, b) ->
         if (t <= b.first) return lerp(a.second, b.second, (t - a.first) / (b.first - a.first))

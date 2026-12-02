@@ -55,6 +55,9 @@ import de.heimdash.data.DeviceKind
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.FaceConfig
 import de.heimdash.data.FaceTile
+import de.heimdash.data.CalendarPrivacy
+import de.heimdash.data.shows
+import de.heimdash.data.withTile
 import de.heimdash.data.HomeState
 import de.heimdash.data.Room
 import de.heimdash.data.RoomEntryPrefix
@@ -226,13 +229,22 @@ fun FaceDevicePicker(
                 GroupTitle("Feste Kacheln")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FaceTile.entries.forEach { t ->
-                        val shown = t !in config.hiddenTiles
-                        Chip(t.label, shown) {
-                            onChange(config.copy(hiddenTiles = if (shown) config.hiddenTiles + t else config.hiddenTiles - t))
-                        }
+                        val shown = config.shows(t)
+                        Chip(t.label, shown) { onChange(config.withTile(t, show = !shown)) }
                     }
                 }
-                Hint("Ausgeblendete Kacheln machen Platz für Räume und Geräte. Uhr, Wetter und Datum öffnen beim Antippen ihre App.")
+                Hint("Ausgeblendete Kacheln machen Platz für Räume und Geräte. Uhr, Wetter, Datum und Kalender öffnen beim Antippen ihre App.")
+                if (config.shows(FaceTile.Calendar)) {
+                    Spacer(Modifier.size(6.dp))
+                    GroupTitle("Kalender ohne erkanntes Gesicht")
+                    Segmented(CalendarPrivacy.entries.map { it.label }, config.calendarPrivacy.ordinal) { i ->
+                        onChange(config.copy(calendarPrivacy = CalendarPrivacy.entries[i]))
+                    }
+                    Hint(
+                        "Termine erscheinen erst, wenn die Kamera eine Person erkennt, und dann nur deren Kalender. " +
+                            if (config.calendarPrivacy == CalendarPrivacy.Count) "Bis dahin steht dort nur, wie viele Termine heute anstehen." else "Bis dahin zeigt die Kachel nur ein Schloss.",
+                    )
+                }
                 Spacer(Modifier.size(6.dp))
                 Segmented(listOf("Automatisch", "Eigene Auswahl"), if (custom) 1 else 0) { i -> onChange(config.copy(customDevices = i == 1)) }
                 Hint(

@@ -103,13 +103,26 @@ const val WidgetSlots = 6
 /** Oben Datum und Uhr, unten Musik und Wetter; die beiden mittleren Plätze bleiben frei. */
 val DefaultWidgets: List<WidgetKind?> = listOf(WidgetKind.Date, null, WidgetKind.Clock, WidgetKind.Music, null, WidgetKind.Weather)
 
-/** Feste Kacheln des Home-Faces, die sich im Anpassen-Editor aus- und einblenden lassen. */
-enum class FaceTile(val label: String) {
+/**
+ * Feste Kacheln des Home-Faces, die sich im Anpassen-Editor aus- und einblenden lassen. [optIn]-Kacheln kamen später
+ * dazu und sind erst sichtbar, wenn man sie hinzufügt, damit bestehende Faces nicht plötzlich anders aussehen.
+ */
+enum class FaceTile(val label: String, val optIn: Boolean = false) {
     Header("Kopfzeile"),
     Clock("Uhr"),
     Weather("Wetter"),
     Date("Datum"),
     Thermostat("Thermostat"),
+    Calendar("Kalender", optIn = true),
+}
+
+/** Was die Kalenderkachel zeigt, solange keine Person per Gesicht erkannt ist. */
+enum class CalendarPrivacy(val label: String) {
+    /** Schloss und „Gesicht zeigen“, keine Angaben zu Terminen. */
+    Locked("Nur Schloss"),
+
+    /** Nur die Zahl der heutigen Termine, ohne Titel und Uhrzeiten. */
+    Count("Anzahl heute"),
 }
 
 data class FaceConfig(
@@ -128,8 +141,12 @@ data class FaceConfig(
     val devices: List<String> = emptyList(),
     /** Kamera-Entitäten auf dem Face; null heißt automatisch (die erste Kamera), leer heißt keine. */
     val cameras: List<String>? = null,
-    /** Ausgeblendete feste Kacheln; ihre Plätze bekommen Geräte und Räume. */
+    /** Ausgeblendete feste Kacheln; ihre Plätze bekommen Geräte und Räume. Für [FaceTile.optIn] zählt [shownTiles]. */
     val hiddenTiles: Set<FaceTile> = emptySet(),
+    /** Hinzugefügte [FaceTile.optIn]-Kacheln, etwa der Kalender. */
+    val shownTiles: Set<FaceTile> = emptySet(),
+    /** Kalenderkachel ohne erkannte Person: nur Schloss oder die Zahl der heutigen Termine. */
+    val calendarPrivacy: CalendarPrivacy = CalendarPrivacy.Locked,
     /**
      * Frei angeordnete Kacheln (Reiter „Anordnen“), nur bei eigener Auswahl. Null heißt die automatische Anordnung;
      * die erste Bearbeitung übernimmt sie als Startpunkt.
@@ -140,6 +157,18 @@ data class FaceConfig(
     /** Hintergrund hinter dem Raster von „Home Modular“. */
     val background: ModularBackground = ModularBackground.Wallpaper,
 )
+
+/** Ob die feste Kachel [tile] auf dem Home-Face steht. */
+fun FaceConfig.shows(tile: FaceTile): Boolean = if (tile.optIn) tile in shownTiles else tile !in hiddenTiles
+
+/** Blendet die feste Kachel [tile] ein oder aus, je nach Art über [FaceConfig.shownTiles] oder [FaceConfig.hiddenTiles]. */
+fun FaceConfig.withTile(tile: FaceTile, show: Boolean): FaceConfig = when {
+    tile.optIn -> copy(shownTiles = if (show) shownTiles + tile else shownTiles - tile)
+    else -> copy(hiddenTiles = if (show) hiddenTiles - tile else hiddenTiles + tile)
+}
+
+/** Alle festen Kacheln, die gerade nicht auf dem Face stehen. */
+val FaceConfig.absentTiles: Set<FaceTile> get() = FaceTile.entries.filterNot { shows(it) }.toSet()
 
 // ---------------------------------------------------------------- Kameras im Face
 
@@ -182,9 +211,22 @@ private fun decodeFaceDevices(fields: List<String>): FaceDeviceFields {
 private fun encodeHiddenTiles(hidden: Set<FaceTile>): String? =
     hidden.takeIf { it.isNotEmpty() }?.let { set -> "hide=" + FaceTile.entries.filter { it in set }.joinToString(",") { it.name } }
 
-private fun decodeHiddenTiles(fields: List<String>): Set<FaceTile> =
-    fields.firstOrNull { it.startsWith("hide=") }?.removePrefix("hide=")?.split(",")
+private fun decodeHiddenTiles(fields: List<String>): Set<FaceTile> = decodeTileSet(fields, "hide=")
+
+private fun encodeShownTiles(shown: Set<FaceTile>): String? =
+    shown.filter { it.optIn }.takeIf { it.isNotEmpty() }?.let { set -> "show=" + FaceTile.entries.filter { it in set }.joinToString(",") { it.name } }
+
+private fun decodeShownTiles(fields: List<String>): Set<FaceTile> = decodeTileSet(fields, "show=").filterTo(HashSet()) { it.optIn }
+
+private fun decodeTileSet(fields: List<String>, prefix: String): Set<FaceTile> =
+    fields.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)?.split(",")
         ?.mapNotNull { n -> FaceTile.entries.firstOrNull { it.name == n } }?.toSet().orEmpty()
+
+private fun encodeCalendarPrivacy(p: CalendarPrivacy): String? = p.takeIf { it != CalendarPrivacy.Locked }?.let { "calpriv=" + it.name }
+
+private fun decodeCalendarPrivacy(fields: List<String>): CalendarPrivacy =
+    fields.firstOrNull { it.startsWith("calpriv=") }?.removePrefix("calpriv=")
+        ?.let { n -> CalendarPrivacy.entries.firstOrNull { it.name == n } } ?: CalendarPrivacy.Locked
 
 /** Reihenfolge und Einstellungen der Faces, gespeichert in den SharedPreferences. */
 class FaceStore(context: Context) {
@@ -230,7 +272,7 @@ internal fun encodeFaces(faces: List<FaceConfig>): String = faces.joinToString("
     listOfNotNull(
         f.kind.name, f.style, f.color, f.font.name,
         f.widgets.joinToString(",") { it?.name ?: "-" },
-    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeFaceGrid(f.arrangement), encodeModularTiles(f.tiles), encodeModularBackground(f.background))).joinToString("|")
+    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeShownTiles(f.shownTiles), encodeCalendarPrivacy(f.calendarPrivacy), encodeFaceGrid(f.arrangement), encodeModularTiles(f.tiles), encodeModularBackground(f.background))).joinToString("|")
 }
 
 /** Gegenstück zu [encodeFaces]; [newId] vergibt die Laufzeit-IDs. Null, wenn nichts Brauchbares darin steht. */
@@ -257,6 +299,8 @@ internal fun decodeFaces(raw: String, newId: () -> Long): List<FaceConfig>? = ra
         devices = devices.devices,
         cameras = decodeFaceCameras(extra),
         hiddenTiles = decodeHiddenTiles(extra),
+        shownTiles = decodeShownTiles(extra),
+        calendarPrivacy = decodeCalendarPrivacy(extra),
         arrangement = decodeFaceGrid(extra),
         tiles = decodeModularTiles(extra),
         background = decodeModularBackground(extra),

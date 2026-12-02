@@ -92,6 +92,16 @@ class FaceStoreTest {
         assertEquals(emptySet<FaceTile>(), decodeFaces("Home|0|-1|Standard|-,-,-,-,-,-|hide=Gibtsnicht", ids())!!.single().hiddenTiles)
     }
 
+    @Test fun roundTripKeepsCalendarTileAndPrivacy() {
+        val face = FaceConfig(1, FaceKind.Home, shownTiles = setOf(FaceTile.Calendar), calendarPrivacy = CalendarPrivacy.Count)
+        assertEquals(face, decodeFaces(encodeFaces(listOf(face)), ids())!!.single())
+        // Standard bleibt ohne Zusatzfeld; nur Opt-in-Kacheln zählen als „gezeigt“.
+        assertFalse("calpriv" in encodeFaces(listOf(FaceConfig(1, FaceKind.Home))))
+        val decoded = decodeFaces("Home|0|-1|Standard|-,-,-,-,-,-|show=Weather,Calendar|calpriv=Kaputt", ids())!!.single()
+        assertEquals(setOf(FaceTile.Calendar), decoded.shownTiles)
+        assertEquals(CalendarPrivacy.Locked, decoded.calendarPrivacy)
+    }
+
     private val rooms = listOf(Room("hall", "Flur"), Room("living", "Wohnzimmer"), Room("bath", "Bad"), Room(HomeAssistant.NO_ROOM, "Weitere Geräte"))
 
     @Test fun automaticShowsLightRoomsInHomeAssistantOrder() {

@@ -19,6 +19,7 @@ enum class SlotType(val sizes: List<GridSize>, val default: GridSize = sizes.fir
     Room(listOf(S1, Wide)),
     Scene(listOf(S1, Wide)),
     Climate(listOf(S1, Wide)),
+    Calendar(listOf(S1, Wide), default = Wide),
     Camera(listOf(S1, Wide, Big, GridSize(3, 2))),
     ;
 
@@ -31,6 +32,7 @@ object SlotKeys {
     const val Clock = "@clock"
     const val Weather = "@weather"
     const val Date = "@date"
+    const val Calendar = "@calendar"
     const val CameraPrefix = "cam:"
 
     fun camera(id: String) = CameraPrefix + id
@@ -39,6 +41,7 @@ object SlotKeys {
         FaceTile.Clock -> Clock
         FaceTile.Weather -> Weather
         FaceTile.Date -> Date
+        FaceTile.Calendar -> Calendar
         else -> null
     }
 
@@ -46,6 +49,7 @@ object SlotKeys {
         Clock -> FaceTile.Clock
         Weather -> FaceTile.Weather
         Date -> FaceTile.Date
+        Calendar -> FaceTile.Calendar
         else -> null
     }
 }
@@ -206,7 +210,7 @@ fun automaticSlots(content: List<SlotSpec>, columns: Int, rows: Int = FaceRows):
 }
 
 /**
- * Inhalt des Home-Faces in Anzeigereihenfolge: Thermostat, Uhr, Wetter, Datum, Kameras, dann Räume, Geräte und
+ * Inhalt des Home-Faces in Anzeigereihenfolge: Thermostat, Uhr, Wetter, Datum, Kalender, Kameras, dann Räume, Geräte und
  * Szenen. [climates] sagt, welche Geräte Thermostate sind (sie dürfen 2×2 groß werden).
  */
 fun faceSlotSpecs(layout: FaceLayout, cameraIds: List<String>, hidden: Set<FaceTile>, climates: Set<String>): List<SlotSpec> = buildList {
@@ -214,6 +218,7 @@ fun faceSlotSpecs(layout: FaceLayout, cameraIds: List<String>, hidden: Set<FaceT
     if (FaceTile.Clock !in hidden) add(SlotSpec(SlotKeys.Clock, SlotType.Clock))
     if (FaceTile.Weather !in hidden) add(SlotSpec(SlotKeys.Weather, SlotType.Weather))
     if (FaceTile.Date !in hidden) add(SlotSpec(SlotKeys.Date, SlotType.Date))
+    if (FaceTile.Calendar !in hidden) add(SlotSpec(SlotKeys.Calendar, SlotType.Calendar))
     cameraIds.forEach { add(SlotSpec(SlotKeys.camera(it), SlotType.Camera, S1)) }
     layout.items.forEach { item ->
         add(

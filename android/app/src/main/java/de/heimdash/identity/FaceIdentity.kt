@@ -471,6 +471,9 @@ class FaceIdentity private constructor(private val context: Context) {
                 present = it.id
             }
             IdentityDecision.Household -> {
+                // Niemand mehr (oder jemand anderes) vor dem Tablet: sofort nicht mehr „anwesend“, damit persönliche
+                // Inhalte wie die Kalenderkachel gleich wieder sperren. Das Profil selbst wechselt erst später.
+                present = null
                 val expected = profiles.active.id
                 householdReset = Runnable {
                     if (profiles.active.id == expected && profiles.source == SignInSource.Face) {

@@ -112,10 +112,35 @@ class FaceGridTest {
 
     @Test fun specsFromLayout() {
         val layout = FaceLayout("climate.wz", listOf(FaceItem.RoomLights("kueche"), FaceItem.Single("climate.bad"), FaceItem.SceneItem("scene.film")))
-        val specs = faceSlotSpecs(layout, listOf("camera.a"), hidden = setOf(FaceTile.Date), climates = setOf("climate.wz", "climate.bad"))
+        val specs = faceSlotSpecs(layout, listOf("camera.a"), hidden = setOf(FaceTile.Date, FaceTile.Calendar), climates = setOf("climate.wz", "climate.bad"))
         assertEquals(listOf("climate.wz", SlotKeys.Clock, SlotKeys.Weather, "cam:camera.a", "room:kueche", "climate.bad", "scene.film"), specs.map { it.key })
         assertEquals(SlotType.Thermostat, specs[5].type)
         assertEquals(GridSize(1, 1), specs[5].defaultSize)
+    }
+
+    @Test fun calendarTileIsOptInAndWideByDefault() {
+        val layout = FaceLayout(null, emptyList())
+        val plain = FaceConfig(1, FaceKind.Home)
+        // Bestehende Faces bekommen den Kalender nicht ungefragt.
+        assertFalse(SlotKeys.Calendar in faceSlotSpecs(layout, emptyList(), plain.absentTiles, emptySet()).map { it.key })
+        val withCalendar = plain.withTile(FaceTile.Calendar, show = true)
+        assertEquals(setOf(FaceTile.Calendar), withCalendar.shownTiles)
+        assertEquals(emptySet<FaceTile>(), withCalendar.hiddenTiles)
+        val spec = faceSlotSpecs(layout, emptyList(), withCalendar.absentTiles, emptySet()).single { it.key == SlotKeys.Calendar }
+        assertEquals(GridSize(2, 1), spec.defaultSize)
+        assertEquals(listOf(GridSize(1, 1), GridSize(2, 1)), spec.type.sizes)
+        assertEquals(FaceTile.Calendar, SlotKeys.tile(SlotKeys.Calendar))
+        // Ausblenden geht für beide Arten über denselben Weg.
+        assertFalse(withCalendar.withTile(FaceTile.Calendar, show = false).shows(FaceTile.Calendar))
+        assertFalse(plain.withTile(FaceTile.Weather, show = false).shows(FaceTile.Weather))
+        assertEquals(setOf(FaceTile.Weather), plain.withTile(FaceTile.Weather, show = false).hiddenTiles)
+    }
+
+    @Test fun weatherOffersThreeSizes() {
+        assertEquals(listOf(GridSize(1, 1), GridSize(2, 1), GridSize(2, 2)), SlotType.Weather.sizes)
+        // Eine gespeicherte kleine Wetterkachel bleibt klein.
+        val content = listOf(SlotSpec(SlotKeys.Weather, SlotType.Weather))
+        assertEquals(GridSize(1, 1), arrangedSlots(content, listOf(GridSlot(SlotKeys.Weather, 0, 0, 1, 1))).single().size)
     }
 
     @Test fun gridRoundTripAndMigration() {

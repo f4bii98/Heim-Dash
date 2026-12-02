@@ -20,6 +20,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.mutableStateOf
@@ -99,11 +101,12 @@ import de.heimdash.data.DeviceKind
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.FaceItem
 import de.heimdash.data.FaceTile
+import de.heimdash.data.CalendarPrivacy
+import de.heimdash.data.GridSize
 import de.heimdash.data.HomeState
 import de.heimdash.R
 import de.heimdash.data.MaxFaceCameras
 import de.heimdash.data.RoomLightSummary
-import de.heimdash.data.WeatherService
 import de.heimdash.data.formatHumidity
 import de.heimdash.data.formatRoomTemp
 import de.heimdash.data.faceLayout
@@ -124,7 +127,6 @@ import de.heimdash.ui.theme.HdColors
 import de.heimdash.ui.theme.HeimDashTheme
 import de.heimdash.ui.theme.InterDisplay
 import de.heimdash.ui.theme.LocalDimens
-import de.heimdash.ui.weather.WeatherGlyph
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
@@ -164,6 +166,7 @@ fun ModularFace(
     selection: List<String> = emptyList(),
     cameraIds: List<String>? = null,
     hiddenTiles: Set<FaceTile> = emptySet(),
+    calendarPrivacy: CalendarPrivacy = CalendarPrivacy.Locked,
     arrangement: List<GridSlot>? = null,
     arrange: FaceArrange? = null,
     onOpenLevel: (String) -> Unit = {},
@@ -226,7 +229,7 @@ fun ModularFace(
                 Box(Modifier.width(gridWidth).height(gridHeight).concentricContainer(corners)) {
                     @Composable
                     fun Content(s: GridSlot, m: Modifier) = SlotContent(
-                        s, types[s.key], camerasByKey, home, allowed, m, onOpenLevel, onOpenCamera, onOpenApp,
+                        s, types[s.key], camerasByKey, home, allowed, calendarPrivacy, m, onOpenLevel, onOpenCamera, onOpenApp,
                     )
                     if (arrange == null) {
                         placement.placed.forEach { s ->
@@ -264,6 +267,7 @@ private fun SlotContent(
     cameras: Map<String, Camera>,
     home: HomeState,
     allowed: (String) -> Boolean,
+    calendarPrivacy: CalendarPrivacy,
     modifier: Modifier,
     onOpenLevel: (String) -> Unit,
     onOpenCamera: (String) -> Unit,
@@ -272,7 +276,8 @@ private fun SlotContent(
     val wide = s.w > s.h
     when {
         s.key == SlotKeys.Clock -> ClockTile(modifier) { onOpenApp(AppId.WorldClock) }
-        s.key == SlotKeys.Weather -> WeatherTile(wide = s.w > 1, modifier = modifier) { onOpenApp(AppId.Weather) }
+        s.key == SlotKeys.Weather -> FaceWeatherTile(s.w, s.h, modifier) { onOpenApp(AppId.Weather) }
+        s.key == SlotKeys.Calendar -> FaceCalendarTile(wide = s.w > 1, privacy = calendarPrivacy, modifier = modifier) { onOpenApp(AppId.Calendar) }
         s.key == SlotKeys.Date -> DateTile(modifier) { onOpenApp(AppId.Calendar) }
         s.key.startsWith(SlotKeys.CameraPrefix) -> cameras[s.key]?.let { cam -> CameraTile(cam, home, modifier, onClick = { onOpenCamera(cam.id) }) }
         type == SlotType.Thermostat && s.w >= 2 && s.h >= 2 -> FaceThermostat(home, s.key, modifier)
@@ -350,6 +355,8 @@ private fun ArrangeGrid(
     val current = placement.placed + placement.overflow
     var grab by remember { mutableStateOf<Grab?>(null) }
     var hover by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    // Kachel, deren Größenauswahl gerade offen ist.
+    var sizeMenu by remember { mutableStateOf<String?>(null) }
     val dragOffset = remember { mutableStateOf(Offset.Zero) }
     // Vorschau während des Ziehens: so sähe das Face aus, wenn man jetzt loslässt.
     val preview = remember(current, grab, hover, columns) {
@@ -368,6 +375,7 @@ private fun ArrangeGrid(
             val target = IntOffset((stepX * s.x).roundToInt(), (stepY * s.y).roundToInt())
             val animated by animateIntOffsetAsState(target, spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow), label = "slot")
             val grabbed = grab?.key == s.key
+            val menuOpen = sizeMenu == s.key
             val type = types[s.key]
             Box(
                 Modifier
@@ -376,12 +384,12 @@ private fun ArrangeGrid(
                         if (g != null && g.key == s.key) g.origin + dragOffset.value.round() else animated
                     }
                     .size(width = cellW * s.w + gap * (s.w - 1), height = cell * s.h + gap * (s.h - 1))
-                    .zIndex(if (grabbed) 1f else 0f)
+                    .zIndex(if (grabbed || menuOpen) 1f else 0f)
                     .graphicsLayer {
                         if (grabbed) {
                             scaleX = 1.06f
                             scaleY = 1.06f
-                        } else {
+                        } else if (!menuOpen) {
                             rotationZ = wobble.value * 0.7f * if (index % 2 == 0) 1f else -1f
                         }
                     },
@@ -396,6 +404,7 @@ private fun ArrangeGrid(
                                 onDragStart = {
                                     val from = latest.firstOrNull { it.key == s.key } ?: return@detectDragGesturesAfterLongPress
                                     dragOffset.value = Offset.Zero
+                                    sizeMenu = null
                                     grab = Grab(s.key, IntOffset((stepX * from.x).roundToInt(), (stepY * from.y).roundToInt()))
                                     hover = from.x to from.y
                                 },
@@ -427,16 +436,83 @@ private fun ArrangeGrid(
                         Color(0xFFFF453A), "Entfernen", onClick = { arrange.onRemove(s.key) },
                     ) { Box(Modifier.size(width = 20.dp, height = 4.dp).clip(CircleShape).background(Color.White)) }
                     if (type != null && type.sizes.size > 1) {
-                        val next = type.next(s.size)
-                        RoundBadge(
-                            Modifier.align(Alignment.BottomEnd).offset(x = 12.dp, y = 12.dp),
-                            Color(0xFF3A3A3F), "Größe ${next.label}",
-                            onClick = { arrange.onChange(resizeSlot(latest, s.key, next, columns, rows)) },
-                        ) { Text(next.label, fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                        if (menuOpen) {
+                            SizeMenu(
+                                type.sizes, s.size,
+                                Modifier.align(Alignment.BottomCenter).offset(y = (-12).dp).wrapContentSize(unbounded = true),
+                            ) { size ->
+                                sizeMenu = null
+                                if (size != s.size) arrange.onChange(resizeSlot(latest, s.key, size, columns, rows))
+                            }
+                        } else {
+                            RoundBadge(
+                                Modifier.align(Alignment.BottomEnd).offset(x = 12.dp, y = 12.dp),
+                                Color(0xFF3A3A3F), "Größe ändern, jetzt ${s.size.label}",
+                                onClick = { sizeMenu = s.key },
+                            ) { SizeGlyph(s.size, type.sizes, selected = true, Modifier.size(width = 30.dp, height = 24.dp)) }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Größenauswahl wie bei den Widgets auf dem iPhone: alle Größen der Kachel als kleine Rasterbilder mit „2×1“ darunter,
+ * die aktuelle hervorgehoben. Antippen übernimmt die Größe und schließt die Auswahl.
+ */
+@Composable
+private fun SizeMenu(sizes: List<GridSize>, current: GridSize, modifier: Modifier, onPick: (GridSize) -> Unit) {
+    Row(
+        modifier
+            .clip(SquircleShape(26.dp))
+            .background(Color(0xF22C2C30))
+            .border(1.5.dp, Color.White.copy(alpha = 0.35f), SquircleShape(26.dp))
+            .padding(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        sizes.forEach { size ->
+            val selected = size == current
+            Column(
+                Modifier
+                    .pressable(pressedScale = 0.88f) { onPick(size) }
+                    .semantics { contentDescription = "Größe ${size.label}" }
+                    .clip(SquircleShape(18.dp))
+                    .background(if (selected) Color.White.copy(alpha = 0.2f) else Color.Transparent)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                SizeGlyph(size, sizes, selected, Modifier.size(width = 44.dp, height = 32.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(size.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else Color.White.copy(alpha = 0.7f))
+            }
+        }
+    }
+}
+
+/** Raster so groß wie die größte mögliche Größe; die Zellen von [size] gefüllt, die übrigen nur angedeutet. */
+@Composable
+private fun SizeGlyph(size: GridSize, sizes: List<GridSize>, selected: Boolean, modifier: Modifier) {
+    val cols = sizes.maxOf { it.w }
+    val rows = sizes.maxOf { it.h }
+    Canvas(modifier) {
+        val gap = this.size.minDimension * 0.08f
+        val cell = minOf((this.size.width - gap * (cols - 1)) / cols, (this.size.height - gap * (rows - 1)) / rows)
+        val left = (this.size.width - (cell * cols + gap * (cols - 1))) / 2
+        val top = (this.size.height - (cell * rows + gap * (rows - 1))) / 2
+        val corner = androidx.compose.ui.geometry.CornerRadius(cell * 0.28f)
+        for (y in 0 until rows) for (x in 0 until cols) {
+            if (x < size.w && y < size.h) continue
+            drawRoundRect(
+                Color.White.copy(alpha = 0.18f), topLeft = Offset(left + (cell + gap) * x, top + (cell + gap) * y),
+                size = androidx.compose.ui.geometry.Size(cell, cell), cornerRadius = corner,
+            )
+        }
+        drawRoundRect(
+            if (selected) Color.White else Color.White.copy(alpha = 0.7f), topLeft = Offset(left, top),
+            size = androidx.compose.ui.geometry.Size(cell * size.w + gap * (size.w - 1), cell * size.h + gap * (size.h - 1)), cornerRadius = corner,
+        )
     }
 }
 
@@ -799,40 +875,6 @@ private fun CameraTile(camera: Camera, home: HomeState, modifier: Modifier, onCl
         if (!camera.isHomeAssistant) Box(
             Modifier.align(Alignment.TopStart).padding(10.dp).size(10.dp).clip(CircleShape).background(Color(0xFFFF3B30)),
         )
-    }
-}
-
-/**
- * Wetter: oben Ort und Temperatur, unten Zustand und Höchst-/Tiefstwert. Die Temperatur richtet sich nach der Kachelhöhe
- * und hat eine Zeilenhöhe wie ihre Schrift, damit sie den Text darunter nie berührt.
- */
-@Composable
-private fun WeatherTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val now by rememberNow()
-    val weather = WeatherService.current(now)
-    BoxWithConstraints(modifier.pressable(pressedScale = liquidPressScale(0.96f), onClick = onClick).liquidGlass(LocalDimens.current.tileRadius).padding(20.dp)) {
-        // Platz für den Ortsnamen (~24 dp), die zwei Zeilen unten (~44 dp) und mindestens 8 dp Luft dazwischen.
-        val temp = minOf(if (maxHeight > 300.dp) 110f else if (wide) 64f else 48f, (maxHeight.value - 24f - 44f - 8f) * 0.95f, maxWidth.value * 0.5f).coerceAtLeast(20f).sp
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    Text(weather.location, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${weather.temp}°", fontFamily = InterDisplay, fontWeight = FontWeight.Light, fontSize = temp, lineHeight = temp,
-                        letterSpacing = (-0.02).em, maxLines = 1,
-                        style = androidx.compose.ui.text.TextStyle(
-                            fontFamily = Inter,
-                            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
-                        ),
-                    )
-                }
-                if (wide) WeatherGlyph(weather.condition, weather.night, Modifier.size(44.dp))
-            }
-            Column {
-                Text(weather.condition.label, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("H: ${weather.high}°  T: ${weather.low}°", fontSize = 15.sp, lineHeight = 20.sp, color = HdColors.TextSecondary, maxLines = 1)
-            }
-        }
     }
 }
 

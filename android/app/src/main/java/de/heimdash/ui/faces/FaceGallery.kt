@@ -62,6 +62,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.FaceTile
+import de.heimdash.data.absentTiles
+import de.heimdash.data.shows
+import de.heimdash.data.withTile
 import de.heimdash.data.SlotKeys
 import de.heimdash.data.automaticSelection
 import de.heimdash.ui.cameras.cameraList
@@ -128,8 +131,8 @@ fun FaceContent(
     val color = resolveFaceColor(config.color, now)
     when (config.kind) {
         FaceKind.Home -> ModularFace(
-            home, custom = config.customDevices, selection = config.devices, cameraIds = config.cameras, hiddenTiles = config.hiddenTiles,
-            arrangement = config.arrangement, arrange = arrange, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
+            home, custom = config.customDevices, selection = config.devices, cameraIds = config.cameras, hiddenTiles = config.absentTiles,
+            calendarPrivacy = config.calendarPrivacy, arrangement = config.arrangement, arrange = arrange, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
         )
         FaceKind.HomeModular -> HomeModularFace(
             home, config, onSlot = onWidgetSlot, selectedSlot = widgetSlot,
@@ -369,7 +372,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
             onRemove = { key ->
                 val tile = SlotKeys.tile(key)
                 draft = when {
-                    tile != null -> draft.copy(hiddenTiles = draft.hiddenTiles + tile)
+                    tile != null -> draft.withTile(tile, show = false)
                     key.startsWith(SlotKeys.CameraPrefix) ->
                         draft.copy(cameras = (draft.cameras ?: listOfNotNull(firstCamera)) - key.removePrefix(SlotKeys.CameraPrefix))
                     else -> draft.toCustom(home).let { it.copy(devices = it.devices - key) }
@@ -420,7 +423,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                 )
             }
             if (arrangeTab) {
-                ArrangeHints(draft, onShow = { t -> draft = draft.copy(hiddenTiles = draft.hiddenTiles - t) }, Modifier.align(Alignment.BottomCenter).padding(start = 100.dp, end = 100.dp, bottom = 18.dp))
+                ArrangeHints(draft, onShow = { t -> draft = draft.withTile(t, show = true) }, Modifier.align(Alignment.BottomCenter).padding(start = 100.dp, end = 100.dp, bottom = 18.dp))
             } else if (devicesTab) {
                 val list = rememberLazyListState()
                 FadingEdges(
@@ -590,11 +593,11 @@ private fun FaceConfig.toCustom(home: HomeState): FaceConfig =
 private fun ArrangeHints(config: FaceConfig, onShow: (FaceTile) -> Unit, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            if (config.customDevices) "Lange drücken und ziehen zum Verschieben · Minus entfernt · Größe unten rechts. Geräte und Kameras kommen über GERÄTE und KAMERAS dazu."
+            if (config.customDevices) "Lange drücken und ziehen zum Verschieben · Minus entfernt · Größe wählen unten rechts. Geräte und Kameras kommen über GERÄTE und KAMERAS dazu."
             else "Automatisch angeordnet. Sobald du etwas verschiebst, entfernst oder vergrößerst, wechselt das Face zu „Eigene Auswahl“ und behält diese Anordnung.",
             fontSize = 15.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
         )
-        val hidden = listOf(FaceTile.Clock, FaceTile.Weather, FaceTile.Date).filter { it in config.hiddenTiles }
+        val hidden = listOf(FaceTile.Clock, FaceTile.Weather, FaceTile.Date, FaceTile.Calendar).filter { !config.shows(it) }
         if (hidden.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             hidden.forEach { t ->
                 Text(
