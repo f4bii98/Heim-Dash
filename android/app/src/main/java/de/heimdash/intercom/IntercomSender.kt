@@ -31,6 +31,43 @@ object IntercomSender {
     private const val Tag = "Intercom"
     private const val KeepMs = 10 * 60_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private const val FilePrefix = "heimdash-durchsage-"
+    private val cleaned = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Beim Start von HeimDash: Durchsagen in „Meine Medien“ löschen, die ein früherer Lauf hochgeladen, aber wegen
+     * Absturz oder Neustart nicht mehr entfernt hat (das Löschen nach [KeepMs] hängt nur an einem Timer im Speicher).
+     * Wartet bis zu zehn Minuten auf die Verbindung zu Home Assistant; ohne Admin-Rechte schlägt es still fehl.
+     */
+    fun cleanupStale() {
+        if (!cleaned.compareAndSet(false, true)) return
+        scope.launch {
+            repeat(20) {
+                if (HomeAssistant.status == de.heimdash.data.HaStatus.Connected) {
+                    runCatching { removeStale() }.onFailure { Log.i(Tag, "Alte Durchsagen nicht aufgeräumt: ${it.message}") }
+                    return@launch
+                }
+                delay(30_000)
+            }
+        }
+    }
+
+    private suspend fun removeStale() {
+        val result = HomeAssistant.musicRequest(
+            JSONObject().put("type", "media_source/browse_media").put("media_content_id", "media-source://media_source/local/."),
+        ).optJSONObject("result") ?: return
+        val children = result.optJSONArray("children") ?: return
+        val cutoff = System.currentTimeMillis() - KeepMs
+        for (i in 0 until children.length()) {
+            val id = children.optJSONObject(i)?.optString("media_content_id").orEmpty()
+            val name = id.substringAfterLast('/')
+            if (!name.startsWith(FilePrefix)) continue
+            val created = name.removePrefix(FilePrefix).substringBefore('.').toLongOrNull() ?: continue
+            if (created > cutoff) continue
+            runCatching { HomeAssistant.musicRequest(JSONObject().put("type", "media_source/local_source/remove").put("media_content_id", id)) }
+                .onSuccess { Log.i(Tag, "Alte Durchsage entfernt: $name") }
+        }
+    }
 
     sealed interface Result {
         data object Sent : Result
@@ -55,7 +92,7 @@ object IntercomSender {
 
     /** Lädt hoch und liefert die abspielbare, vollständige Adresse. */
     private suspend fun uploaded(wav: ByteArray): String {
-        val id = HomeAssistant.uploadLocalMedia("heimdash-durchsage-${System.currentTimeMillis()}.wav", wav, "audio/wav")
+        val id = HomeAssistant.uploadLocalMedia("$FilePrefix${System.currentTimeMillis()}.wav", wav, "audio/wav")
         // Später wieder entfernen; „Meine Medien“ soll sich nicht mit Durchsagen füllen.
         scope.launch {
             delay(KeepMs)
@@ -103,7 +140,18 @@ internal object IntercomFileServer {
         val token = token()
         offers[token] = Offer(bytes, now + keepMs)
         start()
+        // Ohne diesen Timer lauschte der Server nach Ablauf weiter, bis zufällig die nächste Verbindung käme.
+        closer.schedule(object : java.util.TimerTask() { override fun run() = closeIfIdle() }, keepMs + 1_000)
         return "http://$host:$Port/durchsage/$token.wav"
+    }
+
+    private val closer = java.util.Timer("HeimDash-IntercomCloser", true)
+
+    @Synchronized private fun closeIfIdle() {
+        offers.entries.removeIf { it.value.until < System.currentTimeMillis() }
+        if (offers.isNotEmpty()) return
+        runCatching { server?.close() }
+        server = null
     }
 
     @Synchronized private fun start() {

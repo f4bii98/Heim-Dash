@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
         Calendars.init(this)
         de.heimdash.data.PickupReminders.init(this)
         HomeAssistant.init(this)
+        de.heimdash.intercom.IntercomSender.cleanupStale()
         de.heimdash.data.RoomIcons.init(this)
         de.heimdash.data.WeatherService.init(this)
         de.heimdash.data.ShoppingList.init(this)
