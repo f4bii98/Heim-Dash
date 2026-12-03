@@ -271,6 +271,15 @@ object HaSatellite {
         while (!socket.isClosed) {
             val client = try { socket.accept() } catch (e: Exception) { break }
             val id = identity ?: break
+            // Ohne Schlüssel im Protokoll: nur Home Assistant selbst darf verbinden, sonst könnte jedes Gerät im WLAN
+            // per Durchsage mit start_conversation das Mikrofon öffnen. Läuft auf diesem Thread, nicht auf Main.
+            val from = client.inetAddress
+            if (!SatellitePeers.allowed(from)) {
+                Log.w(Tag, "Verbindung von ${from?.hostAddress} abgelehnt: nicht die Adresse von Home Assistant")
+                runCatching { client.close() }
+                main.post { lastProblem = "Verbindung von ${from?.hostAddress} abgelehnt (nicht Home Assistant)" }
+                continue
+            }
             // Ein neuer Client ersetzt den alten, etwa nach einem Neustart von Home Assistant.
             connection?.close()
             val c = Connection(client, id)
@@ -458,7 +467,7 @@ object HaSatellite {
             val done = CompletableDeferred<Boolean>()
             pendingActions[call] = done
             val absolute = HomeAssistant.absoluteUrl(url) ?: url
-            Log.i(Tag, "Antwort auf $entityId: $absolute")
+            Log.i(Tag, "Antwort auf $entityId: ${loggable(absolute)}")
             send(EspMsg.HomeassistantActionRequest, EspCodec.action(
                 "media_player.play_media",
                 mapOf("entity_id" to entityId, "media_content_id" to absolute, "media_content_type" to "music", "announce" to "true"),
@@ -478,13 +487,16 @@ object HaSatellite {
 
         /** Durchsage: abspielen, dann melden; mit `start_conversation` danach zuhören. */
         private fun announce(message: AnnounceMessage) {
-            Log.i(Tag, "Durchsage: ${message.text.ifBlank { message.mediaId }}")
+            Log.i(Tag, "Durchsage: ${message.text.ifBlank { loggable(message.mediaId) }}")
             val h = host
             if (h == null) {
                 // Ohne Oberfläche (HeimDash im Hintergrund): trotzdem abspielen.
                 background.launch {
-                    playAnnouncement(message)
-                    send(EspMsg.VoiceAssistantAnnounceFinished, EspCodec.announceFinished(true))
+                    try {
+                        playAnnouncement(message)
+                    } finally {
+                        send(EspMsg.VoiceAssistantAnnounceFinished, EspCodec.announceFinished(true))
+                    }
                 }
                 return
             }
@@ -725,9 +737,22 @@ object HaSatellite {
         else -> message.ifBlank { "Home Assistant meldet einen Fehler ($code)" }
     }
 
-    /** Spielt die Antwort oder Durchsage von Home Assistant; wartet bis zum Ende. */
+    /** URL fürs Log ohne Abfrage: signierte HA-URLs (`authSig=…`) gehören nicht in die Logs. */
+    private fun loggable(url: String) = url.substringBefore('?').let { if (it.length < url.length) "$it?…" else it }
+
+    /** Höchstens so lange spielt eine Antwort oder Durchsage, falls der Player weder Ende noch Fehler meldet. */
+    private const val PlayLimitMs = 180_000L
+
+    /** Spielt die Antwort oder Durchsage von Home Assistant; wartet bis zum Ende, höchstens [PlayLimitMs]. */
     private suspend fun playUrl(path: String): Boolean {
         val url = HomeAssistant.absoluteUrl(path) ?: return false
+        return withTimeoutOrNull(PlayLimitMs) { play(url) } ?: run {
+            Log.w(Tag, "Wiedergabe nach ${PlayLimitMs / 1000} s abgebrochen: ${loggable(url)}")
+            false
+        }
+    }
+
+    private suspend fun play(url: String): Boolean {
         return withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { cont ->
                 val player = MediaPlayer()
@@ -748,13 +773,13 @@ object HaSatellite {
                     player.setOnPreparedListener { it.start() }
                     player.setOnCompletionListener { finish(true) }
                     player.setOnErrorListener { _, what, extra ->
-                        Log.w(Tag, "Wiedergabe fehlgeschlagen ($what/$extra): $url")
+                        Log.w(Tag, "Wiedergabe fehlgeschlagen ($what/$extra): ${loggable(url)}")
                         finish(false)
                         true
                     }
                     player.prepareAsync()
                 } catch (e: Exception) {
-                    Log.w(Tag, "Wiedergabe nicht möglich: $url", e)
+                    Log.w(Tag, "Wiedergabe nicht möglich: ${loggable(url)}", e)
                     finish(false)
                 }
                 cont.invokeOnCancellation { runCatching { player.release() } }
