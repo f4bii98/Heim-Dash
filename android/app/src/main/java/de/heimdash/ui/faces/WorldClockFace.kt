@@ -57,7 +57,8 @@ fun WorldClockFace(modifier: Modifier = Modifier) {
         modifier
             .fillMaxSize()
             .background(Color.Black)
-            .padding(horizontal = 48.dp, vertical = 28.dp),
+            .padding(horizontal = 48.dp, vertical = 28.dp)
+            .padding(bottom = LocalFaceSnowInset.current),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Weltuhr", color = Yellow, fontSize = 34.sp, fontWeight = FontWeight.Bold)

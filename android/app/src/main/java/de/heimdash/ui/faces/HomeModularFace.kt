@@ -129,7 +129,7 @@ fun HomeModularFace(
         ModularBackground.Dimmed -> Color.Black.copy(alpha = 0.45f)
         ModularBackground.Black -> Color.Black
     }
-    BoxWithConstraints(modifier.fillMaxSize().background(backdrop), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.fillMaxSize().background(backdrop).padding(bottom = LocalFaceSnowInset.current), contentAlignment = Alignment.Center) {
         // Querformat: quadratische Einheiten, so groß wie Breite und Höhe es zulassen, Raster mittig.
         val gap = 20.dp
         val unit = min(

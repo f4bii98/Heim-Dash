@@ -103,6 +103,8 @@ import de.heimdash.data.HomeState
 import de.heimdash.data.WidgetKind
 import de.heimdash.data.WidgetSlots
 import de.heimdash.data.resolveFaceColor
+import de.heimdash.data.FaceColor
+import de.heimdash.ui.seasonal.faceSnowInset
 import de.heimdash.ui.cameras.CamerasFace
 import de.heimdash.ui.cameras.LocalCamerasLive
 import de.heimdash.ui.components.glass
@@ -127,9 +129,27 @@ fun FaceContent(
     widgetSlot: Int? = null,
     onWidgetSlot: ((Int) -> Unit)? = null,
     arrange: FaceArrange? = null,
+    /** Inhalte über die Schneewehe heben; nur auf dem echten Face, die Vorschauen haben keinen Schnee. */
+    snowInset: Boolean = true,
 ) {
     val now by rememberNow()
     val color = resolveFaceColor(config.color, now)
+    val snow = if (snowInset) faceSnowInset() else 0.dp
+    CompositionLocalProvider(LocalFaceSnowInset provides snow) { FaceKindContent(config, home, color, onOpenLevel, onOpenCamera, onOpenApp, widgetSlot, onWidgetSlot, arrange) }
+}
+
+@Composable
+private fun FaceKindContent(
+    config: FaceConfig,
+    home: HomeState,
+    color: FaceColor?,
+    onOpenLevel: (String) -> Unit,
+    onOpenCamera: (String) -> Unit,
+    onOpenApp: (AppId) -> Unit,
+    widgetSlot: Int?,
+    onWidgetSlot: ((Int) -> Unit)?,
+    arrange: FaceArrange?,
+) {
     when (config.kind) {
         FaceKind.Home -> ModularFace(
             home, custom = config.customDevices, selection = config.devices, cameraIds = config.cameras, hiddenTiles = config.absentTiles,
@@ -193,7 +213,7 @@ fun FaceThumbnail(
         ) {
             // Vorschauen zeigen ein Kamerabild, laden aber nicht laufend nach.
             CompositionLocalProvider(LocalCamerasLive provides false) {
-                FaceContent(config, home, widgetSlot = widgetSlot, onWidgetSlot = onWidgetSlot, arrange = arrange)
+                FaceContent(config, home, widgetSlot = widgetSlot, onWidgetSlot = onWidgetSlot, arrange = arrange, snowInset = false)
             }
         }
     }

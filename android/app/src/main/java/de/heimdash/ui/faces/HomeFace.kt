@@ -203,7 +203,7 @@ fun ModularFace(
             )
         }
         CompositionLocalProvider(LocalConcentricContainer provides corners, LocalLiquidBackdrop provides liquid?.let { pageGlass }) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(dimens.gutter), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(dimens.gutter).padding(bottom = LocalFaceSnowInset.current), contentAlignment = Alignment.Center) {
             val gap = dimens.gap
             val rows = FaceRows
             val showHeader = FaceTile.Header !in hiddenTiles

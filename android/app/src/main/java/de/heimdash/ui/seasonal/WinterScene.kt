@@ -1,6 +1,15 @@
 package de.heimdash.ui.seasonal
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import de.heimdash.data.Seasonal
+import de.heimdash.data.SeasonalOccasion
+import de.heimdash.ui.faces.rememberNow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import kotlin.math.PI
@@ -533,4 +542,20 @@ internal class WinterScene(private val random: Random = Random.Default) {
         val sway = if (fall < 1f) sin(t * 1.7f) * dp * 34f * (1f - fall * 0.6f) else 0f
         return Offset(x0 + sway, y)
     }
+}
+
+/** Höchste Höhe der Schneewehe auf den Faces: Grundhöhe 30 dp, die Hügel reichen bis 120 % (siehe [WinterScene.driftMax]). */
+val FaceSnowdriftHeight: Dp = 36.dp
+
+/**
+ * Unterer Abstand für Face-Inhalte, solange auf den Faces Schnee liegt (Weihnachten aktiv und Schnee an): Die Wehe
+ * bleibt Dekoration, Uhrzeit, Datum und Kacheln rücken darüber. Sonst 0.
+ */
+@Composable
+fun faceSnowInset(): Dp {
+    val context = LocalContext.current
+    remember(context) { Seasonal.load(context.applicationContext) }
+    val settings = Seasonal.settings
+    val now by rememberNow()
+    return if (settings.snow && settings.active(SeasonalOccasion.Christmas, now.toLocalDate())) FaceSnowdriftHeight else 0.dp
 }
