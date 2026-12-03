@@ -17,7 +17,7 @@ enum class WasteReminderDay(val label: String) {
 
 /**
  * Erinnerung zum Müllrausbringen. Ist an einem Erinnerungstag jemand da, kommt ab [fromHour] bis [untilHour] Uhr
- * höchstens alle [intervalMin] Minuten eine Erinnerung: als Animation ([animation]) und gesprochen ([speak]).
+ * höchstens alle [intervalMin] Minuten eine Erinnerung, gesprochen ([speak]); zu sehen ist die Abholung in der Lasche.
  * „Erledigt“ beendet sie für diesen Tag.
  */
 data class WasteReminderSettings(
@@ -27,7 +27,6 @@ data class WasteReminderSettings(
     val untilHour: Int = 22,
     val intervalMin: Int = 60,
     val speak: Boolean = true,
-    val animation: Boolean = true,
 ) {
     companion object {
         val FromChoices = (6..21).toList()
@@ -121,7 +120,6 @@ object WasteReminders {
             untilHour = p.getInt("until_hour", d.untilHour),
             intervalMin = p.getInt("interval_min", d.intervalMin),
             speak = p.getBoolean("speak", d.speak),
-            animation = p.getBoolean("animation", d.animation),
         )
         lastAt = p.getString("last_at", null)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
         doneFor = p.getString("done_for", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
@@ -137,7 +135,6 @@ object WasteReminders {
             putInt("until_hour", settings.untilHour)
             putInt("interval_min", settings.intervalMin)
             putBoolean("speak", settings.speak)
-            putBoolean("animation", settings.animation)
         }
     }
 

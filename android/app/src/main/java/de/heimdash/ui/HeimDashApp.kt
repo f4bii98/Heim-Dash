@@ -1660,10 +1660,6 @@ private fun HeimDashContent(homePresses: Int) {
             )
         }
 
-        var wasteLine by remember { mutableStateOf("") }
-        var wasteEve by remember { mutableStateOf(true) }
-        var wasteTalking by remember { mutableStateOf(false) }
-        var wasteTest by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             de.heimdash.data.WasteReminders.load(appContext)
             var tick = 0
@@ -1693,23 +1689,19 @@ private fun HeimDashContent(homePresses: Int) {
                     if (snoozed && busy) reminders.remindNow()
                     if (due != null && !(test && busy)) {
                         val eve = if (snoozed) due.pickupDate != now.toLocalDate() else settings.day == de.heimdash.data.WasteReminderDay.Eve
-                        wasteEve = eve
-                        wasteLine = de.heimdash.data.wasteReminderSpeech(due, eve, reminders.count)
-                        wasteTest = test
+                        val line = de.heimdash.data.wasteReminderSpeech(due, eve, reminders.count)
                         if (test) reminders.preview(due) else reminders.show(due, now)
                         lastTouch = SystemClock.uptimeMillis()
                         if (settings.speak) {
                             launch {
-                                wasteTalking = true
                                 try {
-                                    assistant.announce(wasteLine)
+                                    assistant.announce(line)
                                 } finally {
-                                    wasteTalking = false
-                                    // Ohne Vollbild verschwindet die (unsichtbare) Erinnerung nach dem Sprechen.
-                                    if (!WasteFullscreen || !settings.animation && !test) reminders.dismiss()
+                                    // Die Erinnerung hat kein eigenes Bild (die Lasche zeigt die Abholung); nach dem Sprechen ist sie vorbei.
+                                    reminders.dismiss()
                                 }
                             }
-                        } else if (!WasteFullscreen || !settings.animation && !test) {
+                        } else {
                             reminders.dismiss()
                         }
                     }
@@ -1845,18 +1837,6 @@ private fun HeimDashContent(homePresses: Int) {
             PrivacyState.report("face", PrivacySensor.Camera, identity.cameraLabel, identity.cameraActive)
             PrivacyState.report("enrollment", PrivacySensor.Camera, "Gesicht wird eingelernt", identity.cameraActive && identity.enrollment?.done == false)
         }
-        // Müll-Erinnerung (Einstellungen → Anzeige): am Erinnerungstag ab 15 Uhr höchstens einmal pro Stunde, wenn
-        // jemand da ist; mit Stimme. Das Vollbild mit der Tonne ist vorerst aus ([WasteFullscreen]); die Lasche oben
-        // zeigt die Abholung ohnehin.
-        val wasteDue = de.heimdash.data.WasteReminders.showing
-        de.heimdash.ui.live.WasteReminderOverlay(
-            due = wasteDue?.takeIf { WasteFullscreen && (de.heimdash.data.WasteReminders.settings.animation || wasteTest) },
-            eve = wasteEve,
-            line = wasteLine,
-            talking = wasteTalking,
-            onDone = { wasteDue?.let { de.heimdash.data.WasteReminders.done(it) } },
-            onLater = { de.heimdash.data.WasteReminders.dismiss() },
-        )
         BlackoutLayer(black)
         ScreenBrightness(black)
         PrivacyIndicator(PrivacyState.cameraActive, PrivacyState.micActive, labels = { PrivacyState.labels })
@@ -1864,9 +1844,6 @@ private fun HeimDashContent(homePresses: Int) {
 }
 
 private val chromeTime = DateTimeFormatter.ofPattern("HH:mm")
-
-/** Vollbild-Müll-Erinnerung mit der Tonne; vorerst aus, die Erinnerung kommt nur per Stimme und in der Lasche. */
-internal const val WasteFullscreen = false
 
 @Composable
 private fun rememberHostedWidgets(): HostedWidgets {
