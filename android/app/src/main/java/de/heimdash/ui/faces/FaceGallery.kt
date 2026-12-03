@@ -107,6 +107,7 @@ import de.heimdash.ui.cameras.CamerasFace
 import de.heimdash.ui.cameras.LocalCamerasLive
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.components.CircleIconButton
 import de.heimdash.ui.launcher.AppId
 import de.heimdash.ui.theme.HdColors
 import java.time.LocalDateTime
@@ -229,7 +230,7 @@ fun FaceGalleryControls(
                     .offset(x = maxWidth * 0.17f - 22.dp, y = maxHeight * 0.17f - 22.dp)
                     .size(44.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFFF453A))
+                    .background(HdColors.SystemRed)
                     .pressable(pressedScale = 0.85f, onClick = { confirmRemove = true }),
                 contentAlignment = Alignment.Center,
             ) {
@@ -270,7 +271,7 @@ private fun GalleryPill(label: String, onClick: () -> Unit, danger: Boolean = fa
         Modifier
             .height(60.dp)
             .pressable(pressedScale = 0.93f, onClick = onClick)
-            .glass(SquircleShape(30.dp), if (danger) Color(0x55FF453A) else HdColors.GlassFillStrong, useBackdrop = false)
+            .glass(SquircleShape(30.dp), if (danger) HdColors.SystemRed.copy(alpha = 0.33f) else HdColors.GlassFillStrong, useBackdrop = false)
             .padding(horizontal = 34.dp, vertical = 16.dp),
         fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (danger) Color(0xFFFFD6D3) else Color.White,
     )
@@ -326,7 +327,7 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
                     .background(Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent))
                     .padding(horizontal = 28.dp, vertical = 18.dp),
             ) {
-                EditorButton(R.drawable.ic_close, "Schließen", Color.White.copy(alpha = 0.16f), Modifier.align(Alignment.TopStart), onDismiss)
+                CircleIconButton(R.drawable.ic_close, "Schließen", onDismiss, Modifier.align(Alignment.TopStart), size = 60.dp)
                 Text("Neues Face hinzufügen", Modifier.align(Alignment.TopCenter).padding(top = 12.dp), fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -502,8 +503,8 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                     EditorPill("Automatisch belegen", false, bottomPill) { draft = draft.copy(tiles = null) }
                 }
             }
-            EditorButton(R.drawable.ic_close, "Abbrechen", Color.White.copy(alpha = 0.16f), Modifier.align(Alignment.BottomStart).padding(bottom = 18.dp), onCancel)
-            EditorButton(R.drawable.ic_check, "Übernehmen", Color(0xFF0A84FF), Modifier.align(Alignment.BottomEnd).padding(bottom = 18.dp)) { onDone(draft) }
+            CircleIconButton(R.drawable.ic_close, "Abbrechen", onCancel, Modifier.align(Alignment.BottomStart).padding(bottom = 18.dp), size = 60.dp)
+            EditorButton(R.drawable.ic_check, "Übernehmen", HdColors.SystemBlue, Modifier.align(Alignment.BottomEnd).padding(bottom = 18.dp)) { onDone(draft) }
         }
         picking?.let { p ->
             FaceTilePicker(
@@ -620,7 +621,7 @@ private fun ColorDot(color: Color, selected: Boolean, split: Boolean = false, on
             if (ring > 0f) drawCircle(Color.White.copy(alpha = ring), r * (0.86f + 0.14f * ring), style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.1f))
             drawCircle(color, r * 0.62f)
             // „Original“ als halb geteilter Punkt, wie die gemischten Farben bei Apple
-            if (split) drawArc(Color(0xFF8E8E93), -45f, 180f, true, topLeft = Offset(r * 0.38f, r * 0.38f), size = androidx.compose.ui.geometry.Size(r * 1.24f, r * 1.24f))
+            if (split) drawArc(HdColors.SystemGray, -45f, 180f, true, topLeft = Offset(r * 0.38f, r * 0.38f), size = androidx.compose.ui.geometry.Size(r * 1.24f, r * 1.24f))
         }
     }
 }

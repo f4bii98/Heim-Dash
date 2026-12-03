@@ -294,7 +294,7 @@ fun FaceDevicePicker(
             }
         }
         if (groups.isEmpty()) {
-            item(key = "nothing", contentType = "hint") { Hint("Nichts gefunden.") }
+            item(key = "nothing", contentType = "hint") { Hint(if (query.isBlank()) "Nichts gefunden" else "Nichts gefunden – anderen Suchbegriff versuchen") }
         }
         groups.forEach { group ->
             item(key = "title:${group.key}", contentType = "title") { GroupTitle(group.title) }
