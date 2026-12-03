@@ -129,7 +129,11 @@ class HaAuth(private val http: OkHttpClient) {
         step(url, flowId, JSONObject().put("code", code))
     }
 
-    /** Neues Zugangstoken mit dem Refresh-Token; null, wenn Home Assistant die Anmeldung nicht mehr kennt. */
+    /**
+     * Neues Zugangstoken mit dem Refresh-Token; null, wenn Home Assistant die Anmeldung nicht mehr kennt
+     * ([RefreshFailure.Revoked]). Andere Ablehnungen (etwa 403 bei einer IP-Sperre) und Netzfehler werfen, damit
+     * der Aufrufer es später erneut versucht.
+     */
     suspend fun refresh(credentials: HaCredentials): HaCredentials? = io {
         val refresh = credentials.refreshToken ?: return@io null
         val token = try {
@@ -142,7 +146,7 @@ class HaAuth(private val http: OkHttpClient) {
                     .build(),
             )
         } catch (e: HaHttpException) {
-            if (e.code in 400..403) return@io null else throw e
+            if (refreshFailureOf(e.code) == RefreshFailure.Revoked) return@io null else throw e
         }
         credentials.copy(
             accessToken = token.getString("access_token"),
@@ -213,6 +217,25 @@ class HaAuth(private val http: OkHttpClient) {
 }
 
 class HaHttpException(val code: Int, body: String) : IOException("HTTP $code: ${body.take(200)}")
+
+/** Wie eine Ablehnung beim Erneuern des Tokens (`/auth/token`) zu behandeln ist. */
+enum class RefreshFailure {
+    /** Home Assistant kennt das Refresh-Token nicht mehr (400 `invalid_grant`): neu anmelden. */
+    Revoked,
+
+    /** Abgewiesen, aber womöglich nur vorübergehend (403 bei IP-Sperre, inaktiver Benutzer, 429): selten erneut versuchen. */
+    Blocked,
+
+    /** Serverfehler oder Ähnliches: mit dem normalen Backoff erneut versuchen. */
+    Temporary,
+}
+
+/** Nur 400 ist endgültig; Home Assistant antwortet so auf ein widerrufenes oder unbekanntes Refresh-Token. */
+fun refreshFailureOf(code: Int): RefreshFailure = when (code) {
+    400 -> RefreshFailure.Revoked
+    401, 403, 429 -> RefreshFailure.Blocked
+    else -> RefreshFailure.Temporary
+}
 
 /**
  * Macht aus einer Eingabe wie „192.168.1.5“ oder „homeassistant.local:8123/“ eine Basis-URL.
