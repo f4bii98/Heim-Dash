@@ -50,8 +50,6 @@ object HaMusic {
         private set
     var selectedId by mutableStateOf<String?>(null)
         private set
-    var dashboardMode by mutableStateOf(true)
-        private set
     private val searchLock = Mutex()
     val youtubePlayers get() = players.filter { it.platform == "ytube_music_player" }
     val selected get() = youtubePlayers.firstOrNull { it.id == selectedId } ?: youtubePlayers.firstOrNull()
@@ -60,10 +58,7 @@ object HaMusic {
         if (::prefs.isInitialized) return
         prefs = context.getSharedPreferences("ha_music", Context.MODE_PRIVATE)
         selectedId = prefs.getString("entity", null)
-        dashboardMode = prefs.getBoolean("dashboard", true)
     }
-    fun select(id: String) { selectedId = id; prefs.edit().putString("entity", id).apply() }
-    fun dashboard(enabled: Boolean) { dashboardMode = enabled; prefs.edit().putBoolean("dashboard", enabled).apply() }
     internal fun publish(states: Collection<JSONObject>, platforms: Map<String, String>) {
         players = states.filter { it.optString("entity_id").startsWith("media_player.") }.map {
             val id = it.getString("entity_id")
