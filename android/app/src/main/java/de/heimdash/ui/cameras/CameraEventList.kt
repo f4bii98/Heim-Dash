@@ -43,6 +43,10 @@ import de.heimdash.data.CameraEventShots
 import de.heimdash.data.CameraEvents
 import de.heimdash.data.HomeAssistant
 import de.heimdash.ui.components.SquircleShape
+import de.heimdash.ui.components.CircleIconButton
+import de.heimdash.ui.components.EmptyState
+import de.heimdash.ui.components.userMessage
+import androidx.compose.ui.text.style.TextOverflow
 import de.heimdash.ui.theme.HdColors
 import java.time.Instant
 import java.time.LocalDate
@@ -77,10 +81,10 @@ fun CameraEventList(camera: Camera, onClose: () -> Unit, modifier: Modifier = Mo
         Column(modifier.padding(top = 18.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Ereignisse", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text(camera.name, fontSize = 16.sp, color = HdColors.TextSecondary, maxLines = 1)
+                    Text("Ereignisse", fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(camera.name, fontSize = 16.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                RoundButton(R.drawable.ic_close, "Ereignisse ausblenden", size = 48.dp, onClick = onClose)
+                CircleIconButton(R.drawable.ic_close, "Ereignisse ausblenden", onClose, size = 48.dp, useBackdrop = false)
             }
             EventsContent(camera, state, compact = true)
         }
@@ -88,10 +92,10 @@ fun CameraEventList(camera: Camera, onClose: () -> Unit, modifier: Modifier = Mo
     }
     Column(modifier.fillMaxSize().padding(top = 20.dp)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
-            RoundButton(R.drawable.ic_close, "Zurück zur Live-Ansicht", Modifier.align(Alignment.CenterStart), onClick = onClose)
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(camera.name, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text("Ereignisse", fontSize = 17.sp, color = HdColors.TextSecondary)
+            CircleIconButton(R.drawable.ic_close, "Zurück zur Live-Ansicht", onClose, Modifier.align(Alignment.CenterStart), useBackdrop = false)
+            Column(Modifier.align(Alignment.Center).padding(horizontal = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(camera.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Ereignisse", fontSize = 17.sp, color = HdColors.TextSecondary, maxLines = 1)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -126,7 +130,7 @@ private suspend fun load(camera: Camera): EventsState {
         val events = HomeAssistant.cameraEvents(camera.id)
         EventsState.Loaded(CameraEvents.byDay(events, LocalDate.now()), CameraEventShots.times(camera.id), hasSources = true)
     } catch (e: Exception) {
-        EventsState.Failed(e.message ?: "Home Assistant antwortet nicht.")
+        EventsState.Failed(userMessage(e, "Home Assistant antwortet nicht."))
     }
 }
 
@@ -158,7 +162,7 @@ private fun EventRow(camera: Camera, event: CameraEvent, shot: Long?, compact: B
         Thumbnail(camera, event.kind, shot, compact)
         Spacer(Modifier.size(if (compact) 14.dp else 18.dp))
         Column(Modifier.weight(1f)) {
-            Text(event.kind.label, fontSize = if (compact) 17.sp else 19.sp, fontWeight = FontWeight.SemiBold)
+            Text(event.kind.label, fontSize = if (compact) 17.sp else 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 TimeFormat.format(event.start.atZone(ZoneId.systemDefault())),
                 fontSize = 16.sp, color = HdColors.TextSecondary,
@@ -208,13 +212,5 @@ private val CameraEventKind.icon
 
 @Composable
 private fun Hint(title: String, detail: String?) {
-    Column(Modifier.fillMaxSize().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(painterResource(R.drawable.ic_videocam), null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(44.dp))
-        Spacer(Modifier.height(12.dp))
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-        if (detail != null) {
-            Spacer(Modifier.height(6.dp))
-            Text(detail, Modifier.widthIn(max = 520.dp), fontSize = 16.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
-        }
-    }
+    EmptyState(R.drawable.ic_videocam, title, Modifier.fillMaxSize(), hint = detail)
 }

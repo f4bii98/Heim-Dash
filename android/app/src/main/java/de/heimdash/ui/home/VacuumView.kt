@@ -7,8 +7,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -21,7 +19,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +27,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,6 +88,9 @@ import de.heimdash.data.vacuumDisplayName
 import de.heimdash.ui.components.AppScaffold
 import de.heimdash.ui.components.EdgeBackground
 import de.heimdash.ui.components.GlassCloseButton
+import de.heimdash.ui.components.GlassDialog
+import de.heimdash.ui.components.SegmentedControl
+import de.heimdash.ui.components.userMessage
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.theme.HdColors
 import de.heimdash.ui.theme.Inter
@@ -105,10 +106,12 @@ private val Tile = Color.White.copy(alpha = 0.07f)
 private val TileLine = Color.White.copy(alpha = 0.08f)
 private val Soft = Color.White.copy(alpha = 0.62f)
 private val Accent = HdColors.Vacuum
-private val MopBlue = Color(0xFF0A84FF)
-private val Danger = Color(0xFFFF453A)
+private val MopBlue = HdColors.SystemBlue
+private val Danger = HdColors.SystemRed
 /** Fläche hinter der Karte; passt zu Weiß nach [DarkMap]. */
 private val MapCard = Color(0xFF0C0E12)
+/** Heller Text auf rotem Fehlergrund. */
+private val ErrorInk = Color(0xFFFFB4AE)
 
 /** Zuletzt geladene Karte je Sauger, damit die Ansicht nicht leer anfängt. */
 private val mapCache = ConcurrentHashMap<String, ImageBitmap>()
@@ -139,7 +142,7 @@ fun VacuumHost(home: HomeState, id: String, onClose: () -> Unit) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message?.takeIf { it.isNotBlank() } ?: "Der Sauger hat den Befehl nicht angenommen."
+                error = userMessage(e, "Der Sauger hat den Befehl nicht angenommen.")
             } finally {
                 busy = false
             }
@@ -162,10 +165,15 @@ fun VacuumHost(home: HomeState, id: String, onClose: () -> Unit) {
         onMop = { askMop = true },
         onClose = onClose,
     )
-    MopConfirm(
+    // Rückfrage vor dem Wischen, mit demselben Satz wie der Sprachassistent.
+    GlassDialog(
         visible = askMop,
+        title = "Wirklich wischen?",
         onConfirm = { askMop = false; clean(mop = true) },
-        onCancel = { askMop = false },
+        onDismiss = { askMop = false },
+        text = ActionDispatcher.MopQuestion.substringBefore(" Wirklich"),
+        confirmLabel = "Wischen",
+        icon = R.drawable.ic_water_drop,
     )
 }
 
@@ -219,8 +227,9 @@ private fun VacuumView(
                 }
                 // Rechts: Zustand, Befehle, Räume, Saugstufe; unten die Aktion zur Auswahl.
                 Column(Modifier.weight(1f).fillMaxHeight()) {
+                    // Die Aktion steht direkt unter dem Inhalt, nicht mit großer Lücke am unteren Rand.
                     Column(
-                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
                         if (info.mapCamera != null || rooms.isNotEmpty()) StatusHero(info, Modifier.fillMaxWidth(), large = false)
@@ -229,7 +238,7 @@ private fun VacuumView(
                             Text(
                                 error.orEmpty(),
                                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Danger.copy(alpha = 0.16f)).padding(horizontal = 18.dp, vertical = 12.dp),
-                                fontSize = 17.sp, color = Color(0xFFFFB4AE), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                                fontSize = 17.sp, color = ErrorInk, maxLines = 3, overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (info.mapCamera != null && rooms.isNotEmpty()) {
@@ -242,7 +251,12 @@ private fun VacuumView(
                         if (info.supports(VacuumFeature.FanSpeed) && info.fanSpeeds.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 SectionTitle("Saugstufe")
-                                Segmented(info.fanSpeeds.map { it to fanSpeedLabel(it) }, info.fanSpeed, enabled = !busy, onSelect = onFanSpeed)
+                                SegmentedControl(
+                                    info.fanSpeeds.map(::fanSpeedLabel),
+                                    info.fanSpeeds.indexOf(info.fanSpeed),
+                                    onSelect = { i -> if (!busy && info.fanSpeeds[i] != info.fanSpeed) onFanSpeed(info.fanSpeeds[i]) },
+                                    modifier = Modifier.alpha(if (busy) 0.5f else 1f),
+                                )
                             }
                         }
                     }
@@ -381,7 +395,8 @@ private fun StatusTexts(info: VacuumInfo, size: androidx.compose.ui.unit.TextUni
     val parts = buildList {
         when {
             info.activity == VacuumActivity.Error && info.error != null -> add(info.error)
-            info.currentRoom != null -> add(info.currentRoom)
+            // „Raum: Bad“ statt nur „Bad“, das sich wie das englische „bad“ liest.
+            info.currentRoom != null -> add("Raum: ${info.currentRoom}")
             active.isNotEmpty() -> add(de.heimdash.data.roomList(active))
         }
         if (info.busy || info.activity == VacuumActivity.Paused) {
@@ -391,7 +406,7 @@ private fun StatusTexts(info: VacuumInfo, size: androidx.compose.ui.unit.TextUni
     }
     if (parts.isNotEmpty()) {
         Text(
-            parts.joinToString(" · "), fontSize = 17.sp, color = if (info.activity == VacuumActivity.Error) Color(0xFFFFB4AE) else Soft,
+            parts.joinToString(" · "), fontSize = 17.sp, color = if (info.activity == VacuumActivity.Error) ErrorInk else Soft,
             maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (center) TextAlign.Center else TextAlign.Start,
             modifier = Modifier.padding(top = 4.dp),
         )
@@ -479,7 +494,8 @@ private fun RoomsHeader(hasSelection: Boolean, onClear: () -> Unit) {
         AnimatedVisibility(hasSelection, enter = fadeIn(), exit = fadeOut()) {
             Text(
                 "Auswahl aufheben", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Accent,
-                modifier = Modifier.pressable(pressedScale = 0.94f, onClick = onClear).padding(vertical = 6.dp, horizontal = 4.dp),
+                maxLines = 1,
+                modifier = Modifier.heightIn(min = 48.dp).pressable(pressedScale = 0.94f, onClick = onClear).wrapContentHeight().padding(horizontal = 4.dp),
             )
         }
     }
@@ -552,7 +568,7 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 private fun BatteryChip(level: Int, charging: Boolean) {
     val color = when {
         level < 20 -> Danger
-        charging -> Color(0xFF30D158)
+        charging -> HdColors.SystemGreen
         else -> Color.White
     }
     Row(
@@ -638,68 +654,5 @@ private fun Pill(
         Icon(painterResource(icon), contentDescription = null, tint = ink, modifier = Modifier.size(if (large) 26.dp else 22.dp))
         Spacer(Modifier.width(8.dp))
         Text(label, fontSize = if (large) 19.sp else 17.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1)
-    }
-}
-
-/** Segmentauswahl wie unter iOS, etwa für die Saugstufe. */
-@Composable
-private fun Segmented(options: List<Pair<String, String>>, selected: String?, enabled: Boolean, onSelect: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(CircleShape).background(Tile).padding(4.dp)) {
-        options.forEach { (key, label) -> SegmentItem(label, key == selected, enabled) { if (key != selected) onSelect(key) } }
-    }
-}
-
-@Composable
-private fun RowScope.SegmentItem(label: String, chosen: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val fill by animateColorAsState(if (chosen) Color.White.copy(alpha = 0.9f) else Color.Transparent, tween(180), label = "segment")
-    Text(
-        label,
-        Modifier
-            .weight(1f)
-            .alpha(if (enabled) 1f else 0.5f)
-            .pressable(pressedScale = 0.95f, onClick = { if (enabled) onClick() })
-            .clip(CircleShape)
-            .background(fill)
-            .padding(vertical = 10.dp),
-        fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (chosen) Color.Black else Color.White,
-        textAlign = TextAlign.Center, maxLines = 1,
-    )
-}
-
-/** Rückfrage vor dem Wischen, mit demselben Satz wie der Sprachassistent. */
-@Composable
-private fun MopConfirm(visible: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    AnimatedVisibility(visible, enter = fadeIn(tween(160)), exit = fadeOut(tween(140))) {
-        Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pointerInput(Unit) { detectTapGestures { onCancel() } },
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedVisibility(visible, enter = scaleIn(initialScale = 0.92f) + fadeIn(), exit = scaleOut(targetScale = 0.95f) + fadeOut()) {
-                Column(
-                    Modifier
-                        .widthIn(max = 560.dp)
-                        .clip(RoundedCornerShape(36.dp))
-                        .background(Color(0xFF1C2530))
-                        .pointerInput(Unit) { detectTapGestures { } }
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.size(72.dp).clip(CircleShape).background(MopBlue), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_water_drop), null, tint = Color.White, modifier = Modifier.size(40.dp))
-                    }
-                    Spacer(Modifier.height(18.dp))
-                    Text("Wirklich wischen?", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        ActionDispatcher.MopQuestion.substringBefore(" Wirklich"), fontSize = 19.sp, color = Soft, textAlign = TextAlign.Center,
-                    )
-                    Spacer(Modifier.height(26.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Pill(R.drawable.ic_close, "Abbrechen", true, large = true, modifier = Modifier.weight(1f), onClick = onCancel)
-                        Pill(R.drawable.ic_water_drop, "Wischen", true, fill = MopBlue, ink = Color.White, large = true, modifier = Modifier.weight(1f), onClick = onConfirm)
-                    }
-                }
-            }
-        }
     }
 }

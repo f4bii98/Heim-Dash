@@ -46,6 +46,7 @@ import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.delay
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -95,9 +96,11 @@ private class SnapshotHolder(initial: ImageBitmap?) {
  * Standbild einer Kamera aus Home Assistant, alle [refreshMs] neu geladen und weich überblendet.
  * Gespart wird, wo es geht: geladen wird nur bei [LocalCamerasLive] und laufender App, dekodiert auf
  * höchstens [maxSize] Pixel. Antwortet die Kamera nicht, bleibt das letzte Bild gedämpft mit Hinweis stehen.
+ * [fit] zeigt das ganze Bild mit Rändern (Vollansicht, damit Datum und Uhrzeit im Bild nicht abgeschnitten werden),
+ * sonst füllt es die Fläche wie ContentScale.Crop (Kacheln).
  */
 @Composable
-fun CameraSnapshot(entityId: String, modifier: Modifier = Modifier, refreshMs: Long = 10_000, maxSize: Int = 720) {
+fun CameraSnapshot(entityId: String, modifier: Modifier = Modifier, refreshMs: Long = 10_000, maxSize: Int = 720, fit: Boolean = false) {
     val live = LocalCamerasLive.current
     val animate = !LocalReducedMotion.current
     val resumed by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
@@ -138,8 +141,8 @@ fun CameraSnapshot(entityId: String, modifier: Modifier = Modifier, refreshMs: L
                 val image = holder.image ?: return@drawBehind
                 val dim = if (holder.status == SnapshotStatus.Offline) 0.45f else 1f
                 val fade = holder.fade.value
-                holder.previous?.let { if (fade < 1f) drawCropped(it, dim) }
-                drawCropped(image, fade * dim)
+                holder.previous?.let { if (fade < 1f) drawFrame(it, dim, fit) }
+                drawFrame(image, fade * dim, fit)
             },
     ) {
         when (holder.status) {
@@ -157,9 +160,21 @@ fun CameraSnapshot(entityId: String, modifier: Modifier = Modifier, refreshMs: L
 
 private val PlaceholderFill = Color(0xFF1A2232)
 
-/** Füllt die Fläche wie ContentScale.Crop: mittig zugeschnitten, ohne Ränder. */
-private fun DrawScope.drawCropped(image: ImageBitmap, alpha: Float) {
+/** Ganzes Bild mittig eingepasst wie ContentScale.Fit ([fit]), sonst wie ContentScale.Crop zugeschnitten. */
+private fun DrawScope.drawFrame(image: ImageBitmap, alpha: Float, fit: Boolean) {
     if (size.width <= 0f || size.height <= 0f) return
+    if (fit) {
+        val scale = min(size.width / image.width, size.height / image.height)
+        val w = (image.width * scale).roundToInt()
+        val h = (image.height * scale).roundToInt()
+        drawImage(
+            image,
+            dstOffset = IntOffset(((size.width - w) / 2).roundToInt(), ((size.height - h) / 2).roundToInt()),
+            dstSize = IntSize(w, h),
+            alpha = alpha,
+        )
+        return
+    }
     val scale = max(size.width / image.width, size.height / image.height)
     val srcW = (size.width / scale).roundToInt().coerceIn(1, image.width)
     val srcH = (size.height / scale).roundToInt().coerceIn(1, image.height)
@@ -187,7 +202,7 @@ private fun OfflineBadge(modifier: Modifier) {
         modifier.clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.dp).background(Color(0xFFFF9F0A), CircleShape))
+        Box(Modifier.size(7.dp).background(HdColors.SystemOrange, CircleShape))
         Spacer(Modifier.width(6.dp))
         Text("Offline", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }

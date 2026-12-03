@@ -71,6 +71,12 @@ import de.heimdash.data.HomeAssistant
 import de.heimdash.data.HomeState
 import de.heimdash.data.statusText
 import de.heimdash.ui.components.LocalReducedMotion
+import de.heimdash.ui.components.CircleIconButton
+import de.heimdash.ui.components.EmptyState
+import de.heimdash.ui.components.GlassCloseButton
+import de.heimdash.ui.components.HdMotion
+import de.heimdash.ui.home.displayName
+import de.heimdash.ui.theme.HdType
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.rememberNow
@@ -138,6 +144,9 @@ fun doorbellCamera(): Camera = HomeAssistant.doorbellCameraId()?.let(::camera) ?
 /** Kameras für Kacheln und Raster: mit Home Assistant dessen Kameras, sonst die Demo. */
 fun cameraList(): List<Camera> = if (HomeAssistant.configured) HomeAssistant.cameras.map(::haCamera) else DemoCameras
 
+/** Karte eines Saugroboters (`camera.*_map`): steht im Raster, zählt aber nicht als Kamera. */
+val Camera.isVacuumMap get() = isHomeAssistant && id.endsWith("_map")
+
 fun camera(id: String) = cameraList().firstOrNull { it.id == id }
     ?: DemoCameras.firstOrNull { it.id == id }
     ?: if (id.startsWith("camera.")) haCamera(HaCamera(id, id.substringAfter('.'), true)) else DemoCameras.first()
@@ -152,10 +161,10 @@ private val Navy = Color(0xFF0D1626)
  * und das verknüpfte Außenlicht leuchtet sichtbar im Bild, sobald es eingeschaltet ist.
  */
 @Composable
-fun CameraFeed(camera: Camera, home: HomeState, modifier: Modifier = Modifier, showStamp: Boolean = true) {
+fun CameraFeed(camera: Camera, home: HomeState, modifier: Modifier = Modifier, showStamp: Boolean = true, fit: Boolean = showStamp) {
     if (camera.isHomeAssistant) {
-        // Vollansicht fast live, Kacheln ruhiger und kleiner dekodiert
-        if (showStamp) CameraSnapshot(camera.id, modifier, refreshMs = 2_000, maxSize = 1600)
+        // Vollansicht fast live und ganz sichtbar ([fit]), Kacheln ruhiger, kleiner dekodiert und randlos
+        if (showStamp) CameraSnapshot(camera.id, modifier, refreshMs = 2_000, maxSize = 1600, fit = fit)
         else CameraSnapshot(camera.id, modifier)
         return
     }
@@ -330,9 +339,12 @@ private fun DrawScope.drawTerrace(t: Float) {
 fun CameraGrid(home: HomeState, onOpen: (Camera) -> Unit, modifier: Modifier = Modifier, gap: Dp = 14.dp) {
     val cameras = cameraList()
     if (cameras.isEmpty()) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Keine Kameras in Home Assistant", fontSize = 20.sp, color = HdColors.TextSecondary)
-        }
+        EmptyState(
+            R.drawable.ic_videocam,
+            "Keine Kameras",
+            modifier.fillMaxSize(),
+            hint = "In Home Assistant sind keine Kameras für dieses Tablet freigegeben.",
+        )
         return
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -347,15 +359,16 @@ fun CameraGrid(home: HomeState, onOpen: (Camera) -> Unit, modifier: Modifier = M
                             .clip(RoundedCornerShape(28.dp)),
                     ) {
                         CameraFeed(cam, home, Modifier.fillMaxSize(), showStamp = false)
-                        LiveBadge(Modifier.align(Alignment.TopStart).padding(14.dp))
+                        // „LIVE“ nur bei echtem Bewegtbild; Kameras aus Home Assistant sind Standbilder.
+                        if (!cam.isHomeAssistant) LiveBadge(Modifier.align(Alignment.TopStart).padding(14.dp))
                         Text(
                             cam.name,
                             Modifier
                                 .align(Alignment.BottomStart)
                                 .fillMaxWidth()
                                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f))))
-                                .padding(start = 18.dp, top = 24.dp, bottom = 14.dp),
-                            fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                                .padding(start = 18.dp, end = 18.dp, top = 24.dp, bottom = 14.dp),
+                            fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -389,12 +402,13 @@ fun CameraBrowser(home: HomeState, initial: String?, onClose: () -> Unit, modifi
             when {
                 id == null -> Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RoundButton(R.drawable.ic_close, "Schließen", onClick = onClose)
+                        GlassCloseButton(onClose, useBackdrop = false)
                         Spacer(Modifier.width(18.dp))
                         Column {
-                            Text("Kameras", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                            val count = cameraList().size
-                            Text(if (HomeAssistant.configured) "$count Kameras" else "$count Kameras · Demo-Bilder", fontSize = 16.sp, color = HdColors.TextSecondary)
+                            Text("Kameras", style = HdType.LargeTitle)
+                            val count = cameraList().count { !it.isVacuumMap }
+                            val noun = if (count == 1) "Kamera" else "Kameras"
+                            Text(if (HomeAssistant.configured) "$count $noun" else "$count $noun · Demo-Bilder", fontSize = 16.sp, color = HdColors.TextSecondary)
                         }
                     }
                     Spacer(Modifier.height(18.dp))
@@ -451,13 +465,18 @@ fun CameraView(
     Row(Modifier.fillMaxSize()) {
     Column(Modifier.weight(1f).fillMaxHeight().padding(vertical = 20.dp)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
-            RoundButton(R.drawable.ic_close, "Schließen", Modifier.align(Alignment.CenterStart), onClick = onClose)
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            GlassCloseButton(onClose, Modifier.align(Alignment.CenterStart), useBackdrop = false)
+            Column(Modifier.align(Alignment.Center).padding(horizontal = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(current.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (talking) Text("Gegensprechen aktiv", fontSize = 17.sp, color = Yellow)
                 else CameraFreshness(current, fontSize = 17.sp)
             }
-            RoundButton(R.drawable.ic_speaker, if (muted) "Ton an" else "Ton aus", Modifier.align(Alignment.CenterEnd), crossed = muted) { muted = !muted }
+            Box(Modifier.align(Alignment.CenterEnd), contentAlignment = Alignment.Center) {
+                CircleIconButton(R.drawable.ic_speaker, if (muted) "Ton an" else "Ton aus", { muted = !muted }, useBackdrop = false)
+                if (muted) Canvas(Modifier.size(26.dp)) {
+                    drawLine(Color.White, Offset(0f, 0f), Offset(size.width, size.height), size.width * 0.1f, StrokeCap.Round)
+                }
+            }
         }
         Spacer(Modifier.height(14.dp))
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -551,10 +570,10 @@ fun CameraView(
 }
 
 private val CardShape = SquircleShape(36.dp)
-private val Yellow = Color(0xFFFFD60A)
+private val Yellow = HdColors.SystemYellow
 
 /**
- * „Live“ bei gemalten Demo-Bildern, bei Standbildern aus Home Assistant „Zuletzt aktualisiert vor 4 s“.
+ * „Live“ bei gemalten Demo-Bildern, bei Standbildern aus Home Assistant ehrlich „Standbild · vor 4 s“.
  * Tickt einmal pro Sekunde und komponiert dabei nur diesen Text neu.
  */
 @Composable
@@ -574,9 +593,9 @@ fun CameraFreshness(camera: Camera, modifier: Modifier = Modifier, fontSize: and
     val text = when {
         !available -> "Offline"
         loaded == null -> "Lädt …"
-        else -> "Zuletzt aktualisiert " + agoText(((now - loaded) / 1_000).coerceAtLeast(0))
+        else -> "Standbild · " + agoText(((now - loaded) / 1_000).coerceAtLeast(0))
     }
-    Text(text, modifier, fontSize = fontSize, color = color, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+    Text(text, modifier, fontSize = fontSize, color = color, maxLines = 1, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
 }
 
 /** „vor 4 s“, „vor 3 min“, „vor 2 h“. */
@@ -586,17 +605,13 @@ internal fun agoText(seconds: Long): String = when {
     else -> "vor ${seconds / 3600} h"
 }
 
-/** „● LIVE“, solange das Bild frisch ist; bei Standbildern, die länger als 10 s nicht kamen, verschwindet die Plakette. */
+/**
+ * „● LIVE“ nur bei echtem Bewegtbild (die gemalten Demo-Bilder). Kameras aus Home Assistant liefern Standbilder;
+ * das sagt der Untertitel („Standbild · vor 4 s“), eine Plakette wäre gelogen.
+ */
 @Composable
 private fun CameraLiveBadge(camera: Camera, modifier: Modifier = Modifier) {
-    if (!camera.isHomeAssistant) return LiveBadge(modifier)
-    val loaded = CameraFrames.loadedAt[camera.id] ?: return
-    val fresh by produceState(true, loaded) {
-        value = true
-        delay((10_000 - (SystemClock.elapsedRealtime() - loaded)).coerceAtLeast(0))
-        value = false
-    }
-    if (fresh) LiveBadge(modifier)
+    if (!camera.isHomeAssistant) LiveBadge(modifier)
 }
 
 @Composable
@@ -606,7 +621,7 @@ private fun ShortcutChip(shortcut: CameraShortcut, home: HomeState) {
             val device = home.device(shortcut.id) ?: return
             val label = when (device.kind) {
                 DeviceKind.Lock -> if (device.isOn) "Tür öffnen" else "Tür verriegeln"
-                else -> device.name
+                else -> displayName(device.name)
             }
             // Ein Schloss „an“ heißt verriegelt; hervorgehoben wird, was gerade wirkt (Licht an, Tür offen).
             val active = if (device.kind == DeviceKind.Lock) !device.isOn else device.isOn
@@ -656,7 +671,7 @@ private fun Chip(label: String, status: String, active: Boolean, onClick: () -> 
         Spacer(Modifier.width(12.dp))
         Column {
             Text(label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (active) HdColors.TextOnLight else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(status, fontSize = 14.sp, color = if (active) HdColors.TextOnLightSecondary else HdColors.TextSecondary, maxLines = 1)
+            Text(status, fontSize = 14.sp, color = if (active) HdColors.TextOnLightSecondary else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -685,7 +700,7 @@ private fun BuzzerGlyph(buzzing: Boolean, tint: Color) {
 
 @Composable
 private fun TalkButton(talking: Boolean, onClick: () -> Unit) {
-    val fill by animateColorAsState(if (talking) Color(0xFFFF453A) else Color(0xFFFFD60A), tween(200), label = "talk")
+    val fill by animateColorAsState(if (talking) HdColors.SystemRed else HdColors.SystemYellow, tween(HdMotion.Quick + 40), label = "talk")
     Box(
         Modifier.size(84.dp).pressable(pressedScale = 0.9f, onClick = onClick).clip(CircleShape).background(fill),
         contentAlignment = Alignment.Center,
@@ -705,7 +720,7 @@ private fun TalkWave(modifier: Modifier = Modifier) {
         for (i in 0 until bars) {
             val v = 0.25f + 0.75f * ((sin((phase.value * 2 * PI + i * 0.9).toFloat()) + 1f) / 2f) * (1f - kotlin.math.abs(i - bars / 2) / (bars / 2f + 1f))
             val h = size.height * 0.7f * v
-            drawRoundRect(Color(0xFFFFD60A), Offset(bw * (i * 2 + 0.5f), (size.height - h) / 2), Size(bw, h), CornerRadius(bw / 2))
+            drawRoundRect(HdColors.SystemYellow, Offset(bw * (i * 2 + 0.5f), (size.height - h) / 2), Size(bw, h), CornerRadius(bw / 2))
         }
     }
 }
@@ -718,7 +733,7 @@ private fun LiveBadge(modifier: Modifier = Modifier) {
         modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.4f)).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(10.dp).graphicsLayer { alpha = dot.value }.background(Color(0xFFFF3B30), CircleShape))
+        Box(Modifier.size(10.dp).graphicsLayer { alpha = dot.value }.background(HdColors.SystemRed, CircleShape))
         Spacer(Modifier.width(7.dp))
         Text("LIVE", fontSize = 15.sp, fontWeight = FontWeight.Bold)
     }

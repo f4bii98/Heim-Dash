@@ -57,7 +57,13 @@ import de.heimdash.data.RecentTimer
 import de.heimdash.data.TimerEntry
 import de.heimdash.data.TimerPhase
 import de.heimdash.data.Timers
+import de.heimdash.ui.components.EmptyState
 import de.heimdash.ui.components.glass
+import de.heimdash.ui.theme.HdColors
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.TimerDial
 import de.heimdash.ui.faces.TimerOrange
@@ -135,10 +141,11 @@ private fun TimerSetup(timers: Timers, onStarted: (TimerEntry) -> Unit, modifier
             Spacer(Modifier.height(24.dp))
             Box(
                 Modifier.size(100.dp).pressable(pressedScale = 0.9f) { start() }.clip(CircleShape)
-                    .background(if (length.isZero) StopGray else Color(0xFF30D158).copy(alpha = 0.25f)),
+                    .background(if (length.isZero) StopGray else HdColors.SystemGreen.copy(alpha = 0.25f))
+                    .semantics(mergeDescendants = true) { role = Role.Button },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Start", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (length.isZero) Color.White.copy(alpha = 0.4f) else Color(0xFF30D158))
+                Text("Start", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (length.isZero) Color.White.copy(alpha = 0.4f) else HdColors.SystemGreen)
             }
         }
     }
@@ -159,7 +166,7 @@ private fun TimerList(timers: Timers, clock: State<Long>, padding: PaddingValues
             }
         }
         if (active.isEmpty() && timers.recents.isEmpty()) {
-            item { Text("Noch keine Timer", fontSize = 20.sp, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(top = 60.dp)) }
+            item { EmptyState(R.drawable.ic_timer, "Noch keine Timer", Modifier.fillMaxWidth().padding(top = 36.dp), hint = "Gestartete und frühere Timer erscheinen hier.") }
         }
     }
 }
@@ -194,13 +201,13 @@ private fun ActiveRow(entry: TimerEntry, timers: Timers, clock: State<Long>, mod
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        RoundButton("+1", StopGray, size = 44.dp, onClick = { timers.addMinute(entry.id) })
+        RoundButton("+1", StopGray, label = "Eine Minute mehr", onClick = { timers.addMinute(entry.id) })
         if (entry.phase == TimerPhase.Running) {
-            RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_pause, size = 44.dp) { timers.pause(entry.id) }
+            RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_pause, label = "Pause") { timers.pause(entry.id) }
         } else {
-            RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_play_arrow, size = 44.dp) { timers.resume(entry.id) }
+            RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_play_arrow, label = "Fortsetzen") { timers.resume(entry.id) }
         }
-        RoundButton(null, StopGray, R.drawable.ic_close, size = 44.dp) { timers.cancel(entry.id) }
+        RoundButton(null, StopGray, R.drawable.ic_close, label = "Timer abbrechen") { timers.cancel(entry.id) }
     }
 }
 
@@ -215,11 +222,11 @@ private fun RecentRow(recent: RecentTimer, modifier: Modifier, onStart: () -> Un
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(recent.duration.spokenShort(), fontFamily = InterDisplay, fontSize = 26.sp, fontWeight = FontWeight.Medium)
-            recent.name?.let { Text(de.heimdash.data.TimerEmoji.label(it), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f)) }
+            Text(recent.duration.spokenShort(), fontFamily = InterDisplay, fontSize = 26.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            recent.name?.let { Text(de.heimdash.data.TimerEmoji.label(it), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        Box(Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF30D158).copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_play_arrow), "Timer starten", tint = Color(0xFF30D158), modifier = Modifier.size(28.dp))
+        Box(Modifier.size(52.dp).clip(CircleShape).background(HdColors.SystemGreen.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_play_arrow), "Timer starten", tint = HdColors.SystemGreen, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -250,13 +257,27 @@ private fun TimerFullScreen(entry: TimerEntry, timers: Timers, clock: State<Long
 }
 
 @Composable
-internal fun RoundButton(text: String?, fill: Color, icon: Int? = null, size: androidx.compose.ui.unit.Dp = 56.dp, onClick: () -> Unit) {
+/** Runder Knopf in Timer-Farben; [label] sagt der Screenreader an. Mindestens 48 dp groß. */
+internal fun RoundButton(
+    text: String?,
+    fill: Color,
+    icon: Int? = null,
+    size: androidx.compose.ui.unit.Dp = 48.dp,
+    label: String? = text,
+    onClick: () -> Unit,
+) {
+    val s = size.coerceAtLeast(48.dp)
     Box(
-        Modifier.size(size).pressable(pressedScale = 0.88f, onClick = onClick).clip(CircleShape).background(fill),
+        Modifier
+            .size(s)
+            .pressable(pressedScale = 0.88f, onClick = onClick)
+            .clip(CircleShape)
+            .background(fill)
+            .semantics(mergeDescendants = true) { role = Role.Button; if (label != null) contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) Icon(painterResource(icon), text, tint = Color.White, modifier = Modifier.size(size * 0.45f))
-        else if (text != null) Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        if (icon != null) Icon(painterResource(icon), null, tint = Color.White, modifier = Modifier.size(s * 0.45f))
+        else if (text != null) Text(text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -269,7 +290,7 @@ internal fun PillButton(label: String, fill: Color, onClick: () -> Unit) {
             .background(fill)
             .padding(horizontal = 32.dp, vertical = 18.dp),
     ) {
-        Text(label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (fill == TimerOrange) Color.Black else Color.White)
+        Text(label, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (fill == TimerOrange) Color.Black else Color.White, maxLines = 1)
     }
 }
 
