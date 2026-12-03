@@ -42,7 +42,10 @@ class Tablet:
         if self.connection is None:
             raise HomeAssistantError("HeimDash tablet is not connected")
         if action == "play_media":
-            validate_url(data["url"])
+            try:
+                validate_url(data["url"])
+            except ValueError as err:
+                raise HomeAssistantError(str(err)) from err
         self.connection.send_event(self.subscription_id, {"action": action, **data})
 
 
@@ -84,8 +87,12 @@ def authorized_tablet(hass, connection, tablet_id):
 def subscribe(hass, connection, msg):
     tablet = authorized_tablet(hass, connection, msg["tablet_id"])
     if tablet.connection is not None:
-        connection.send_error(msg["id"], "already_connected", "This tablet already has an active connection")
-        return
+        # The newest connection wins: after a Wi-Fi drop HA may still hold the dead socket for a while, and
+        # refusing the reconnect would leave the player unusable until HA notices the old one is gone.
+        old_connection, old_id = tablet.connection, tablet.subscription_id
+        tablet.connection = None
+        tablet.subscription_id = None
+        old_connection.subscriptions.pop(old_id, None)
     tablet.connection = connection
     tablet.subscription_id = msg["id"]
     tablet.state = playback_state({})
@@ -114,7 +121,30 @@ def report_state(hass, connection, msg):
     tablet = authorized_tablet(hass, connection, msg["tablet_id"])
     if tablet.connection is not connection:
         raise Unauthorized
-    tablet.state = playback_state(msg)
-    tablet.updated_at = dt_util.utcnow()
+    try:
+        new_state = playback_state(msg)
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    now = dt_util.utcnow()
+    if not position_jumped(tablet.state, tablet.updated_at, new_state, now):
+        # Same playback, position as extrapolated: keep updated_at so HA writes no new state row.
+        connection.send_result(msg["id"])
+        return
+    tablet.state = new_state
+    tablet.updated_at = now
     tablet.publish(hass)
     connection.send_result(msg["id"])
+
+
+POSITION_TOLERANCE = 2.5
+
+
+def position_jumped(old: dict, old_at, new: dict, now) -> bool:
+    """True when anything but the steadily advancing position changed, or the position jumped."""
+    if any(old[key] != new[key] for key in new if key != "position"):
+        return True
+    expected = old["position"]
+    if old["state"] == "playing" and old_at is not None:
+        expected += (now - old_at).total_seconds()
+    return abs(new["position"] - expected) > POSITION_TOLERANCE

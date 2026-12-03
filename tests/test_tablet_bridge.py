@@ -67,12 +67,19 @@ class BridgeTests(unittest.TestCase):
         self.connection.user.permissions.check_entity.assert_called_with("media_player.test_tablet", "control")
         self.assertIsNone(self.tablet.connection)
 
-    def test_second_connection_cannot_take_over(self):
+    def test_newest_connection_wins_after_reconnect(self):
         self.subscribe()
+        old_cleanup = self.connection.subscriptions[1]
         other = Mock(subscriptions={})
+        other.user.permissions.check_entity.return_value = True
         bridge.subscribe(self.hass, other, {"id": 2, "tablet_id": "tablet-id"})
-        other.send_error.assert_called_once()
-        self.assertIs(self.tablet.connection, self.connection)
+        other.send_error.assert_not_called()
+        self.assertIs(self.tablet.connection, other)
+        self.assertNotIn(1, self.connection.subscriptions)
+        old_cleanup()  # the dead socket closing later must not disconnect the new session
+        self.assertIs(self.tablet.connection, other)
+        with self.assertRaises(PermissionError):
+            bridge.report_state(self.hass, self.connection, {"id": 3, "tablet_id": "tablet-id", "state": "idle"})
 
     def test_state_reports_must_come_from_connected_tablet(self):
         self.subscribe()
@@ -106,8 +113,34 @@ class BridgeTests(unittest.TestCase):
         self.subscribe()
         self.tablet.command("play_media", url="https://example.test/test.mp3", title="Test")
         self.connection.send_event.assert_called_with(1, {"action": "play_media", "url": "https://example.test/test.mp3", "title": "Test"})
-        with self.assertRaises(ValueError):
+        with self.assertRaises(Error):
             self.tablet.command("play_media", url="file:///private/file")
+
+    def test_steady_playback_keeps_updated_at(self):
+        from datetime import datetime, timedelta
+        start = datetime(2026, 1, 1)
+        clock = [start]
+        with patch.object(bridge, "dt_util", types.SimpleNamespace(utcnow=lambda: clock[0])):
+            self.subscribe()
+            report = lambda id, **kw: bridge.report_state(self.hass, self.connection, {"id": id, "tablet_id": "tablet-id", "duration": 200, **kw})
+            report(2, state="playing", position=10)
+            self.assertEqual(self.tablet.updated_at, start)
+            dispatch.reset_mock()
+            clock[0] = start + timedelta(seconds=5)
+            report(3, state="playing", position=15.3)
+            self.assertEqual(self.tablet.updated_at, start)
+            self.assertEqual(self.tablet.state["position"], 10)
+            dispatch.assert_not_called()
+            self.connection.send_result.assert_called_with(3)
+            report(4, state="playing", position=60)  # seek
+            self.assertEqual(self.tablet.updated_at, clock[0])
+            clock[0] += timedelta(seconds=5)
+            report(5, state="paused", position=65)
+            self.assertEqual(self.tablet.state["state"], "paused")
+            updated = self.tablet.updated_at
+            clock[0] += timedelta(seconds=30)
+            report(6, state="paused", position=65)  # idle repeats change nothing
+            self.assertEqual(self.tablet.updated_at, updated)
 
 
 if __name__ == "__main__":

@@ -225,10 +225,24 @@ object RecipeHub {
         if (loaded) return
         loaded = true
         file = File(context.filesDir, "recipes.json")
-        val data = runCatching { file?.takeIf { it.exists() }?.readText()?.let(::JSONObject) }.getOrNull()
+        // Synchron wie bisher (Aufrufer erwartet die Sammlung sofort); die Datei ist klein.
+        val existing = file?.takeIf { it.exists() }
+        val data = existing?.let { f -> runCatching { JSONObject(f.readText()) }.getOrNull() }
         if (data == null) {
             saved.addAll(SampleRecipes.all)
-            persist()
+            if (existing == null) {
+                persist()
+            } else {
+                // Kaputt oder unlesbar: nicht mit den Beispielen überschreiben, sondern beiseitelegen, damit sich die
+                // eigenen Rezepte noch retten lassen. Gelingt das nicht, bleibt die Datei unangetastet.
+                val backup = File(existing.parentFile, "recipes.json.corrupt-${System.currentTimeMillis()}")
+                if (existing.renameTo(backup)) {
+                    android.util.Log.w("RecipeHub", "recipes.json unlesbar, gesichert als ${backup.name}")
+                    persist()
+                } else {
+                    android.util.Log.w("RecipeHub", "recipes.json unlesbar und nicht zu sichern; bleibt unverändert")
+                }
+            }
         } else {
             saved.addAll(data.optJSONArray("saved").objects().mapNotNull { runCatching { RecipeCodec.decode(it) }.getOrNull() })
             history.addAll(CookLogCodec.decode(data.optJSONArray("history")))

@@ -14,6 +14,8 @@
 #   2. per mDNS (_heimdash._tcp, macOS: dns-sd, Linux: avahi-browse)
 #   3. per USB: adb forward auf localhost
 # Voraussetzung auf dem Tablet: Einstellungen → System → Entwicklung → „Logs im WLAN freigeben“
+# Per WLAN braucht der Server den Schlüssel aus der dort angezeigten Adresse (…/?k=SCHLÜSSEL):
+#   HEIMDASH_LOG_KEY=SCHLÜSSEL scripts/tablet-logs.sh   (per USB/adb geht es ohne)
 # (in Debug-Builds schon an). Ohne Freigabe, aber mit USB: `scripts/tablet-logs.sh adb` liest logcat direkt.
 set -euo pipefail
 
@@ -61,20 +63,22 @@ if [ -z "$target" ]; then
 fi
 base="http://$target"
 echo "→ $base" >&2
+key="${HEIMDASH_LOG_KEY:-}"
+k="k=$key"
 
 case "$cmd" in
-  tail) curl -fsS "$base/logs?lines=${arg:-2000}" ;;
+  tail) curl -fsS "$base/logs?lines=${arg:-2000}&$k" ;;
   stream)
-    if [ -n "$arg" ]; then curl -fsSN "$base/stream?grep=$(printf %s "$arg" | jq -sRr @uri 2>/dev/null || printf %s "$arg")"
-    else curl -fsSN "$base/stream"; fi ;;
-  crashes) curl -fsS "$base/crashes" ;;
-  info) curl -fsS "$base/info" ;;
-  clear) curl -fsS "$base/clear" ;;
+    if [ -n "$arg" ]; then curl -fsSN "$base/stream?grep=$(printf %s "$arg" | jq -sRr @uri 2>/dev/null || printf %s "$arg")&$k"
+    else curl -fsSN "$base/stream?$k"; fi ;;
+  crashes) curl -fsS "$base/crashes?$k" ;;
+  info) curl -fsS "$base/info?$k" ;;
+  clear) curl -fsS -X POST "$base/clear?$k" ;;
   pull)
     out="$(dirname "$0")/out"
     mkdir -p "$out"
     file="$out/tablet-$(date +%Y%m%d-%H%M%S).log"
-    { curl -fsS "$base/info"; echo; curl -fsS "$base/crashes"; echo; curl -fsS "$base/logs/all"; } > "$file"
+    { curl -fsS "$base/info?$k"; echo; curl -fsS "$base/crashes?$k"; echo; curl -fsS "$base/logs/all?$k"; } > "$file"
     echo "$file" ;;
-  *) sed -n '2,17p' "$0"; exit 1 ;;
+  *) sed -n '2,19p' "$0"; exit 1 ;;
 esac

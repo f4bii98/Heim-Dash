@@ -40,7 +40,10 @@ import java.util.concurrent.TimeUnit
  * - `/stream` – live mitlesen (`curl -N`)
  * - `/crashes` – alle festgehaltenen Abstürze
  * - `/info` – Version, Gerät und die wichtigsten Einstellungen als JSON
- * - `/clear` – Logs und Abstürze löschen
+ * - `/clear` – Logs und Abstürze löschen (nur per POST)
+ *
+ * Jede Anfrage aus dem WLAN braucht den Schlüssel `k=…` (wie bei der Tablet-Kamera); [address] enthält ihn, damit die
+ * in den Einstellungen angezeigte Adresse direkt funktioniert. Nur Anfragen über Loopback (`adb forward`) gehen ohne.
  *
  * In Debug-Builds ist der Server von Anfang an an, in Release-Builds nur nach Einschalten unter System → Entwicklung.
  * Ins Netz geht nichts von selbst: Der Server antwortet nur, wenn jemand im selben WLAN fragt.
@@ -52,6 +55,7 @@ object DevLog {
     private const val MaxFileBytes = 4L * 1024 * 1024
     private const val KeptFiles = 3
     private const val RecentLines = 400
+    private const val KeptCrashes = 20
 
     private lateinit var app: Context
     private lateinit var dir: File
@@ -62,8 +66,12 @@ object DevLog {
     var serving by mutableStateOf(false)
         private set
 
-    /** z. B. „192.168.1.42:8765“, solange der Server läuft und das Tablet im WLAN ist. */
+    /** z. B. „192.168.1.42:8765/?k=…“ (mit Schlüssel), solange der Server läuft und das Tablet im WLAN ist. */
     var address by mutableStateOf<String?>(null)
+        private set
+
+    /** Schlüssel für den Log-Server; liegt in den Einstellungen von HeimDash, bleibt über Neustarts gleich. */
+    var token = ""
         private set
 
     /** Schalter in den Einstellungen; in Debug-Builds standardmäßig an. */
@@ -73,7 +81,7 @@ object DevLog {
     private val recent = ArrayDeque<String>()
     private val listeners = CopyOnWriteArrayList<LinkedBlockingQueue<String>>()
     private var collector: Thread? = null
-    private var server: ServerSocket? = null
+    @Volatile private var server: ServerSocket? = null
     private var nsd: NsdManager.RegistrationListener? = null
     private val clients = Executors.newCachedThreadPool { Thread(it, "HeimDash-LogClient").apply { isDaemon = true } }
     private val writeLock = Any()
@@ -82,7 +90,9 @@ object DevLog {
         if (::app.isInitialized) return
         app = context.applicationContext
         dir = File(app.filesDir, "logs").apply { mkdirs() }
+        token = prefs().getString(KeyToken, null) ?: newToken().also { t -> prefs().edit { putString(KeyToken, t) } }
         installCrashHandler()
+        pruneCrashes()
         startCollector()
         shareEnabled = prefs().getBoolean(KeyShare, BuildConfig.DEBUG)
         if (shareEnabled) startServer()
@@ -110,6 +120,20 @@ object DevLog {
 
     private fun prefs() = app.getSharedPreferences("devlog", Context.MODE_PRIVATE)
     private const val KeyShare = "share"
+    private const val KeyToken = "token"
+
+    private fun newToken(): String {
+        val alphabet = "abcdefghijkmnpqrstuvwxyz23456789"
+        val random = java.security.SecureRandom()
+        return (1..20).map { alphabet[random.nextInt(alphabet.length)] }.joinToString("")
+    }
+
+    /** Hält höchstens [KeptCrashes] Absturzberichte, die ältesten gehen zuerst. */
+    private fun pruneCrashes() {
+        runCatching { crashFiles().dropLast(KeptCrashes).forEach { it.delete() } }
+    }
+
+    private fun shareAddress(): String? = localAddress()?.let { "$it:$Port/?k=$token" }
 
     // ------------------------------------------------------------------ Mitschreiben
 
@@ -170,6 +194,7 @@ object DevLog {
                 val text = "Absturz ${now()} im Thread ${thread.name}\n" +
                     "HeimDash ${BuildConfig.VERSION_NAME} · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n\n$trace"
                 File(dir, "crash-${System.currentTimeMillis()}.txt").writeText(text)
+                pruneCrashes()
                 append("!!!! ABSTURZ: $error (siehe /crashes)")
             } catch (_: Exception) {
             }
@@ -186,13 +211,19 @@ object DevLog {
     private fun startServer() {
         if (server != null) return
         Thread({
+            var own: ServerSocket? = null
             try {
                 val socket = ServerSocket(Port)
-                server = socket
-                address = localAddress()?.let { "$it:$Port" }
+                own = socket
+                synchronized(this) {
+                    // Schnell aus und wieder an: Ist der Server inzwischen nicht mehr gewollt, gleich wieder schließen.
+                    if (!shareEnabled) { socket.close(); return@Thread }
+                    server = socket
+                }
+                address = shareAddress()
                 serving = true
                 register()
-                Log.i(Tag, "Logs im WLAN unter http://${address ?: "<tablet>:$Port"}/")
+                Log.i(Tag, "Logs im WLAN unter http://${localAddress() ?: "<tablet>"}:$Port/ (mit Schlüssel)")
                 while (!socket.isClosed) {
                     val client = try { socket.accept() } catch (_: Exception) { break }
                     clients.execute { serve(client) }
@@ -200,8 +231,11 @@ object DevLog {
             } catch (e: Exception) {
                 Log.w(Tag, "Log-Server ließ sich nicht starten", e)
             } finally {
-                server = null
-                serving = false
+                // Nur den eigenen Server austragen; sonst verlöre ein inzwischen neu gestarteter seine Referenz und
+                // ließe sich nicht mehr schließen.
+                synchronized(this) {
+                    if (server === own) { server = null; serving = false }
+                }
             }
         }, "HeimDash-LogServer").apply {
             isDaemon = true
@@ -211,8 +245,10 @@ object DevLog {
 
     private fun stopServer() {
         unregister()
-        runCatching { server?.close() }
-        server = null
+        synchronized(this) {
+            runCatching { server?.close() }
+            server = null
+        }
         serving = false
         address = null
     }
@@ -256,19 +292,30 @@ object DevLog {
             val requestLine = reader.readLine() ?: return
             // Kopfzeilen überspringen; mehr als den Pfad braucht es nicht.
             while (true) { val l = reader.readLine() ?: break; if (l.isEmpty()) break }
+            val method = requestLine.substringBefore(' ')
             val target = requestLine.split(' ').getOrNull(1) ?: "/"
             val path = target.substringBefore('?')
-            val query = target.substringAfter('?', "").split('&').filter { it.contains('=') }
-                .associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+            val query = runCatching {
+                target.substringAfter('?', "").split('&').filter { it.contains('=') }
+                    .associate { URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('='), "UTF-8") }
+            }.getOrDefault(emptyMap())
             val out = socket.getOutputStream()
             try {
+                // Loopback (adb forward) ist schon durch USB-Debugging abgesichert; aus dem WLAN nur mit Schlüssel.
+                val local = socket.inetAddress?.isLoopbackAddress == true
+                if (!local && !java.security.MessageDigest.isEqual(query["k"].orEmpty().toByteArray(), token.toByteArray())) {
+                    respond(out, "text/plain", "Schlüssel fehlt oder ist falsch\n", status = "403 Forbidden")
+                    return
+                }
                 when (path) {
                     "/", "/index.html" -> respond(out, "text/html", index())
                     "/logs" -> respond(out, "text/plain", tail(query["lines"]?.toIntOrNull() ?: 2000))
                     "/logs/all" -> respond(out, "text/plain", all())
                     "/crashes" -> respond(out, "text/plain", crashFiles().joinToString("\n\n") { it.readText() }.ifEmpty { "Keine Abstürze festgehalten.\n" })
                     "/info" -> respond(out, "application/json", info())
-                    "/clear" -> { clear(); respond(out, "text/plain", "Gelöscht.\n") }
+                    // Löschen verändert Daten: nur per POST, damit es kein Link oder eingebettetes Bild auslösen kann.
+                    "/clear" -> if (method == "POST") { clear(); respond(out, "text/plain", "Gelöscht.\n") }
+                        else respond(out, "text/plain", "Nur per POST.\n", status = "405 Method Not Allowed")
                     "/stream" -> stream(socket, out, query["grep"])
                     else -> respond(out, "text/plain", "Unbekannt: $path\n", status = "404 Not Found")
                 }
@@ -349,9 +396,9 @@ object DevLog {
         <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
         <title>HeimDash Logs</title><style>body{font:16px system-ui;margin:32px;background:#111;color:#eee}a{color:#7cf}</style></head>
         <body><h1>HeimDash ${BuildConfig.VERSION_NAME}</h1><p>${Build.MANUFACTURER} ${Build.MODEL}</p><ul>
-        <li><a href="/logs">Letzte 2000 Zeilen</a> · <a href="/logs?lines=20000">20000</a> · <a href="/logs/all">alles</a></li>
-        <li><a href="/stream">Live mitlesen</a> (<code>curl -N http://…:$Port/stream</code>)</li>
-        <li><a href="/crashes">Abstürze</a> (${crashCount()})</li>
-        <li><a href="/info">Info</a></li></ul></body></html>
+        <li><a href="/logs?k=$token">Letzte 2000 Zeilen</a> · <a href="/logs?lines=20000&k=$token">20000</a> · <a href="/logs/all?k=$token">alles</a></li>
+        <li><a href="/stream?k=$token">Live mitlesen</a> (<code>curl -N "http://…:$Port/stream?k=…"</code>)</li>
+        <li><a href="/crashes?k=$token">Abstürze</a> (${crashCount()})</li>
+        <li><a href="/info?k=$token">Info</a></li></ul></body></html>
     """.trimIndent()
 }

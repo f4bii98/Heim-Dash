@@ -1,5 +1,10 @@
 """A native URL audio sink controlled through Home Assistant's media_player API."""
-from homeassistant.components.media_player import MediaPlayerEntity, MediaPlayerEntityFeature, MediaPlayerState, MediaType
+from homeassistant.components import media_source
+from homeassistant.components.media_player import (
+    BrowseMedia, MediaPlayerEntity, MediaPlayerEntityFeature, MediaPlayerState, MediaType,
+    async_process_play_media_url,
+)
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import DOMAIN
@@ -15,7 +20,8 @@ class TabletPlayer(MediaPlayerEntity):
         MediaPlayerEntityFeature.PLAY_MEDIA | MediaPlayerEntityFeature.PLAY |
         MediaPlayerEntityFeature.PAUSE | MediaPlayerEntityFeature.STOP |
         MediaPlayerEntityFeature.SEEK | MediaPlayerEntityFeature.VOLUME_SET |
-        MediaPlayerEntityFeature.TURN_ON | MediaPlayerEntityFeature.TURN_OFF
+        MediaPlayerEntityFeature.TURN_ON | MediaPlayerEntityFeature.TURN_OFF |
+        MediaPlayerEntityFeature.BROWSE_MEDIA | MediaPlayerEntityFeature.MEDIA_ANNOUNCE
     )
 
     def __init__(self, tablet):
@@ -65,8 +71,23 @@ class TabletPlayer(MediaPlayerEntity):
         return {"playback_error": self.tablet.state["error"], "tablet_id": self.tablet.tablet_id}
 
     async def async_play_media(self, media_type, media_id, **kwargs):
-        title = kwargs.get("extra", {}).get("metadata", {}).get("title", "")
+        title = ((kwargs.get("extra") or {}).get("metadata") or {}).get("title", "")
+        # TTS and media browser hand over media-source:// IDs or relative /api/... paths; the tablet needs an
+        # absolute, signed HTTP(S) URL.
+        if media_source.is_media_source_id(media_id):
+            sourced = await media_source.async_resolve_media(self.hass, media_id, self.entity_id)
+            media_id = sourced.url
+        try:
+            media_id = async_process_play_media_url(self.hass, media_id)
+        except Exception as err:  # e.g. NoURLAvailableError when HA has no internal URL configured
+            raise HomeAssistantError(f"Media URL could not be resolved: {err}") from err
         self.tablet.command("play_media", url=media_id, title=str(title))
+
+    async def async_browse_media(self, media_content_type=None, media_content_id=None) -> BrowseMedia:
+        return await media_source.async_browse_media(
+            self.hass, media_content_id,
+            content_filter=lambda item: item.media_content_type.startswith("audio/"),
+        )
 
     async def async_media_play(self):
         self.tablet.command("play")

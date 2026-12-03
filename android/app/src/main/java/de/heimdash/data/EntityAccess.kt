@@ -97,7 +97,20 @@ object EntityAccess {
      * ihrer Entitäten freigegeben ist.
      */
     fun permits(message: JSONObject): Boolean =
-        permits(message, _rules.value, index).also { if (!it) Log.w(TAG, "Nicht freigegeben: $message") }
+        permits(message, _rules.value, index).also { if (!it) Log.w(TAG, "Nicht freigegeben: ${redacted(message)}") }
+
+    /** Kopie fürs Log ohne Codes und Geheimnisse (Alarm-/Schloss-Code, PIN, Passwort, Token). */
+    internal fun redacted(value: Any?): Any? = when (value) {
+        is JSONObject -> JSONObject().also { copy ->
+            value.keys().forEach { key ->
+                copy.put(key, if (key.lowercase() in SecretKeys) "***" else redacted(value.opt(key)))
+            }
+        }
+        is org.json.JSONArray -> org.json.JSONArray().also { copy -> for (i in 0 until value.length()) copy.put(redacted(value.opt(i))) }
+        else -> value
+    }
+
+    private val SecretKeys = setOf("code", "pin", "password", "passcode", "token", "access_token", "refresh_token", "api_key")
 
     internal fun permits(message: JSONObject, rules: AccessRules, index: AccessIndex): Boolean {
         if (!rules.configured) return true

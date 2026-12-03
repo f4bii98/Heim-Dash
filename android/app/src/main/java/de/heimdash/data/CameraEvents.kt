@@ -189,6 +189,8 @@ object CameraEventShots {
     private var dir: File? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lastShot = ConcurrentHashMap<String, Long>()
+    private const val PRUNE_GAP_MS = 3_600_000L
+    @Volatile private var lastPrune = 0L
 
     fun init(context: Context) {
         if (dir != null) return
@@ -211,6 +213,8 @@ object CameraEventShots {
                 target.mkdirs()
                 File(target, "$now.jpg").outputStream().use { image.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 72, it) }
             }.onFailure { Log.w(TAG, "Vorschaubild nicht gespeichert", it) }
+            // Auch im Dauerbetrieb aufräumen, nicht nur beim Start; höchstens einmal pro Stunde.
+            if (System.currentTimeMillis() - lastPrune > PRUNE_GAP_MS) prune()
         }
     }
 
@@ -232,6 +236,7 @@ object CameraEventShots {
     }
 
     private fun prune() {
+        lastPrune = System.currentTimeMillis()
         val cutoff = System.currentTimeMillis() - KEEP_MS
         dir?.listFiles()?.forEach { cam ->
             cam.listFiles()?.forEach { f -> if ((f.name.removeSuffix(".jpg").toLongOrNull() ?: 0L) < cutoff) f.delete() }

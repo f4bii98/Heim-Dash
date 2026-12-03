@@ -336,7 +336,8 @@ class WakeWordEngine(private val context: Context) {
                 if (f != null) {
                     main.post { onDetected(this, f) }
                     val until = SystemClock.uptimeMillis() + FeedLimitMs
-                    while (f.open && SystemClock.uptimeMillis() < until) {
+                    // Nach release()/onPause sofort aufhören, nicht erst nach FeedLimitMs: sonst bliebe das Mikrofon an.
+                    while (f.open && active && SystemClock.uptimeMillis() < until) {
                         val n = recorder.read(buffer, 0, buffer.size)
                         if (n < 0 || !f.write(buffer, 0, n)) break
                     }

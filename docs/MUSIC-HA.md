@@ -17,7 +17,7 @@ flowchart LR
 
 The Android app uses `media_player/browse_media`, `ytube_music_player.search` followed by a browse of the search results, and standard `media_player` actions. Provider discovery uses the entity registry's integration platform, not a hardcoded entity name. Selection is saved per installation. Search requests are serialized because the external provider stores its current search on the server.
 
-The external provider handles the YouTube account and playlist. Our `heimdash_player` integration is a generic HTTP(S) audio sink. It forwards commands over the tablet's existing authenticated HA connection. Completion changes the sink to `idle`, which lets the external provider advance the playlist. It never saves stream URLs in entity state, and requires control permission for the paired player entity. A second connection cannot take over an active tablet subscription.
+The external provider handles the YouTube account and playlist. Our `heimdash_player` integration is a generic HTTP(S) audio sink. It forwards commands over the tablet's existing authenticated HA connection. Completion changes the sink to `idle`, which lets the external provider advance the playlist. It never saves stream URLs in entity state, and requires control permission for the paired player entity. A newer connection from the same authorized user replaces a stale tablet subscription (for example after a Wi-Fi drop). TTS and media-browser items (`media-source://`, relative `/api/...` paths) are resolved by HA into signed absolute URLs before they reach the tablet.
 
 ## One-time server setup
 
