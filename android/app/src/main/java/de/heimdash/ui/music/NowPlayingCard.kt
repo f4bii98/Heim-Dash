@@ -45,7 +45,7 @@ import de.heimdash.ui.components.pressable
  * Spotify, YouTube Music und Music Assistant hinter einer Oberfläche: der Dienst, der gerade spielt, sonst der zuletzt
  * aktive, sonst der in der Musik-App gewählte. Ohne laufenden Player steht der gemerkte Titel aus [LastPlayed].
  */
-private object ActiveMusic {
+internal object ActiveMusic {
     val service: MusicService? get() = when {
         DirectMusic.connected && DirectMusic.playing -> MusicService.YouTubeMusic
         Spotify.connected && Spotify.playing -> MusicService.Spotify
@@ -60,7 +60,7 @@ private object ActiveMusic {
         MusicService.MusicAssistant -> MusicAssistant.current
         null -> null
     }
-    private val saved: MusicEntry? get() = service?.let { LastPlayed.tracks[it]?.entry }
+    val saved: MusicEntry? get() = service?.let { LastPlayed.tracks[it]?.entry }
     val track: MusicEntry? get() = live ?: saved
     val playing get() = when (service) {
         MusicService.Spotify -> Spotify.playing
