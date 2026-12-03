@@ -322,7 +322,7 @@ Mehr Details für Entwickler:
 
 - [Design & Bedienkonzept](docs/DESIGN.md)
 - [Entwicklungsumgebung einrichten](docs/DEVELOPMENT.md)
-- [Musik-Integration](docs/MUSIC.md) · [Musik über Home Assistant](docs/MUSIC-HA.md)
+- [Musik-Integration](docs/MUSIC.md)
 - [KI-Ansichten](docs/AI-VIEWS.md) · [KI-, Sprach- und Identitätsplan](docs/AI-VOICE-IDENTITY-PLAN.md)
 - [Spracherkennung](docs/SPEECH-RECOGNITION.md) · [Wakeword](docs/WAKEWORD.md)
 - [Rechtliches zu Modellen und Diensten](docs/LEGAL.md)

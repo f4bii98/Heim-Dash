@@ -100,7 +100,8 @@ class ActionDispatcher(
             Outcome.Failed(
                 when {
                     home.remote == null -> "Das hat nicht geklappt"
-                    de.heimdash.data.HomeAssistant.status != de.heimdash.data.HaStatus.Connected ->
+                    // HomeAssistant lehnt Befehle ohne Verbindung mit dieser Meldung ab (check in callAndWait).
+                    e is IllegalStateException && e.message?.contains("nicht verbunden") == true ->
                         "Home Assistant ist gerade nicht erreichbar"
                     else -> "Home Assistant hat abgelehnt"
                 },
