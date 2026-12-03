@@ -299,7 +299,7 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 - Kiosk-Modus
 - Wetter aus Home Assistant oder Open-Meteo mit eigener Wetter-App, Weltuhr als Face
 
-> ⚠️ HeimDash schickt Befehle direkt an Home Assistant. Eine eigene Sicherheitsabfrage, etwa per PIN für Türschlösser oder die Einstellungen, gibt es nicht. Verlangt die Alarmanlage in Home Assistant einen Code, fragt HeimDash danach.
+> ⚠️ HeimDash schickt Befehle direkt an Home Assistant. Vor dem Aufschließen von Schlössern und Öffnen von Toren fragt es nach, mit einer PIN unter *Einstellungen → Sicherheit* nur noch mit dieser (nach fünf Fehlversuchen eine Minute gesperrt); per Sprache öffnet es beides nie. Die Einstellungen selbst sind nicht geschützt. Verlangt die Alarmanlage in Home Assistant einen Code, fragt HeimDash danach. Im Satelliten-Modus entscheidet Home Assistant, was sein Sprachassistent schalten darf.
 
 ## Privatsphäre
 

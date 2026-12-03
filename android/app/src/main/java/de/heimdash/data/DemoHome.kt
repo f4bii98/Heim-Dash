@@ -58,6 +58,8 @@ data class Device(
     val vacuum: VacuumInfo? = null,
     /** Nur bei Alarmanlagen: Zustand, Modi und ob ein Code nötig ist. */
     val alarm: AlarmInfo? = null,
+    /** Nur bei Abdeckungen: Tür oder Tor ([GateDeviceClasses]); Öffnen nur mit PIN bzw. Rückfrage ([SecureActions]). */
+    val gate: Boolean = false,
 )
 
 data class Scene(val id: String, val name: String, @DrawableRes val icon: Int, val aliases: List<String> = emptyList())
@@ -313,6 +315,16 @@ class HomeState {
         // Alarmanlagen und Saugroboter schalten nur über ihr Vollbild bzw. per Sprache, nie per Antippen
         // ([DeviceKind.tapOpensDetail]): Ein versehentlicher Tipp soll den Sauger nicht losschicken.
         if (before.kind == DeviceKind.Alarm || before.kind == DeviceKind.Vacuum) return
+        // Aufschließen und Tore öffnen erst nach PIN bzw. Rückfrage; bis dahin bleibt die Kachel, wie sie ist.
+        if (before.toggleOpensSecured()) {
+            SecureActions.ask(SecureRequest(before, run = { device(id)?.takeIf { it.toggleOpensSecured() }?.let(::sendToggle) }))
+            return
+        }
+        sendToggle(before)
+    }
+
+    private fun sendToggle(before: Device) {
+        val id = before.id
         update(id) {
             val turningOn = !it.isOn
             it.copy(isOn = turningOn, level = if (turningOn && it.level == 0) 100 else it.level)
@@ -323,6 +335,15 @@ class HomeState {
 
     fun setLevel(id: String, level: Int) {
         val before = device(id) ?: return
+        if (before.levelOpensSecured(level)) {
+            SecureActions.ask(SecureRequest(before, run = { device(id)?.let { sendSetLevel(it, level) } }))
+            return
+        }
+        sendSetLevel(before, level)
+    }
+
+    private fun sendSetLevel(before: Device, level: Int) {
+        val id = before.id
         update(id) { it.copy(level = level, isOn = level > 0) }
         if (before.kind == DeviceKind.Light) pending.expect(listOf(id), on = level > 0, level = level.takeIf { it > 0 })
         remote?.setLevel(before, level)
@@ -330,7 +351,8 @@ class HomeState {
 
     /** Regler: Helligkeit sofort anzeigen, ohne zu senden; gesendet wird gedrosselt mit [sendLevel]. */
     fun showLevel(ids: List<String>, level: Int) {
-        ids.forEach { id -> update(id) { it.copy(level = if (level > 0) level else it.level, isOn = level > 0) } }
+        // Tore zeigen erst nach der Freigabe einen neuen Stand ([sendLevel]).
+        ids.filterNot { device(it)?.gate == true }.forEach { id -> update(id) { it.copy(level = if (level > 0) level else it.level, isOn = level > 0) } }
         pending.expect(ids.filter { device(it)?.kind == DeviceKind.Light }, on = level > 0, level = level.takeIf { it > 0 })
     }
 
@@ -339,7 +361,13 @@ class HomeState {
         val r = remote ?: return
         val (lights, others) = ids.mapNotNull(::device).partition { it.kind == DeviceKind.Light }
         if (lights.isNotEmpty()) r.sendLights(lights.map { it.id }, level = level)
-        others.forEach { r.setLevel(it, level) }
+        others.forEach { d ->
+            if (d.levelOpensSecured(level)) {
+                SecureActions.ask(SecureRequest(d, run = { device(d.id)?.let { sendSetLevel(it, level) } }))
+            } else {
+                r.setLevel(d, level)
+            }
+        }
     }
 
     /** Farbe sofort anzeigen; schaltet ausgeschaltete Lichter ein, wie Home Assistant es beim Senden tut. */
@@ -403,6 +431,8 @@ class HomeState {
 
     suspend fun controlCovers(ids: List<String>, action: String, position: Int?) {
         require(ids.isNotEmpty() && ids.all { device(it)?.kind == DeviceKind.Blinds })
+        // Türen und Tore nie per Sprache oder KI, auch nicht in der Demo (siehe [SecureActions]).
+        require(ids.none { device(it)?.gate == true }) { SecureActions.voiceRefusal() }
         require(action in setOf("open", "close", "stop", "position"))
         require(action != "position" || position != null && position in 0..100)
         remote?.controlCovers(ids, action, position)

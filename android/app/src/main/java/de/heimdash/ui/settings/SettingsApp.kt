@@ -110,6 +110,7 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
     Wallpaper("Erscheinungsbild", R.drawable.ic_wallpaper, listOf(Color(0xFF5FD4E0), Color(0xFF1F8FA8))),
     Photos("Fotos senden", R.drawable.ic_photo_library, listOf(Color(0xFFFF8FB1), Color(0xFFE5407A))),
     Screen("Bildschirm", R.drawable.ic_wb_sunny, listOf(Color(0xFF6E8BFF), Color(0xFF3A4FD8))),
+    Security("Sicherheit", R.drawable.ic_key, listOf(Color(0xFF6FD08C), Color(0xFF2E9E57))),
     Permissions("Berechtigungen", R.drawable.ic_lock, listOf(Color(0xFFFFA25C), Color(0xFFF0532B))),
     System("System", R.drawable.ic_settings, listOf(Color(0xFFA7ADB8), Color(0xFF636A76))),
     Developer("Entwickler", R.drawable.ic_science, listOf(Color(0xFF5E6470), Color(0xFF2E323A))),
@@ -124,7 +125,7 @@ private val SettingsGroups = listOf(
     "Konten & Dienste" to listOf(SettingsPage.HomeAssistant, SettingsPage.Music, SettingsPage.Assistant, SettingsPage.Calendar, SettingsPage.Weather),
     "Haushalt & Sprache" to listOf(SettingsPage.People, SettingsPage.Voice),
     "Startbildschirm" to listOf(SettingsPage.Apps, SettingsPage.Widgets, SettingsPage.Wallpaper, SettingsPage.Photos),
-    "Gerät" to listOf(SettingsPage.Screen, SettingsPage.Permissions, SettingsPage.System),
+    "Gerät" to listOf(SettingsPage.Screen, SettingsPage.Security, SettingsPage.Permissions, SettingsPage.System),
     "Entwicklung" to listOf(SettingsPage.Developer),
 )
 
@@ -213,6 +214,7 @@ fun SettingsApp(
                                 SettingsPage.Wallpaper -> WallpaperSettings()
                                 SettingsPage.Photos -> PhotoDropSettings()
                                 SettingsPage.Screen -> ScreenSettings()
+                                SettingsPage.Security -> SecuritySettings()
                                 SettingsPage.Permissions -> PermissionSettings(onOpenSetup)
                                 SettingsPage.System -> SystemSettings(nativeApps)
                                 SettingsPage.Developer -> DeveloperSettings(onOpenBench = { benchOpen = true })
@@ -337,6 +339,7 @@ private fun sidebarStatus(page: SettingsPage, context: Context): String? = when 
         else -> "Claude · ${AiPrefs.model(context).label}"
     }
     SettingsPage.Photos -> if (PhotoDrop.enabled) "Empfang an" else null
+    SettingsPage.Security -> if (de.heimdash.data.LockPin.isSet) "PIN für Schlösser und Tore" else "Rückfrage ohne PIN"
     SettingsPage.Wallpaper -> de.heimdash.ui.components.WallpaperChoice.appearance.label
     SettingsPage.Screen -> if (Kiosk.available) (if (Kiosk.enabled) "Kiosk-Modus an" else "Kiosk-Modus aus") else null
     else -> null

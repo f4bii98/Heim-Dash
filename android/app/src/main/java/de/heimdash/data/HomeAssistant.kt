@@ -768,8 +768,9 @@ object HomeAssistant : HomeRemote {
     override fun toggle(device: Device) {
         val id = device.id
         when (device.kind) {
-            DeviceKind.Lock -> call("lock", if (device.isOn) "unlock" else "lock", id)
-            DeviceKind.Blinds -> call("cover", if (device.isOn) "close_cover" else "open_cover", id)
+            // Aufschließen und Tore öffnen nur mit frischer Freigabe nach PIN bzw. Rückfrage ([SecureActions]).
+            DeviceKind.Lock -> if (!device.isOn) call("lock", "lock", id) else if (secured(device)) call("lock", "unlock", id)
+            DeviceKind.Blinds -> if (device.isOn) call("cover", "close_cover", id) else if (!device.gate || secured(device)) call("cover", "open_cover", id)
             DeviceKind.Climate -> {
                 val modes = session?.state(id)?.optJSONObject("attributes")?.optJSONArray("hvac_modes").strings()
                 val on = listOf("heat", "heat_cool", "auto", "cool").firstOrNull { it in modes } ?: modes.firstOrNull { it != "off" } ?: "heat"
@@ -857,8 +858,16 @@ object HomeAssistant : HomeRemote {
         return home?.device(id)?.vacuum ?: error("Sauger nicht erreichbar")
     }
 
+    /** Freigabe für Aufschließen bzw. Öffnen verbrauchen; ohne sie geht nichts raus. */
+    private fun secured(device: Device): Boolean {
+        if (SecureActions.take(device.id)) return true
+        Log.w(TAG, "Öffnen ohne Freigabe verworfen: ${device.id}")
+        return false
+    }
+
     override fun setLevel(device: Device, level: Int) {
         val id = device.id
+        if (device.levelOpensSecured(level) && !secured(device)) return
         when (device.kind) {
             DeviceKind.Light ->
                 if (level <= 0) call("light", "turn_off", id) else call("light", "turn_on", id, JSONObject().put("brightness_pct", level))
@@ -936,7 +945,7 @@ object HomeAssistant : HomeRemote {
         ids.forEach { id ->
             require(EntityAccess.isAllowed(id))
             val attrs = s.state(id)?.optJSONObject("attributes") ?: error("Rollladen nicht erreichbar")
-            require(attrs.optString("device_class") !in setOf("garage", "gate", "door")) { "Türen und Tore sind per KI nicht freigegeben" }
+            require(attrs.optString("device_class") !in GateDeviceClasses) { "Türen und Tore sind per KI nicht freigegeben" }
             val features = attrs.optInt("supported_features")
             val feature = when (action) { "open" -> 1; "close" -> 2; "position" -> 4; "stop" -> 8; else -> error("Unbekannte Aktion") }
             require(features and feature != 0) { "Rollladen unterstützt diese Aktion nicht" }
@@ -1598,7 +1607,7 @@ object HomeAssistant : HomeRemote {
                 }
                 DeviceKind.Blinds -> {
                     val position = attrs.optInt("current_position", if (value == "closed") 0 else 100)
-                    Device(id, name, room, kind, isOn = value != "closed", level = position)
+                    Device(id, name, room, kind, isOn = value != "closed", level = position, gate = attrs.optString("device_class") in GateDeviceClasses)
                 }
                 DeviceKind.Climate -> Device(
                     id, name, room, kind,

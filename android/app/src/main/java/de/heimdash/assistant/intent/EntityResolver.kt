@@ -379,6 +379,8 @@ object EntityResolver {
         if (device.kind == Catalog.Kind.Switch && (intent.action == HomeAction.On || intent.action == HomeAction.Off)) {
             return Interpretation.Run(Command.SetPower(listOf(device.id), intent.action == HomeAction.On))
         }
+        // Schlösser nie per Sprache, keine PIN per Stimme: Aufschließen geht nur am Tablet ([SecureActions]).
+        if (device.kind == Catalog.Kind.Lock) return Interpretation.Refused(de.heimdash.data.SecureActions.voiceRefusal())
         if (!device.isLight) return Interpretation.Refused("${device.name} kann ich per Sprache noch nicht steuern")
         return command(chosen, intent.action)?.let(Interpretation::Run)
     }

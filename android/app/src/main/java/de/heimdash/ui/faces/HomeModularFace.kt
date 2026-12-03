@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.data.Device
 import de.heimdash.data.DeviceKind
+import de.heimdash.data.toggleOpensSecured
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.FaceConfig
 import de.heimdash.data.HomeState
@@ -375,8 +376,10 @@ private fun DeviceSlot(
     )
     val toggle = {
         val turningOn = !d.isOn
+        // Aufschließen und Tore öffnen warten erst auf PIN bzw. Rückfrage; dann keine Erfolgsmeldung vorab.
+        val secured = d.toggleOpensSecured()
         home.toggle(d.id)
-        onToast(FaceToast(d.name, d.toastState(turningOn), d.kind.icon, if (turningOn) accent else Color(0xFF636366), turningOn))
+        if (!secured) onToast(FaceToast(d.name, d.toastState(turningOn), d.kind.icon, if (turningOn) accent else Color(0xFF636366), turningOn))
     }
     Box(
         modifier

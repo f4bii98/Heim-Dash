@@ -20,6 +20,7 @@ import de.heimdash.data.vacuumDisplayName
 import de.heimdash.data.WeatherReport
 import de.heimdash.data.TimerEntry
 import de.heimdash.data.TimerPhase
+import de.heimdash.data.SecureActions
 import de.heimdash.data.clockText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -237,6 +238,10 @@ class ActionDispatcher(
     }
 
     private suspend fun cover(command: Command.Cover): Outcome {
+        // Türen und Tore nie per Sprache (keine PIN per Stimme); Öffnen geht nur am Tablet ([SecureActions]).
+        if (command.deviceIds.any { home.device(it)?.gate == true }) {
+            return Outcome.Failed(if (command.action == "open" || command.action == "position") SecureActions.voiceRefusal() else "Türen und Tore steuere ich nicht per Sprache")
+        }
         home.controlCovers(command.deviceIds, command.action, command.position)
         val what = when (command.action) {
             "open" -> "auf"

@@ -1837,6 +1837,8 @@ private fun HeimDashContent(homePresses: Int) {
             PrivacyState.report("face", PrivacySensor.Camera, identity.cameraLabel, identity.cameraActive)
             PrivacyState.report("enrollment", PrivacySensor.Camera, "Gesicht wird eingelernt", identity.cameraActive && identity.enrollment?.done == false)
         }
+        // PIN bzw. Rückfrage vor dem Aufschließen und Öffnen von Toren, über allen Apps und Vollbildern.
+        de.heimdash.ui.home.SecureActionLayer()
         BlackoutLayer(black)
         ScreenBrightness(black)
         PrivacyIndicator(PrivacyState.cameraActive, PrivacyState.micActive, labels = { PrivacyState.labels })
