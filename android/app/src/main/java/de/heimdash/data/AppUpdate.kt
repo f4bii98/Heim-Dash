@@ -104,6 +104,8 @@ object AppUpdate {
     fun install(release: Release) {
         if (state is UpdateState.Downloading || state is UpdateState.Installing) return
         scope.launch {
+            var sessionId = -1
+            var committed = false
             try {
                 state = UpdateState.Downloading(release, 0f)
                 val installer = app.packageManager.packageInstaller
@@ -112,7 +114,7 @@ object AppUpdate {
                     // Hat HeimDash sich schon einmal selbst aktualisiert, geht es ohne Rückfrage.
                     setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
                 }
-                val sessionId = installer.createSession(params)
+                sessionId = installer.createSession(params)
                 installer.openSession(sessionId).use { session ->
                     http.newCall(Request.Builder().url(release.apkUrl).build()).execute().use { response ->
                         check(response.isSuccessful) { "HTTP ${response.code}" }
@@ -139,9 +141,12 @@ object AppUpdate {
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
                     )
                     session.commit(callback.intentSender)
+                    committed = true
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Update fehlgeschlagen", e)
+                // Halb geschriebene Sitzung verwerfen, sonst bleibt die angefangene APK im Speicher liegen.
+                if (sessionId != -1 && !committed) runCatching { app.packageManager.packageInstaller.abandonSession(sessionId) }
                 state = UpdateState.Failed("Download fehlgeschlagen")
             }
         }
