@@ -53,6 +53,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data.setdefault(DOMAIN, {})
     websocket_api.async_register_command(hass, subscribe)
     websocket_api.async_register_command(hass, report_state)
+    websocket_api.async_register_command(hass, subscribe_live)
     return True
 
 
@@ -80,6 +81,30 @@ def authorized_tablet(hass, connection, tablet_id):
             raise Unauthorized
         return tablet
     raise HomeAssistantError("Tablet is not configured. Add the HeimDash Tablet Player integration first.")
+
+
+LIVE_ACTIVITY_EVENT = "heimdash_live_activity"
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe_live"})
+@callback
+def subscribe_live(hass, connection, msg):
+    """Forward HeimDash live-activity events to tablets whose HA user is not an administrator.
+
+    Home Assistant only lets administrators subscribe to custom event types via subscribe_events. These events
+    carry nothing but what automations deliberately send to the tablets, so any authenticated user may read them.
+    Messages use the same shape as subscribe_events, so the app handles both alike.
+    """
+
+    @callback
+    def forward(event):
+        connection.send_message(websocket_api.event_message(
+            msg["id"],
+            {"event_type": event.event_type, "data": event.data, "time_fired": event.time_fired.isoformat()},
+        ))
+
+    connection.subscriptions[msg["id"]] = hass.bus.async_listen(LIVE_ACTIVITY_EVENT, forward)
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe", vol.Required("tablet_id"): str})

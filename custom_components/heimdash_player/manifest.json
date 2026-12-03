@@ -1,7 +1,7 @@
 {
   "domain": "heimdash_player",
   "name": "HeimDash Tablet Player",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "config_flow": true,
   "documentation": "https://github.com/f4bii98/Heim-Dash/blob/main/docs/MUSIC.md",
   "issue_tracker": "https://github.com/f4bii98/Heim-Dash/issues",

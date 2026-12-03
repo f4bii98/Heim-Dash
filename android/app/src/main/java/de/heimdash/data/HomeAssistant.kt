@@ -1042,6 +1042,9 @@ object HomeAssistant : HomeRemote {
             private set
         private var stateChangedSub = -1
         private var liveEventSub = -1
+
+        /** Live-Aktivitäten kommen über die HeimDash-Integration statt über subscribe_events (Benutzer ohne Adminrechte). */
+        private var liveViaBridge = false
         /** Laufende Assist-Pipelines nach Nachrichten-ID. */
         private val runs = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
 
@@ -1202,10 +1205,20 @@ object HomeAssistant : HomeRemote {
                         return
                     }
                     if (message.optInt("id") == liveEventSub) {
-                        // Eigene Events darf nur ein Administrator abonnieren; ohne bleiben die Entitäten als Quelle.
-                        LiveActivities.eventChannelError = if (success) null
-                        else "Event-Abo abgelehnt: " + (message.optJSONObject("error")?.optString("message") ?: "ohne Grund")
-                        if (!success) Log.w(TAG, "Abo von ${LiveActivityContract.EventType} abgelehnt: ${message.optJSONObject("error")}")
+                        // Eigene Events darf über subscribe_events nur ein Administrator abonnieren. Ohne Adminrechte
+                        // leitet die HeimDash-Integration (heimdash_player/subscribe_live) sie weiter; fehlt auch die,
+                        // bleiben die Entitäten als Quelle und die Einstellungen sagen, was zu tun ist.
+                        if (success) {
+                            LiveActivities.eventChannelError = null
+                        } else if (!liveViaBridge) {
+                            Log.i(TAG, "Abo von ${LiveActivityContract.EventType} abgelehnt, versuche die HeimDash-Integration: ${message.optJSONObject("error")}")
+                            liveViaBridge = true
+                            liveEventSub = send(JSONObject().put("type", "heimdash_player/subscribe_live"))
+                        } else {
+                            Log.w(TAG, "Live-Aktivitäten auch über die Integration nicht abonnierbar: ${message.optJSONObject("error")}")
+                            LiveActivities.eventChannelError = "Live-Aktivitäten aus Home Assistant brauchen die aktuelle " +
+                                "HeimDash-Integration (heimdash_player) oder einen Administrator als Tablet-Benutzer."
+                        }
                         return
                     }
                     // Ab der Antwort auf get_states ist alles, was noch kommt, neuer als diese Liste.
@@ -1246,6 +1259,7 @@ object HomeAssistant : HomeRemote {
             locationName = config?.optString("location_name")?.takeIf { it.isNotBlank() }
             coordinates = config?.takeIf { it.has("latitude") && it.has("longitude") }?.let { it.getDouble("latitude") to it.getDouble("longitude") }
             stateChangedSub = send(JSONObject().put("type", "subscribe_events").put("event_type", "state_changed"))
+            liveViaBridge = false
             liveEventSub = send(JSONObject().put("type", "subscribe_events").put("event_type", LiveActivityContract.EventType))
             RegistryEvents.forEach { registrySubs += send(JSONObject().put("type", "subscribe_events").put("event_type", it)) }
             reload()
