@@ -59,7 +59,7 @@ Gut für: echte Flüssigkeit (120 Hz), Blur-Leistung, Mikrofon und Wakeword, Mag
 
 ## Logs vom Tablet lesen
 
-HeimDash schreibt sein Logcat immer mit (`filesDir/logs/`, rotierend, höchstens etwa 12 MB) und hält Abstürze als eigene Datei fest (`data/DevLog.kt`). In **Debug-Builds** sind die Logs zusätzlich im WLAN freigegeben; in Release-Builds unter *Einstellungen → System → Entwicklung → „Logs im WLAN freigeben“*. Dort steht auch die Adresse, etwa `http://192.168.1.42:8765`.
+HeimDash schreibt sein Logcat immer mit (`filesDir/logs/`, rotierend, höchstens etwa 12 MB) und hält Abstürze als eigene Datei fest (`data/DevLog.kt`). In **Debug-Builds** sind die Logs zusätzlich im WLAN freigegeben; in Release-Builds unter *Einstellungen → System → Entwicklung → „Logs im WLAN freigeben“*. Dort steht auch die Adresse samt Schlüssel, etwa `http://192.168.1.42:8765/?k=…`.
 
 Vom Mac aus (im selben WLAN):
 
@@ -71,9 +71,15 @@ scripts/tablet-logs.sh crashes         # Abstürze
 scripts/tablet-logs.sh pull            # alles nach scripts/out/
 ```
 
-Das Skript findet das Tablet über `HEIMDASH_TABLET=<IP>`, per mDNS (`_heimdash._tcp`) oder – mit USB-Kabel – über `adb forward`. Mit Kabel geht auch `scripts/tablet-logs.sh adb` (liest logcat direkt, ohne Freigabe). Ohne Skript reicht ein Browser oder `curl http://<tablet>:8765/logs`.
+Per WLAN braucht jede Anfrage den Schlüssel `k=…` aus der angezeigten Adresse. Das Skript liest ihn aus `HEIMDASH_LOG_KEY`:
 
-Der Server antwortet jedem im selben WLAN und hat kein Passwort; die Logs können gesprochene Befehle enthalten. Deshalb ist er in Release-Builds aus, bis man ihn einschaltet.
+```bash
+HEIMDASH_LOG_KEY=<schlüssel> scripts/tablet-logs.sh stream
+```
+
+Das Skript findet das Tablet über `HEIMDASH_TABLET=<IP>`, per mDNS (`_heimdash._tcp`) oder – mit USB-Kabel – über `adb forward`. Über `adb forward` (Loopback) geht es ohne Schlüssel. Mit Kabel geht auch `scripts/tablet-logs.sh adb` (liest logcat direkt, ohne Freigabe). Ohne Skript reicht ein Browser oder `curl "http://<tablet>:8765/logs?k=<schlüssel>"`.
+
+Ohne passenden Schlüssel antwortet der Server mit 403. Die Logs können gesprochene Befehle enthalten; deshalb ist er in Release-Builds trotzdem aus, bis man ihn einschaltet, und die Adresse mit Schlüssel gehört nicht in Issues.
 
 ## Release-Version direkt aufs Tablet (lokal signiert)
 

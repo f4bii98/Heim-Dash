@@ -44,7 +44,7 @@ Aktivitäten (alle zwei Sekunden) zusammen. `SizeTransform` merkt sich die Grö�
 unter demselben `contentKey` hat dort keinen Eintrag. Das ist die wahrscheinlichste Ursache. Jetzt sitzen Hintergrund und Zuschnitt auf einer eigenen Box mit `animateContentSize`, und die Überblendung
 (`Crossfade`) hängt nur an einem festen Schlüssel als Text.
 
-Ein- und ausschalten lässt sich das unter **Einstellungen → Anzeige → Live-Aktivitäten**. Dort gibt es auch die
+Ein- und ausschalten lässt sich das unter **Einstellungen → Bildschirm → Live-Aktivitäten**. Dort gibt es auch die
 Müllabfuhr und eine Vorschau ohne Home Assistant.
 
 ## Drei Wege
@@ -52,8 +52,8 @@ Müllabfuhr und eine Vorschau ohne Home Assistant.
 1. **`input_text.heimdash_live_<id>`** mit einem JSON-Objekt als Wert. **Empfohlen:** geht ohne Admin-Rechte und
    ohne YAML, das `input_text` lässt sich in der Oberfläche als Helfer anlegen.
 2. **Entität** mit dem Attribut `heimdash_live: true`, z. B. ein Template-Sensor in YAML.
-3. **Event** `heimdash_live_activity` aus einer Automation. **Nur, wenn das Tablet in Home Assistant als
-   Administrator angemeldet ist**, sonst lehnt Home Assistant das Abo ab.
+3. **Event** `heimdash_live_activity` aus einer Automation. Geht mit einem Administrator als Tablet-Benutzer oder,
+   ohne Adminrechte, über die Integration `heimdash_player` ab Version 0.3.0 (siehe Weg 3).
 
 Alle drei laufen in derselben Liste zusammen und nutzen dieselben Felder. Die ersten beiden kommen über das normale
 Zustands-Abo, das jeder Benutzer hat, und überstehen Verbindungsabbrüche. Weil die Entitäten ausdrücklich für
@@ -178,7 +178,7 @@ trotzdem als passiert gelten. Liegt eine Meldung nah an einem bekannten Halt (Su
 wird der Halt an seiner Stelle in die Route eingefügt (`input_text.heimdash_heimweg_halte`) und der Titel heißt etwa
 „Anna ist beim Supermarkt“. Die Koordinaten der Stationen stehen nur im Skript in Home Assistant, nicht im Tablet.
 
-## Weg 3: Event `heimdash_live_activity` (nur für Administratoren)
+## Weg 3: Event `heimdash_live_activity`
 
 HeimDash abonniert das Event `heimdash_live_activity` über die WebSocket-API. `event.data` hat dieselben Felder wie
 die Attribute oben, dazu:
@@ -191,9 +191,15 @@ die Attribute oben, dazu:
 - Läuft `expires` ab, verschwindet die Aktivität. **Ohne `expires` gilt eine Standard-TTL von 15 Minuten** ab
   Empfang. Eine Automation sendet während einer aktiven Fahrt deshalb jede Minute neu.
 - Die Aktivitäten werden auf dem Tablet gespeichert und überstehen einen App-Neustart innerhalb ihrer Gültigkeit.
-- **Wichtig:** Eigene Events darf in Home Assistant nur ein **Administrator** abonnieren. Ist der Benutzer des
-  Tablets keiner, lehnt Home Assistant das Abo ab. Das steht dann unter Einstellungen → Anzeige → Live-Aktivitäten.
-  Entitäten mit `heimdash_live: true` funktionieren auch ohne Administratorrechte.
+- **Ohne Adminrechte über die Integration:** Eigene Events darf über `subscribe_events` nur ein **Administrator**
+  abonnieren. Lehnt Home Assistant das Abo ab, fragt HeimDash stattdessen den WebSocket-Befehl
+  `heimdash_player/subscribe_live` der Integration `heimdash_player` (Ordner `custom_components/heimdash_player/`, ab
+  Version **0.3.0**). Sie leitet nur das Event `heimdash_live_activity` weiter, im selben Format wie
+  `subscribe_events`. Abonnieren darf jeder Benutzer, der mindestens ein eingerichtetes HeimDash-Tablet
+  (`media_player` der Integration) steuern darf. Nach dem Update der Integration **Home Assistant neu starten**,
+  sonst ist der Befehl noch nicht registriert.
+- Fehlt auch die Integration, steht das unter Einstellungen → Bildschirm → Live-Aktivitäten. Die Wege 1 und 2
+  funktionieren immer, auch ohne Administratorrechte und ohne Integration.
 
 ### Beispiel: Automation für den Heimweg
 

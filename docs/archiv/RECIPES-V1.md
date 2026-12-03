@@ -1,8 +1,8 @@
-> Erster Entwurf und Umsetzungsstand bis 14.11.2026. Abgelöst durch das [Neukonzept vom 15.11.2026](RECIPES.md). Gültig bleiben vorerst Bilder (Abschnitt 6 und 10c), Datenmodell (7) und Zeitplanung.
+> Erster Entwurf und Umsetzungsstand bis 14.11.2026. Abgelöst durch das [Neukonzept vom 15.11.2026](../RECIPES.md). Gültig bleiben vorerst Bilder (Abschnitt 6 und 10c), Datenmodell (7) und Zeitplanung.
 
 # Rezepte-App: Konzept
 
-Stand: 04.11.2026. Baut auf [KI-Ansichten](AI-VIEWS.md) auf: Die KI baut keine Bildschirme. Sie liefert strukturierte Rezeptdaten, die App zeigt sie in eigenen, festen Ansichten an. Alles, was nach dem Auswählen passiert (Kochmodus, Timer, Zeitplan, Portionen umrechnen), läuft lokal auf dem Tablet. Das ist schnell, kostet nichts und klappt auch, wenn die KI gerade nicht erreichbar ist.
+Stand: 04.11.2026. Baut auf [KI-Ansichten](../AI-VIEWS.md) auf: Die KI baut keine Bildschirme. Sie liefert strukturierte Rezeptdaten, die App zeigt sie in eigenen, festen Ansichten an. Alles, was nach dem Auswählen passiert (Kochmodus, Timer, Zeitplan, Portionen umrechnen), läuft lokal auf dem Tablet. Das ist schnell, kostet nichts und klappt auch, wenn die KI gerade nicht erreichbar ist.
 
 ## Grundidee: vier Phasen eines Abends
 

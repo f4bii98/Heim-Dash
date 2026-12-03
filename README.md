@@ -35,7 +35,7 @@ Dein Zuhause, deine Musik, deine Termine und eine KI, die zuhört – auf einen 
 - 🎄 **Weihnachtszeit** – Schnee, der auf den Kacheln liegen bleibt, eine Lichterkette und ab und zu Besuch vom Weihnachtsmann. **Neu.**
 - 🛒 **Einkaufsliste per Sprache** – „Hey Jarvis, setz Milch auf die Einkaufsliste.“ Landet sofort in Home Assistant und auf Wunsch in den Apple-Erinnerungen. **Neu.**
 - 🎙️ **Eine KI, die zuhört** – Wakeword direkt auf dem Tablet, Antworten von Claude, OpenAI oder einem eigenen Ollama-Modell im Heimnetz. Gesprochen, während sie noch denkt.
-- 🍳 **Rezepte** – Ideen von der KI, ein Kochmodus mit Timern und Zeitplan und ein Vorrat, der weiß, was fehlt.
+- 🍳 **Rezepte** – Ideen von der KI und ein Kochmodus mit Timern und Zeitplan.
 - 🖼️ **Foto-Uhr** – Deine Bilder mit Uhr, im Raum gut lesbar. Kommt jemand näher, blendet sie sanft aus und macht Platz für die Bedienung.
 - 👋 **Erkennt, wer davor steht** – Gesicht und Stimme wählen das passende Profil. Alles bleibt auf dem Tablet.
 - 🎵 **Musik** – YouTube Music, Spotify und Music Assistant. Direkt auf dem Tablet oder auf deinen Lautsprechern.
@@ -48,6 +48,9 @@ HeimDash verwandelt ein ganz normales Android-Tablet in einen Home-Hub für die 
 - 🕰️ **Faces** – schöne Startansichten mit Uhr, Kalender, Musik, Fotos oder Widgets
 - 💡 **Dein Zuhause** – Licht, Heizung, Rollläden, Schlösser und Szenen über Home Assistant
 - 📷 **Kameras & Türklingel** – Bilder deiner Kameras als Kachel und im Vollbild
+- 🧹 **Saugroboter & Alarmanlage** – Saugroboter mit Karte und Raumauswahl, Alarmanlage mit Ziffernblock für den Code
+- 📢 **Gegensprechen** – kurze Durchsage an die Lautsprecher und an andere HeimDash-Tablets
+- 🌦️ **Wetter & Weltuhr** – eine eigene Wetter-App und ein Face mit Uhren aus aller Welt
 - 🎵 **Musik** – YouTube Music, Spotify und Music Assistant
 - 📅 **Kalender** – Google, Android und geteilte Apple-Kalender
 - 🍳 **Rezepte** – vom „Worauf hab ich Lust?“ bis zum fertigen Teller
@@ -131,7 +134,7 @@ Alle Felder, das Beenden einer Aktivität und weitere Beispiele: [Live-Aktivitä
 
 **Die Tonne meldet sich selbst.**
 
-Am Abend vor der Abholung sagt HeimDash dir, was raus muss. Mal freundlich, mal mit einem Augenzwinkern: „Der Müll bringt sich leider nicht von alleine raus.“ Oben in der Lasche stehen die Tonnen mit Gesicht, bis du sie rausgestellt hast.
+Am Abend vor der Abholung sagt HeimDash dir per Stimme, was raus muss. Mal freundlich, mal mit einem Augenzwinkern: „Der Müll bringt sich leider nicht von alleine raus.“ Oben in der Lasche stehen die Tonnen mit Gesicht, bis du sie rausgestellt hast.
 
 - 👀 **Nur, wenn jemand da ist** – Gesprochen wird erst, wenn die Kamera jemanden sieht oder das Tablet gerade benutzt wurde. Niemand redet mit einem leeren Raum.
 - 🗓️ **Aus deinem Abfallkalender** – Müllkalender aus Home Assistant oder ein beliebiger Kalender im Widget „Abholung“.
@@ -173,11 +176,11 @@ HeimDash hört auf ein Wakeword, direkt auf dem Tablet und ohne Cloud. Danach an
 - ⏰ **Timer, Wecker, Erinnerungen** – „Erinnere mich in zehn Minuten an die Wäsche.“
 - 📅 **Termine** – „Was steht morgen an?“ oder „Trag Freitag um neun Zahnarzt ein.“
 - 🌍 **Websuche** – wenn die KI etwas nachschlagen muss
-- 🔊 **Erkennung nach Wahl** – Android, offline auf dem Tablet, über Home Assistant oder OpenAI in der Cloud
+- 🔊 **Zwei Wege zuzuhören** – ganz offline auf dem Tablet (Erkennung mit Kroko, Stimme mit Piper) oder als Sprachsatellit von Home Assistant, der dort deine Assist-Pipeline nutzt
 
 Wer spricht, erkennt HeimDash an Stimme und Gesicht. So bekommt jede Person ihre eigenen Termine und ihre eigene Begrüßung. Die Gesichtserkennung ist ausgeschaltet, bis du sie einschaltest, und die Bilder verlassen das Tablet nie.
 
-Mehr dazu: [Sprachsteuerung und Cloud-Erkennung](docs/ASSISTANT-CONTROLS.md) · [Wakeword](docs/WAKEWORD.md) · [Gesichtserkennung](docs/FACE-IDENTITY.md)
+Mehr dazu: [Sprachsteuerung und KI-Werkzeuge](docs/ASSISTANT-CONTROLS.md) · [Sprachmodi](docs/VOICE-MODES.md) · [Tablet als Sprachsatellit](docs/SATELLITE.md) · [Gesichtserkennung](docs/FACE-IDENTITY.md)
 
 ## Rezepte
 
@@ -185,7 +188,6 @@ Mehr dazu: [Sprachsteuerung und Cloud-Erkennung](docs/ASSISTANT-CONTROLS.md) · 
 
 Sag „Was koche ich heute?“, und die Rezepte-App zeigt dir eine Wand voller Ideen mit Bild, Zeit und Aufwand. Ein, zwei Rückfragen, und du hast dein Gericht.
 
-- 🥕 **Vorrat** – zeigt, was schon da ist und was fehlt
 - 👩‍🍳 **Kochmodus** – ein Schritt nach dem anderen, groß und mit den passenden Zutaten
 - ⏱️ **Timer und Zeitplan** – HeimDash rechnet aus, was parallel geht, und sagt dir, wann du fertig bist
 - ⭐ **Meine Rezepte** – bewerten, Notiz dazu, nochmal kochen
@@ -198,7 +200,7 @@ Mehr dazu: [Rezepte-App](docs/RECIPES.md)
 
 **Deine Bilder. Mit Uhr. Und genau im richtigen Moment weg.**
 
-Im Raum zeigt HeimDash deine Fotos mit einer großen Uhr. Kommt jemand auf das Tablet zu, merkt das die Frontkamera. Das Foto blendet dabei sanft aus, und darunter wartet schon die Bedienung. Geht man wieder weg, kommt das Foto zurück. Neue Bilder schickst du einfach vom Handy per WLAN aufs Tablet.
+Im Raum zeigt HeimDash deine Fotos mit einer großen Uhr. Kommt jemand auf das Tablet zu, merkt das die Frontkamera. Das Foto blendet dabei sanft aus, und darunter wartet schon die Bedienung. Geht man wieder weg, kommt das Foto zurück. Neue Bilder schickst du einfach vom Handy per WLAN aufs Tablet: [Fotos senden](docs/PHOTO-DROP.md).
 
 ## Musik
 
@@ -223,7 +225,7 @@ Kein Home Assistant? Kein Problem: Ohne Anmeldung startet HeimDash mit einem **D
    └──────────────────────┘          └──────────────────────────┘
 ```
 
-**HeimDash ist die Fernbedienung, Home Assistant das Gehirn.** Deine Geräte und Automationen bleiben in Home Assistant – HeimDash zeigt ihren Zustand live an und schickt deine Befehle dorthin. Geht das Tablet aus, läuft dein Zuhause einfach weiter.
+**HeimDash ist die Fernbedienung, Home Assistant das Gehirn.** Deine Geräte und Automationen bleiben in Home Assistant – HeimDash zeigt ihren Zustand live an und schickt deine Befehle dorthin. Geht das Tablet aus, läuft dein Zuhause einfach weiter. Ist Home Assistant mal nicht erreichbar, zeigt HeimDash den zuletzt bekannten Stand mit Uhrzeit und einen Hinweis, statt leer zu bleiben.
 
 ## Bedienung
 
@@ -263,41 +265,41 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 
 2. **Installieren** – Die Datei antippen. Beim ersten Mal fragt Android, ob der Browser Apps installieren darf: erlauben, fertig.
 
-3. **Einrichtung durchlaufen** – Ein Assistent führt dich Schritt für Schritt durch Sprache, Home Assistant, Musik, Kalender und Widgets. Alles lässt sich überspringen und später in den **Einstellungen** nachholen.
+3. **Einrichtung durchlaufen** – Ein Assistent führt dich durch Willkommen, Sprache, Home Assistant, den Raum, in dem das Tablet hängt, und die Berechtigungen. Zum Schluss legst du die Personen an, jede mit Name, Foto, Gesicht, Stimme, Musikkonten und Kalendern. Alles lässt sich überspringen und später in den **Einstellungen** nachholen.
 
-4. **Home Assistant verbinden** – Server wird im Heimnetz automatisch gefunden (oder Adresse eingeben), dann mit Benutzername & Passwort oder einem Token anmelden. Fertig – Räume, Geräte und Szenen erscheinen von selbst.
+4. **Home Assistant verbinden** – Das passiert im Assistenten: Der Server wird im Heimnetz automatisch gefunden (oder Adresse eingeben), dann mit Benutzername & Passwort oder einem Token anmelden und die Geräte für dieses Tablet auswählen. Räume, Geräte und Szenen erscheinen von selbst.
 
 5. **Optional: Kiosk-Modus** – Soll das Tablet nur noch HeimDash zeigen, richte es einmal per USB als festes Dashboard ein: [Kiosk-Modus](docs/KIOSK.md).
 
 6. **Optional: Ballast abschalten** – Hersteller-Apps, die an der Wand keiner braucht, per USB abschalten. Das bringt mehr freien Speicher und einen schnelleren Start und lässt sich jederzeit rückgängig machen: [Ballast abschalten](docs/DEBLOAT.md).
 
-**Updates** findet HeimDash selbst: Gibt es eine neue Version, erscheint eine Benachrichtigung, und unter **Einstellungen → System** genügt ein Tipp auf „Installieren“. Deine Einstellungen bleiben erhalten.
+**Updates** findet HeimDash selbst: Gibt es eine neue Version, steht sie unter **Einstellungen → System**, und ein Tipp auf „Installieren“ genügt. Außerhalb des Kiosk-Modus kommt zusätzlich eine Benachrichtigung; im Kiosk-Modus sind Benachrichtigungen gesperrt. Deine Einstellungen bleiben erhalten.
 
 > 💡 **Tipp:** Wähle HeimDash in Android als Standard-Startbildschirm. Dann bringt dich die Home-Taste immer zurück zum Dashboard.
 
-## Was schon geht – und was noch kommt
+## Was schon geht
 
-| ✅ Funktioniert | 🚧 In Arbeit |
-| --- | --- |
-| Faces, App-Raster, Gesten & Animationen | PIN-Schutz für Einstellungen und Schlösser |
-| Home Assistant: Live-Status, Räume mit eigenen Symbolen, Szenen | |
-| Licht, Schalter, Heizung, Rollläden, Schlösser, Lüfter, Media-Player | |
-| Live-Aktivitäten aus Home Assistant, Müll-Erinnerung mit Animation | |
-| Einkaufsliste per Sprache | |
-| Weihnachtsdeko mit Schnee und Besuch | |
-| Kameras und Türklingel | |
-| YouTube Music, Spotify & Music Assistant | |
-| Kalender: Google, Android und geteilte Apple-Kalender (webcal) | |
-| Sprachsteuerung mit Claude, OpenAI oder Ollama, Websuche | |
-| Wakeword auf dem Tablet, Erkennung offline, über Home Assistant oder OpenAI | |
-| Gesichts- und Stimmerkennung für Profile | |
-| Rezepte-App mit KI-Ideen, Kochmodus und Vorrat | |
-| Foto-Uhr, die beim Näherkommen ausblendet; Fotos vom Handy per WLAN | |
-| Timer, einmalige Wecker und Erinnerungen | |
-| Kiosk-Modus | |
-| Wetter aus Home Assistant oder Open-Meteo | |
+- Faces, App-Raster, Gesten & Animationen
+- Home Assistant: Live-Status, Räume mit eigenen Symbolen, Szenen, letzter Stand bei Verbindungsausfall
+- Licht, Schalter, Heizung, Rollläden, Schlösser, Lüfter, Media-Player
+- Saugroboter mit Karte und Raumauswahl, Alarmanlage mit Ziffernblock
+- Live-Aktivitäten aus Home Assistant, Müll-Erinnerung per Stimme und in der Lasche
+- Einkaufsliste per Sprache
+- Weihnachtsdeko mit Schnee und Besuch
+- Kameras und Türklingel, Gegensprechen und Durchsagen
+- Kameras des Tablets als Kameras in Home Assistant
+- YouTube Music, Spotify & Music Assistant
+- Kalender: Google, Android und geteilte Apple-Kalender (webcal)
+- Sprachsteuerung mit Claude, OpenAI oder Ollama, Websuche
+- Wakeword, Erkennung und Stimme offline auf dem Tablet oder das Tablet als Sprachsatellit von Home Assistant
+- Gesichts- und Stimmerkennung für Profile
+- Rezepte-App mit KI-Ideen und Kochmodus
+- Foto-Uhr, die beim Näherkommen ausblendet; Fotos vom Handy per WLAN
+- Timer, einmalige Wecker und Erinnerungen
+- Kiosk-Modus
+- Wetter aus Home Assistant oder Open-Meteo mit eigener Wetter-App, Weltuhr als Face
 
-> ⚠️ HeimDash schickt Befehle direkt an Home Assistant – eine zusätzliche Sicherheitsabfrage (z. B. für Türschlösser) gibt es noch nicht.
+> ⚠️ HeimDash schickt Befehle direkt an Home Assistant. Eine eigene Sicherheitsabfrage, etwa per PIN für Türschlösser oder die Einstellungen, gibt es nicht. Verlangt die Alarmanlage in Home Assistant einen Code, fragt HeimDash danach.
 
 ## Privatsphäre
 
@@ -313,6 +315,9 @@ Eine native Android-App in **Kotlin** mit **Jetpack Compose**.
 android/app/src/main/java/de/heimdash/
 ├── assistant/  Wakeword, Spracherkennung, KI und Sprachausgabe
 ├── data/       Home Assistant, Musik, Kalender, Rezepte, Einstellungen
+├── identity/   Gesichts- und Stimmerkennung für Profile
+├── intercom/   Gegensprechen und Durchsagen
+├── satellite/  Tablet als ESPHome-Sprachsatellit für Home Assistant
 └── ui/         Faces, App-Raster, Geräte, Musik, Rezepte, Einstellungen …
 custom_components/heimdash_player/   HA-Integration: Tablet als Lautsprecher
 docs/           Hintergrund zu Design, Sprache, Musik und Features
@@ -323,8 +328,13 @@ Mehr Details für Entwickler:
 - [Design & Bedienkonzept](docs/DESIGN.md)
 - [Entwicklungsumgebung einrichten](docs/DEVELOPMENT.md)
 - [Musik-Integration](docs/MUSIC.md)
-- [KI-Ansichten](docs/AI-VIEWS.md) · [KI-, Sprach- und Identitätsplan](docs/AI-VOICE-IDENTITY-PLAN.md)
-- [Spracherkennung](docs/SPEECH-RECOGNITION.md) · [Wakeword](docs/WAKEWORD.md)
+- [UI-Bausteine](docs/UI-BAUSTEINE.md)
+- [KI-Ansichten](docs/AI-VIEWS.md) · [Sprachsteuerung und KI-Werkzeuge](docs/ASSISTANT-CONTROLS.md)
+- [Sprachmodi](docs/VOICE-MODES.md) · [Tablet als Sprachsatellit](docs/SATELLITE.md)
+- [Gesichts- und Stimmerkennung](docs/FACE-IDENTITY.md)
+- [Kameras des Tablets in Home Assistant](docs/tablet-kameras.md) · [Fotos senden](docs/PHOTO-DROP.md)
+- [Live-Aktivitäten](docs/live-activities.md) · [Kiosk-Modus](docs/KIOSK.md)
+- [Historische Planungen](docs/archiv/README.md)
 - [Rechtliches zu Modellen und Diensten](docs/LEGAL.md)
 
 ## Selbst bauen

@@ -1,6 +1,6 @@
 # Rezepte, Kochen, Einkaufsliste: Neukonzept
 
-Stand: 15.11.2026. Löst den [ersten Entwurf](RECIPES-V1.md) ab. Grund: Die bisherige App ist um die KI gebaut (Moodboard, Vergleich, Vorrat mit Kassenbon), nicht um den Alltag. Die Einkaufsliste ist auf dem Tablet nicht zu sehen, der Vorrat stimmt nie, und beim Kochen braucht man die Hände.
+Stand: 15.11.2026. Löst den [ersten Entwurf](archiv/RECIPES-V1.md) ab. Grund: Die bisherige App ist um die KI gebaut (Moodboard, Vergleich, Vorrat mit Kassenbon), nicht um den Alltag. Die Einkaufsliste ist auf dem Tablet nicht zu sehen, der Vorrat stimmt nie, und beim Kochen braucht man die Hände.
 
 Unverändert gilt: Die KI baut keine Bildschirme, sie liefert Daten ([KI-Ansichten](AI-VIEWS.md)). Kochmodus, Timer, Zeitplan und Portionen laufen lokal.
 

@@ -1,10 +1,11 @@
 # Gesichts- und Stimmerkennung: Profil automatisch wählen
 
-Stand 28.10.2026. Umsetzung der Identitäts-Schritte 4 und 5 aus dem [KI- und Sprachplan](AI-VOICE-IDENTITY-PLAN.md), Abschnitt 7. Auf dem Honor Pad noch nicht abgenommen.
+Stand 3.12.2026. Umsetzung der Identitäts-Schritte 4 und 5 aus dem [KI- und Sprachplan](archiv/AI-VOICE-IDENTITY-PLAN.md) (historisch), Abschnitt 7. Zeiten und Schwellen sind weiterhin Startwerte, die am Gerät nachzustellen sind.
 
 ## Verhalten
 
-- Einstellungen → **Personen**: Gesamtschalter „Gesichtserkennung“ (Standard aus), Kamerafreigabe wie beim Mikrofon, Modell laden, Genauigkeit „Großzügig / Normal / Streng“ und pro Profil „Einlernen“, „Neu einlernen“, „Löschen“.
+- Einstellungen → **Personen**, Gruppe „Erkennung“: Gesamtschalter „Gesichtserkennung“ (Standard aus), Kamerafreigabe wie beim Mikrofon, Modell laden und Genauigkeit „Großzügig / Normal / Streng“.
+- Eingelernt wird pro Person im Personen-Onboarding (`ui/settings/PersonOnboarding.kt`, Schritt „Gesicht“). Es läuft bei einer neuen Person in der Einrichtung und lässt sich später unter Einstellungen → Personen → *Person* → „Gesicht“ einzeln öffnen.
 - Die Kamera läuft nur, solange HeimDash sichtbar ist, die Erkennung an ist und mindestens ein Profil eingelernt ist. Oben in der Mitte steht dann ein Hinweis „Kamera“ mit grünem Punkt.
 - Ist der Bildschirm 2 Minuten abgedunkelt, pausiert die Kamera. Berührung oder Wakeword heben das Abdunkeln und damit die Pause auf.
 
@@ -20,7 +21,7 @@ Stand 28.10.2026. Umsetzung der Identitäts-Schritte 4 und 5 aus dem [KI- und Sp
 
 Nach jedem Wechsel gelten 8 s Ruhezeit gegen Flackern. Alle Zeiten und Schwellen sind Startwerte (`IdentityTracker`, `FaceIdentity`), die am Gerät mit echten Annäherungen nachzustellen sind.
 
-Die Haushaltsansicht ist das Pseudoprofil `HouseholdProfile` („Zusammen“, Haus-Symbol). Es gehört nicht zu `ProfileStore.profiles` und wird nicht gespeichert. Persönliche Inhalte gibt es derzeit noch nicht pro Profil; sobald es sie gibt, blendet die Haushaltsansicht sie aus.
+Die Haushaltsansicht ist das Pseudoprofil `HouseholdProfile` („Zusammen“, Haus-Symbol). Es gehört nicht zu `ProfileStore.profiles` und wird nicht gespeichert. Persönliche Inhalte wie eigene Kalender und Musikkonten blendet die Haushaltsansicht aus.
 
 ## Pipeline
 
@@ -34,7 +35,9 @@ Die Haushaltsansicht ist das Pseudoprofil `HouseholdProfile` („Zusammen“, Ha
 
 ## Einlernen
 
-Kameravorschau nur während der Aufnahme. 8 Aufnahmen: 3 frontal, 2 leicht zur einen, 2 zur anderen Seite (8–32° Drehung), 1 wieder frontal. Fast gleiche Bilder (Kosinus über 0,97) und Bilder in weniger als 450 ms Abstand zählen nicht. Die Hinweise helfen dabei („Etwas näher kommen“, „Zu dunkel“, „Bitte nur eine Person vor der Kamera“). Gespeichert wird nur der Mittelwert.
+Kameravorschau nur während der Aufnahme (`EnrollmentCard`). 8 Aufnahmen: 3 frontal, 2 leicht zur einen, 2 zur anderen Seite (8–32° Drehung), 1 wieder frontal. Echte Doppel (Kosinus über 0,995) und Bilder in weniger als 450 ms Abstand zählen nicht. Die Hinweise helfen dabei („Etwas näher kommen“, „Zu dunkel“, „Bitte nur eine Person vor der Kamera“). Gespeichert wird nur der Mittelwert.
+
+**Auslöser von Hand:** Findet die Automatik keine passende Kopfhaltung, nimmt „Zusätzliche Aufnahme“ (`FaceIdentity.captureNow`) das nächste brauchbare Gesicht trotzdem. Es zählt dann für den aktuellen Schritt, ohne Prüfung von Kopfdrehung und Mindestabstand. Echte Doppel werden auch hier verworfen. Kommt gar kein Bild an, etwa weil die Kamera belegt ist, steht dort „Erneut versuchen“.
 
 ## Datenschutz
 

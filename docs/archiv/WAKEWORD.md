@@ -1,6 +1,6 @@
 # Wakeword: openWakeWord auf dem Tablet
 
-> Stand 08.11.2026: Auf dem Tablet hört nur noch microWakeWord zu. openWakeWord und das Wakeword über Home Assistant sind entfernt, siehe [VOICE-MODES.md](VOICE-MODES.md). Der Text unten beschreibt die frühere Umsetzung.
+> Stand 08.11.2026: Auf dem Tablet hört nur noch microWakeWord zu. openWakeWord und das Wakeword über Home Assistant sind entfernt, siehe [VOICE-MODES.md](../VOICE-MODES.md). Der Text unten beschreibt die frühere Umsetzung.
 
 Stand 28.10.2026. Umsetzung von Schritt 3 aus dem [KI- und Sprachplan](AI-VOICE-IDENTITY-PLAN.md), zunächst ohne VAD und Folgefragefenster.
 
@@ -8,7 +8,7 @@ Stand 28.10.2026. Umsetzung von Schritt 3 aus dem [KI- und Sprachplan](AI-VOICE-
 
 - Einstellungen → Sprache → **Wakeword**: an/aus (Standard aus), Erkennung „Tablet / Home Assistant“, Wort, Empfindlichkeit und ein Test mit Pegel- und Erkennungsbalken („Sag jetzt …“). Im Test öffnet ein Treffer nichts, er wird nur gezählt.
 - Empfindlichkeit: „Streng / Zurückhaltend / Normal / Empfindlich“ mit Schwelle 0,85 / 0,7 / 0,5 / 0,3, die in 4 / 3 / 2 / 1 Frames (je 80 ms) **in Folge** erreicht werden muss. Ein echtes „Hey Jarvis“ liegt mehrere Frames über der Schwelle, Fernsehton meist nur kurz. „Streng“ ist für Räume mit laufendem Fernseher gedacht.
-- Jeder Treffer und jeder Beinahe-Treffer (ab 60 % der Schwelle, höchstens einmal pro Sekunde) steht im Log (`WakeWord`), siehe [DEVELOPMENT.md](DEVELOPMENT.md#logs-vom-tablet-lesen). So lässt sich vor dem Fernseher ablesen, wie nah Fehlauslösungen an die Schwelle kommen.
+- Jeder Treffer und jeder Beinahe-Treffer (ab 60 % der Schwelle, höchstens einmal pro Sekunde) steht im Log (`WakeWord`), siehe [DEVELOPMENT.md](../DEVELOPMENT.md#logs-vom-tablet-lesen). So lässt sich vor dem Fernseher ablesen, wie nah Fehlauslösungen an die Schwelle kommen.
 
 ## microWakeWord auf dem Tablet
 
@@ -59,7 +59,7 @@ Die Streaming-Logik (`WakeFeatures`) ist reines Kotlin und per Unit-Test abgedec
 
 **Eigene Pipeline statt Bibliothek.** Es gibt keine gepflegte Android-Bibliothek für openWakeWord. Die vorhandenen Repositories sind Einzelprojekte ohne Releases oder Lizenz. Die Pipeline umfasst rund 150 Zeilen.
 
-**Download statt Assets.** Die vortrainierten Wortmodelle stehen unter CC BY-NC-SA 4.0 und kommen laut [LEGAL.md](LEGAL.md) nicht ins Repository. In den Assets würden sie außerdem jede APK um 3–4 MB vergrößern, auch ohne Wakeword. Sie werden beim ersten Einschalten aus dem offiziellen Release `v0.5.1` geladen (gesamt etwa 2,4 MB plus 0,2–1,3 MB je Wort) und nur mit passender SHA-256-Prüfsumme übernommen (`WakeWord.kt`). Sie liegen in `filesDir/wakeword/`.
+**Download statt Assets.** Die vortrainierten Wortmodelle stehen unter CC BY-NC-SA 4.0 und kommen laut [LEGAL.md](../LEGAL.md) nicht ins Repository. In den Assets würden sie außerdem jede APK um 3–4 MB vergrößern, auch ohne Wakeword. Sie werden beim ersten Einschalten aus dem offiziellen Release `v0.5.1` geladen (gesamt etwa 2,4 MB plus 0,2–1,3 MB je Wort) und nur mit passender SHA-256-Prüfsumme übernommen (`WakeWord.kt`). Sie liegen in `filesDir/wakeword/`.
 
 **Auswahl.** Das Release enthält vier Aktivierungswörter: „Hey Jarvis“, „Alexa“, „Hey Mycroft“ und „Hey Rhasspy“. „timer“ und „weather“ aus demselben Release sind Befehlsmodelle und fehlen deshalb. Alle Wörter sind englisch trainiert.
 

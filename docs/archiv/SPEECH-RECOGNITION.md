@@ -1,6 +1,6 @@
 # Spracherkennung: Android oder HeimDash (offline)
 
-> Stand 08.11.2026: Erkannt wird nur noch mit Kroko (sherpa-onnx). Die Wahl zwischen Engines ist entfernt, siehe [VOICE-MODES.md](VOICE-MODES.md).
+> Stand 08.11.2026: Erkannt wird nur noch mit Kroko (sherpa-onnx). Die Wahl zwischen Engines ist entfernt, siehe [VOICE-MODES.md](../VOICE-MODES.md).
 
 Stand: 31.10.2026. Ergänzt [VOICE-PHASE1.md](VOICE-PHASE1.md#3-spracherkennung-lokal) um die zweite lokale Engine. Androids eigene Erkennung bleibt Standard. Unter **Einstellungen → Sprache → Spracherkennung** lässt sich auf **HeimDash (offline)** umstellen. Beide laufen nur auf dem Gerät, Audio verlässt das Tablet nie. Fehlt der gewählten Engine etwas, meldet die Sprachblase das. Gewechselt wird nie von allein, in eine Cloud-Erkennung schon gar nicht.
 
@@ -20,7 +20,7 @@ Alle deutschen Modelle für [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
 
 Dazu kommt **Silero VAD v4** (`silero_vad.onnx`, 0,6 MB, MIT). Bei beiden Modellen erkennt es, wann gesprochen wird. Das Satzende kommt nach 1 s Stille, wie bei Androids Erkenner.
 
-Alle Dateien werden erst geladen, wenn jemand in den Einstellungen auf „Laden“ tippt. Die Hugging-Face-Dateien sind auf einen Commit festgelegt, und jede Datei wird nur mit passender SHA-256-Prüfsumme übernommen ([SttModels.kt](../android/app/src/main/java/de/heimdash/assistant/stt/SttModels.kt)). Das nicht gewählte Modell lässt sich in den Einstellungen wieder entfernen.
+Alle Dateien werden erst geladen, wenn jemand in den Einstellungen auf „Laden“ tippt. Die Hugging-Face-Dateien sind auf einen Commit festgelegt, und jede Datei wird nur mit passender SHA-256-Prüfsumme übernommen ([SttModels.kt](../../android/app/src/main/java/de/heimdash/assistant/stt/SttModels.kt)). Das nicht gewählte Modell lässt sich in den Einstellungen wieder entfernen.
 
 **Erster Test am Mac** mit sherpa-onnx für Python und 8 Sätzen aus der deutschen Systemstimme „Anna“ (sauberes Audio, kein Raum). Beide Modelle erkannten fast alles richtig. Kroko schrieb „Mach“ und „Schließ“ richtig, wo FastConformer „Macht“ und „Schließt“ hörte. FastConformer schrieb „Donnerstag Nachmittag“, Kroko „Donnerstagnachmittag?“. Daraus folgt nichts für 3 m Abstand im Raum, dafür ist die Messung unten da.
 

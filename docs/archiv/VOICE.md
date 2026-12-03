@@ -22,7 +22,7 @@ Mikrofon ─► Wakeword (lokal, dauerhaft) ─► Aufnahme mit VAD ─► Sprac
 
 - **openWakeWord** über ONNX Runtime, umgesetzt mit eigener Pipeline, siehe [WAKEWORD.md](WAKEWORD.md)
 - Fertige Modelle wie „Hey Jarvis“ zum Start, später ein eigenes Wort trainiert (z. B. „Hey Küche“)
-- Die fertigen Modelle sind nur für nicht-kommerzielle Nutzung lizenziert (CC BY-NC-SA 4.0) und werden deshalb nicht ins Repo eingecheckt, sondern beim Einrichten geladen (siehe [LEGAL.md](LEGAL.md))
+- Die fertigen Modelle sind nur für nicht-kommerzielle Nutzung lizenziert (CC BY-NC-SA 4.0) und werden deshalb nicht ins Repo eingecheckt, sondern beim Einrichten geladen (siehe [LEGAL.md](../LEGAL.md))
 - Läuft nur auf dem Gerät, es geht kein Audio ins Netz, bevor das Wakeword fällt
 - Porcupine scheidet aus: Picovoice hat laut Berichten den kostenlosen Tarif zum 30.06.2026 eingestellt
 

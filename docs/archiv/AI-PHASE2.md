@@ -78,7 +78,7 @@ Die KI bekommt nur Tools, die auf vorhandene `Command`s abbilden. Ziele werden p
 | `open_app(app)` | Benannte Apps/Faces öffnen (Wetter, Kalender, Timer, Musik) | 2b |
 | `get_weather` | `WeatherService`, damit Wetterfragen echte Daten haben | 2b |
 | `get_calendar(from, to)` | Kalender der erkannten Person, nur mit Freigabe (siehe 5) | 2d |
-| `show_view / update_view / close_view` | Vorlagen aus [KI-Ansichten](AI-VIEWS.md) | 2d |
+| `show_view / update_view / close_view` | Vorlagen aus [KI-Ansichten](../AI-VIEWS.md) | 2d |
 
 Bestätigungen (`Outcome.Confirm`, z. B. Timer ersetzen) gehen nicht an die KI zurück, sondern erscheinen als Chips im Overlay wie heute; die KI erfährt nur das Ergebnis. Schlösser, Alarmanlage, Türen bleiben gesperrt, auch wenn das Modell darum bittet.
 
@@ -163,7 +163,7 @@ Tests unter `app/src/test`: `AiConversation` mit Fake-Provider (Tool-Loop, Runde
 1. **2a – Anbieter und Einstellungen.** *Umgesetzt (31.10.2026), am Gerät mit echtem Schlüssel noch ungeprüft:* `assistant/ai/` (`AnthropicProvider` über `anthropic-java` 3.3.0, `AiAssistant`, `SentenceChunker`, `AiPrefs`), Zustand `AssistantState.Answer`, Einstellungsseite „Assistent“. Zusätzlich gehen Sätze, die nur nach einem Befehl klangen, aber kein Gerät trafen (`Interpretation.Refused(unmatched = true)`, z. B. „Wie hoch ist …“ wegen „hoch“), an die KI statt „Kein Gerät gefunden“ zu melden. SDK-Probe auf Android, `AnthropicProvider`, Schlüssel speichern, Testanfrage, reine Text-Antworten ohne Tools für `NotUnderstood`. Fertig, wenn „Wie hoch ist der Mount Everest?“ gesprochen beantwortet wird, Abbruch sofort greift und ein falscher Schlüssel verständlich gemeldet wird.
 2. **2b – Tools.** *Umgesetzt (31.10.2026), am Gerät mit echtem Schlüssel noch ungeprüft:* `AiToolbox` mit `get_home`, `set_lights`, `activate_scene`, `timer`, `get_weather`, `music` (Suche und Steuerung über den aktiven Dienst, `ui/music/AssistantMusic.kt`) und `open_app`; Tool-Loop mit höchstens drei Runden im `AssistantCoordinator`, Haus-Katalog als zweiter System-Block mit Cache-Grenze, erledigte Aktionen als Marken in der Sprachblase. Rückfragen der Werkzeuge (Timer ersetzen, welcher Timer) beenden die KI-Runde mit Auswahl-Chips. Abweichung vom Plan: Tools ohne `strict`, die App prüft jede Eingabe selbst. Licht, Szenen, Timer, Musik, App öffnen, Wetter über den Dispatcher. Fertig, wenn freie Formulierungen wie „Mach es im Wohnzimmer gemütlich“ eine passende Szene bzw. Helligkeit setzen, jede Aktion genau einmal läuft, gesperrte Geräte abgelehnt werden und `cache_read_input_tokens` ab der zweiten Anfrage > 0 ist.
 3. **2c – Gespräch.** Folgefragefenster (8 s, sichtbar), VAD-Satzende, Verlauf bis 2 Minuten, „Danke, fertig“. Hängt am offenen VAD-Punkt aus dem Gesamtplan.
-4. **2d – Persönliches und Ansichten.** Kalender mit Freigabe und Identität, danach `show_view` mit `recipe` und `card` aus [KI-Ansichten](AI-VIEWS.md).
+4. **2d – Persönliches und Ansichten.** Kalender mit Freigabe und Identität, danach `show_view` mit `recipe` und `card` aus [KI-Ansichten](../AI-VIEWS.md).
 5. **2e – OpenAI-Adapter** hinter derselben Schnittstelle.
 6. **Gerätetest** auf dem Honor Pad: 50 freie Fragen/Befehle, Latenz Median/P95, keine falsche Aktion, Verbrauch plausibel.
 

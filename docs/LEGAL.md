@@ -28,7 +28,7 @@ Jede Bibliothek, Schrift, jedes Icon-Set und Modell wird vor der Aufnahme geprü
 
 **Wichtig – Wakeword-Modelle:** Der Code von openWakeWord ist frei, die **vortrainierten Modelle** („Hey Jarvis“ usw.) stehen aber unter CC BY-NC-SA 4.0 (nicht kommerziell). Sie werden deshalb **nicht ins Repo eingecheckt**, sondern beim Einrichten heruntergeladen. Langfristig: eigenes Modell mit klar lizenzierten Trainingsdaten.
 
-**Spracherkennungsmodelle (HeimDash offline):** Die Modelle werden wie die Wakeword-Modelle nur beim Einrichten heruntergeladen, nicht eingecheckt und nicht in die APK gepackt. Herkunft und Prüfsummen stehen in `assistant/stt/SttModels.kt`, Details in [SPEECH-RECOGNITION.md](SPEECH-RECOGNITION.md).
+**Spracherkennungsmodelle (HeimDash offline):** Die Modelle werden wie die Wakeword-Modelle nur beim Einrichten heruntergeladen, nicht eingecheckt und nicht in die APK gepackt. Herkunft und Prüfsummen stehen in `assistant/stt/SttModels.kt`, Details in [SPEECH-RECOGNITION.md](archiv/SPEECH-RECOGNITION.md).
 
 | Modell | Lizenz | Hinweis |
 | --- | --- | --- |

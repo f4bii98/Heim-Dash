@@ -12,7 +12,7 @@ Gespeichert als `VoicePrefs.mode` (`VoiceMode`). Ohne gespeicherten Wert gilt: S
 
 ## Feste Engines
 
-Nach den Tests ([SPEECH-RECOGNITION.md](SPEECH-RECOGNITION.md), [WAKEWORD.md](WAKEWORD.md)) gibt es keine Auswahl mehr:
+Nach den Tests ([SPEECH-RECOGNITION.md](archiv/SPEECH-RECOGNITION.md), [WAKEWORD.md](archiv/WAKEWORD.md)) gibt es keine Auswahl mehr:
 
 - **Wakeword:** microWakeWord (Modelle in der APK). openWakeWord und das Wakeword über Home Assistant sind entfernt. Ein altes openWakeWord-Wort wird beim Laden zum gleichnamigen microWakeWord-Wort.
 - **Spracherkennung:** sherpa-onnx mit Kroko. Androids Erkenner, OpenAI und Home Assistant (Whisper) sind entfernt.
