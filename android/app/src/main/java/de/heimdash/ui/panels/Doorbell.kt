@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.data.HomeState
@@ -46,7 +47,7 @@ private const val ShowMs = 30_000L
 
 /**
  * Türklingel wie bei HomeView: Sobald es klingelt, erscheint das Livebild der Haustür randlos über allem, oben
- * Kameraname und „Zuletzt aktualisiert …“. Antippen öffnet die Live-Ansicht mit Gegensprechen, Kurzbefehlen
+ * Kameraname und „Standbild · vor … s“. Antippen öffnet die Live-Ansicht mit Gegensprechen, Kurzbefehlen
  * und Ereignisliste; bleibt das Bild unberührt, verschwindet es nach 30 Sekunden von selbst.
  */
 @Composable
@@ -71,10 +72,11 @@ fun DoorbellView(home: HomeState, onClose: () -> Unit, modifier: Modifier = Modi
             Box(
                 Modifier
                     .fillMaxSize()
-                    .semantics { contentDescription = "Es klingelt an der ${camera.name}. Antippen öffnet die Live-Ansicht." }
+                    .semantics { contentDescription = "Es klingelt: ${camera.name}. Antippen öffnet die Live-Ansicht." }
                     .clickable(remember { MutableInteractionSource() }, indication = null) { live = true },
             ) {
-                CameraFeed(camera, home, Modifier.fillMaxSize())
+                // Randlos über allem; erst die Live-Ansicht zeigt das ganze Bild mit Rändern.
+                CameraFeed(camera, home, Modifier.fillMaxSize(), fit = false)
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -83,7 +85,7 @@ fun DoorbellView(home: HomeState, onClose: () -> Unit, modifier: Modifier = Modi
                         .padding(start = 32.dp, end = 32.dp, top = 20.dp, bottom = 56.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(camera.name, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(camera.name, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     CameraFreshness(camera, fontSize = 17.sp, color = Color.White.copy(alpha = 0.75f))
                 }
             }
