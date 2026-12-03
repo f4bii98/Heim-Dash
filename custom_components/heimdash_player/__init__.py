@@ -93,8 +93,17 @@ def subscribe_live(hass, connection, msg):
 
     Home Assistant only lets administrators subscribe to custom event types via subscribe_events. These events
     carry nothing but what automations deliberately send to the tablets, so any authenticated user may read them.
-    Messages use the same shape as subscribe_events, so the app handles both alike.
+    Messages use the same shape as subscribe_events, so the app handles both alike. Only users allowed to control
+    at least one configured HeimDash tablet may subscribe.
     """
+    registry = er.async_get(hass)
+    allowed = connection.user is not None and any(
+        (entity_id := registry.async_get_entity_id("media_player", DOMAIN, tablet.tablet_id))
+        and connection.user.permissions.check_entity(entity_id, POLICY_CONTROL)
+        for tablet in hass.data.get(DOMAIN, {}).values()
+    )
+    if not allowed:
+        raise Unauthorized
 
     @callback
     def forward(event):
