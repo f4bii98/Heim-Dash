@@ -56,6 +56,7 @@ import de.heimdash.data.Device
 import de.heimdash.data.DeviceKind
 import de.heimdash.data.formatTemp
 import de.heimdash.data.statusText
+import de.heimdash.ui.components.HdMotion
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.liquidGlass
 import de.heimdash.ui.components.pressable
@@ -63,7 +64,49 @@ import de.heimdash.ui.theme.HdColors
 import de.heimdash.ui.theme.InterDisplay
 import de.heimdash.ui.theme.LocalDimens
 
-private val colorSpec = tween<Color>(220)
+private val colorSpec = tween<Color>(HdMotion.Standard)
+
+private val Spaces = Regex("""\s+""")
+
+/**
+ * Anzeigename aus dem rohen Namen in Home Assistant: Leerzeichen zusammengezogen, der Raumname vorn oder hinten
+ * entfernt (die Kachel steht schon unter dem Raum) und der erste Buchstabe groß („licht Automat…“ → „Licht …“).
+ */
+fun displayName(raw: String, roomName: String? = null): String {
+    var name = raw.replace(Spaces, " ").trim()
+    val room = roomName?.replace(Spaces, " ")?.trim().orEmpty()
+    if (room.isNotEmpty()) {
+        val separators = " -–:·"
+        if (name.startsWith(room, ignoreCase = true) && name.length > room.length && name[room.length] in separators) {
+            name = name.substring(room.length).trimStart { it in separators }
+        } else if (name.endsWith(room, ignoreCase = true) && name.length > room.length && name[name.length - room.length - 1] in separators) {
+            name = name.substring(0, name.length - room.length).trimEnd { it in separators }
+        }
+    }
+    if (name.isEmpty()) name = raw.trim()
+    return name.replaceFirstChar { it.titlecase() }
+}
+
+/**
+ * Passenderes Symbol als die Geräteart, wo Home Assistant nur „Schalter“ oder „Licht“ meldet: Reiskocher,
+ * Fernseher oder 3D-Drucker an einer schaltbaren Steckdose, Schalter einer Kamera oder eines Saugroboters.
+ * Erkannt an Entitäts-ID und Name; null = das animierte Standardsymbol der Art.
+ */
+fun deviceIconFor(device: Device): Int? {
+    if (device.kind != DeviceKind.Plug && device.kind != DeviceKind.Light) return null
+    val text = (device.id.substringAfter('.') + " " + device.name).lowercase()
+    fun has(vararg words: String) = words.any { it in text }
+    return when {
+        has("reis", "rice", "kocher", "cooker") -> R.drawable.ic_pot
+        has("fernseh", "_tv", " tv", "tv_", "television") -> R.drawable.ic_tv
+        has("drucker", "printer", "3d") -> R.drawable.ic_widgets
+        has("kaffee", "coffee", "espresso") -> R.drawable.ic_pot
+        has("wasch", "washer", "washing", "trockner", "dryer", "spülmasch", "dishwasher") -> R.drawable.ic_water_drop
+        device.kind == DeviceKind.Plug && has("autofo", "ir_lamp", "ir lamp", "ir-lampe", "ir lampe", "infrarot", "infrared", "kamera", "camera", "nachtsicht") -> R.drawable.ic_videocam
+        device.kind == DeviceKind.Plug && has("sauger", "vacuum", "dreame", "roborock", "roomba", "mop", "teppich", "carpet") -> R.drawable.ic_robot_vacuum
+        else -> null
+    }
+}
 
 /**
  * Quadratische Gerätekachel: Icon oben, Name und Zustand darunter, zentriert.
@@ -76,6 +119,7 @@ fun DeviceTile(
     onOpenDetail: () -> Unit,
     modifier: Modifier = Modifier,
     subtitle: String = device.statusText(),
+    name: String = displayName(device.name),
 ) {
     val shape = SquircleShape(LocalDimens.current.tileRadius)
     val fill by animateColorAsState(if (device.isOn) HdColors.TileOn else HdColors.GlassFill, colorSpec, label = "fill")
@@ -92,14 +136,20 @@ fun DeviceTile(
     ) {
         val unit = maxWidth.value / 160f
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 10.dp)) {
-            DeviceGlyph(device.kind, device.isOn, iconTint, (48 * unit).dp, device.level)
+            val icon = deviceIconFor(device)
+            if (icon != null) {
+                Icon(painterResource(icon), null, tint = iconTint, modifier = Modifier.size((48 * unit).dp).padding((4 * unit).dp))
+            } else {
+                DeviceGlyph(device.kind, device.isOn, iconTint, (48 * unit).dp, device.level)
+            }
             Spacer(Modifier.height((10 * unit).dp))
             Text(
-                device.name,
+                name,
                 color = title,
                 fontSize = (18 * unit).sp,
+                lineHeight = (21 * unit).sp,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
@@ -155,7 +205,7 @@ fun ThermostatTile(
                 .padding(horizontal = (18 * unit).dp, vertical = (18 * unit).dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChevronButton(R.drawable.ic_expand_more, (56 * unit).dp) { onAdjust(-0.5f) }
+            ChevronButton(R.drawable.ic_expand_more, "Kühler", (56 * unit).dp) { onAdjust(-0.5f) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Thermostat", fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 Text(
@@ -165,15 +215,15 @@ fun ThermostatTile(
                     maxLines = 1,
                 )
             }
-            ChevronButton(R.drawable.ic_expand_less, (56 * unit).dp) { onAdjust(0.5f) }
+            ChevronButton(R.drawable.ic_expand_less, "Wärmer", (56 * unit).dp) { onAdjust(0.5f) }
         }
     }
 }
 
 @Composable
-private fun ChevronButton(icon: Int, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
-    Box(Modifier.size(size).pressable(pressedScale = 0.85f, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(size * 0.7f))
+private fun ChevronButton(icon: Int, label: String, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
+    Box(Modifier.size(size.coerceAtLeast(48.dp)).pressable(pressedScale = 0.85f, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), contentDescription = label, tint = Color.White, modifier = Modifier.size(size * 0.7f))
     }
 }
 
@@ -184,16 +234,17 @@ fun DeviceDetail(
     onToggle: () -> Unit,
     onLevel: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    name: String = displayName(device.name),
 ) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(
-            painterResource(device.kind.icon),
+            painterResource(deviceIconFor(device) ?: device.kind.icon),
             contentDescription = null,
             tint = if (device.isOn) device.kind.color else Color.White,
             modifier = Modifier.size(40.dp),
         )
         Spacer(Modifier.height(10.dp))
-        Text(device.name, style = MaterialTheme.typography.headlineMedium)
+        Text(name, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         if (!device.kind.hasLevel) {
             Text(device.statusText(), style = MaterialTheme.typography.bodyLarge, color = HdColors.TextSecondary)
         }
@@ -293,7 +344,7 @@ fun SceneChip(name: String, icon: Int, onClick: () -> Unit, modifier: Modifier =
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-        Text(name, style = MaterialTheme.typography.labelLarge, fontSize = 16.sp)
+        Text(name, style = MaterialTheme.typography.labelLarge, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -305,6 +356,7 @@ fun TileGrid(
     onToggle: (Device) -> Unit,
     onOpenDetail: (Device) -> Unit,
     modifier: Modifier = Modifier,
+    roomName: String? = null,
 ) {
     val gap = LocalDimens.current.gap
     Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -316,6 +368,7 @@ fun TileGrid(
                         onToggle = { onToggle(device) },
                         onOpenDetail = { onOpenDetail(device) },
                         modifier = Modifier.weight(1f),
+                        name = displayName(device.name, roomName),
                     )
                 }
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
