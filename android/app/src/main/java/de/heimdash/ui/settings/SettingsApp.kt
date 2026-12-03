@@ -180,7 +180,7 @@ fun SettingsApp(
                         EntityAccessEditor(
                             Modifier.fillMaxSize().headerGlass { if (list.firstVisibleItemIndex > 0) Int.MAX_VALUE else list.firstVisibleItemScrollOffset },
                             state = list,
-                            contentPadding = PaddingValues(start = contentStart, top = SettingsHeader, end = contentEnd, bottom = 32.dp),
+                            contentPadding = PaddingValues(start = contentStart, top = SettingsHeader, end = contentEnd, bottom = SettingsBottom),
                         )
                     } else {
                         val scroll = rememberScrollState()
@@ -189,7 +189,7 @@ fun SettingsApp(
                                 .fillMaxSize()
                                 .headerGlass { scroll.value }
                                 .verticalScroll(scroll)
-                                .padding(start = contentStart, top = SettingsHeader, end = contentEnd, bottom = 40.dp),
+                                .padding(start = contentStart, top = SettingsHeader, end = contentEnd, bottom = SettingsBottom),
                             verticalArrangement = Arrangement.spacedBy(24.dp),
                         ) {
                             when (selected) {
@@ -237,6 +237,9 @@ fun SettingsApp(
 /** Höhe des Kopfbereichs mit Schließen-Knopf und Uhrzeit; der Inhalt beginnt darunter und scrollt dahinter. */
 private val SettingsHeader = 84.dp
 
+/** Platz unter dem letzten Eintrag, damit der Griff unten (App schließen) nichts verdeckt. */
+private val SettingsBottom = 96.dp
+
 /** Beginn eines Titels rechts vom Schließen-Knopf der App (20 dp Rand + 52 dp Knopf + Abstand). */
 private val HeaderAfterClose = 88.dp
 
@@ -265,9 +268,10 @@ private fun ColumnHeader(title: String, onBack: (() -> Unit)?, modifier: Modifie
 @Composable
 private fun Modifier.headerGlass(scrolled: () -> Int): Modifier {
     val density = LocalDensity.current
-    val top = with(density) { SettingsHeader.toPx() }
+    // Ganz verdeckt bis unter Titel und Schließen-Knopf (Kopf + 20 dp − Verlauf), darunter weich auslaufend.
+    val top = with(density) { (SettingsHeader + 20.dp).toPx() }
     val ramp = with(density) { 24.dp.toPx() }
-    return softEdges(top = { top }, bottom = 28.dp, strength = { scrolled() / ramp })
+    return softEdges(top = { top }, fade = 40.dp, bottom = 28.dp, strength = { scrolled() / ramp })
 }
 
 @Composable
@@ -275,7 +279,7 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
     val scroll = rememberScrollState()
     Box(modifier) {
         Column(
-            Modifier.fillMaxSize().headerGlass { scroll.value }.verticalScroll(scroll).padding(start = 32.dp, top = SettingsHeader, end = 20.dp, bottom = 32.dp),
+            Modifier.fillMaxSize().headerGlass { scroll.value }.verticalScroll(scroll).padding(start = 32.dp, top = SettingsHeader, end = 20.dp, bottom = SettingsBottom),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             val context = LocalContext.current

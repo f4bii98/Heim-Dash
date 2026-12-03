@@ -217,7 +217,7 @@ private fun SlotTile(
                 .aspectRatio(1.6f)
                 .clip(shape)
                 .background(Color.White.copy(alpha = 0.08f))
-                .border(if (editing) 3.dp else 1.dp, if (editing) HdColors.Accent else Color.White.copy(alpha = 0.25f), shape),
+                .border(if (editing) 3.dp else 1.dp, if (editing) Color.White else Color.White.copy(alpha = 0.25f), shape),
             contentAlignment = Alignment.Center,
         ) {
             if (preview != null) Image(preview, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -250,13 +250,13 @@ private fun WallpaperTile(label: String, preview: ImageBitmap?, selected: Boolea
                 .fillMaxWidth()
                 .aspectRatio(1.6f)
                 .clip(shape)
-                .border(if (selected) 3.dp else 1.dp, if (selected) HdColors.Accent else Color.White.copy(alpha = 0.25f), shape),
+                .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else Color.White.copy(alpha = 0.25f), shape),
         ) {
             if (preview != null) Image(preview, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             if (dimmed) Box(Modifier.fillMaxSize().background(DimOverlay))
             if (selected) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).background(HdColors.Accent),
+                    Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).background(HdColors.SystemBlue),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(painterResource(R.drawable.ic_check), contentDescription = "Gewählt", tint = Color.White, modifier = Modifier.size(18.dp))
@@ -277,7 +277,7 @@ private fun OwnWallpaperTile(preview: ImageBitmap?, selected: Boolean, modifier:
             .pressable(pressedScale = 0.95f, onClick = onClick)
             .clip(shape)
             .background(Color.White.copy(alpha = 0.08f))
-            .border(if (selected) 3.dp else 1.dp, if (selected) HdColors.Accent else Color.White.copy(alpha = 0.25f), shape),
+            .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else Color.White.copy(alpha = 0.25f), shape),
     ) {
         if (preview != null) Image(preview, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         Box(
@@ -289,7 +289,7 @@ private fun OwnWallpaperTile(preview: ImageBitmap?, selected: Boolean, modifier:
         }
         if (selected) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).background(HdColors.Accent),
+                Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).background(HdColors.SystemBlue),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(R.drawable.ic_check), contentDescription = "Gewählt", tint = Color.White, modifier = Modifier.size(18.dp))
