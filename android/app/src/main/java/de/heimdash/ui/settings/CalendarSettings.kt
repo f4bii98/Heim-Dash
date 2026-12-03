@@ -45,6 +45,7 @@ import de.heimdash.data.Calendars
 import de.heimdash.data.HaStatus
 import de.heimdash.data.HomeAssistant
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.components.userMessage
 import de.heimdash.ui.theme.HdColors
 import kotlinx.coroutines.launch
 
@@ -105,7 +106,7 @@ private fun AppleSection() {
         scope.launch {
             runCatching { Calendars.subscribe(link) }
                 .onSuccess { link = ""; failed = false; message = "„${it.name}“ hinzugefügt" }
-                .onFailure { failed = true; message = it.message ?: "Kalender nicht erreichbar" }
+                .onFailure { failed = true; message = userMessage(it, "Kalender nicht erreichbar") }
             busy = false
         }
     }

@@ -94,7 +94,7 @@ fun WidgetsFace(
     val accent = color?.base ?: DefaultAccent
     val editing = onSlot != null
     Column(
-        modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 32.dp),
+        modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 32.dp).padding(bottom = LocalFaceSnowInset.current),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         for (row in 0..1) {

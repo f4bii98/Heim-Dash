@@ -13,7 +13,7 @@ import de.heimdash.ui.music.MusicWidget
 
 @Composable
 fun MusicFace(modifier: Modifier = Modifier) {
-    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black).padding(bottom = LocalFaceSnowInset.current), contentAlignment = Alignment.Center) {
         MusicWidget(Modifier.size(minOf(maxWidth, maxHeight) * 0.9f).clip(SquircleShape(28.dp)))
     }
 }

@@ -57,7 +57,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -224,7 +227,7 @@ internal fun rememberPermissionSteps(): List<SetupStep> {
             ),
             SetupStep(
                 R.drawable.ic_mic, listOf(Color(0xFFFF8A80), Color(0xFFE53935)), "Mikrofon",
-                "Für Sprachbefehle und Gegensprechen. HeimDash hört nur zu, solange das Sprachfenster offen ist.",
+                "Für Sprachbefehle und Gegensprechen. Ist das Aktivierungswort an, wartet HeimDash darauf – erkannt wird es nur auf dem Tablet, gespeichert wird nichts. Erst danach oder im Sprachfenster wird verarbeitet, was du sagst.",
                 done = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
                 action = {
                     if (micBlocked) {
@@ -355,6 +358,7 @@ fun SetupScreen(
                 ) { change, amount -> change.consume(); dx += amount }
             },
     ) {
+        SettingsDialogLayer {
         // Oben: Zurück links, Fortschritt in der Mitte.
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(380.dp)) {
@@ -469,6 +473,7 @@ fun SetupScreen(
                     }
                 })
             }
+        }
         }
     }
 }
@@ -904,7 +909,7 @@ internal fun MusicServiceRow(service: MusicService, onConnect: () -> Unit, trail
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(service.label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                 Box(
-                    Modifier.padding(start = 6.dp).size(36.dp).clip(CircleShape).pressable(onClick = { info = true }),
+                    Modifier.padding(start = 2.dp).size(48.dp).clip(CircleShape).pressable(onClick = { info = true }).semantics { contentDescription = "Info zu ${service.label}"; role = Role.Button },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(22.dp).border(1.5.dp, SetupBlue, CircleShape), contentAlignment = Alignment.Center) {
@@ -912,12 +917,7 @@ internal fun MusicServiceRow(service: MusicService, onConnect: () -> Unit, trail
                     }
                 }
             }
-            if (info) AlertDialog(
-                onDismissRequest = { info = false },
-                title = { Text(service.label) },
-                text = { Text(service.info) },
-                confirmButton = { TextButton(onClick = { info = false }) { Text("OK") } },
-            )
+            SettingsDialog(info, service.label, onConfirm = { info = false }, onDismiss = { info = false }, text = service.info, dismissLabel = null)
             if (account != null) Text(account, fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) trailing()

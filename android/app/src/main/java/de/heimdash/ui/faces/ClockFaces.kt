@@ -49,7 +49,7 @@ fun SculptedFace(modifier: Modifier = Modifier, color: FaceColor? = null) {
     val deep = color?.ink ?: Color(0xFF4A2B2A)
     val ink = lerp(base, deep, 0.12f)
     val emboss = TextStyle(fontFamily = Inter, shadow = Shadow(Color(0x40000000), Offset(3f, 4f), 6f))
-    Box(modifier.fillMaxSize().background(base), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxSize().background(base).padding(bottom = LocalFaceSnowInset.current), contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.padding(vertical = 28.dp).fillMaxHeight().aspectRatio(1f), contentAlignment = Alignment.Center) {
             val radius = maxWidth / 2 * 0.8f
             val numeral = (maxWidth.value * 0.12f).sp
@@ -94,7 +94,7 @@ private val stackedDate = DateTimeFormatter.ofPattern("EEEE\nd. MMMM", Locale.GE
 @Composable
 fun StackedFace(modifier: Modifier = Modifier, color: FaceColor? = null, font: FaceFont = FaceFont.Standard) {
     val now by rememberNow()
-    BoxWithConstraints(modifier.fillMaxSize().background(Color(0xFF101418))) {
+    BoxWithConstraints(modifier.fillMaxSize().background(Color(0xFF101418)).padding(bottom = LocalFaceSnowInset.current)) {
         val size = (maxHeight.value * 0.44f).sp
         val digits = TextStyle(fontFeatureSettings = "tnum", fontFamily = font.family(), fontWeight = font.weight(FontWeight.Bold), letterSpacing = (-0.04).em)
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {

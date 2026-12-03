@@ -41,6 +41,18 @@ internal object CoverArt {
     }
     private val palettes = LruCache<String, Pair<Color, Color>>(96)
 
+    /**
+     * Große Flächen (Media-Face, Kachel) brauchen mehr als die 544 px, die Listen von YouTube Music liefern.
+     * Die Google-Bildserver liefern dasselbe Bild über die Größenangabe am Ende auch größer.
+     */
+    fun sharper(url: String): String {
+        val host = url.substringAfter("://").substringBefore('/')
+        if (!host.endsWith(".googleusercontent.com") && !host.endsWith(".ggpht.com")) return url
+        return url
+            .replace(Regex("""=w\d+-h\d+([^/?#]*)$""")) { "=w1200-h1200${it.groupValues[1]}" }
+            .replace(Regex("""=s\d+([^/?#]*)$""")) { "=s1200${it.groupValues[1]}" }
+    }
+
     fun cached(url: String, size: CoverSize): ImageBitmap? = bitmaps.get("${size.px}|$url")
 
     suspend fun load(url: String, size: CoverSize): ImageBitmap? {
@@ -87,12 +99,12 @@ internal object CoverArt {
 }
 
 /**
- * Woher Cover geladen werden dürfen: die CDNs von YouTube, Spotify und Apple Music, dazu der Bild-Proxy von
+ * Woher Cover geladen werden dürfen: die CDNs von YouTube (auch die Mix-Bilder auf gstatic/ggpht), Spotify und Apple Music, dazu der Bild-Proxy von
  * Music Assistant auf dem Rechner von Home Assistant.
  */
 internal fun trustedArtwork(url: HttpUrl): Boolean {
     val host = url.host
-    if (url.isHttps && (host.endsWith(".googleusercontent.com") || host.endsWith(".ytimg.com") || host == "yt3.ggpht.com" ||
+    if (url.isHttps && (host.endsWith(".googleusercontent.com") || host.endsWith(".ytimg.com") || host.endsWith(".ggpht.com") || host == "www.gstatic.com" ||
             host.endsWith(".scdn.co") || host.endsWith(".spotifycdn.com") || host.endsWith(".mzstatic.com"))) return true
     val home = HomeAssistant.credentials?.url?.toHttpUrlOrNull() ?: return false
     return host == home.host && url.encodedPath == "/imageproxy"

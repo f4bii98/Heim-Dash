@@ -1309,19 +1309,23 @@ internal fun VoiceActivity.description(): String = when (phase) {
     Phase.Finished -> "Fertig"
 }
 
-/** Blinkender Textcursor; das Blinken wird nur in der Ebene gelesen. */
+/** Blinkender Textcursor; das Blinken wird nur in der Ebene gelesen. Ohne [animate] steht er still und kostet keine Frames. */
 @Composable
 private fun Cursor(animate: Boolean) {
-    val blink = rememberInfiniteTransition(label = "cursor").animateFloat(
-        1f, 0f,
-        infiniteRepeatable(tween(530, easing = LinearEasing), RepeatMode.Reverse),
-        label = "blink",
-    )
+    val blink = if (animate) {
+        rememberInfiniteTransition(label = "cursor").animateFloat(
+            1f, 0f,
+            infiniteRepeatable(tween(530, easing = LinearEasing), RepeatMode.Reverse),
+            label = "blink",
+        )
+    } else {
+        null
+    }
     Box(
         Modifier
             .width(2.dp)
             .height(30.dp)
-            .graphicsLayer { alpha = if (animate) (blink.value * 2f).coerceAtMost(1f) else 1f }
+            .then(if (blink != null) Modifier.graphicsLayer { alpha = (blink.value * 2f).coerceAtMost(1f) } else Modifier)
             .background(Color.White, RoundedCornerShape(1.dp)),
     )
 }

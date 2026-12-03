@@ -77,9 +77,16 @@ import kotlin.math.max
 
 private val hm = DateTimeFormatter.ofPattern("HH:mm")
 
-/** Kurzer Wochentag ohne Punkt, „Heute“ für [today]. */
-private fun dayName(date: LocalDate, today: LocalDate): String =
-    if (date == today) "Heute" else date.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.GERMAN).removeSuffix(".")
+/** Kurzer Wochentag ohne Punkt, „Heute“ für [today]; ab einer Woche Abstand mit Datum („Mo., 14. Dez.“). */
+private fun dayName(date: LocalDate, today: LocalDate): String = when {
+    date == today -> "Heute"
+    farAway(date, today) -> date.format(farDate)
+    else -> date.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.GERMAN).removeSuffix(".")
+}
+
+/** Ab sieben Tagen ist ein bloßer Wochentag mehrdeutig (dieser oder nächster Montag?). */
+private fun farAway(date: LocalDate, today: LocalDate) = java.time.temporal.ChronoUnit.DAYS.between(today, date) >= 7
+private val farDate = DateTimeFormatter.ofPattern("EEE, d. MMM", Locale.GERMAN)
 
 /** Große Zahl ohne Luft über und unter der Schrift, damit sie den Text daneben nie berührt. */
 private fun numberStyle(tabular: Boolean = false) = TextStyle(
@@ -361,7 +368,8 @@ private fun PersonCalendar(person: Profile, wide: Boolean, unit: Float) {
                             when (e.date) {
                                 today -> "HEUTE"
                                 today.plusDays(1) -> "MORGEN"
-                                else -> e.date.dayOfWeek.getDisplayName(DateTextStyle.FULL, Locale.GERMAN).uppercase(Locale.GERMAN)
+                                else -> if (farAway(e.date, today)) e.date.format(farDate).uppercase(Locale.GERMAN)
+                                else e.date.dayOfWeek.getDisplayName(DateTextStyle.FULL, Locale.GERMAN).uppercase(Locale.GERMAN)
                             },
                             Modifier.padding(top = (2 * unit).dp, bottom = (2 * unit).dp),
                             fontSize = (12 * unit).sp, lineHeight = (15 * unit).sp, fontWeight = FontWeight.Bold, color = HdColors.TextSecondary, letterSpacing = 0.06.em,

@@ -85,7 +85,7 @@ internal sealed interface MusicSource {
             MusicRoute("Playlists", "FEmusic_liked_playlists"),
             MusicRoute("Alben", "FEmusic_liked_albums"),
             MusicRoute("Lieblingstitel", "VLLM"),
-            MusicRoute("Bibliothek", "FEmusic_library_landing"),
+            MusicRoute("Übersicht", "FEmusic_library_landing"),
         )
         override fun toggle() = DirectMusic.toggle()
         override fun next() = DirectMusic.next()
@@ -180,7 +180,7 @@ internal sealed interface MusicSource {
         override val upNext get() = listOfNotNull(MusicAssistant.next).map { null to it }
         // Bis die Bereiche geladen sind, zeigt die Wurzel sie als Kacheln zum Öffnen.
         override val discover get() = MusicAssistant.sections.map { MusicRoute(sectionTitle(it.title), it.id, it.type) }
-            .ifEmpty { listOf(MusicRoute("Bibliothek", "")) }
+            .ifEmpty { listOf(MusicRoute("Übersicht", "")) }
         override val library get() = discover
         override fun toggle() = MusicAssistant.toggle()
         override fun next() = MusicAssistant.next()

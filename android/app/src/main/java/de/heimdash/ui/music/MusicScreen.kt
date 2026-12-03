@@ -70,7 +70,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,7 +113,7 @@ private val MusicService.accent get() = when (this) {
 internal fun MusicScreen(source: MusicSource, trailing: @Composable RowScope.() -> Unit, modifier: Modifier = Modifier) {
     if (source.service == MusicService.Spotify) WatchSpotify()
     if (source.service == MusicService.MusicAssistant) WatchMusicAssistant()
-    var tab by rememberSaveable { mutableStateOf(if (source.current != null) MusicTab.NowPlaying else MusicTab.Discover) }
+    var tab by rememberSaveable { mutableStateOf(if (source.current != null || (ActiveMusic.service == source.service && ActiveMusic.saved != null)) MusicTab.NowPlaying else MusicTab.Discover) }
     var stack by remember { mutableStateOf<List<MusicRoute>>(emptyList()) }
     var libraryIndex by rememberSaveable { mutableIntStateOf(0) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -125,7 +127,7 @@ internal fun MusicScreen(source: MusicSource, trailing: @Composable RowScope.() 
         // Der Inhalt reicht bis ganz oben und unten und läuft weich hinter Kopf und Rand in die Coverfarben aus.
         val top = with(LocalDensity.current) { MusicTop.toPx() }
         Box(Modifier.fillMaxSize().softEdges(top = { top }, background = background, bottom = 28.dp)) {
-            Box(Modifier.fillMaxSize().padding(horizontal = 40.dp)) {
+            Box(Modifier.fillMaxSize().padding(horizontal = ContentGutter)) {
                 AnimatedContent(
                     tab to stack.lastOrNull(),
                     transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(180)) },
@@ -157,6 +159,21 @@ internal fun MusicScreen(source: MusicSource, trailing: @Composable RowScope.() 
 
 /** Bis hier reicht der Kopf mit Reitern und Dienstwahl; der Inhalt beginnt darunter. */
 private val MusicTop = AppChromeInsets.Header
+
+/** Seitlicher Rand des Inhalts. */
+private val ContentGutter = 40.dp
+
+/** Lässt ein Element um [gutter] links und rechts über den Rand des Elternteils hinausreichen. */
+private fun Modifier.bleed(gutter: Dp) = layout { measurable, constraints ->
+    val extra = gutter.roundToPx() * 2
+    val placeable = measurable.measure(
+        constraints.copy(
+            minWidth = constraints.minWidth + extra,
+            maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth,
+        ),
+    )
+    layout(placeable.width - extra, placeable.height) { placeable.place(-extra / 2, 0) }
+}
 
 /**
  * Verlauf aus den Coverfarben: einmal pro Cover berechnet, weich übergeblendet, nur im Zeichenschritt gelesen.
@@ -231,14 +248,24 @@ private fun NowPlaying(source: MusicSource, onBrowse: () -> Unit) {
 
 @Composable
 private fun EmptyNowPlaying(source: MusicSource, onBrowse: () -> Unit) {
+    // Dieselbe Quelle wie Musikkachel, Media-Face und Kontrollzentrum: ohne geladenen Player der gemerkte Titel.
+    val saved = if (ActiveMusic.service == source.service) ActiveMusic.saved else null
     Column(Modifier.fillMaxSize().padding(top = MusicTop, bottom = 40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        ArtworkPlaceholder(source.service.label, Modifier.size(220.dp).shadow(30.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp)))
+        val art = Modifier.size(220.dp).shadow(30.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp))
+        if (saved != null) Cover(saved.artwork, saved.title, CoverSize.Grid, art)
+        else ArtworkPlaceholder(source.service.label, art)
         Spacer(Modifier.height(28.dp))
-        Text("Gerade läuft nichts", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text(saved?.title ?: "Gerade läuft nichts", fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Text(source.error ?: "Wähle eine Playlist, ein Album oder suche nach einem Titel.", fontSize = 18.sp, color = InkSoft)
+        Text(
+            source.error ?: saved?.subtitle?.ifBlank { null }?.let { "Zuletzt gespielt · $it" } ?: if (saved != null) "Zuletzt gespielt" else "Wähle eine Playlist, ein Album oder suche nach einem Titel.",
+            fontSize = 18.sp, color = InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+        )
         Spacer(Modifier.height(26.dp))
-        PillButton("Musik entdecken", filled = true, onClick = onBrowse)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (saved != null) PillButton("Weiterhören", filled = true, icon = R.drawable.ic_play_arrow, onClick = ActiveMusic::toggle)
+            PillButton("Musik entdecken", filled = saved == null, onClick = onBrowse)
+        }
     }
 }
 
@@ -676,16 +703,17 @@ private fun Shelf(source: MusicSource, route: MusicRoute, cache: MutableMap<Musi
     if (entries.isEmpty() && !loader.loading && (loader.failure == null || route.optional)) return
     Column {
         Row(Modifier.fillMaxWidth().height(52.dp).pressable(pressedScale = 0.98f) { onShelf(route) }, verticalAlignment = Alignment.CenterVertically) {
-            Text(route.title, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text(route.title, Modifier.weight(1f, fill = false), fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(painterResource(R.drawable.ic_chevron_right), "Alle anzeigen", Modifier.size(30.dp), tint = InkSoft)
         }
         Spacer(Modifier.height(8.dp))
         when {
             loader.failure != null && entries.isEmpty() -> Failure(loader.failure!!, loader::reload)
-            entries.isEmpty() -> LazyRow(horizontalArrangement = Arrangement.spacedBy(22.dp), userScrollEnabled = false) {
+            entries.isEmpty() -> LazyRow(Modifier.bleed(ContentGutter), contentPadding = PaddingValues(horizontal = ContentGutter), horizontalArrangement = Arrangement.spacedBy(22.dp), userScrollEnabled = false) {
                 items(6) { Box(Modifier.size(184.dp).clip(RoundedCornerShape(14.dp)).background(Glass)) }
             }
-            else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+            // Das Karussell läuft bis an den Bildschirmrand, der erste Eintrag beginnt bündig mit der Überschrift.
+            else -> LazyRow(Modifier.bleed(ContentGutter), contentPadding = PaddingValues(horizontal = ContentGutter), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 itemsIndexed(entries.take(24), key = { i, e -> "$i:${e.id}" }) { _, entry ->
                     CoverCard(entry, source, Modifier.width(184.dp)) {
                         if (source.isTrack(entry)) source.play(entry, loader.page, route) else onOpen(entry)

@@ -36,6 +36,7 @@ import de.heimdash.data.MusicServices
 import de.heimdash.data.spotify.Spotify
 import de.heimdash.data.ytmusic.DirectMusic
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.components.GlassDialog
 import de.heimdash.ui.theme.HdColors
 
 /** Verlauf der Icon-Kachel je Dienst, hell oben, dunkel unten. */
@@ -74,7 +75,11 @@ fun MusicApp(modifier: Modifier = Modifier) {
     var connecting by remember { mutableStateOf<MusicService?>(null) }
     // Gewählt, aber evtl. noch nicht verbunden; sonst der aktive Dienst.
     var picked by remember { mutableStateOf<MusicService?>(null) }
-    val shown = picked ?: MusicServices.active
+    // Abmelden-Rückfrage als Glasdialog über der ganzen App; [lastSignOut] hält den Text beim Ausblenden.
+    val signOut = remember { mutableStateOf<MusicService?>(null) }
+    val lastSignOut = remember { mutableStateOf<MusicService?>(null) }
+    // Ohne eigene Wahl der Dienst, den auch Kachel, Face und Kontrollzentrum zeigen.
+    val shown = picked ?: ActiveMusic.service?.takeIf { it.connected } ?: MusicServices.active
     // Music Assistant meldet man in Home Assistant an; hier zeigt die Seite des Dienstes nur den Weg dorthin.
     fun connect(service: MusicService) { if (service == MusicService.MusicAssistant) picked = service else connecting = service }
     // Beim Dienstwechsel tauscht die ganze Ansicht; als bewegliche Komposition behält der Umschalter dabei seinen
@@ -84,20 +89,37 @@ fun MusicApp(modifier: Modifier = Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ServiceSwitch(current, onPick)
                 Spacer(Modifier.width(12.dp))
-                AccountSlot(current, onAccount)
+                AccountSlot(current, onAccount) { signOut.value = it; lastSignOut.value = it }
             }
         }
     }
     val trailing: @Composable RowScope.() -> Unit = {
         if (shown != null) switch(shown, { service -> picked = service; if (service.connected) MusicServices.select(service) }, { connect(shown) })
     }
-    when {
-        connecting == MusicService.YouTubeMusic -> YouTubeLogin(onDone = { connecting = null }, modifier.fillMaxSize().background(Color(0xFF131724)).padding(start = 28.dp, end = 28.dp, top = 80.dp, bottom = 24.dp))
-        connecting == MusicService.Spotify -> SpotifyConnect(onDone = { connecting = null }, modifier.fillMaxSize().background(Color(0xFF121614)).padding(start = 28.dp, end = 28.dp, top = 80.dp, bottom = 24.dp))
-        shown == null -> MusicWelcome(onConnect = ::connect, modifier)
-        !shown.connected -> NotConnected(shown, trailing, onConnect = { connect(shown) }, modifier)
-        // Neues Konto: frischer Zustand ohne Seiten des alten.
-        else -> key(shown, shown.accountName) { MusicScreen(MusicSource.of(shown), trailing, modifier) }
+    Box(modifier.fillMaxSize()) {
+        val fill = Modifier.fillMaxSize()
+        when {
+            connecting == MusicService.YouTubeMusic -> YouTubeLogin(onDone = { connecting = null }, fill.background(Color(0xFF131724)).padding(start = 28.dp, end = 28.dp, top = 80.dp, bottom = 24.dp))
+            connecting == MusicService.Spotify -> SpotifyConnect(onDone = { connecting = null }, fill.background(Color(0xFF121614)).padding(start = 28.dp, end = 28.dp, top = 80.dp, bottom = 24.dp))
+            shown == null -> MusicWelcome(onConnect = ::connect, fill)
+            !shown.connected -> NotConnected(shown, trailing, onConnect = { connect(shown) }, fill)
+            // Neues Konto: frischer Zustand ohne Seiten des alten.
+            else -> key(shown, shown.accountName) { MusicScreen(MusicSource.of(shown), trailing, fill) }
+        }
+        val leaving = signOut.value
+        GlassDialog(
+            visible = leaving != null,
+            title = "${lastSignOut.value?.label.orEmpty()} abmelden?",
+            text = if (lastSignOut.value == MusicService.Spotify) "Der gespeicherte Kontozugang wird von diesem Tablet gelöscht. Laufende Musik spielt auf ihrem Gerät weiter."
+            else "Die Wiedergabe endet und der gespeicherte Kontozugang wird von diesem Tablet gelöscht.",
+            confirmLabel = "Abmelden",
+            destructive = true,
+            onConfirm = {
+                if (leaving == MusicService.Spotify) Spotify.logout() else if (leaving != null) DirectMusic.logout()
+                signOut.value = null
+            },
+            onDismiss = { signOut.value = null },
+        )
     }
 }
 
@@ -122,10 +144,10 @@ private fun ServiceSwitch(selected: MusicService, onSelect: (MusicService) -> Un
  * Gleiche Größe in beiden Fällen, damit die Dienstwahl beim Wechsel nicht verrutscht.
  */
 @Composable
-private fun AccountSlot(service: MusicService, onConnect: () -> Unit) {
+private fun AccountSlot(service: MusicService, onConnect: () -> Unit, onSignOut: (MusicService) -> Unit) {
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
         Crossfade(service to service.connected, animationSpec = tween(220), label = "accountSlot") { (s, connected) ->
-            if (connected) AccountButton(s, onRelogin = onConnect)
+            if (connected) AccountButton(s, onRelogin = onConnect, onSignOut = { onSignOut(s) })
             else Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).pressable(pressedScale = 0.9f, onClick = onConnect), contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_person), "${s.label} verbinden", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(26.dp))
             }
@@ -135,11 +157,10 @@ private fun AccountSlot(service: MusicService, onConnect: () -> Unit) {
 
 /** Rundes Kontobild mit Menü zum neu Anmelden und Abmelden; bei Music Assistant der Player mit seiner Auswahl. */
 @Composable
-private fun AccountButton(service: MusicService, onRelogin: () -> Unit) {
+private fun AccountButton(service: MusicService, onRelogin: () -> Unit, onSignOut: () -> Unit) {
     if (service == MusicService.MusicAssistant) return PlayerButton()
     val account = service.accountName ?: return
     var menu by remember { mutableStateOf(false) }
-    var signOut by remember { mutableStateOf(false) }
     Box {
         Box(Modifier.size(48.dp).clip(CircleShape).background(service.logoColor).pressable(pressedScale = 0.9f) { menu = true }, contentAlignment = Alignment.Center) {
             Text(account.trim().take(1).uppercase(), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = if (service == MusicService.Spotify) Color.Black else Color.White)
@@ -159,19 +180,9 @@ private fun AccountButton(service: MusicService, onRelogin: () -> Unit) {
                 HorizontalDivider()
             }
             DropdownMenuItem({ Text("Neu anmelden") }, { menu = false; onRelogin() })
-            DropdownMenuItem({ Text("Abmelden") }, { menu = false; signOut = true })
+            DropdownMenuItem({ Text("Abmelden") }, { menu = false; onSignOut() })
         }
     }
-    if (signOut) AlertDialog(
-        onDismissRequest = { signOut = false },
-        title = { Text("${service.label} abmelden?") },
-        text = {
-            Text(if (service == MusicService.Spotify) "Der gespeicherte Kontozugang wird von diesem Tablet gelöscht. Laufende Musik spielt auf ihrem Gerät weiter."
-            else "Die Wiedergabe endet und der gespeicherte Kontozugang wird von diesem Tablet gelöscht.")
-        },
-        confirmButton = { TextButton(onClick = { if (service == MusicService.Spotify) Spotify.logout() else DirectMusic.logout(); signOut = false }) { Text("Abmelden") } },
-        dismissButton = { TextButton(onClick = { signOut = false }) { Text("Abbrechen") } },
-    )
 }
 
 /** Music Assistant hat kein Konto im Tablet: der Knopf wählt, auf welchem Player die Musik läuft. */

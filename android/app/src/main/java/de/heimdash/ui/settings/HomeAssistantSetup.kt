@@ -77,17 +77,17 @@ import de.heimdash.ui.theme.Inter
  * Benutzername und Passwort anmelden – wie in der Home-Assistant-App. Wer lieber ein
  * langlebiges Token aus dem Profil nutzt, kann auf „Mit Token“ umschalten.
  */
-/** Verbundenes Home Assistant: „Home · verbunden · URL“ und darunter „Trennen“, zentriert. */
+/** Verbundenes Home Assistant: „Ortsname · verbunden · URL“ (ohne Ortsnamen nur Zustand und URL) und darunter „Trennen“, zentriert. */
 @Composable
 internal fun HomeAssistantStatus() {
     val creds = HomeAssistant.credentials ?: return
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
-            "${HomeAssistant.locationName ?: "Home"} · ${HomeAssistant.status.label} · ${creds.url.removePrefix("https://").removePrefix("http://")}",
+            listOfNotNull(HomeAssistant.locationName, HomeAssistant.status.label, creds.url.removePrefix("https://").removePrefix("http://")).joinToString(" · "),
             fontSize = 16.sp, color = statusColor(HomeAssistant.status), textAlign = TextAlign.Center,
         )
         if (HomeAssistant.status == HaStatus.AuthFailed) Text("Bitte trennen und neu anmelden.", fontSize = 15.sp, color = HdColors.TextSecondary)
-        PillButton(R.drawable.ic_close, "Trennen", onClick = HomeAssistant::disconnect)
+        PillButton(R.drawable.ic_close, "Trennen", onClick = HomeAssistant::disconnect, destructive = true)
     }
 }
 
@@ -104,7 +104,7 @@ fun HomeAssistantConnect(modifier: Modifier = Modifier) {
                 Text(HomeAssistant.locationName ?: "Home Assistant", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text("${HomeAssistant.status.label} · ${creds.url}", fontSize = 15.sp, color = statusColor(HomeAssistant.status))
             }
-            PillButton(R.drawable.ic_close, "Trennen", onClick = HomeAssistant::disconnect)
+            PillButton(R.drawable.ic_close, "Trennen", onClick = HomeAssistant::disconnect, destructive = true)
         }
         if (HomeAssistant.status == HaStatus.AuthFailed) {
             Text("Bitte trennen und neu anmelden.", fontSize = 15.sp, color = HdColors.TextSecondary)

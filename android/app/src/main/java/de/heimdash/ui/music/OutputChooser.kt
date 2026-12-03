@@ -77,10 +77,12 @@ internal fun OutputChooser(service: MusicService?, onClose: () -> Unit, modifier
                 if (pairing) "Welchen Echo koppeln?" else "Wiedergabe auf",
                 fontSize = 17.sp * scale, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
             )
-            Box(
-                Modifier.size(32.dp * scale).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)).pressable(pressedScale = 0.85f, onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(R.drawable.ic_close), "Schließen", tint = Color.White, modifier = Modifier.size(18.dp * scale)) }
+            // Sichtbar ein kleiner Kreis, die Tippfläche ist mindestens 48 dp groß.
+            Box(Modifier.size(maxOf(48.dp, 32.dp * scale)).pressable(pressedScale = 0.85f, onClick = onClose), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp * scale).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                    Icon(painterResource(R.drawable.ic_close), "Schließen", tint = Color.White, modifier = Modifier.size(18.dp * scale))
+                }
+            }
         }
         Spacer(Modifier.height(8.dp * scale))
         if (service == MusicService.Spotify) SpotifyOutputs(onClose, scale)

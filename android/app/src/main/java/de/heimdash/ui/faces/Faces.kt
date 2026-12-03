@@ -60,13 +60,20 @@ private val longDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMA
 
 // ---------------------------------------------------------------- Digitaluhr
 
+/**
+ * Unterer Abstand für die Inhalte der Faces, solange die Schneewehe der Weihnachtszeit unten liegt (siehe
+ * [de.heimdash.ui.seasonal.faceSnowInset]). Hintergründe reichen weiter bis zum Rand, nur Uhr, Datum und Kacheln rücken hoch.
+ */
+val LocalFaceSnowInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
+
 @Composable
 fun DigitalFace(modifier: Modifier = Modifier, color: FaceColor? = null, font: FaceFont = FaceFont.Standard) {
     val now by rememberNow()
+    val snow = LocalFaceSnowInset.current
     val dimens = LocalDimens.current
     val digits = color?.base ?: Color.White
     Column(
-        modifier.fillMaxSize(),
+        modifier.fillMaxSize().padding(bottom = snow),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -94,7 +101,7 @@ fun DigitalFace(modifier: Modifier = Modifier, color: FaceColor? = null, font: F
 @Composable
 fun AnalogFace(modifier: Modifier = Modifier, color: FaceColor? = null, style: Int = 0) {
     val ink = color?.ink ?: Color(0xFF10261A)
-    Box(modifier.fillMaxSize().background(color?.base ?: Color(0xFF3E9B66)), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxSize().background(color?.base ?: Color(0xFF3E9B66)).padding(bottom = LocalFaceSnowInset.current), contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.padding(vertical = 28.dp).fillMaxHeight().aspectRatio(1f), contentAlignment = Alignment.Center) {
             val second = if (color == null) Color(0xFFFFE066) else Color.White
             when (style) {
@@ -144,12 +151,13 @@ fun AnalogFace(modifier: Modifier = Modifier, color: FaceColor? = null, style: I
 fun WeatherFace(modifier: Modifier = Modifier) {
     val now by rememberNow()
     val weather = WeatherService.current(now)
+    val snow = LocalFaceSnowInset.current
     Box(modifier.fillMaxSize()) {
         // Der Himmel folgt Wetter und Tageszeit: Wolken ziehen, Regen fällt, nachts funkeln Sterne.
         WeatherSky(weather.condition, weather.night)
         Text(now.format(timeFormat), Modifier.align(Alignment.TopEnd).padding(28.dp), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
         Column(
-            Modifier.align(Alignment.Center).padding(bottom = 120.dp),
+            Modifier.align(Alignment.Center).padding(bottom = 120.dp + snow),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(weather.location, fontSize = 44.sp, fontWeight = FontWeight.SemiBold)
@@ -160,7 +168,7 @@ fun WeatherFace(modifier: Modifier = Modifier) {
         Row(
             Modifier
                 .align(Alignment.BottomCenter)
-                .padding(28.dp)
+                .padding(start = 28.dp, end = 28.dp, top = 28.dp, bottom = 28.dp + snow)
                 .fillMaxWidth()
                 .glass(SquircleShape(32.dp), Color.Black.copy(alpha = 0.16f), useBackdrop = false)
                 .padding(vertical = 22.dp),
@@ -193,7 +201,7 @@ fun CalendarFace(modifier: Modifier = Modifier) {
     val today = now.toLocalDate()
     val red = HdColors.Accent
     val ink = Color(0xFF1D2B53)
-    Box(modifier.fillMaxSize().background(Color(0xFFF7F6F3)).padding(horizontal = 56.dp, vertical = 36.dp)) {
+    Box(modifier.fillMaxSize().background(Color(0xFFF7F6F3)).padding(horizontal = 56.dp, vertical = 36.dp).padding(bottom = LocalFaceSnowInset.current)) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -210,8 +218,10 @@ fun CalendarFace(modifier: Modifier = Modifier) {
                 weekdays.forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, color = ink, fontSize = 24.sp, fontWeight = FontWeight.SemiBold) }
             }
             Spacer(Modifier.height(8.dp))
+            // Nur so viele Wochen, wie der Monat braucht: eine sechste Zeile ganz im Folgemonat fällt weg.
+            val weeks = ((first.lengthOfMonth() + first.dayOfWeek.value - 1) + 6) / 7
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.SpaceEvenly) {
-                for (week in 0 until 6) {
+                for (week in 0 until weeks) {
                     Row(Modifier.fillMaxWidth()) {
                         for (d in 0 until 7) {
                             val day = start.plusDays((week * 7 + d).toLong())

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -106,7 +105,7 @@ internal fun PhotoDropSettings() {
                 DropTarget.Face -> Sym.Photos
                 DropTarget.Wallpaper -> Sym.Wallpaper
             }) {
-                if (count > 0) PillButton(R.drawable.ic_delete, "Löschen", onClick = { clearing = target })
+                if (count > 0) PillButton(R.drawable.ic_delete, "Löschen", onClick = { clearing = target }, destructive = true)
             }
             RowDivider()
             val seconds = PhotoDrop.interval(target)
@@ -121,34 +120,25 @@ internal fun PhotoDropSettings() {
         }
     }
 
-    clearing?.let { target ->
-        AlertDialog(
-            onDismissRequest = { clearing = null },
-            title = { Text("Fotos für ${target.label} löschen?") },
-            text = { Text("Alle ${target.album.files.size} Fotos werden vom Tablet gelöscht.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    PhotoDrop.clear(target)
-                    clearing = null
-                }) { Text("Löschen") }
-            },
-            dismissButton = { TextButton(onClick = { clearing = null }) { Text("Abbrechen") } },
-        )
-    }
-    if (renewing) {
-        AlertDialog(
-            onDismissRequest = { renewing = false },
-            title = { Text("Neuen Schlüssel erzeugen?") },
-            text = { Text("Alte QR-Codes, Lesezeichen und Kurzbefehle funktionieren danach nicht mehr. Einfach neu scannen.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    PhotoDrop.renewKey()
-                    renewing = false
-                }) { Text("Erzeugen") }
-            },
-            dismissButton = { TextButton(onClick = { renewing = false }) { Text("Abbrechen") } },
-        )
-    }
+    val target = clearing
+    SettingsDialog(
+        visible = target != null,
+        title = "Fotos für ${target?.label} löschen?",
+        text = "Alle ${target?.album?.files?.size ?: 0} Fotos werden vom Tablet gelöscht.",
+        confirmLabel = "Löschen",
+        destructive = true,
+        onConfirm = { target?.let(PhotoDrop::clear); clearing = null },
+        onDismiss = { clearing = null },
+    )
+    SettingsDialog(
+        visible = renewing,
+        title = "Neuen Schlüssel erzeugen?",
+        text = "Alte QR-Codes, Lesezeichen und Kurzbefehle funktionieren danach nicht mehr. Einfach neu scannen.",
+        confirmLabel = "Erzeugen",
+        destructive = true,
+        onConfirm = { PhotoDrop.renewKey(); renewing = false },
+        onDismiss = { renewing = false },
+    )
 }
 
 internal fun intervalLabel(seconds: Int): String = when {

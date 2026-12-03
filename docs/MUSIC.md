@@ -81,4 +81,4 @@ Beide Dienste lassen sich im Einrichtungsassistenten (Schritt **Musik**) und unt
 
 Die Android-App wird mit den GPLv3-Komponenten unter **GPL-3.0-only** ausgeliefert. Frühere Apache-2.0-Lizenzhinweise und MIT/OFL-/Apache-Hinweise anderer Komponenten bleiben erhalten. Siehe `LICENSE`, `licenses/Apache-2.0.txt` und `licenses/THIRD_PARTY_NOTICES.md`. Eine Open-Source-Lizenz ist keine Freigabe durch Google; HeimDash ist ein unabhängiger, inoffizieller Client.
 
-Die ältere HA-basierte Musikimplementierung und der generische Tablet-Empfänger bleiben als Quellcode erhalten. Sie sind für die neue Musikansicht nicht erforderlich und werden nicht automatisch gestartet, sofern der alte Empfänger nicht zuvor ausdrücklich aktiviert wurde. Die frühere Dokumentation steht unter [MUSIC-HA.md](MUSIC-HA.md).
+Die ältere HA-basierte Musikansicht (yTube Music Player) ist entfernt. Der generische Tablet-Empfänger (`TabletAudio`) bleibt als Quellcode erhalten; er ist für die Musikansicht nicht erforderlich und startet nicht automatisch, sofern er nicht zuvor ausdrücklich aktiviert wurde.

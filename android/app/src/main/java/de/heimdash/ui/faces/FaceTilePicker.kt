@@ -52,6 +52,8 @@ import de.heimdash.data.ModularKeys
 import de.heimdash.ui.cameras.cameraList
 import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.components.CircleIconButton
+import de.heimdash.ui.components.EmptyState
 import de.heimdash.ui.theme.HdColors
 import java.util.Locale
 
@@ -111,12 +113,8 @@ fun FaceTilePicker(home: HomeState, current: String?, onPick: (String?) -> Unit,
             .padding(horizontal = 40.dp, vertical = 24.dp),
     ) {
         Box(Modifier.fillMaxWidth()) {
-            Box(
-                Modifier.align(Alignment.CenterStart).size(60.dp).pressable(pressedScale = 0.88f, onClick = onDismiss)
-                    .clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(painterResource(R.drawable.ic_close), "Schließen", tint = Color.White, modifier = Modifier.size(30.dp)) }
-            Text("Szene oder Gerät wählen", Modifier.align(Alignment.Center), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+            CircleIconButton(R.drawable.ic_close, "Schließen", onDismiss, Modifier.align(Alignment.CenterStart), size = 60.dp)
+            Text("Szene oder Gerät wählen", Modifier.align(Alignment.Center).padding(horizontal = 76.dp), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(20.dp))
         Row(
@@ -149,7 +147,12 @@ fun FaceTilePicker(home: HomeState, current: String?, onPick: (String?) -> Unit,
                 }
             }
             if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Nichts gefunden", Modifier.padding(top = 40.dp), fontSize = 20.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
+                EmptyState(
+                    R.drawable.ic_search,
+                    "Nichts gefunden",
+                    Modifier.fillMaxWidth().padding(top = 24.dp),
+                    hint = if (query.isBlank()) null else "Anderen Suchbegriff versuchen",
+                )
             }
         }
     }

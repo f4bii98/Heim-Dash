@@ -26,12 +26,12 @@ internal fun ShoppingListSettings() {
         footnote = "Hierhin schreibt der Sprachassistent, etwa bei „Setz Milch auf die Einkaufsliste“.",
     ) {
         if (lists.isEmpty()) EmptyRow("Keine To-do-Liste in Home Assistant")
-        else ChoiceRow("Automatisch", target?.let { "Jetzt: ${it.name}" } ?: "Keine Liste mit „Einkauf“ im Namen", selected = selected == null || lists.none { it.id == selected }, icon = Sym.Auto, onClick = { ShoppingList.select(null) })
+        else ChoiceRow("Automatisch", target?.let { "Jetzt: ${listName(it.name, it.id)}" } ?: "Keine Liste mit „Einkauf“ im Namen", selected = selected == null || lists.none { it.id == selected }, icon = Sym.Auto, onClick = { ShoppingList.select(null) })
         lists.forEach { list ->
             RowDivider()
             ChoiceRow(
-                list.name,
-                list.id + if (list.allowed) "" else " · nicht freigegeben",
+                listName(list.name, list.id),
+                if (list.allowed) null else "Nicht freigegeben",
                 selected = list.id == selected,
                 icon = Sym.HomeAssistant,
                 onClick = { ShoppingList.select(list.id) },
@@ -39,7 +39,7 @@ internal fun ShoppingListSettings() {
         }
         if (target != null && !target.allowed) {
             RowDivider()
-            ValueRow("Nicht freigegeben", "„${target.name}“ ist gesperrt, Einträge schlagen fehl", error = true, icon = Sym.Lock) {
+            ValueRow("Nicht freigegeben", "„${listName(target.name, target.id)}“ ist gesperrt, Einträge schlagen fehl", error = true, icon = Sym.Lock) {
                 PillButton(null, "Freigeben", highlighted = true, onClick = {
                     EntityAccess.update(rules.copy(entities = rules.entities + target.id))
                 })
@@ -47,3 +47,8 @@ internal fun ShoppingListSettings() {
         }
     }
 }
+
+/** Anzeigename einer Liste: der Name aus Home Assistant; fehlt er, wird aus `todo.einkaufsliste` „Einkaufsliste“. */
+private fun listName(name: String, id: String): String =
+    name.takeIf { it.isNotBlank() && it != id }
+        ?: id.substringAfter('.').replace('_', ' ').replaceFirstChar { it.titlecase(java.util.Locale.GERMAN) }

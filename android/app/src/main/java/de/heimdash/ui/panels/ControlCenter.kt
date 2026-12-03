@@ -44,10 +44,23 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
+import de.heimdash.data.DeviceKind
+import de.heimdash.ui.components.GlassDialog
+import de.heimdash.ui.components.GlassPill
+import de.heimdash.ui.components.HdMotion
+import de.heimdash.ui.theme.HdType
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -99,7 +112,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val headerTime = DateTimeFormatter.ofPattern("HH:mm")
-private val headerDate = DateTimeFormatter.ofPattern("EEEE d. MMM", Locale.GERMAN)
+private val headerDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
 
 /** Glas der Flächen im Kontrollzentrum: hell durchscheinend über dem live unscharfen Face, ohne eigenes Hintergrundbild. */
 private val PanelFill = Color.White.copy(alpha = 0.14f)
@@ -131,6 +144,7 @@ fun ControlCenter(home: HomeState, actions: ControlCenterActions, modifier: Modi
     val people = remember { ProfileStore.of(context) }
     var showAll by remember { mutableStateOf(false) }
     var choosingProfile by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier) {
         // Wie Apples Kontrollzentrum: Die Module behalten ihre natürliche Größe und sammeln sich oben, nichts wird auf
         // die Bildschirmhöhe gestreckt. Auf breiten Tablets (16:10 quer) stehen Musik, Regler und Knöpfe links und die
@@ -150,8 +164,8 @@ fun ControlCenter(home: HomeState, actions: ControlCenterActions, modifier: Modi
             Row(Modifier.fillMaxWidth().height(HeaderHeight).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        now.format(headerDate).uppercase(Locale.GERMAN).replace(".", ""),
-                        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.04.em, color = HdColors.TextSecondary,
+                        now.format(headerDate),
+                        fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(now.format(headerTime), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -166,7 +180,7 @@ fun ControlCenter(home: HomeState, actions: ControlCenterActions, modifier: Modi
                     Column(Modifier.width((width * 0.4f).coerceIn(420.dp, 500.dp))) {
                         MusicAndLevels(Modifier.fillMaxWidth().height(ModuleHeight), gap)
                         Spacer(Modifier.height(gap))
-                        ButtonRow(actions, Modifier.fillMaxWidth())
+                        ButtonRow(actions, Modifier.fillMaxWidth(), onMore = { more = true })
                     }
                     field(Modifier.weight(1f), GridCells.Adaptive(PillMinWidth), fieldMax)
                 }
@@ -175,7 +189,7 @@ fun ControlCenter(home: HomeState, actions: ControlCenterActions, modifier: Modi
                     Column {
                         MusicAndLevels(Modifier.fillMaxWidth().height(ModuleHeight), gap)
                         Spacer(Modifier.height(gap))
-                        ButtonRow(actions, Modifier.fillMaxWidth())
+                        ButtonRow(actions, Modifier.fillMaxWidth(), onMore = { more = true })
                         Spacer(Modifier.height(gap))
                     }
                 }
@@ -189,6 +203,7 @@ fun ControlCenter(home: HomeState, actions: ControlCenterActions, modifier: Modi
                 Modifier.align(Alignment.TopEnd).padding(top = 62.dp, end = ((maxWidth - width) / 2)),
             )
         }
+        MoreDialog(more, actions, onDismiss = { more = false })
     }
 }
 
@@ -264,59 +279,75 @@ private fun ProfileChooser(people: ProfileStore, onClose: () -> Unit, modifier: 
 
 /** Runde Knöpfe wie bei HomeView; aktive (WLAN verbunden, Nicht stören an) sind weiß. */
 @Composable
-private fun ButtonRow(actions: ControlCenterActions, modifier: Modifier) {
+private fun ButtonRow(actions: ControlCenterActions, modifier: Modifier, onMore: () -> Unit) {
     val context = LocalContext.current
     val wifi = rememberWifiConnected()
     var quiet by remember { mutableStateOf(DoNotDisturb.isOn(context)) }
-    var more by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier) {
         val count = 6
         val size = ((maxWidth - 14.dp * (count - 1)) / count).coerceAtMost(88.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             RoundButton(R.drawable.ic_wifi, if (wifi) "WLAN verbunden, Einstellungen öffnen" else "Kein WLAN, Einstellungen öffnen", active = wifi,
-                activeTint = Color(0xFF2F7CF5), crossed = !wifi, onClick = actions.onOpenSettings, modifier = Modifier.size(size))
+                activeTint = HdColors.Plug, crossed = !wifi, onClick = actions.onOpenSettings, modifier = Modifier.size(size), caption = "WLAN")
             RoundButton(R.drawable.ic_notifications_active, if (quiet) "Nicht stören ist an" else "Nicht stören", active = quiet,
-                activeTint = Color(0xFF6E56CF), crossed = quiet, onClick = { quiet = DoNotDisturb.toggle(context) }, modifier = Modifier.size(size))
-            RoundButton(R.drawable.ic_graphic_eq, "Gegensprechen", onClick = actions.onIntercom, modifier = Modifier.size(size))
-            RoundButton(R.drawable.ic_bedtime, "Bildschirm abdunkeln", onClick = actions.onSleep, modifier = Modifier.size(size))
-            RoundButton(R.drawable.ic_faces, "Faces anpassen", onClick = actions.onEditFaces, modifier = Modifier.size(size))
+                activeTint = Color(0xFF6E56CF), crossed = quiet, onClick = { quiet = DoNotDisturb.toggle(context) }, modifier = Modifier.size(size), caption = "Nicht stören")
+            RoundButton(R.drawable.ic_graphic_eq, "Gegensprechen", onClick = actions.onIntercom, modifier = Modifier.size(size), caption = "Durchsage")
+            RoundButton(R.drawable.ic_bedtime, "Bildschirm abdunkeln", onClick = actions.onSleep, modifier = Modifier.size(size), caption = "Abdunkeln")
+            RoundButton(R.drawable.ic_faces, "Faces anpassen", onClick = actions.onEditFaces, modifier = Modifier.size(size), caption = "Faces")
             RoundButton(R.drawable.ic_settings, "Einstellungen, lang drücken für mehr", onClick = actions.onOpenSettings,
-                onLongClick = { more = true }, modifier = Modifier.size(size))
+                onLongClick = onMore, modifier = Modifier.size(size), caption = "Einstellungen")
         }
     }
-    if (more) MoreDialog(actions, onDismiss = { more = false })
 }
 
-/** Selten Gebrauchtes hinter langem Druck auf Einstellungen: Klingel testen und HeimDash verlassen. */
+/**
+ * Selten Gebrauchtes hinter langem Druck auf Einstellungen: Klingel testen und HeimDash verlassen. Glaskarte im Stil von
+ * [GlassDialog] über dem Kontrollzentrum; das Verlassen fragt danach noch einmal nach.
+ */
 @Composable
-private fun MoreDialog(actions: ControlCenterActions, onDismiss: () -> Unit) {
+private fun MoreDialog(visible: Boolean, actions: ControlCenterActions, onDismiss: () -> Unit) {
     val activity = LocalActivity.current
     val context = LocalContext.current
     var leaving by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (leaving) "HeimDash verlassen?" else "Mehr") },
-        text = {
-            Text(
-                if (leaving) "Der normale Android-Startbildschirm öffnet sich. Mit dem Home-Knopf geht es zurück zu HeimDash."
-                else "Die Türklingel probeweise auslösen oder zum Android-Startbildschirm wechseln.",
-            )
-        },
-        confirmButton = {
-            if (leaving) {
-                TextButton(onClick = {
-                    onDismiss()
-                    activity?.let(Kiosk::suspend)
-                    NativeApps(context).exitToAndroid()
-                }) { Text("Verlassen") }
-            } else {
-                TextButton(onClick = { leaving = true }) { Text("Zum Android-Startbildschirm") }
+    LaunchedEffect(visible) { if (visible) leaving = false }
+    BackHandler(enabled = visible && !leaving, onBack = onDismiss)
+    AnimatedVisibility(visible && !leaving, enter = fadeIn(HdMotion.quick()), exit = fadeOut(HdMotion.quick())) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { onDismiss() } },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                Modifier
+                    .padding(24.dp)
+                    .widthIn(max = 480.dp)
+                    .glass(RoundedCornerShape(36.dp), HdColors.SurfaceRaised.copy(alpha = 0.86f), useBackdrop = false)
+                    .pointerInput(Unit) { detectTapGestures { } }
+                    .semantics { paneTitle = "Mehr" }
+                    .padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Mehr", style = HdType.Title, color = HdColors.TextPrimary)
+                Text("Die Türklingel probeweise auslösen oder zum Android-Startbildschirm wechseln.", style = HdType.Hint, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                GlassPill("Klingel testen", { onDismiss(); actions.onRingDoorbell() }, Modifier.fillMaxWidth(), icon = R.drawable.ic_notifications_active, large = true)
+                GlassPill("Zum Android-Startbildschirm", { leaving = true }, Modifier.fillMaxWidth(), large = true)
+                GlassPill("Abbrechen", onDismiss, Modifier.fillMaxWidth(), fill = HdColors.SystemBlue, large = true)
             }
+        }
+    }
+    GlassDialog(
+        visible = visible && leaving,
+        title = "HeimDash verlassen?",
+        text = "Der normale Android-Startbildschirm öffnet sich. Mit dem Home-Knopf geht es zurück zu HeimDash.",
+        confirmLabel = "Verlassen",
+        destructive = true,
+        onConfirm = {
+            onDismiss()
+            activity?.let(Kiosk::suspend)
+            NativeApps(context).exitToAndroid()
         },
-        dismissButton = {
-            if (leaving) TextButton(onClick = onDismiss) { Text("Abbrechen") }
-            else TextButton(onClick = { onDismiss(); actions.onRingDoorbell() }) { Text("Klingel testen") }
-        },
+        onDismiss = onDismiss,
     )
 }
 
@@ -339,7 +370,7 @@ private fun DeviceField(
             val sections = if (all) allSections(home.devices, home.rooms, home.scenes) else listOf(PillSection(null, favoriteDevices(home.devices).map(PillItem::Thing)))
             LazyVerticalGrid(
                 columns,
-                Modifier.fillMaxWidth().heightIn(max = maxHeight),
+                Modifier.fillMaxWidth().heightIn(max = maxHeight).fadingEdges(12.dp),
                 contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -368,7 +399,7 @@ private fun DeviceField(
                 if (sections.all { it.items.isEmpty() }) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            "Noch keine Lieblingsgeräte. In Home Assistant das Label „Favorit“ vergeben oder über „Alle Geräte“ alle zeigen.",
+                            "Noch keine Geräte freigegeben. Über „Alle Geräte“ siehst du Szenen und Räume.",
                             fontSize = 15.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(12.dp),
                         )
                     }
@@ -391,6 +422,21 @@ private fun DeviceField(
     }
 }
 
+/**
+ * Weiche Kanten für die scrollende Geräteliste auf dem durchscheinenden Glas: Oben und unten blendet der Inhalt über
+ * [fade] aus (so hoch wie der Innenabstand, in Ruhe bleibt also nichts verdeckt). Eine Maske statt [softEdges],
+ * weil hier kein Hintergrundbild durchscheinen soll, sondern das getönte Glas des Felds.
+ */
+private fun Modifier.fadingEdges(fade: androidx.compose.ui.unit.Dp) = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val edge = (fade.toPx() / size.height).coerceIn(0f, 0.5f)
+        drawRect(
+            Brush.verticalGradient(0f to Color.Transparent, edge to Color.Black, 1f - edge to Color.Black, 1f to Color.Transparent),
+            blendMode = BlendMode.DstIn,
+        )
+    }
+
 internal sealed interface PillItem {
     val key: String
 
@@ -405,8 +451,38 @@ internal sealed interface PillItem {
 
 internal data class PillSection(val title: String?, val items: List<PillItem>)
 
-/** Lieblingsgeräte für das Feld; ohne markierte Favoriten alle Geräte, damit das Feld nicht leer bleibt. */
-internal fun favoriteDevices(devices: List<Device>): List<Device> = devices.filter { it.favorite }.ifEmpty { devices }
+/** Lieblingsgeräte für das Feld; ohne markierte Favoriten eine sinnvolle Auswahl ([suggestedDevices]). */
+internal fun favoriteDevices(devices: List<Device>): List<Device> = devices.filter { it.favorite }.ifEmpty { suggestedDevices(devices) }
+
+/** Reihenfolge der Vorschläge: zuerst, was man täglich schaltet. Fernseher und Lautsprecher stehen in der Musik. */
+private val SuggestedKinds = listOf(
+    DeviceKind.Light, DeviceKind.Climate, DeviceKind.Blinds, DeviceKind.Fan, DeviceKind.Lock, DeviceKind.Plug, DeviceKind.Alarm, DeviceKind.Vacuum,
+)
+
+/** Typische Namen von Konfigurations-, Diagnose- und Hilfsschaltern, die Integrationen als Schalter anlegen. */
+private val HelperWords = listOf(
+    "nicht stören", "do not disturb", "shuffle", "zufall", "wiederhol", "repeat", "modus", " mode", "sperre", "kindersicherung",
+    "child lock", "signalton", "lautlos", "update", "neustart", "restart", "diagnose", "teppich", "carpet", "wischen", "mop",
+)
+
+/**
+ * Ohne gewählte Favoriten: Lichter, Klima, Rollläden und Schalter zuerst, höchstens [limit]. Schalter, die nur eine
+ * Einstellung eines anderen Geräts sind (Name beginnt mit dem Namen eines Saugers oder Lautsprechers, z. B.
+ * „Echo Bad Bitte nicht stören“) oder typisch nach Konfiguration klingen, fallen weg.
+ */
+internal fun suggestedDevices(devices: List<Device>, limit: Int = 12): List<Device> {
+    val owners = devices.filter { it.kind == DeviceKind.Vacuum || it.kind == DeviceKind.Speaker || it.kind == DeviceKind.Tv || it.kind == DeviceKind.Alarm }
+        .map { it.name.lowercase(Locale.GERMAN).trim() }.filter { it.length >= 3 }
+    fun helper(d: Device): Boolean {
+        if (d.kind != DeviceKind.Plug && d.kind != DeviceKind.Fan) return false
+        val name = d.name.lowercase(Locale.GERMAN).trim()
+        return HelperWords.any { it in name } || owners.any { name != it && name.startsWith(it) }
+    }
+    return devices.filter { it.kind in SuggestedKinds && !helper(it) }
+        .sortedBy { SuggestedKinds.indexOf(it.kind) }
+        .take(limit)
+        .ifEmpty { devices.take(limit) }
+}
 
 /** Alle Szenen, dann je Raum seine Geräte, Räume ohne Geräte fallen weg. */
 internal fun allSections(devices: List<Device>, rooms: List<Room>, scenes: List<Scene>): List<PillSection> = buildList {
@@ -616,7 +692,17 @@ private fun RoundButton(
     crossed: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     fill: Color = PanelFill,
+    caption: String? = null,
 ) {
+    if (caption != null) {
+        // Kurze Beschriftung unter dem Kreis; der Screenreader liest nur die ausführliche Beschreibung des Knopfs.
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            RoundButton(icon, label, onClick, modifier, active, activeFill, activeTint, crossed, onLongClick, fill)
+            Spacer(Modifier.height(6.dp))
+            Text(caption, style = HdType.Mini, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.clearAndSetSemantics { })
+        }
+        return
+    }
     val background by animateColorAsState(if (active) activeFill else fill, tween(200), label = "button")
     val tint = if (active) activeTint else Color.White
     Box(
