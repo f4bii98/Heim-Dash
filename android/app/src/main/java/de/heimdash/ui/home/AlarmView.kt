@@ -66,15 +66,13 @@ import de.heimdash.data.AlarmMode
 import de.heimdash.data.AlarmTone
 import de.heimdash.data.DeviceKind
 import de.heimdash.data.HomeState
+import de.heimdash.ui.components.DigitKeypad
+import de.heimdash.ui.components.PinDots
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.components.userMessage
 import de.heimdash.ui.theme.HdColors
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import de.heimdash.ui.theme.InterDisplay
 import kotlinx.coroutines.CancellationException
@@ -281,40 +279,12 @@ private fun CodePad(numeric: Boolean, title: String, onDone: (String) -> Unit, o
         ) {
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             if (numeric) {
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.height(18.dp)) {
-                    repeat(maxOf(4, code.length)) { i ->
-                        Box(
-                            Modifier
-                                .size(16.dp)
-                                .background(if (i < code.length) Color.White else Color.Transparent, CircleShape)
-                                .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape),
-                        )
-                    }
-                }
-                val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "OK")
-                keys.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
-                        row.forEach { k ->
-                            val ok = k == "OK"
-                            Box(
-                                Modifier
-                                    .size(84.dp)
-                                    .pressable(pressedScale = 0.88f) {
-                                        when (k) {
-                                            "⌫" -> code = code.dropLast(1)
-                                            "OK" -> if (code.isNotEmpty()) onDone(code)
-                                            else -> if (code.length < 12) code += k
-                                        }
-                                    }
-                                    .background(if (ok) HdColors.SystemGreen else Color.White.copy(alpha = 0.16f), CircleShape)
-                                    .semantics { role = Role.Button; if (k == "⌫") contentDescription = "Löschen" },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(k, fontSize = if (ok) 22.sp else 34.sp, fontWeight = if (ok) FontWeight.SemiBold else FontWeight.Normal, color = Color.White)
-                            }
-                        }
-                    }
-                }
+                PinDots(code.length)
+                DigitKeypad(
+                    onDigit = { if (code.length < 12) code += it },
+                    onDelete = { code = code.dropLast(1) },
+                    onConfirm = { if (code.isNotEmpty()) onDone(code) },
+                )
             } else {
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }

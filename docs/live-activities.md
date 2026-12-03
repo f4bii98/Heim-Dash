@@ -45,7 +45,7 @@ unter demselben `contentKey` hat dort keinen Eintrag. Das ist die wahrscheinlich
 (`Crossfade`) hängt nur an einem festen Schlüssel als Text.
 
 Ein- und ausschalten lässt sich das unter **Einstellungen → Bildschirm → Live-Aktivitäten**. Dort gibt es auch die
-Müllabfuhr und eine Vorschau ohne Home Assistant.
+Müllabfuhr; die Vorschau ohne Home Assistant steht unter **Einstellungen → Entwickler**.
 
 ## Drei Wege
 

@@ -45,7 +45,7 @@ import de.heimdash.ui.theme.HdColors
  * zum gewählten Modus gehört.
  */
 @Composable
-internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wake: WakeWordEngine, onOpenBench: () -> Unit) {
+internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wake: WakeWordEngine) {
     val context = LocalContext.current
     // Nach Rückkehr aus den Android-Einstellungen (Mikrofon) neu prüfen.
     var checks by remember { mutableIntStateOf(0) }
@@ -95,7 +95,6 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
         VoiceMode.Local -> {
             WakeWordSettings(wake, micAllowed = mic, checks = checks)
             ResponseSettings(assistant)
-            RowSection(null) { LinkRow("Testlabor", value = "Erkennung, KI und Stimme", icon = Sym.Lab, onClick = onOpenBench) }
         }
     }
 }

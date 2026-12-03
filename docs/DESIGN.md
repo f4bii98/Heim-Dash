@@ -30,7 +30,7 @@ App-Raster
    ├── Kalender    Tag / Woche, aus Home Assistant
    ├── Listen      Einkauf und Aufgaben (HA-To-do-Listen)
    ├── Timer       mehrere parallele Timer
-   └── Einstellungen (PIN-geschützt)
+   └── Einstellungen
 ```
 
 Die KI-Ebene liegt über allem: ein Sprach-Overlay, das jede Seite öffnen oder befüllen kann.

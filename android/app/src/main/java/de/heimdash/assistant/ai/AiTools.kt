@@ -395,6 +395,10 @@ class AiToolbox(
                 val position = if (input.has("position")) input.optInt("position", -1) else null
                 if (action !in setOf("open", "close", "stop", "position")) return error("Unbekannte Rollladenaktion")
                 if (action == "position" && (position == null || position !in 0..100)) return error("Öffnungsgrad muss zwischen 0 und 100 liegen")
+                // Türen und Tore nie per KI, auch nicht mit Rückfrage: Öffnen geht nur am Tablet ([SecureActions]).
+                if (targets.any { home.device(it)?.gate == true }) {
+                    return error(if (action == "open" || action == "position") "Nicht ausgeführt: ${de.heimdash.data.SecureActions.voiceRefusal()}" else "Türen und Tore sind per Sprache nicht freigegeben")
+                }
                 home.controlCovers(targets, action, position)
             }
             val shown = targets.mapNotNull(home::device).joinToString(" · ") {
