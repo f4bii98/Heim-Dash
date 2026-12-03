@@ -21,6 +21,17 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
@@ -51,20 +62,46 @@ enum class HaStatus(val label: String) {
 /**
  * Verbindung zu Home Assistant über die WebSocket-API. Lädt Räume, Geräte und Szenen,
  * folgt jeder Zustandsänderung live und schickt Befehle als `call_service`.
- * Solange keine Verbindung besteht, zeigt [HomeState] die Demo.
+ * Ohne gespeicherten Zugang zeigt [HomeState] die Demo. Mit Zugang, aber ohne Verbindung, zeigt es den zuletzt
+ * bekannten Stand (beim Kaltstart aus [HaSnapshot]) oder nichts; Befehle gehen dann nicht raus.
  */
 object HomeAssistant : HomeRemote {
     private const val TAG = "HomeAssistant"
 
-    var status by mutableStateOf(HaStatus.Off)
+    private var statusState by mutableStateOf(HaStatus.Off)
+    private val _statusFlow = MutableStateFlow(HaStatus.Off)
+
+    /** Verbindungsstatus; in Compose direkt lesbar (Snapshot-State), außerhalb über [statusFlow]. */
+    var status: HaStatus
+        get() = statusState
+        private set(value) {
+            statusState = value
+            _statusFlow.value = value
+        }
+
+    /** Derselbe Status als [StateFlow], etwa für einen Offline-Hinweis außerhalb von Compose. */
+    val statusFlow: StateFlow<HaStatus> = _statusFlow.asStateFlow()
+
+    /**
+     * Zeitpunkt (System-Millisekunden), aus dem die angezeigten Geräte stammen, solange keine Verbindung besteht:
+     * Ende der letzten Verbindung oder Alter des beim Start geladenen Stands. Null, solange nie verbunden und
+     * nichts geladen; während [HaStatus.Connected] ohne Bedeutung.
+     */
+    var lastLiveMs by mutableStateOf<Long?>(null)
         private set
 
     /** Name des Zuhauses aus Home Assistant, z. B. „Zuhause“. */
     var locationName by mutableStateOf<String?>(null)
         private set
 
-    var credentials by mutableStateOf<HaCredentials?>(null)
-        private set
+    private var credentialsState by mutableStateOf<HaCredentials?>(null)
+
+    var credentials: HaCredentials?
+        get() = credentialsState
+        private set(value) {
+            credentialsState = value
+            HaConfigured.value = value != null
+        }
 
     val configured get() = credentials != null
 
@@ -98,7 +135,19 @@ object HomeAssistant : HomeRemote {
     val auth = HaAuth(http)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var store: HaCredentialStore
+    private var snapshotStore: HaSnapshotStore? = null
+    private var snapshotLoad: Deferred<HaSnapshot?>? = null
+    private var snapshotJob: Job? = null
+    private var snapshotSource: Session? = null
+
+    /** Netz wieder da: Die Wartezeit zwischen zwei Versuchen endet sofort. */
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val refreshLock = Mutex()
+
+    /** Zuletzt von Home Assistant bestätigter Stand je Gerät; offline geschaltete Kacheln springen darauf zurück. */
+    private val confirmed = HashMap<String, Device>()
     private var home: HomeState? = null
     private var receiverRetained = false
     private var session: Session? = null
@@ -108,6 +157,11 @@ object HomeAssistant : HomeRemote {
         if (::store.isInitialized) return
         store = HaCredentialStore(context.applicationContext)
         credentials = store.load()
+        val snapshots = HaSnapshotStore(context.applicationContext.filesDir)
+        snapshotStore = snapshots
+        // Früh lesen, damit der letzte Stand schon da ist, wenn die Oberfläche das Zuhause anhängt.
+        if (credentials != null) snapshotLoad = scope.async(Dispatchers.IO) { snapshots.read() }
+        watchNetwork(context.applicationContext)
         EntityAccess.init(context)
         LiveActivities.load(context.applicationContext)
         HaMusic.init(context)
@@ -125,7 +179,111 @@ object HomeAssistant : HomeRemote {
     /** Verbindet das Zuhause der Oberfläche; ohne gespeicherten Zugang bleibt die Demo. */
     fun attach(home: HomeState) {
         this.home = home
+        if (credentials != null) restoreSnapshot(home)
         if (connectJob?.isActive != true) connect() else session?.publish()
+    }
+
+    /**
+     * Ohne laufende Verbindung beim Start: den zuletzt gesicherten Stand zeigen statt der Demo. Kommt die Verbindung
+     * zuerst zustande, bleibt es beim echten Stand.
+     */
+    private fun restoreSnapshot(home: HomeState) {
+        if (home.remote == null) home.clearForHomeAssistant(HomeAssistant)
+        if (home.devices.isNotEmpty()) return
+        val load = snapshotLoad ?: snapshotStore?.let { s -> scope.async(Dispatchers.IO) { s.read() } } ?: return
+        snapshotLoad = null
+        scope.launch {
+            val snapshot = load.await() ?: return@launch
+            // Inzwischen verbunden, getrennt oder ein anderes Zuhause: nichts überschreiben.
+            fun stale() = this@HomeAssistant.home !== home || credentials == null || session?.loaded == true || home.devices.isNotEmpty()
+            val raw = snapshot.registry
+            val byId = snapshot.states.associateBy { it.getString("entity_id") }
+            val (registry, catalog) = withContext(Dispatchers.Default) {
+                raw.registry() to accessCatalog(raw.floors, raw.areas, raw.devices, raw.entities, byId)
+            }
+            if (stale()) return@launch
+            // Nur der Index (Raum je Entität) für die Freigabe; der Katalog der Einstellungen bleibt dem Live-Stand.
+            EntityAccess.onRegistry(catalog.index)
+            val model = withContext(Dispatchers.Default) {
+                val allowed = { id: String -> byId[id]?.takeIf { EntityAccess.isAllowed(id) } }
+                buildHome(snapshot.states.filter { EntityAccess.isAllowed(it.getString("entity_id")) }, registry, allowed)
+            }
+            if (stale()) return@launch
+            showHome(home, model)
+            lastLiveMs = snapshot.savedAtMs
+            Log.i(TAG, "Letzter Stand geladen: ${model.devices.size} Geräte von ${snapshot.savedAtMs}")
+        }
+    }
+
+    /** Was [HomeState] aus Home Assistant zeigt; live aus der Sitzung oder aus dem gesicherten Stand gebaut. */
+    private class HomeModel(
+        val rooms: List<Room>,
+        val devices: List<Device>,
+        val scenes: List<Scene>,
+        val climate: List<ClimateSensor>,
+        val climateIds: Set<String>,
+    )
+
+    /** Reine Berechnung ohne Seiteneffekte; darf auch im Hintergrund laufen. [states] sind schon freigegeben. */
+    private fun buildHome(states: List<JSONObject>, registry: Registry, stateOf: (String) -> JSONObject?): HomeModel {
+        val devices = states.mapNotNull { registry.device(it, stateOf) }.sortedWith(compareBy({ it.roomId }, { it.kind.ordinal }, { it.name }))
+        val favorites = registry.favoriteIds.takeIf { it.isNotEmpty() } ?: defaultFavorites(devices)
+        val scenes = states
+            .filter { it.getString("entity_id").startsWith("scene.") && registry.visible(it.getString("entity_id")) }
+            .map { Scene(it.getString("entity_id"), friendlyName(it), sceneIcon(friendlyName(it)), registry.aliases(it.getString("entity_id"))) }
+            .sortedBy { it.name }
+        val readings = states.mapNotNull { registry.sensorReading(it) }
+        return HomeModel(
+            rooms = registry.rooms + Room(NO_ROOM, "Weitere Geräte"),
+            devices = devices.map { it.copy(favorite = it.id in favorites) },
+            scenes = scenes,
+            climate = climateSensors(readings, registry.rooms.map { it.id }),
+            climateIds = readings.mapTo(HashSet()) { it.id },
+        )
+    }
+
+    private fun showHome(target: HomeState, model: HomeModel) {
+        confirmed.clear()
+        model.devices.associateByTo(confirmed) { it.id }
+        target.replaceWith(HomeAssistant, rooms = model.rooms, devices = model.devices, scenes = model.scenes, climate = model.climate)
+    }
+
+    private fun HaRegistryData.registry() = Registry(areas = areas, devices = devices, entities = entities, labels = labels, details = details)
+
+    /**
+     * Merkt vor, den Stand für den nächsten Kaltstart zu sichern: höchstens alle [SNAPSHOT_INTERVAL_MS], kompakt
+     * (nur freigegebene, anzeigerelevante Entitäten) und auf dem IO-Thread.
+     */
+    private fun snapshotDirty(source: Session) {
+        snapshotSource = source
+        if (snapshotJob?.isActive == true) return
+        val store = snapshotStore ?: return
+        snapshotJob = scope.launch {
+            delay(SNAPSHOT_INTERVAL_MS)
+            val s = snapshotSource ?: return@launch
+            val raw = s.raw ?: return@launch
+            // Nach einem Abbruch (session == null) gilt der letzte Stand der beendeten Sitzung noch.
+            if (credentials == null || (session !== s && session != null)) return@launch
+            val states = s.allStates()
+            val now = System.currentTimeMillis()
+            withContext(Dispatchers.IO) {
+                runCatching { store.write(HaSnapshot.compact(raw, states, EntityAccess::isAllowed, now)) }
+                    .onFailure { Log.w(TAG, "Letzten Stand nicht gesichert", it) }
+            }
+            // Während des Schreibens getrennt: nichts zurücklassen.
+            if (credentials == null) withContext(Dispatchers.IO) { store.delete() }
+        }
+    }
+
+    private fun watchNetwork(context: Context) {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    mainHandler.post { if (status == HaStatus.Unreachable) wake.trySend(Unit) }
+                }
+            })
+        }.onFailure { Log.w(TAG, "Netzwerk-Rückruf nicht registriert", it) }
     }
 
     fun detach(home: HomeState) {
@@ -162,6 +320,13 @@ object HomeAssistant : HomeRemote {
         LiveActivities.clearHomeAssistant()
         TabletAudio.stop()
         status = HaStatus.Off
+        lastLiveMs = null
+        confirmed.clear()
+        snapshotJob?.cancel()
+        snapshotJob = null
+        snapshotSource = null
+        snapshotLoad = null
+        snapshotStore?.let { s -> scope.launch(Dispatchers.IO) { s.delete() } }
         home?.resetToDemo()
         if (old != null) scope.launch { auth.revoke(old) }
     }
@@ -478,9 +643,42 @@ object HomeAssistant : HomeRemote {
             return
         }
         connectJob = scope.launch {
-            var backoff = 2_000L
+            var backoff = MIN_BACKOFF_MS
+            // Wie oft hintereinander ein gerade erneuertes Token abgelehnt wurde.
+            var rejectedAfterRefresh = 0
+
+            /** Wartet [ms]; mit [wakeable] endet das Warten, sobald das Netz zurück ist (dann wieder kurzer Backoff). */
+            suspend fun pause(ms: Long, wakeable: Boolean = true) {
+                if (wakeable && withTimeoutOrNull(ms) { wake.receive() } != null) {
+                    backoff = MIN_BACKOFF_MS
+                } else if (!wakeable) delay(ms)
+            }
+
+            /** Ergebnis einer Erneuerung; null heißt: aufgeben (neu anmelden). */
+            suspend fun renew(creds: HaCredentials): HaCredentials? {
+                when (val r = refreshed(creds)) {
+                    is Refresh.Ok -> return r.credentials
+                    Refresh.Revoked -> return null
+                    is Refresh.Later -> if (r.blocked) {
+                        // 401/403/429: etwa eine IP-Sperre in Home Assistant. Selten erneut versuchen, nie dauerfeuern.
+                        status = HaStatus.AuthFailed
+                        pause(BLOCKED_RETRY_MS, wakeable = false)
+                    } else {
+                        status = HaStatus.Unreachable
+                        pause(backoff)
+                        backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF_MS)
+                    }
+                }
+                return creds
+            }
+
             while (true) {
-                val creds = freshCredentials() ?: return@launch
+                var creds = credentials ?: return@launch
+                if (creds.expired) {
+                    val next = renew(creds) ?: return@launch giveUp()
+                    if (next === creds) continue
+                    creds = next
+                }
                 status = HaStatus.Connecting
                 val s = Session(creds)
                 session = s
@@ -488,20 +686,28 @@ object HomeAssistant : HomeRemote {
                 session = null
                 HaMusic.clear()
                 TabletAudio.connectionLost()
+                if (reason == Session.End.WasConnected) {
+                    lastLiveMs = System.currentTimeMillis()
+                    rejectedAfterRefresh = 0
+                    backoff = MIN_BACKOFF_MS
+                }
                 if (reason == Session.End.AuthInvalid) {
-                    // Abgelaufenes Token: einmal erneuern; geht das nicht, muss sich die Person neu anmelden.
-                    if (creds.refreshToken == null || refreshed(creds) == null) {
-                        status = HaStatus.AuthFailed
-                        return@launch
-                    }
+                    // Langlebiges Token abgelehnt oder ein frisch erneuertes gleich wieder: neu anmelden. Kein
+                    // Dauerversuch, weil Home Assistant fehlgeschlagene Anmeldungen zählt und die IP sperren kann.
+                    if (creds.refreshToken == null || rejectedAfterRefresh >= 1) return@launch giveUp()
+                    val next = renew(creds) ?: return@launch giveUp()
+                    if (next !== creds) rejectedAfterRefresh++
                     continue
                 }
                 status = HaStatus.Unreachable
-                if (reason == Session.End.WasConnected) backoff = 2_000
-                delay(backoff)
-                backoff = (backoff * 2).coerceAtMost(60_000)
+                pause(backoff)
+                backoff = (backoff * 2).coerceAtMost(MAX_BACKOFF_MS)
             }
         }
+    }
+
+    private fun giveUp() {
+        status = HaStatus.AuthFailed
     }
 
     /** Ein Pfad aus Home Assistant („/api/tts_proxy/…“) als vollständige Adresse; volle Adressen bleiben, wie sie sind. */
@@ -514,20 +720,47 @@ object HomeAssistant : HomeRemote {
     private suspend fun freshCredentials(): HaCredentials? {
         val creds = credentials ?: return null
         if (!creds.expired) return creds
-        return refreshed(creds) ?: run {
-            status = HaStatus.AuthFailed
-            null
+        return when (val r = refreshed(creds)) {
+            is Refresh.Ok -> r.credentials
+            Refresh.Revoked -> {
+                status = HaStatus.AuthFailed
+                null
+            }
+            // Netz- oder Serverfehler: das alte Token versuchen; die Verbindung kümmert sich um den Rest.
+            is Refresh.Later -> creds
         }
     }
 
-    private suspend fun refreshed(creds: HaCredentials): HaCredentials? {
-        val next = runCatching { auth.refresh(creds) }.getOrElse {
-            // Netzwerkfehler: das alte Token weiterverwenden, die Verbindung versucht es erneut.
-            return creds
-        } ?: return null
+    private sealed interface Refresh {
+        data class Ok(val credentials: HaCredentials) : Refresh
+        data object Revoked : Refresh
+
+        /** Später erneut versuchen; [blocked]: Home Assistant hat abgewiesen (selten versuchen), sonst Netz-/Serverfehler. */
+        data class Later(val blocked: Boolean) : Refresh
+    }
+
+    /** Erneuert das Token höchstens einmal gleichzeitig; hat es ein anderer Aufruf schon getan, gilt dessen Ergebnis. */
+    private suspend fun refreshed(creds: HaCredentials): Refresh = refreshLock.withLock {
+        val current = credentials ?: return@withLock Refresh.Revoked
+        if (current.refreshToken == creds.refreshToken && current.accessToken != creds.accessToken && !current.expired) {
+            return@withLock Refresh.Ok(current)
+        }
+        val next = try {
+            auth.refresh(creds)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: HaHttpException) {
+            Log.w(TAG, "Token nicht erneuert: HTTP ${e.code}")
+            return@withLock Refresh.Later(blocked = refreshFailureOf(e.code) == RefreshFailure.Blocked)
+        } catch (e: Exception) {
+            Log.i(TAG, "Token nicht erneuert: ${e.message}")
+            return@withLock Refresh.Later(blocked = false)
+        } ?: return@withLock Refresh.Revoked
+        // Inzwischen getrennt oder neu angemeldet: das Ergebnis verwerfen.
+        if (credentials?.refreshToken != creds.refreshToken) return@withLock Refresh.Revoked
         store.save(next)
         credentials = next
-        return next
+        Refresh.Ok(next)
     }
 
     // region Befehle
@@ -678,7 +911,7 @@ object HomeAssistant : HomeRemote {
     }
 
     override suspend fun controlClimate(ids: List<String>, temperature: Float?, mode: String?) {
-        val s = session ?: throw HaClosedException()
+        val s = liveSession() ?: throw HaClosedException()
         // Vor dem ersten Schreiben sämtliche Ziele prüfen, damit ungültige Werte keine Teiländerung erzeugen.
         ids.forEach { id ->
             require(EntityAccess.isAllowed(id))
@@ -699,7 +932,7 @@ object HomeAssistant : HomeRemote {
     }
 
     override suspend fun controlCovers(ids: List<String>, action: String, position: Int?) {
-        val s = session ?: throw HaClosedException()
+        val s = liveSession() ?: throw HaClosedException()
         ids.forEach { id ->
             require(EntityAccess.isAllowed(id))
             val attrs = s.state(id)?.optJSONObject("attributes") ?: error("Rollladen nicht erreichbar")
@@ -716,7 +949,7 @@ object HomeAssistant : HomeRemote {
 
     /** Sagt dem Echo etwas, als hätte man es ausgesprochen, z. B. „verbinde Bluetooth“. */
     fun alexaCommand(echo: Echo, text: String) {
-        val s = session ?: return
+        val s = liveSession() ?: return
         s.send(
             JSONObject()
                 .put("type", "call_service")
@@ -729,9 +962,26 @@ object HomeAssistant : HomeRemote {
     private fun call(domain: String, service: String, entityId: String, data: JSONObject = JSONObject()) =
         call(domain, service, entityId as Any, data)
 
+    /** Die Sitzung, sobald sie verbunden und geladen ist; vorher gehen keine Befehle raus. */
+    private fun liveSession(): Session? = session?.takeIf { it.connected }
+
+    /**
+     * Ohne Verbindung: Die Oberfläche hat die Änderung schon angezeigt, sie kommt aber nie an. Die Kacheln springen
+     * auf den zuletzt bestätigten Stand zurück, statt einen falschen Zustand zu zeigen.
+     */
+    private fun revertUnsent(ids: Collection<String>) {
+        val target = home ?: return
+        ids.forEach { id -> confirmed[id]?.let(target::revert) }
+    }
+
+    private fun idsOf(target: Any): List<String> = when (target) {
+        is JSONArray -> target.strings()
+        else -> listOf(target.toString())
+    }
+
     /** [target] ist eine Entity-ID oder ein [JSONArray] davon: mehrere Entitäten in einem Aufruf. */
     private fun call(domain: String, service: String, target: Any, data: JSONObject) {
-        val s = session ?: return
+        val s = liveSession() ?: return revertUnsent(idsOf(target))
         s.send(
             JSONObject()
                 .put("type", "call_service")
@@ -747,9 +997,12 @@ object HomeAssistant : HomeRemote {
      * wird der echte Zustand neu angezeigt und der Fehler weitergereicht; wiederholt wird nichts.
      */
     private suspend fun callAndWait(domain: String, service: String, entityIds: List<String>, data: JSONObject = JSONObject()) {
-        val s = session ?: throw HaClosedException()
+        val s = liveSession() ?: run {
+            revertUnsent(entityIds)
+            throw HaClosedException()
+        }
         try {
-            withTimeout(CONFIRM_TIMEOUT_MS) {
+            withTimeout(confirmTimeoutMs(domain)) {
                 s.request(
                     JSONObject()
                         .put("type", "call_service")
@@ -779,7 +1032,14 @@ object HomeAssistant : HomeRemote {
         private val authResult = CompletableDeferred<Boolean>()
         private val closed = CompletableDeferred<Unit>()
         private var socket: WebSocket? = null
-        private var connected = false
+
+        /** Angemeldet und vollständig geladen; erst dann gehen Befehle raus. */
+        var connected = false
+            private set
+
+        /** Zustände und Registry sind geladen; vorher würde [publish] ein leeres Zuhause zeigen. */
+        var loaded = false
+            private set
         private var stateChangedSub = -1
         private var liveEventSub = -1
         /** Laufende Assist-Pipelines nach Nachrichten-ID. */
@@ -871,7 +1131,8 @@ object HomeAssistant : HomeRemote {
             socket = http.newWebSocket(Request.Builder().url(wsUrl).build(), object : WebSocketListener() {
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     val message = runCatching { JSONObject(text) }.getOrNull() ?: return
-                    scope.launch { handle(message) }
+                    // Ein Post je Nachricht statt einer Coroutine: bei vielen Ereignissen pro Sekunde billiger.
+                    mainHandler.post { handle(message) }
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = finish()
@@ -895,6 +1156,7 @@ object HomeAssistant : HomeRemote {
 
         fun close() {
             reloadJob?.cancel()
+            publishJob?.cancel()
             socket?.close(1000, null)
             socket = null
             finish()
@@ -911,11 +1173,12 @@ object HomeAssistant : HomeRemote {
             return id
         }
 
-        suspend fun request(message: JSONObject): JSONObject {
+        suspend fun request(message: JSONObject, onSent: (Int) -> Unit = {}): JSONObject {
             check(EntityAccess.permits(message)) { "Dieses Gerät ist für das Tablet nicht freigegeben." }
             val result = CompletableDeferred<JSONObject>()
             val id = nextId.getAndIncrement()
             pending[id] = result
+            onSent(id)
             try {
                 check(socket?.send(message.put("id", id).toString()) == true) { "Verbindung geschlossen" }
                 return withTimeout(30_000) { result.await() }
@@ -945,6 +1208,8 @@ object HomeAssistant : HomeRemote {
                         if (!success) Log.w(TAG, "Abo von ${LiveActivityContract.EventType} abgelehnt: ${message.optJSONObject("error")}")
                         return
                     }
+                    // Ab der Antwort auf get_states ist alles, was noch kommt, neuer als diese Liste.
+                    if (message.optInt("id") == statesRequestId) lateChanges = HashMap()
                     val waiting = pending.remove(message.optInt("id"))
                     when {
                         waiting == null && !success -> {
@@ -986,27 +1251,77 @@ object HomeAssistant : HomeRemote {
             reload()
         }
 
+        /** Nachrichten-ID der laufenden `get_states`-Anfrage, sonst -1. */
+        private var statesRequestId = -1
+
+        /** Änderungen nach der Antwort auf `get_states`, bevor die Liste übernommen ist (null = entfernt). */
+        private var lateChanges: HashMap<String, JSONObject?>? = null
+
+        /** Roh-Registry für den gesicherten Stand ([HaSnapshot]). */
+        var raw: HaRegistryData? = null
+            private set
+
+        /** Alle bekannten Zustände, für den gesicherten Stand; nur auf dem Hauptthread lesen. */
+        fun allStates(): List<JSONObject> = ArrayList(states.values)
+
         private suspend fun reload() {
             val entities = request(JSONObject().put("type", "config/entity_registry/list")).array()
             val areas = request(JSONObject().put("type", "config/area_registry/list")).array()
             val devices = request(JSONObject().put("type", "config/device_registry/list")).array()
             // Etagen gibt es erst seit Home Assistant 2024.4.
             val floors = runCatching { request(JSONObject().put("type", "config/floor_registry/list")).array() }.getOrDefault(JSONArray())
-            registry = Registry(
-                areas = areas,
-                devices = devices,
-                entities = entities,
-                labels = runCatching { request(JSONObject().put("type", "config/label_registry/list")).array() }.getOrDefault(JSONArray()),
-                details = runCatching { aliasDetails(entities) }.getOrDefault(JSONObject()),
-            )
+            val labels = runCatching { request(JSONObject().put("type", "config/label_registry/list")).array() }.getOrDefault(JSONArray())
+            val details = runCatching { aliasDetails(entities) }.getOrDefault(JSONObject())
+            val data = HaRegistryData(floors, areas, devices, entities, labels, details)
+            // Bei großen Installationen teuer: im Hintergrund bauen, nicht auf dem UI-Thread.
+            val nextRegistry = withContext(Dispatchers.Default) { data.registry() }
+            // Erst vollständig laden, dann auf einmal tauschen: Zwischendurch eintreffende Ereignisse sollen keine
+            // halbe Liste veröffentlichen (Kacheln würden flackern).
+            val list = try {
+                request(JSONObject().put("type", "get_states")) { statesRequestId = it }.array()
+            } catch (e: Exception) {
+                lateChanges = null
+                throw e
+            } finally {
+                statesRequestId = -1
+            }
+            val fresh = withContext(Dispatchers.Default) {
+                HashMap<String, JSONObject>(list.length() * 2).also { map -> list.forEachObject { map[it.getString("entity_id")] = it } }
+            }
+            lateChanges?.forEach { (id, state) -> if (state == null) fresh.remove(id) else fresh[id] = state }
+            lateChanges = null
             states.clear()
-            request(JSONObject().put("type", "get_states")).array().forEachObject { states[it.getString("entity_id")] = it }
+            states.putAll(fresh)
+            registry = nextRegistry
+            raw = data
+            mediaIds.clear()
+            states.keys.filterTo(mediaIds) { it.startsWith("media_player.") }
             // Bei Tausenden Entitäten im Hintergrund aufbauen; die Freigabe kennt danach Raum und Gerät jeder Entität.
-            val snapshot = HashMap(states)
-            val catalog = withContext(Dispatchers.Default) { accessCatalog(floors, areas, devices, entities, snapshot) }
+            val catalog = withContext(Dispatchers.Default) { accessCatalog(floors, areas, devices, entities, fresh) }
             EntityAccess.onRegistry(catalog.index)
             accessCatalog = catalog
+            loaded = true
             publish()
+            snapshotDirty(this)
+        }
+
+        /** Alle bekannten `media_player.*`, damit eine Player-Änderung nicht jedes Mal alle Zustände durchsucht. */
+        private val mediaIds = HashSet<String>()
+
+        private var publishJob: Job? = null
+
+        /**
+         * Für Massenänderungen (neue oder entfernte Entitäten, etwa beim Start einer Integration): höchstens alle
+         * [PUBLISH_DEBOUNCE_MS] neu aufbauen. Das Schalten einzelner Geräte läuft nicht hierüber, sondern sofort
+         * über [HomeState.updateDevice].
+         */
+        private fun schedulePublish() {
+            if (publishJob?.isActive == true) return
+            publishJob = scope.launch {
+                delay(PUBLISH_DEBOUNCE_MS)
+                publishJob = null
+                publish()
+            }
         }
 
         /**
@@ -1039,18 +1354,17 @@ object HomeAssistant : HomeRemote {
         private fun allowedStates() = states.values.filter { EntityAccess.isAllowed(it.getString("entity_id")) }
 
         fun publish() {
+            if (!loaded) return
+            publishJob?.cancel()
+            publishJob = null
             // Live-Aktivitäten (Attribut heimdash_live, input_text.heimdash_live_*) sind in Home Assistant ausdrücklich
             // für HeimDash angelegt und gelten daher unabhängig von der Geräte-Freigabe.
             LiveActivities.onHomeAssistant(this.states.values)
             val states = allowedStates()
             HaMusic.publish(states, registry.platforms)
             val target = home ?: return
-            val devices = states.mapNotNull { registry.device(it, ::allowedState) }.sortedWith(compareBy({ it.roomId }, { it.kind.ordinal }, { it.name }))
-            val favorites = registry.favoriteIds.takeIf { it.isNotEmpty() } ?: defaultFavorites(devices)
-            val scenes = states
-                .filter { it.getString("entity_id").startsWith("scene.") && registry.visible(it.getString("entity_id")) }
-                .map { Scene(it.getString("entity_id"), friendlyName(it), sceneIcon(friendlyName(it)), registry.aliases(it.getString("entity_id"))) }
-                .sortedBy { it.name }
+            val model = buildHome(states, registry, ::allowedState)
+            climateIds = model.climateIds
             echos = states.mapNotNull { registry.echo(it) }.sortedBy { it.name }
             publishCameras()
             weatherEntities = states
@@ -1065,13 +1379,7 @@ object HomeAssistant : HomeRemote {
                 calendarEntities = calendars
                 Calendars.onHomeAssistantChanged()
             }
-            target.replaceWith(
-                HomeAssistant,
-                rooms = registry.rooms + Room(NO_ROOM, "Weitere Geräte"),
-                devices = devices.map { it.copy(favorite = it.id in favorites) },
-                scenes = scenes,
-                climate = climate(states),
-            )
+            showHome(target, model)
         }
 
         /** Temperatur- und Feuchtigkeitssensoren, deren Änderung die Raumklima-Kacheln betrifft. */
@@ -1126,29 +1434,39 @@ object HomeAssistant : HomeRemote {
             val id = data.optString("entity_id")
             val newState = data.optJSONObject("new_state")
             if (newState == null) {
+                lateChanges?.put(id, null)
                 states.remove(id)
-                publish()
+                mediaIds -= id
+                schedulePublish()
                 return
             }
+            lateChanges?.put(id, newState)
             val known = states.containsKey(id)
             val oldState = states[id]
             states[id] = newState
+            if (!known && id.startsWith("media_player.")) mediaIds += id
             captureEventShot(id, oldState, newState)
             if (LiveActivityContract.isLive(newState) || LiveActivityContract.isInputText(id) || id.startsWith(LiveActivityContract.RoutePrefix) || LiveActivities.knows(id)) LiveActivities.onHomeAssistant(states.values)
             if (!EntityAccess.isAllowed(id)) return
             // Die Zahl offener Einträge hat sich geändert, etwa vom iPhone aus: Einkaufsliste neu laden.
             if (id.startsWith("todo.")) todoChanges.tryEmit(id)
-            if (id.startsWith("media_player.")) HaMusic.publish(allowedStates(), registry.platforms)
+            if (id.startsWith("media_player.")) HaMusic.publish(mediaIds.mapNotNull(::allowedState), registry.platforms)
             // Kameras melden sich hier ab und wieder an; das Bild selbst holt die Kachel.
             if (id.startsWith("camera.") && known) publishCameras()
             // Der Zustand wechselt, wenn ein Termin beginnt oder endet – oft auch nach Änderungen.
             if (id.startsWith("calendar.") && known) Calendars.onHomeAssistantChanged()
-            if (!known) return publish()
+            if (!known) return schedulePublish()
+            if (snapshotRelevant(newState)) snapshotDirty(this)
             val target = home ?: return
             // Sensoren melden oft; neu gerechnet wird nur bei Temperatur und Luftfeuchtigkeit, nur die Klima-Kacheln.
             if (id in climateIds) return target.updateClimate(climate(allowedStates()))
             val previous = target.device(id) ?: return
-            registry.device(newState, ::allowedState)?.let { target.updateDevice(it.copy(favorite = previous.favorite)) }
+            // Einzelne Geräte (auch das, das gerade jemand schaltet) sofort und ohne Entprellen aktualisieren.
+            registry.device(newState, ::allowedState)?.let {
+                val device = it.copy(favorite = previous.favorite)
+                confirmed[id] = device
+                target.updateDevice(device)
+            }
         }
     }
 
@@ -1407,7 +1725,23 @@ object HomeAssistant : HomeRemote {
 
     /** Raum für Geräte ohne Bereich in Home Assistant („Weitere Geräte“). */
     const val NO_ROOM = "_none"
-    private const val CONFIRM_TIMEOUT_MS = 5_000L
+    /**
+     * Wie lange [callAndWait] auf die Bestätigung wartet. Lokale Schalter antworten schnell; Cloud-Integrationen
+     * (To-do-Listen, Saugroboter, Kalender, Alarmanlagen) brauchen oft mehrere Sekunden.
+     */
+    internal fun confirmTimeoutMs(domain: String): Long = if (domain in FastDomains) 8_000L else 15_000L
+    private val FastDomains = setOf("light", "switch", "input_boolean", "fan", "scene", "script")
+    private const val MIN_BACKOFF_MS = 2_000L
+    private const val MAX_BACKOFF_MS = 60_000L
+
+    /** Wartezeit, wenn Home Assistant das Erneuern des Tokens abweist (z. B. IP-Sperre). */
+    private const val BLOCKED_RETRY_MS = 10 * 60_000L
+
+    /** Höchstens so oft wird der letzte Stand für den nächsten Kaltstart gesichert. */
+    private const val SNAPSHOT_INTERVAL_MS = 30_000L
+
+    /** Entprellen von [Session.publish] bei Massenänderungen (neue/entfernte Entitäten). */
+    private const val PUBLISH_DEBOUNCE_MS = 200L
     private const val SUN = "sun.sun"
     private val RegistryEvents = listOf("area_registry_updated", "device_registry_updated", "entity_registry_updated", "label_registry_updated")
     private const val COVER_SET_POSITION = 4

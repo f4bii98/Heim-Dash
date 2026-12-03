@@ -158,7 +158,15 @@ private val DemoVacuum = VacuumInfo(
 /** Geräte, deren An/Aus nach einem Befehl gehalten wird, bis Home Assistant es bestätigt. */
 private val Switchable = setOf(DeviceKind.Light, DeviceKind.Plug, DeviceKind.Fan)
 
-/** Das Zuhause der Oberfläche: Demo-Daten, bis [HomeAssistant] es mit echten Geräten füllt. */
+/**
+ * Ob ein Home-Assistant-Zugang hinterlegt ist; von [HomeAssistant] gepflegt. Eigenes Objekt, damit [HomeState]
+ * (auch in Tests und Vorschauen) nicht das ganze HomeAssistant-Objekt laden muss.
+ */
+internal object HaConfigured {
+    @Volatile var value = false
+}
+
+/** Das Zuhause der Oberfläche: Demo-Daten ohne Zugang, sonst der Stand aus [HomeAssistant]. */
 class HomeState {
     val rooms = mutableStateListOf(
         Room("living", "Wohnzimmer"),
@@ -214,9 +222,33 @@ class HomeState {
     /** Erwartete Zustände nach eigenen Befehlen, bis Home Assistant sie bestätigt. */
     private val pending = PendingStates(clock = { System.nanoTime() / 1_000_000 })
 
-    /** Gesetzt, solange Home Assistant verbunden ist; sonst steuert die Oberfläche die Demo. */
+    /**
+     * Gesetzt, sobald Home Assistant eingerichtet ist (auch ohne laufende Verbindung: dann gehen Befehle nicht raus
+     * und die Kacheln springen zurück). Null nur ohne Zugang; dann steuert die Oberfläche die Demo.
+     */
     var remote: HomeRemote? = null
         private set
+
+    init {
+        // Mit hinterlegtem Zugang nie die Demo zeigen, auch nicht für einen Moment beim Start.
+        if (HaConfigured.value) clearForHomeAssistant(HomeAssistant)
+    }
+
+    /** Leeres Zuhause für Home Assistant, bis der echte (oder zuletzt gesicherte) Stand da ist. */
+    fun clearForHomeAssistant(remote: HomeRemote) {
+        this.remote = remote
+        rooms.clear()
+        devices.clear()
+        scenes.clear()
+        climateSensors.clear()
+    }
+
+    /** Setzt ein Gerät auf einen bestätigten Stand zurück, etwa wenn ein Befehl ohne Verbindung nicht rausging. */
+    fun revert(device: Device) {
+        pending.clear(listOf(device.id))
+        val i = devices.indexOfFirst { it.id == device.id }
+        if (i >= 0 && devices[i] != device) devices[i] = device
+    }
 
     /** Ersetzt die Demo durch das echte Zuhause. Leere Räume werden ausgeblendet. */
     fun replaceWith(remote: HomeRemote, rooms: List<Room>, devices: List<Device>, scenes: List<Scene>, climate: List<ClimateSensor> = emptyList()) {
