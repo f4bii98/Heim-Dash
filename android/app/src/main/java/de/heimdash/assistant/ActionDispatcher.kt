@@ -97,7 +97,14 @@ class ActionDispatcher(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Outcome.Failed(if (home.remote == null) "Das hat nicht geklappt" else "Home Assistant hat abgelehnt")
+            Outcome.Failed(
+                when {
+                    home.remote == null -> "Das hat nicht geklappt"
+                    de.heimdash.data.HomeAssistant.status != de.heimdash.data.HaStatus.Connected ->
+                        "Home Assistant ist gerade nicht erreichbar"
+                    else -> "Home Assistant hat abgelehnt"
+                },
+            )
         }
     }
 

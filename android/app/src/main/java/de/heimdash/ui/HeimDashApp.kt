@@ -1801,6 +1801,34 @@ private fun HeimDashContent(homePresses: Int) {
 
         de.heimdash.ui.live.LiveActivityLayer()
 
+        // Offline-Hinweis: Ist Home Assistant länger als ein paar Sekunden weg, sagt eine kleine Pille über dem
+        // Home-Balken, dass die Kacheln den letzten Stand zeigen. Kurze Neuverbindungen blitzen nicht auf.
+        val haStatus = HomeAssistant.status
+        val haDown = haStatus == de.heimdash.data.HaStatus.Unreachable || haStatus == de.heimdash.data.HaStatus.AuthFailed
+        var offlineShown by remember { mutableStateOf(false) }
+        LaunchedEffect(haDown) {
+            if (haDown) delay(12_000)
+            offlineShown = haDown
+        }
+        if (offlineShown || haDown) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) { AnimatedVisibility(
+            visible = offlineShown && !black && !coaching && !ringing,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                .padding(bottom = 30.dp),
+        ) {
+            val since = HomeAssistant.lastLiveMs
+            val text = when {
+                haStatus == de.heimdash.data.HaStatus.AuthFailed -> "Home Assistant: Anmeldung abgelaufen"
+                since != null -> "Home Assistant nicht erreichbar · Stand " + chromeTime.format(
+                    java.time.Instant.ofEpochMilli(since).atZone(java.time.ZoneId.systemDefault()),
+                )
+                else -> "Home Assistant nicht erreichbar"
+            }
+            de.heimdash.ui.components.StatusPill(text)
+        } }
+
         if (coaching) CoachMarks(onDone = {
             SetupPrefs.markCoached(appContext)
             coaching = false
