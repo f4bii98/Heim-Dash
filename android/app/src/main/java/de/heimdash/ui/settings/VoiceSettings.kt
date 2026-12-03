@@ -249,20 +249,3 @@ private fun ResponseSettings(assistant: AssistantCoordinator) {
         RowDivider()
     }
 }
-
-/** Zeile mit Zustand: Haken wenn [ok], sonst [action]; `null` = noch offen, ohne Zeichen. */
-@Composable
-internal fun StatusRow(title: String, value: String, ok: Boolean?, action: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(value, fontSize = 15.sp, color = if (ok == false) HdColors.Accent else HdColors.TextSecondary)
-        }
-        Spacer(Modifier.width(12.dp))
-        when (ok) {
-            true -> CheckBadge(size = 26.dp)
-            false -> action()
-            null -> Unit
-        }
-    }
-}

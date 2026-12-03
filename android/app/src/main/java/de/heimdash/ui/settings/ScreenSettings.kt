@@ -1,9 +1,6 @@
 package de.heimdash.ui.settings
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,18 +34,13 @@ private fun KioskSettings() {
             ValueRow("Kiosk-Modus", "Nicht verfügbar", icon = Sym.Kiosk)
         }
     }
-    if (release && activity != null) {
-        AlertDialog(
-            onDismissRequest = { release = false },
-            title = { Text("Kiosk-Rechte abgeben?") },
-            text = { Text("HeimDash ist danach wieder eine normale App. Für den Kiosk-Modus muss es erneut per ADB eingetragen werden.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    Kiosk.release(activity)
-                    release = false
-                }) { Text("Abgeben") }
-            },
-            dismissButton = { TextButton(onClick = { release = false }) { Text("Abbrechen") } },
-        )
-    }
+    SettingsDialog(
+        visible = release && activity != null,
+        title = "Kiosk-Rechte abgeben?",
+        text = "HeimDash ist danach wieder eine normale App. Für den Kiosk-Modus muss es erneut per ADB eingetragen werden.",
+        confirmLabel = "Abgeben",
+        destructive = true,
+        onConfirm = { activity?.let(Kiosk::release); release = false },
+        onDismiss = { release = false },
+    )
 }

@@ -239,7 +239,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
                 Modifier.fillMaxWidth().height(84.dp).padding(start = 88.dp, end = 120.dp, top = 20.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(44.dp).clip(CircleShape).pressable(pressedScale = 0.9f, onClick = onClose), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(48.dp).clip(CircleShape).pressable(pressedScale = 0.9f, onClick = onClose), contentAlignment = Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_chevron_left), "Zurück", tint = SetupBlue, modifier = Modifier.size(30.dp))
                 }
                 Spacer(Modifier.width(4.dp))

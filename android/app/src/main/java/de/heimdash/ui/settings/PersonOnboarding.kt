@@ -603,7 +603,7 @@ private fun FaceStep(profile: Profile) {
             else if (enrolled) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PillButton(null, "Neu einlernen", onClick = { cameraAllowed.ensure { loader.withModel { identity.startEnrollment(profile.id) } } })
-                    PillButton(null, "Löschen", onClick = { identity.forget(profile.id) })
+                    PillButton(null, "Löschen", onClick = { identity.forget(profile.id) }, destructive = true)
                 }
             }
             if (loader.failed) Text("Modell ließ sich nicht laden.", fontSize = 15.sp, color = HdColors.Accent)
@@ -650,7 +650,7 @@ private fun VoiceStep(profile: Profile, wake: WakeWordEngine) {
             else if (enrolled) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PillButton(null, "Neu einlernen", onClick = ::start)
-                    PillButton(null, "Löschen", onClick = { speaker.forget(profile.id) })
+                    PillButton(null, "Löschen", onClick = { speaker.forget(profile.id) }, destructive = true)
                 }
             }
             if (loader.failed) Text("Modell ließ sich nicht laden.", fontSize = 15.sp, color = HdColors.Accent)

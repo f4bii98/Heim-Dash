@@ -63,7 +63,6 @@ import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import de.heimdash.data.AppUpdate
 import de.heimdash.data.DevLog
@@ -159,6 +158,7 @@ fun SettingsApp(
         val wide = maxWidth >= 900.dp
         if (!wide) BackHandler(enabled = detailOpen && !showAccess) { detailOpen = false }
         BackHandler(enabled = showAccess) { accessOpen = false }
+        SettingsDialogLayer {
         Row(Modifier.fillMaxSize()) {
             if (wide || !detailOpen) {
                 SettingsSidebar(
@@ -230,6 +230,7 @@ fun SettingsApp(
                 }
             }
         }
+        }
     }
 }
 
@@ -247,7 +248,7 @@ private val HeaderAfterClose = 88.dp
 private fun ColumnHeader(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth().height(SettingsHeader).padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
-            Box(Modifier.size(44.dp).clip(CircleShape).pressable(pressedScale = 0.9f, onClick = onBack), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clip(CircleShape).pressable(pressedScale = 0.9f, onClick = onBack), contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_chevron_left), "Zurück", tint = SetupBlue, modifier = Modifier.size(30.dp))
             }
             Spacer(Modifier.width(4.dp))
@@ -362,7 +363,7 @@ private fun MusicSettings() {
                 if (service.connected) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PillButton(null, "Neu anmelden", onClick = { connecting = service })
-                        PillButton(R.drawable.ic_logout, "Abmelden", onClick = { signOut = service })
+                        PillButton(R.drawable.ic_logout, "Abmelden", onClick = { signOut = service }, destructive = true)
                     }
                 } else {
                     PillButton(null, "Verbinden", onClick = { connecting = service }, highlighted = true)
@@ -383,26 +384,20 @@ private fun MusicSettings() {
             PillButton(null, if (Spotify.clientId.isBlank()) "Eintragen" else "Ändern", onClick = { editClientId = true; connecting = MusicService.Spotify })
         }
     }
-    if (massHelp) AlertDialog(
-        onDismissRequest = { massHelp = false },
-        title = { Text("Music Assistant") },
-        text = { Text(MUSIC_ASSISTANT_SETUP) },
-        confirmButton = { TextButton(onClick = { massHelp = false }) { Text("OK") } },
+    SettingsDialog(massHelp, "Music Assistant", onConfirm = { massHelp = false }, onDismiss = { massHelp = false }, text = MUSIC_ASSISTANT_SETUP, dismissLabel = null)
+    val leaving = signOut
+    SettingsDialog(
+        visible = leaving != null,
+        title = "${leaving?.label} abmelden?",
+        text = "Der gespeicherte Kontozugang wird von diesem Tablet gelöscht.",
+        confirmLabel = "Abmelden",
+        destructive = true,
+        onConfirm = {
+            if (leaving == MusicService.YouTubeMusic) DirectMusic.logout() else Spotify.logout()
+            signOut = null
+        },
+        onDismiss = { signOut = null },
     )
-    signOut?.let { service ->
-        AlertDialog(
-            onDismissRequest = { signOut = null },
-            title = { Text("${service.label} abmelden?") },
-            text = { Text("Der gespeicherte Kontozugang wird von diesem Tablet gelöscht.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (service == MusicService.YouTubeMusic) DirectMusic.logout() else Spotify.logout()
-                    signOut = null
-                }) { Text("Abmelden") }
-            },
-            dismissButton = { TextButton(onClick = { signOut = null }) { Text("Abbrechen") } },
-        )
-    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -512,7 +507,7 @@ private fun DevLogSettings() {
             PillButton(null, "Löschen", onClick = {
                 DevLog.clear()
                 cleared++
-            })
+            }, destructive = true)
         }
     }
 }
@@ -747,22 +742,7 @@ private fun AccessSettingsRow(onClick: () -> Unit) {
 }
 
 @Composable
-private fun SettingsRow(@DrawableRes icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().pressable(pressedScale = 0.98f, onClick = onClick).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, fontSize = 15.sp, color = HdColors.TextSecondary)
-        }
-        Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(22.dp))
-    }
-}
-
-@Composable
-internal fun PillButton(@DrawableRes icon: Int?, label: String, onClick: () -> Unit, highlighted: Boolean = false) {
+internal fun PillButton(@DrawableRes icon: Int?, label: String, onClick: () -> Unit, highlighted: Boolean = false, destructive: Boolean = false) {
     Row(
         Modifier
             .clip(CircleShape)
@@ -771,7 +751,11 @@ internal fun PillButton(@DrawableRes icon: Int?, label: String, onClick: () -> U
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val color = if (highlighted) HdColors.TextOnLight else Color.White
+        val color = when {
+            highlighted -> HdColors.TextOnLight
+            destructive -> HdColors.SystemRed
+            else -> Color.White
+        }
         if (icon != null) {
             Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))

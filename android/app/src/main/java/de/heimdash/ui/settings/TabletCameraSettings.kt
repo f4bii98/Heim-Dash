@@ -1,7 +1,6 @@
 package de.heimdash.ui.settings
 
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,18 +64,13 @@ internal fun TabletCameraSettings() {
         }
     }
 
-    if (renewing) {
-        AlertDialog(
-            onDismissRequest = { renewing = false },
-            title = { Text("Neuen Schlüssel erzeugen?") },
-            text = { Text("Die Kameras in Home Assistant zeigen danach nichts mehr, bis dort die neuen Adressen eingetragen sind.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    TabletCamera.renewKey()
-                    renewing = false
-                }) { Text("Erzeugen") }
-            },
-            dismissButton = { TextButton(onClick = { renewing = false }) { Text("Abbrechen") } },
-        )
-    }
+    SettingsDialog(
+        visible = renewing,
+        title = "Neuen Schlüssel erzeugen?",
+        text = "Die Kameras in Home Assistant zeigen danach nichts mehr, bis dort die neuen Adressen eingetragen sind.",
+        confirmLabel = "Erzeugen",
+        destructive = true,
+        onConfirm = { TabletCamera.renewKey(); renewing = false },
+        onDismiss = { renewing = false },
+    )
 }
