@@ -31,6 +31,33 @@ object HdColors {
     val Vacuum = Color(0xFF30C8B4)
     val Alarm = Color(0xFF34C77B)
     val Accent = Color(0xFFE5484D)
+
+    // Systemfarben wie iOS im Dunkelmodus. Für Status, Aktionen und Symbol-Kacheln statt eigener Literale.
+    /** Fehler, Löschen, Gefahr. */
+    val SystemRed = Color(0xFFFF453A)
+    /** Warnung, Übergang. */
+    val SystemOrange = Color(0xFFFF9F0A)
+    val SystemYellow = Color(0xFFFFD60A)
+    /** Erfolg, an, verbunden. */
+    val SystemGreen = Color(0xFF30D158)
+    val SystemMint = Color(0xFF63E6E2)
+    val SystemTeal = Color(0xFF40C8E0)
+    val SystemCyan = Color(0xFF64D2FF)
+    /** Akzent für Bestätigen, Auswahl, Links (blauer Haken). */
+    val SystemBlue = Color(0xFF0A84FF)
+    val SystemIndigo = Color(0xFF5E5CE6)
+    val SystemPurple = Color(0xFFBF5AF2)
+    val SystemPink = Color(0xFFFF375F)
+    val SystemGray = Color(0xFF8E8E93)
+
+    /** Dritte Textstufe (Hinweise, Platzhalter), wie iOS tertiaryLabel. */
+    val TextTertiary = Color(0x73FFFFFF)
+    /** Deckende dunkle Fläche für Dialoge und Menüs, wenn kein Glas möglich ist (iOS systemGray6 dunkel). */
+    val SurfaceRaised = Color(0xFF1C1F26)
+    /** Eine Stufe heller als [SurfaceRaised], z. B. Eingabefelder auf Dialogen. */
+    val SurfaceRaisedHigh = Color(0xFF272B33)
+    /** Feine Trennlinie auf dunklem Grund. */
+    val Separator = Color(0x29FFFFFF)
 }
 
 /** Bildschirmklassen nach verfügbarer Breite, siehe docs/DESIGN.md. */

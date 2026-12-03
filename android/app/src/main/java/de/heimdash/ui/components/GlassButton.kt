@@ -34,7 +34,24 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import de.heimdash.R
+import de.heimdash.ui.theme.HdColors
+import de.heimdash.ui.theme.HdType
 
 /**
  * Laufende Aufnahme eines App-Inhalts, durch die Glasknöpfe darüber wie durch eine Linse blicken. Für Apps mit
@@ -137,6 +154,78 @@ fun GlassButton(
         contentAlignment = Alignment.Center,
         content = content,
     )
+}
+
+/**
+ * Runder Symbolknopf im selben Glas-Stil wie [GlassCloseButton], z. B. für Aktionen in Kopfzeilen und auf
+ * Vollbildern. [label] ist Pflicht und wird als Beschreibung für Screenreader angesagt. [size] ist mindestens
+ * 48 dp (Tippfläche). [tint] färbt das Symbol, Standard weiß bzw. dunkel bei [light]. [useBackdrop] und [lens]
+ * wie bei [GlassButton].
+ */
+@Composable
+fun CircleIconButton(
+    @DrawableRes icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 52.dp,
+    tint: Color? = null,
+    light: Boolean = false,
+    useBackdrop: Boolean = true,
+    lens: LiveLens? = null,
+) {
+    val buttonSize = size.coerceAtLeast(48.dp)
+    GlassButton(
+        onClick,
+        modifier.semantics { role = Role.Button },
+        size = buttonSize,
+        light = light,
+        useBackdrop = useBackdrop,
+        lens = lens,
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = label,
+            tint = tint ?: if (light) Color(0xFF1C2433) else Color.White,
+            modifier = Modifier.size(buttonSize * 0.5f),
+        )
+    }
+}
+
+/**
+ * Kapselknopf mit Text und optionalem Symbol, für Dialoge, Leerzustände und Aktionszeilen. Ohne [fill] ist er aus
+ * hellem Glas (zweitrangige Aktion), mit [fill] deckend in dieser Farbe (Hauptaktion, z. B. [HdColors.SystemBlue]
+ * oder [HdColors.SystemRed] für Löschen). [large] für Vollbilder und Dialoge (56 dp hoch).
+ */
+@Composable
+fun GlassPill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+    fill: Color? = null,
+    ink: Color = Color.White,
+    large: Boolean = false,
+    enabled: Boolean = true,
+) {
+    val shape = RoundedCornerShape(percent = 50)
+    Row(
+        modifier
+            .heightIn(min = if (large) 56.dp else 48.dp)
+            .pressable(pressedScale = 0.95f) { if (enabled) onClick() }
+            .then(if (fill == null) Modifier.glass(shape, fill = HdColors.GlassFillStrong) else Modifier.clip(shape).background(fill))
+            .alpha(if (enabled) 1f else 0.4f)
+            .semantics { role = Role.Button }
+            .padding(horizontal = if (large) 26.dp else 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Icon(painterResource(icon), null, tint = ink, modifier = Modifier.size(if (large) 24.dp else 20.dp))
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(label, style = if (large) HdType.Button.copy(fontSize = 19.sp) else HdType.Button, color = ink, maxLines = 1)
+    }
 }
 
 /** Das Schließen-Kreuz oben links in jeder Standard-App. */
