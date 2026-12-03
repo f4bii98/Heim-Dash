@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import de.heimdash.ui.components.SquircleShape
+import de.heimdash.ui.components.GlassCloseButton
+import de.heimdash.ui.components.userMessage
+import de.heimdash.data.ShoppingUnavailable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -107,18 +110,20 @@ fun IngredientSheet(recipe: Recipe, servings: Int, onServings: (Int) -> Unit, on
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pressable(pressedScale = 1f, onClick = onClose),
         contentAlignment = Alignment.Center,
     ) {
-        Column(Modifier.width(760.dp).fillMaxHeight(0.88f).glass(RoundedCornerShape(32.dp)).pressable(pressedScale = 1f) {}.padding(vertical = 22.dp)) {
+        Column(Modifier.width(760.dp).fillMaxHeight(0.88f).glass(SquircleShape(32.dp)).pressable(pressedScale = 1f) {}.padding(vertical = 22.dp)) {
+            // Schließen oben links wie in allen Apps.
             Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassCloseButton(onClose, useBackdrop = false)
+                Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Zutaten", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(recipe.title, fontSize = 16.sp, color = SoftWhite, maxLines = 1)
+                    Text("Zutaten", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                    Text(recipe.title, fontSize = 16.sp, color = SoftWhite, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 ServingsStepper(servings, onServings)
-                Spacer(Modifier.width(10.dp))
-                RoundIcon(R.drawable.ic_close, onClick = onClose)
             }
             Spacer(Modifier.height(10.dp))
-            IngredientChecklist(recipe, factor, Modifier.weight(1f).verticalScroll(rememberScrollState()))
+            val scroll = rememberScrollState()
+            IngredientChecklist(recipe, factor, Modifier.weight(1f).scrollFade(scroll).verticalScroll(scroll))
             Spacer(Modifier.height(12.dp))
             CheckActions(recipe, servings, Modifier.padding(horizontal = 24.dp))
         }
@@ -150,10 +155,11 @@ fun CheckActions(recipe: Recipe, servings: Int, modifier: Modifier = Modifier) {
                         hub.addMissing(recipe, servings).message
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
-                    } catch (e: de.heimdash.data.ShoppingUnavailable) {
+                    } catch (e: ShoppingUnavailable) {
+                        // Eigene, deutsche Hinweise (nicht verbunden, keine Liste gewählt) dürfen so stehen bleiben.
                         e.message
-                    } catch (_: Exception) {
-                        "Die Einkaufsliste hat nicht geantwortet."
+                    } catch (e: Exception) {
+                        userMessage(e, "Die Einkaufsliste hat nicht geantwortet.")
                     }
                     busy = false
                 }

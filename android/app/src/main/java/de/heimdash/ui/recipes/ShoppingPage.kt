@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,7 +78,12 @@ fun ShoppingPage(padding: PaddingValues) {
             .map { it.replaceFirstChar { c -> c.titlecase(Locale.GERMAN) } }
         if (items.isEmpty()) return
         adding = ""
-        scope.launch { runCatching { ShoppingList.add(items) }.onFailure { RecipeHub.notice = it.message ?: "Die Einkaufsliste hat nicht geantwortet." } }
+        scope.launch {
+            runCatching { ShoppingList.add(items) }.onFailure {
+                RecipeHub.notice = (it as? de.heimdash.data.ShoppingUnavailable)?.message
+                    ?: de.heimdash.ui.components.userMessage(it, "Die Einkaufsliste hat nicht geantwortet.")
+            }
+        }
     }
 
     LazyVerticalStaggeredGrid(
@@ -95,9 +100,9 @@ fun ShoppingPage(padding: PaddingValues) {
                     PillButton("Hinzufügen", icon = R.drawable.ic_add, enabled = adding.isNotBlank(), onClick = ::submit)
                     Spacer(Modifier.weight(1f))
                     ShoppingList.shownName?.let { Text("Liste „$it“", fontSize = 15.sp, color = SoftWhite, maxLines = 1) }
-                    RoundIcon(R.drawable.ic_sync) { scope.launch { ShoppingList.refresh() } }
+                    RoundIcon(R.drawable.ic_sync, "Einkaufsliste aktualisieren") { scope.launch { ShoppingList.refresh() } }
                 }
-                Text("Oder sag: „Hey Jarvis, setz Butter auf die Einkaufsliste.“", fontSize = 15.sp, color = SoftWhite)
+                rememberWakePhrase()?.let { Text("Oder sag: „$it, setz Butter auf die Einkaufsliste.“", fontSize = 15.sp, color = SoftWhite) }
                 ShoppingList.problem?.let { ProblemBox(it) }
             }
         }
@@ -174,7 +179,7 @@ private fun EntryRow(entry: TodoEntry, onToggle: () -> Unit) {
 @Composable
 private fun ProblemBox(text: String) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(RecipeAccentDark.copy(alpha = 0.28f)).padding(horizontal = 20.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clip(SquircleShape(20.dp)).background(RecipeAccentDark.copy(alpha = 0.28f)).padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_shopping_cart), null, tint = Color.White, modifier = Modifier.size(22.dp))

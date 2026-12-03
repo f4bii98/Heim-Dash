@@ -45,6 +45,12 @@ enum class WeatherSource(val label: String) {
     OpenMeteo("Open-Meteo"),
 }
 
+/**
+ * Werte, die die Quelle nicht geliefert hat. [WeatherReport] kennt nur Zahlen, fehlende stehen dort als 0;
+ * die Wetter-App blendet diese Kacheln bzw. Zeilen aus oder zeigt „–“ statt einer falschen 0.
+ */
+enum class WeatherGap { AirQuality, WindGust, Visibility, UvIndex, Humidity, DewPoint, Pressure }
+
 /** Ein Ort für Open-Meteo, aus der Ortssuche oder dem Standort von Home Assistant. */
 data class WeatherPlace(val name: String, val detail: String, val latitude: Double, val longitude: Double)
 
@@ -78,6 +84,19 @@ object WeatherService {
      */
     var visit by mutableStateOf<WeatherReport?>(null)
         private set
+
+    /** Fehlende Werte in [report] bzw. [visit]. */
+    var reportGaps by mutableStateOf<Set<WeatherGap>>(emptySet())
+        private set
+    var visitGaps by mutableStateOf<Set<WeatherGap>>(emptySet())
+        private set
+
+    /** Fehlende Werte des Berichts, den die Wetter-App gerade zeigt (Demo: keine). */
+    val shownGaps: Set<WeatherGap> get() = when {
+        visit != null -> visitGaps
+        report == null -> emptySet()
+        else -> reportGaps
+    }
 
     /** Woher [report] stammt, für die Quellenangabe. */
     var provider by mutableStateOf<WeatherSource?>(null)
@@ -137,11 +156,15 @@ object WeatherService {
     /** Wetter für den Ort [query] über Open-Meteo, gemerkt als [visit]; `null`, wenn es den Ort nicht gibt. */
     suspend fun lookup(query: String): WeatherReport? {
         val target = searchPlaces(query).firstOrNull() ?: return null
-        return parseOpenMeteo(loadOpenMeteo(target), name = target.name).also { visit = it }
+        val (value, gaps) = parseOpenMeteo(loadOpenMeteo(target), name = target.name)
+        visitGaps = gaps
+        visit = value
+        return value
     }
 
     fun endVisit() {
         visit = null
+        visitGaps = emptySet()
     }
 
     /** Ortssuche über die Geocoding-API von Open-Meteo. */
@@ -185,16 +208,18 @@ object WeatherService {
                         val id = haWeatherEntity() ?: return@runCatching
                         // Kennt Home Assistant keine Koordinaten, hilft der Standort des Tablets für den Ortsnamen.
                         (HomeAssistant.coordinates ?: deviceLocation()?.let { it.latitude to it.longitude })?.let { (lat, lon) -> resolveCity(lat, lon) }
-                        publish(loadHomeAssistant(id), WeatherSource.HomeAssistant)
+                        val (value, gaps) = loadHomeAssistant(id)
+                        publish(value, gaps, WeatherSource.HomeAssistant)
                     }
                     else -> {
                         val target = place ?: HomeAssistant.coordinates?.let { (lat, lon) ->
-                            WeatherPlace("Zuhause", "", lat, lon)
+                            WeatherPlace(GenericHome, "", lat, lon)
                         } ?: deviceLocation() ?: return@runCatching
                         if (place == null) resolveCity(target.latitude, target.longitude)
                         val raw = loadOpenMeteo(target)
                         prefs.edit().putString("cache", raw.toString()).putLong("cache_time", System.currentTimeMillis()).apply()
-                        publish(parseOpenMeteo(raw), WeatherSource.OpenMeteo)
+                        val (value, gaps) = parseOpenMeteo(raw)
+                        publish(value, gaps, WeatherSource.OpenMeteo)
                     }
                 }
             }.onFailure {
@@ -204,9 +229,14 @@ object WeatherService {
         }
     }
 
-    /** Stadt des eigenen Standorts statt des Namens aus Home Assistant (oft nur „Home“). */
-    private val homeLabel get() = city ?: HomeAssistant.locationName ?: "Zuhause"
+    /**
+     * Stadt des eigenen Standorts; der Name aus Home Assistant nur, wenn er mehr sagt als „Home“ oder „Zuhause“.
+     * Die zuletzt ermittelte Stadt liegt in den Prefs und gilt schon ab dem Start ([init]). Sonst neutral „Wetter“.
+     */
+    private val homeLabel get() = city ?: HomeAssistant.locationName?.trim()?.takeUnless { it.isBlank() || it.lowercase(Locale.ROOT) in GenericNames } ?: "Wetter"
     private var city: String? = null
+    private const val GenericHome = "Zuhause"
+    private val GenericNames = setOf("home", "zuhause", "zu hause", "daheim", "haus", "house")
 
     /** Ermittelt die Stadt zu den Koordinaten über den Geocoder des Systems; gemerkt, bis sich der Ort ändert. */
     private suspend fun resolveCity(lat: Double, lon: Double) {
@@ -256,10 +286,11 @@ object WeatherService {
                 }
             }
         } ?: return null
-        return WeatherPlace("Zuhause", "", location.latitude, location.longitude)
+        return WeatherPlace(GenericHome, "", location.latitude, location.longitude)
     }
 
-    private fun publish(value: WeatherReport, from: WeatherSource) {
+    private fun publish(value: WeatherReport, gaps: Set<WeatherGap>, from: WeatherSource) {
+        reportGaps = gaps
         report = value
         provider = from
         lastUpdate = LocalDateTime.now()
@@ -268,10 +299,14 @@ object WeatherService {
 
     private fun restoreCache() {
         city = prefs.getString("city", null)
+        // Ist ausdrücklich Home Assistant gewählt, keine Open-Meteo-Werte vom letzten Mal zeigen: Sonst stünden
+        // bis zur Verbindung andere Werte da als danach.
+        if (source == WeatherSource.HomeAssistant) return
         val raw = prefs.getString("cache", null) ?: return
         if (System.currentTimeMillis() - prefs.getLong("cache_time", 0) > CACHE_MAX_AGE_MS) return
-        runCatching { parseOpenMeteo(JSONObject(raw)) }.onSuccess {
-            report = it
+        runCatching { parseOpenMeteo(JSONObject(raw)) }.onSuccess { (value, gaps) ->
+            reportGaps = gaps
+            report = value
             provider = WeatherSource.OpenMeteo
         }
     }
@@ -299,7 +334,7 @@ object WeatherService {
         return result.put("heimdash_place", placeJson(target)).put("heimdash_aqi", aqi ?: JSONObject.NULL)
     }
 
-    private fun parseOpenMeteo(json: JSONObject, name: String? = null): WeatherReport {
+    private fun parseOpenMeteo(json: JSONObject, name: String? = null): Pair<WeatherReport, Set<WeatherGap>> {
         val current = json.getJSONObject("current")
         val hourly = json.getJSONObject("hourly")
         val daily = json.getJSONObject("daily")
@@ -338,6 +373,21 @@ object WeatherService {
             .sumOf { h("precipitation", it).takeUnless(Double::isNaN) ?: 0.0 }
         val pressureNow = h("pressure_msl", nowIndex)
         val pressureBefore = h("pressure_msl", (nowIndex - 3).coerceAtLeast(0))
+        val gust = current.optDouble("wind_gusts_10m").finite()
+        val uv = h("uv_index", nowIndex).finite()
+        val visibility = h("visibility", nowIndex).finite()
+        val aqi = json.optDouble("heimdash_aqi").finite()
+        val dew = h("dew_point_2m", nowIndex).finite()
+        val humidity = current.optDouble("relative_humidity_2m").finite()
+        val gaps = buildSet {
+            if (aqi == null) add(WeatherGap.AirQuality)
+            if (gust == null) add(WeatherGap.WindGust)
+            if (uv == null) add(WeatherGap.UvIndex)
+            if (visibility == null) add(WeatherGap.Visibility)
+            if (dew == null) add(WeatherGap.DewPoint)
+            if (humidity == null) add(WeatherGap.Humidity)
+            if (pressureNow.finite() == null) add(WeatherGap.Pressure)
+        }
         return WeatherReport(
             // Nur ein selbst gewählter Ort behält seinen Namen; sonst die ermittelte Stadt statt „Home“ aus Home Assistant.
             location = name ?: place?.name ?: homeLabel,
@@ -350,22 +400,24 @@ object WeatherService {
             hourly = (hours + sunEvents).sortedBy { it.time },
             daily = days.drop(todayIndex),
             feelsLike = current.getDouble("apparent_temperature").roundToInt(),
-            humidity = current.getDouble("relative_humidity_2m").roundToInt(),
-            dewPoint = h("dew_point_2m", nowIndex).roundToInt(),
+            humidity = humidity?.roundToInt() ?: 0,
+            dewPoint = dew?.roundToInt() ?: 0,
             windSpeed = current.getDouble("wind_speed_10m").roundToInt(),
-            windGust = current.getDouble("wind_gusts_10m").roundToInt(),
+            windGust = gust?.roundToInt() ?: 0,
             windDegrees = current.getDouble("wind_direction_10m").roundToInt(),
-            uvIndex = h("uv_index", nowIndex).takeUnless(Double::isNaN)?.roundToInt() ?: 0,
-            visibilityKm = (h("visibility", nowIndex).takeUnless(Double::isNaN)?.div(1000))?.roundToInt() ?: 0,
-            pressure = pressureNow.roundToInt(),
+            uvIndex = uv?.roundToInt() ?: 0,
+            visibilityKm = visibility?.div(1000)?.roundToInt() ?: 0,
+            pressure = pressureNow.finite()?.roundToInt() ?: 0,
             pressureRising = pressureNow >= pressureBefore,
             precipLast24 = precipSum(nowIndex - 24, nowIndex + 1).roundToInt(),
             precipNext24 = precipSum(nowIndex + 1, nowIndex + 25).roundToInt(),
             sunrise = sunEvents.firstOrNull { it.rise && it.time.toLocalDate() == now.toLocalDate() }?.time?.toLocalTime() ?: LocalTime.of(7, 0),
             sunset = sunEvents.firstOrNull { !it.rise && it.time.toLocalDate() == now.toLocalDate() }?.time?.toLocalTime() ?: LocalTime.of(19, 0),
-            airQuality = json.optDouble("heimdash_aqi").takeUnless(Double::isNaN)?.roundToInt() ?: 0,
-        )
+            airQuality = aqi?.roundToInt() ?: 0,
+        ) to gaps
     }
+
+    private fun Double.finite(): Double? = takeIf { it.isFinite() }
 
     /** WMO-Wettercodes, wie Open-Meteo sie liefert. */
     private fun wmoCondition(code: Int) = when (code) {
@@ -385,7 +437,7 @@ object WeatherService {
 
     // region Home Assistant
 
-    private suspend fun loadHomeAssistant(entityId: String): WeatherReport {
+    private suspend fun loadHomeAssistant(entityId: String): Pair<WeatherReport, Set<WeatherGap>> {
         val state = HomeAssistant.entityState(entityId) ?: error("$entityId fehlt")
         val attrs = state.optJSONObject("attributes") ?: JSONObject()
         val zone = ZoneId.systemDefault()
@@ -419,7 +471,19 @@ object WeatherService {
         val temp = attrs.optDouble("temperature").roundToInt()
         val today = days.firstOrNull { it.date == now.toLocalDate() }
         val next24 = hourlyRaw.let { arr -> (0 until minOf(24, arr.length())).sumOf { arr.getJSONObject(it).optDouble("precipitation").takeUnless(Double::isNaN) ?: 0.0 } }
-        val gust = attrs.optDouble("wind_gust_speed").takeUnless(Double::isNaN)?.roundToInt() ?: 0
+        fun attr(name: String) = attrs.optDouble(name).takeIf { it.isFinite() }
+        val gustValue = attr("wind_gust_speed")
+        val gust = gustValue?.roundToInt() ?: 0
+        // Luftqualität kennt die `weather`-Domäne nicht; alles andere nur, wenn die Integration es liefert.
+        val gaps = buildSet {
+            add(WeatherGap.AirQuality)
+            if (gustValue == null) add(WeatherGap.WindGust)
+            if (attr("uv_index") == null) add(WeatherGap.UvIndex)
+            if (attr("visibility") == null) add(WeatherGap.Visibility)
+            if (attr("humidity") == null) add(WeatherGap.Humidity)
+            if (attr("dew_point") == null) add(WeatherGap.DewPoint)
+            if (attr("pressure") == null) add(WeatherGap.Pressure)
+        }
         return WeatherReport(
             location = homeLabel,
             temp = temp,
@@ -445,7 +509,7 @@ object WeatherService {
             sunrise = sunrise,
             sunset = sunset,
             airQuality = 0,
-        )
+        ) to gaps
     }
 
     /** Zustände der `weather`-Domäne in Home Assistant. */

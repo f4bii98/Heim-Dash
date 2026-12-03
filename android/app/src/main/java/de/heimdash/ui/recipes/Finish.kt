@@ -19,7 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -56,7 +56,7 @@ import de.heimdash.ui.theme.Inter
 
 // region Abschluss
 
-/** Nach dem Kochen: Wie war's? Foto, Notiz, speichern. */
+/** Nach dem Kochen: Wie war’s? Foto, Notiz, speichern. */
 @Composable
 fun FinishPage() {
     val hub = RecipeHub
@@ -73,7 +73,7 @@ fun FinishPage() {
         AppHeader("Guten Appetit!")
         Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 96.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             Column(Modifier.weight(0.45f)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(28.dp))) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(SquircleShape(28.dp))) {
                     FoodPicture(ImageRequest(recipe.title, photo ?: recipe.imageFile, recipe.imageUrl, recipe.source.url), Modifier.fillMaxSize())
                     PillButton(if (photo == null) "Foto vom Essen" else "Neues Foto", Modifier.align(Alignment.BottomEnd).padding(14.dp), icon = R.drawable.ic_photo_camera) { camera = true }
                 }
@@ -81,7 +81,7 @@ fun FinishPage() {
                 Text(recipe.title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
             Column(Modifier.weight(0.55f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                SectionHeading("Wie war's?")
+                SectionHeading("Wie war’s?")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     (1..5).forEach { n ->
                         Icon(
@@ -92,7 +92,7 @@ fun FinishPage() {
                 }
                 Spacer(Modifier.height(22.dp))
                 SectionHeading("Notiz fürs nächste Mal")
-                Box(Modifier.fillMaxWidth().height(110.dp).glass(RoundedCornerShape(20.dp)).padding(16.dp)) {
+                Box(Modifier.fillMaxWidth().height(110.dp).glass(SquircleShape(20.dp)).padding(16.dp)) {
                     if (notes.isEmpty()) Text("z. B. weniger Salz, 5 Minuten länger im Ofen", fontSize = 17.sp, color = Color.White.copy(alpha = 0.4f))
                     BasicTextField(notes, { notes = it.take(300) }, textStyle = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxSize())
                 }
@@ -120,7 +120,7 @@ fun FinishPage() {
 @Composable
 private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).pressable(pressedScale = 0.99f) { onChange(!checked) }.padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().clip(SquircleShape(18.dp)).pressable(pressedScale = 0.99f) { onChange(!checked) }.padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SelectionCheck(checked)
@@ -138,7 +138,7 @@ fun RecipeSettings(onClose: () -> Unit) {
     val hub = RecipeHub
     var likes by remember { mutableStateOf(hub.prefs.likes) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pressable(pressedScale = 1f) { hub.updatePrefs(hub.prefs.copy(likes = likes)); onClose() }, contentAlignment = Alignment.Center) {
-        Column(Modifier.width(640.dp).glass(RoundedCornerShape(32.dp)).pressable(pressedScale = 1f) {}.padding(28.dp)) {
+        Column(Modifier.width(640.dp).glass(SquircleShape(32.dp)).pressable(pressedScale = 1f) {}.padding(28.dp)) {
             Text("Rezepte einstellen", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(20.dp))
             Text("Standardportionen", fontSize = 18.sp, color = SoftWhite)
@@ -147,7 +147,7 @@ fun RecipeSettings(onClose: () -> Unit) {
             Spacer(Modifier.height(20.dp))
             Text("Vorlieben und Abneigungen für HeimDash", fontSize = 18.sp, color = SoftWhite)
             Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.08f)).padding(16.dp)) {
+            Box(Modifier.fillMaxWidth().height(110.dp).clip(SquircleShape(20.dp)).background(Color.White.copy(alpha = 0.08f)).padding(16.dp)) {
                 if (likes.isEmpty()) Text("z. B. keine Pilze, unter der Woche vegetarisch, gern scharf", fontSize = 17.sp, color = Color.White.copy(alpha = 0.4f))
                 BasicTextField(likes, { likes = it.take(300) }, textStyle = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxSize())
             }

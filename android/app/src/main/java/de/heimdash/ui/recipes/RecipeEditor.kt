@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import de.heimdash.ui.components.SquircleShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,11 +64,11 @@ fun RecipeEditor(recipe: Recipe, progress: Map<String, StepProgress> = emptyMap(
     fun setStep(s: Step) { draft = draft.copy(steps = draft.steps.map { if (it.id == s.id) s else it }) }
 
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).pressable(pressedScale = 1f) {}, contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 1160.dp).fillMaxWidth(0.94f).fillMaxHeight(0.92f).glass(RoundedCornerShape(32.dp)).padding(26.dp)) {
+        Column(Modifier.widthIn(max = 1160.dp).fillMaxWidth(0.94f).fillMaxHeight(0.92f).glass(SquircleShape(32.dp)).padding(26.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Rezept ändern", Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 if (recipe.saved) {
-                    Row(Modifier.clip(RoundedCornerShape(16.dp)).pressable(pressedScale = 0.97f) { keep = !keep }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.clip(SquircleShape(16.dp)).pressable(pressedScale = 0.97f) { keep = !keep }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         de.heimdash.ui.components.SelectionCheck(keep)
                         Spacer(Modifier.width(10.dp))
                         Text("Auch in „Meine Rezepte“ ändern", fontSize = 16.sp, color = Color.White)
@@ -94,7 +95,7 @@ fun RecipeEditor(recipe: Recipe, progress: Map<String, StepProgress> = emptyMap(
                             }, "Menge", Modifier.width(84.dp), keyboard = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                             FieldBox(i.unit.orEmpty(), { setIngredient(i.copy(unit = it.take(12).ifBlank { null })) }, "Einheit", Modifier.width(84.dp))
                             FieldBox(i.name, { setIngredient(i.copy(name = it.take(60))) }, "Zutat", Modifier.weight(1f))
-                            RoundIcon(R.drawable.ic_delete, size = 40.dp, tint = Color.White.copy(alpha = 0.7f)) { draft = draft.withoutIngredient(i.id) }
+                            RoundIcon(R.drawable.ic_delete, "Zutat entfernen", size = 40.dp, tint = Color.White.copy(alpha = 0.7f)) { draft = draft.withoutIngredient(i.id) }
                         }
                     }
                     item {
@@ -129,11 +130,11 @@ fun RecipeEditor(recipe: Recipe, progress: Map<String, StepProgress> = emptyMap(
 
 @Composable
 private fun StepEditRow(number: Int, s: Step, progress: StepProgress?, onChange: (Step) -> Unit, onDelete: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.05f)).padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(SquircleShape(20.dp)).background(Color.White.copy(alpha = 0.05f)).padding(12.dp)) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("$number", Modifier.width(26.dp).padding(top = 10.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = RecipeAccent)
             FieldBox(s.text, { onChange(s.copy(text = it.take(400))) }, "Was ist zu tun?", Modifier.weight(1f), singleLine = false)
-            RoundIcon(R.drawable.ic_delete, size = 40.dp, tint = Color.White.copy(alpha = 0.7f), onClick = onDelete)
+            RoundIcon(R.drawable.ic_delete, "Schritt $number entfernen", size = 40.dp, tint = Color.White.copy(alpha = 0.7f), onClick = onDelete)
         }
         Spacer(Modifier.height(8.dp))
         Row(Modifier.padding(start = 36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,9 +173,10 @@ private fun StepEditRow(number: Int, s: Step, progress: StepProgress?, onChange:
 
 @Composable
 private fun MiniStepper(label: String, onMinus: () -> Unit, onPlus: () -> Unit) {
-    Row(Modifier.clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.10f)).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
-        RoundIcon(R.drawable.ic_remove, size = 34.dp, onClick = onMinus)
-        Text(label, Modifier.padding(horizontal = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        RoundIcon(R.drawable.ic_add, size = 34.dp, onClick = onPlus)
+    // Die Kreise bleiben klein (34 dp), die Tippflächen haben 48 dp.
+    Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f)), verticalAlignment = Alignment.CenterVertically) {
+        RoundIcon(R.drawable.ic_remove, "$label: weniger", size = 34.dp, onClick = onMinus)
+        Text(label, Modifier.padding(horizontal = 2.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+        RoundIcon(R.drawable.ic_add, "$label: mehr", size = 34.dp, onClick = onPlus)
     }
 }

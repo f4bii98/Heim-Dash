@@ -23,9 +23,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -250,7 +255,11 @@ private fun loop(durationMs: Int, label: String): State<Float> {
 
 private fun frac(x: Float) = x - kotlin.math.floor(x)
 
-/** Weiche Wolken, die langsam durchziehen. Gezeichnet wird einmal, bewegt wird nur die Ebene. */
+/**
+ * Weiche Wolken, die langsam durchziehen. Die unscharfen Formen entstehen einmal je Größe als Bild in einem Viertel
+ * der Auflösung (weiche Verläufe statt eines Blurs über die ganze Fläche in jedem Bild); danach wird nur noch die
+ * Ebene verschoben.
+ */
 @Composable
 internal fun DriftingClouds(sky: Sky) {
     if (sky.clouds <= 0f) return
@@ -261,7 +270,7 @@ internal fun DriftingClouds(sky: Sky) {
         animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing), RepeatMode.Reverse),
         label = "drift",
     )
-    Canvas(
+    Spacer(
         Modifier
             .fillMaxSize()
             // Breiter als der Bildschirm, damit beim Verschieben nie eine Kante sichtbar wird.
@@ -269,17 +278,60 @@ internal fun DriftingClouds(sky: Sky) {
                 scaleX = 1.3f
                 translationX = (drift.value - 0.5f) * size.width * 0.12f
             }
-            .blur(40.dp, BlurredEdgeTreatment.Unbounded),
-    ) {
-        val w = size.width
-        val h = size.height
-        val a = sky.clouds
-        drawCircle(Color.White.copy(alpha = 0.5f * a), w * 0.16f, Offset(w * 0.12f, h * 0.12f))
-        drawCircle(Color.White.copy(alpha = 0.55f * a), w * 0.2f, Offset(w * 0.38f, h * 0.04f))
-        drawCircle(Color.White.copy(alpha = 0.45f * a), w * 0.17f, Offset(w * 0.68f, h * 0.14f))
-        drawCircle(Color.White.copy(alpha = 0.4f * a), w * 0.15f, Offset(w * 0.94f, h * 0.06f))
-        drawCircle(Color.White.copy(alpha = 0.22f * a), w * 0.22f, Offset(w * 0.8f, h * 0.7f))
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val a = sky.clouds
+                // Früher blur(40 dp) über die Kreise; der weiche Rand reicht etwa 60 dp nach innen und außen.
+                val soft = 60.dp.toPx()
+                val image = renderSoft(size, OffscreenScale) {
+                    softCircle(Offset(w * 0.12f, h * 0.12f), w * 0.16f, soft, 0.5f * a)
+                    softCircle(Offset(w * 0.38f, h * 0.04f), w * 0.2f, soft, 0.55f * a)
+                    softCircle(Offset(w * 0.68f, h * 0.14f), w * 0.17f, soft, 0.45f * a)
+                    softCircle(Offset(w * 0.94f, h * 0.06f), w * 0.15f, soft, 0.4f * a)
+                    softCircle(Offset(w * 0.8f, h * 0.7f), w * 0.22f, soft, 0.22f * a)
+                }
+                onDrawBehind {
+                    drawImage(image, dstSize = IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.Low)
+                }
+            },
+    )
+}
+
+/** Vorab gerenderte Flächen laufen in einem Viertel der Auflösung; sie sind ohnehin ganz weich. */
+private const val OffscreenScale = 0.25f
+
+/** Zeichnet [block] einmal in ein Bild mit [factor] der Größe [size]; Koordinaten in [block] wie in voller Größe. */
+private fun renderSoft(size: Size, factor: Float, block: DrawScope.() -> Unit): ImageBitmap {
+    val image = ImageBitmap((size.width * factor).toInt().coerceAtLeast(1), (size.height * factor).toInt().coerceAtLeast(1))
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(image), Size(image.width.toFloat(), image.height.toFloat())) {
+        scale(factor, Offset.Zero) { block() }
     }
+    return image
+}
+
+/**
+ * Weißer Kreis mit Radius [radius], dessen Rand über ±[soft] ausläuft wie bei einem Gaußschen Weichzeichner:
+ * innen deckend mit [alpha], an der Kante halb, außen durchsichtig.
+ */
+private fun DrawScope.softCircle(center: Offset, radius: Float, soft: Float, alpha: Float) {
+    val outer = radius + soft
+    fun at(r: Float) = (r / outer).coerceIn(0f, 1f)
+    val c = Color.White
+    drawCircle(
+        Brush.radialGradient(
+            0f to c.copy(alpha = alpha),
+            at(radius - soft) to c.copy(alpha = alpha),
+            at(radius - soft / 2) to c.copy(alpha = alpha * 0.84f),
+            at(radius) to c.copy(alpha = alpha * 0.5f),
+            at(radius + soft / 2) to c.copy(alpha = alpha * 0.16f),
+            1f to c.copy(alpha = 0f),
+            center = center,
+            radius = outer,
+        ),
+        outer,
+        center,
+    )
 }
 
 private class Drop(val x: Float, val y: Float, val speed: Int, val depth: Float)
@@ -353,20 +405,48 @@ private fun SunRays() {
     }
 }
 
-/** Zwei breite Nebelbänke, die gegenläufig hin- und herziehen. Sie sind breiter als das Bild, damit nie ein Ende zu sehen ist. */
+/**
+ * Zwei breite Nebelbänke, die gegenläufig hin- und herziehen. Sie sind breiter als das Bild, damit nie ein Ende zu
+ * sehen ist. Jede Bank ist ein einmal je Größe vorab weich gezeichnetes Bild, das pro Bild nur verschoben wird.
+ */
 @Composable
 private fun FogBanks() {
     val t = loop(48_000, "fog")
-    Canvas(Modifier.fillMaxSize().blur(30.dp, BlurredEdgeTreatment.Unbounded)) {
-        val w = size.width
-        val h = size.height
-        val swing = sin(2 * PI.toFloat() * t.value)
-        fun bank(y: Float, height: Float, dx: Float, alpha: Float) {
-            drawOval(Color.White.copy(alpha = alpha), Offset(-w * 0.3f + dx, y), Size(w * 1.6f, height))
-        }
-        bank(h * 0.42f, h * 0.22f, swing * w * 0.05f, 0.35f)
-        bank(h * 0.62f, h * 0.3f, -swing * w * 0.07f, 0.45f)
-    }
+    Spacer(
+        Modifier.fillMaxSize().drawWithCache {
+            val w = size.width
+            val h = size.height
+            // Früher blur(30 dp) über die Ovale; der weiche Rand reicht etwa 45 dp nach innen und außen.
+            val soft = 45.dp.toPx()
+            fun bank(height: Float, alpha: Float): Pair<ImageBitmap, Size> {
+                val box = Size(w * 1.6f + 2 * soft, height + 2 * soft)
+                val image = renderSoft(box, OffscreenScale) {
+                    // Oval als gestauchter weicher Kreis: senkrecht stimmt der Rand, waagerecht liegt er außerhalb des Bilds.
+                    val r = height / 2f
+                    scale(box.width / box.height, 1f, Offset(box.width / 2f, box.height / 2f)) {
+                        softCircle(Offset(box.width / 2f, box.height / 2f), r, soft, alpha)
+                    }
+                }
+                return image to box
+            }
+            val upper = bank(h * 0.22f, 0.35f)
+            val lower = bank(h * 0.3f, 0.45f)
+            onDrawBehind {
+                val swing = sin(2 * PI.toFloat() * t.value)
+                fun draw(bank: Pair<ImageBitmap, Size>, y: Float, dx: Float) {
+                    val (image, box) = bank
+                    drawImage(
+                        image,
+                        dstOffset = IntOffset((-w * 0.3f + dx - soft).toInt(), (y - soft).toInt()),
+                        dstSize = IntSize(box.width.toInt(), box.height.toInt()),
+                        filterQuality = FilterQuality.Low,
+                    )
+                }
+                draw(upper, h * 0.42f, swing * w * 0.05f)
+                draw(lower, h * 0.62f, -swing * w * 0.07f)
+            }
+        },
+    )
 }
 
 /** Helligkeit eines Doppelblitzes alle neun Sekunden; bei reduzierter Bewegung kein Blitz. */

@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -102,7 +102,9 @@ fun RecipeBrowserPage() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    hub.notice = e.message ?: "Die Seite ließ sich nicht als Rezept lesen"
+                    // Eigene Hinweise (kein Rezept erkannt, kein KI-Schlüssel) bleiben, alles andere wird verständlich.
+                    hub.notice = (e as? de.heimdash.data.recipes.VisionReader.Unavailable)?.message
+                        ?: de.heimdash.ui.components.userMessage(e, "Die Seite ließ sich nicht als Rezept lesen")
                 } finally {
                     hub.importing = false
                 }
@@ -150,7 +152,7 @@ fun RecipeBrowserPage() {
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 92.dp, bottom = 20.dp)
-                .clip(RoundedCornerShape(30.dp)).background(Color.White),
+                .clip(SquircleShape(30.dp)).background(Color.White),
         ) {
             AndroidView({ web }, Modifier.fillMaxSize())
             if (progress in 1..99) Box(
@@ -162,12 +164,12 @@ fun RecipeBrowserPage() {
             Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RoundIcon(R.drawable.ic_close, size = 52.dp) { hub.closePage() }
+            RoundIcon(R.drawable.ic_close, "Schließen", size = 52.dp) { hub.closePage() }
             Spacer(Modifier.width(10.dp))
-            if (canGoBack) RoundIcon(R.drawable.ic_chevron_left, size = 52.dp) { web.goBack() }
+            if (canGoBack) RoundIcon(R.drawable.ic_chevron_left, "Zurück", size = 52.dp) { web.goBack() }
             Spacer(Modifier.weight(1f))
             Row(
-                Modifier.widthIn(max = 560.dp).glass(CircleShape).padding(start = 22.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                Modifier.widthIn(max = 560.dp).glass(CircleShape).padding(start = 22.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -175,7 +177,7 @@ fun RecipeBrowserPage() {
                     fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(10.dp))
-                RoundIcon(R.drawable.ic_sync, size = 40.dp, color = Color.Transparent) { web.reload() }
+                RoundIcon(R.drawable.ic_sync, "Neu laden", size = 40.dp, color = Color.Transparent) { web.reload() }
             }
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(if (canGoBack) 114.dp else 52.dp))
