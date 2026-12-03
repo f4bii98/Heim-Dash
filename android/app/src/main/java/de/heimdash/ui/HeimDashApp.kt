@@ -1525,8 +1525,8 @@ private fun HeimDashContent(homePresses: Int) {
                                 onIntercom = {
                                     panel.settle(0f)
                                     editingFaces = false
-                                    launcher.settle(1f)
-                                    open(AppId.Intercom)
+                                    // Durchsage als Overlay (IntercomOverlay), nicht die Platzhalter-App.
+                                    de.heimdash.intercom.Intercom.open(de.heimdash.intercom.Intercom.Preset.Everywhere)
                                 },
                                 onSleep = {
                                     panel.settle(0f)

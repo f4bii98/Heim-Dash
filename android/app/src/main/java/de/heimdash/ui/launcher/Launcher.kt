@@ -600,7 +600,12 @@ private fun GridEntry(
     sharedScope: SharedTransitionScope,
     animatedScope: AnimatedVisibilityScope,
 ) {
-    val guardedOpen: (AppId) -> Unit = { if (!isEditing()) onOpen(it) }
+    // Gegensprechen ist keine App, sondern die Durchsage als Overlay über allem.
+    val guardedOpen: (AppId) -> Unit = {
+        if (!isEditing()) {
+            if (it == AppId.Intercom) de.heimdash.intercom.Intercom.open(de.heimdash.intercom.Intercom.Preset.Everywhere) else onOpen(it)
+        }
+    }
     when {
         key == LauncherKeys.Add -> AddIcon(iconSize) { if (!isEditing()) onAddApps() }
         key.startsWith("app:") -> {
