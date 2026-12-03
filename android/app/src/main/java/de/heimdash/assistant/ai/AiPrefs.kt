@@ -96,13 +96,19 @@ object AiPrefs {
             val name = ollamaModel(context)?.takeIf { it.isNotBlank() } ?: return null
             val id = "ollama|$url|$name"
             cached?.let { (cachedId, provider) -> if (cachedId == id) return provider }
-            return OllamaProvider(url, name).also { cached = id to it }
+            return OllamaProvider(url, name).also(replace(id))
         }
         val key = (if (model.isOpenAi) openAiKey(context) else key(context))?.takeIf { it.isNotBlank() } ?: return null
         val id = "${model.id}|${key.hashCode()}"
         // Ein Client pro Schlüssel und Modell, damit Verbindungen wiederverwendet werden.
         cached?.let { (cachedId, provider) -> if (cachedId == id) return provider }
-        return (if (model.isOpenAi) OpenAiProvider(key, model.id) else AnthropicProvider(key, model.id)).also { cached = id to it }
+        return (if (model.isOpenAi) OpenAiProvider(key, model.id) else AnthropicProvider(key, model.id)).also(replace(id))
+    }
+
+    /** Merkt sich den neuen Anbieter und schließt den alten Anthropic-Client (eigener Thread-Pool und Verbindungen). */
+    private fun replace(id: String): (AiProvider) -> Unit = { next ->
+        val old = synchronized(this) { cached.also { cached = id to next } }?.second
+        if (old !== next) (old as? AnthropicProvider)?.let { runCatching { it.close() } }
     }
 
     @Volatile private var cached: Pair<String, AiProvider>? = null

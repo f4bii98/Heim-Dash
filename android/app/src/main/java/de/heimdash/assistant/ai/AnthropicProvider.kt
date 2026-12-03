@@ -41,9 +41,21 @@ import org.json.JSONObject
 class AnthropicProvider(apiKey: String, private val model: String) : AiProvider {
     private val client: AnthropicClient = AnthropicOkHttpClient.builder()
         .apiKey(apiKey)
-        .timeout(Duration.ofSeconds(30))
+        // timeout(Duration) wäre die Gesamtdauer des Aufrufs und schnitte lange gestreamte Antworten nach 30 s ab.
+        // Stattdessen: Lesen/Schreiben 30 s Leerlauf, insgesamt großzügig.
+        .timeout(
+            com.anthropic.core.Timeout.builder()
+                .connect(Duration.ofSeconds(10))
+                .read(Duration.ofSeconds(30))
+                .write(Duration.ofSeconds(30))
+                .request(Duration.ofMinutes(5))
+                .build(),
+        )
         .maxRetries(1)
         .build()
+
+    /** Gibt Verbindungen und Threads des SDK frei; danach ist der Anbieter nicht mehr zu benutzen. */
+    fun close() = client.close()
 
     override fun turn(request: AiRequest): Flow<AiEvent> = callbackFlow {
         var response: StreamResponse<RawMessageStreamEvent>? = null
