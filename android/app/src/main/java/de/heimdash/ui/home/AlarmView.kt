@@ -67,6 +67,15 @@ import de.heimdash.data.AlarmTone
 import de.heimdash.data.DeviceKind
 import de.heimdash.data.HomeState
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.components.userMessage
+import de.heimdash.ui.theme.HdColors
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import de.heimdash.ui.theme.InterDisplay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -107,14 +116,14 @@ fun AlarmHost(home: HomeState, id: String, onClose: () -> Unit) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message?.takeIf { it.isNotBlank() } ?: "Die Alarmanlage hat den Befehl nicht angenommen."
+                error = userMessage(e, "Die Alarmanlage hat den Befehl nicht angenommen.")
             } finally {
                 busy = false
             }
         }
     }
     AlarmView(
-        title = d.name, info = info, error = error, busy = busy,
+        title = displayName(d.name), info = info, error = error, busy = busy,
         asking = asking,
         onSelect = { mode -> if (info.needsCode(mode)) asking = mode ?: Disarm else send(mode, null) },
         onCode = { code -> val mode = asking as? AlarmMode; asking = null; send(mode, code) },
@@ -245,6 +254,8 @@ private fun ModePill(label: String, ink: Color, selected: Boolean, large: Boolea
             label,
             fontSize = if (large) 24.sp else 20.sp, fontWeight = FontWeight.SemiBold,
             color = if (selected) Color.Black.copy(alpha = 0.8f) else ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -268,7 +279,7 @@ private fun CodePad(numeric: Boolean, title: String, onDone: (String) -> Unit, o
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             if (numeric) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.height(18.dp)) {
                     repeat(maxOf(4, code.length)) { i ->
@@ -295,7 +306,8 @@ private fun CodePad(numeric: Boolean, title: String, onDone: (String) -> Unit, o
                                             else -> if (code.length < 12) code += k
                                         }
                                     }
-                                    .background(if (ok) Color(0xFF34C759) else Color.White.copy(alpha = 0.16f), CircleShape),
+                                    .background(if (ok) HdColors.SystemGreen else Color.White.copy(alpha = 0.16f), CircleShape)
+                                    .semantics { role = Role.Button; if (k == "⌫") contentDescription = "Löschen" },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(k, fontSize = if (ok) 22.sp else 34.sp, fontWeight = if (ok) FontWeight.SemiBold else FontWeight.Normal, color = Color.White)
@@ -324,7 +336,7 @@ private fun CodePad(numeric: Boolean, title: String, onDone: (String) -> Unit, o
             }
             Text(
                 "Abbrechen",
-                Modifier.pressable(pressedScale = 0.95f, onClick = onCancel).padding(horizontal = 20.dp, vertical = 10.dp),
+                Modifier.heightIn(min = 48.dp).pressable(pressedScale = 0.95f, onClick = onCancel).wrapContentHeight().padding(horizontal = 20.dp),
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.75f),
             )
         }

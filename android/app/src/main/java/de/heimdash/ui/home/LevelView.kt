@@ -102,6 +102,14 @@ import de.heimdash.data.commonColorSupport
 import de.heimdash.data.roomLightSummary
 import de.heimdash.data.roomLights
 import de.heimdash.ui.components.SquircleShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.faces.rememberNow
 import de.heimdash.ui.theme.HdColors
@@ -460,7 +468,7 @@ internal fun TopBar(title: String?, ink: Color, leading: @Composable () -> Unit)
         Box(Modifier.align(Alignment.CenterStart)) { leading() }
         if (title != null) {
             Text(
-                title,
+                displayName(title),
                 Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
                 fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -524,6 +532,7 @@ private fun ColorKey(color: Color, onClick: () -> Unit) {
         Modifier
             .size(76.dp)
             .pressable(pressedScale = 0.88f, onClick = onClick)
+            .semantics { role = Role.Button; contentDescription = "Farbe wählen" }
             .drawBehind {
                 val ring = 4.dp.toPx()
                 drawCircle(Brush.sweepGradient(Hues, center), size.minDimension / 2f - ring / 2f, style = Stroke(ring))
@@ -631,6 +640,7 @@ private fun FlowerDot(color: Color, selected: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxSize()
             .pressable(pressedScale = 0.9f, onClick = onClick)
+            .semantics { role = Role.Button; contentDescription = "Farbvorgabe"; this.selected = selected }
             .drawBehind {
                 val r = size.minDimension / 2f
                 if (ring > 0f) drawCircle(color, r - 2.dp.toPx(), style = Stroke(3.dp.toPx()), alpha = ring)
@@ -647,6 +657,7 @@ private fun WheelDot(onClick: () -> Unit) {
         Modifier
             .fillMaxSize()
             .pressable(pressedScale = 0.9f, onClick = onClick)
+            .semantics { role = Role.Button; contentDescription = "Farbrad" }
             .drawBehind { drawWheel(size.minDimension / 2f) },
     )
 }
@@ -830,7 +841,7 @@ private fun LightChip(d: Device, open: Boolean, modifier: Modifier) {
         }
         Spacer(Modifier.width(10.dp))
         Column {
-            Text(d.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Ink.copy(alpha = if (on) 1f else 0.55f))
+            Text(displayName(d.name), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Ink.copy(alpha = if (on) 1f else 0.55f))
             Text(status, fontSize = 13.sp, maxLines = 1, color = Ink.copy(alpha = if (on) 0.6f else 0.4f), style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"))
         }
     }
@@ -842,6 +853,7 @@ private fun PresetDot(color: Color, selected: Boolean, modifier: Modifier = Modi
         modifier
             .size(size)
             .pressable(pressedScale = 0.85f, onClick = onClick)
+            .semantics { role = Role.Button; contentDescription = "Farbvorgabe"; this.selected = selected }
             .border(3.dp, if (selected) Ink.copy(alpha = 0.5f) else Color.Transparent, CircleShape)
             .padding(size * 0.115f)
             .clip(CircleShape)
@@ -902,7 +914,7 @@ private fun LightCard(d: Device, palette: List<LightColor>, light: LightControls
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(d.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(displayName(d.name), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (d.isOn) "${d.level} %" else "Aus", fontSize = 15.sp, color = Ink.copy(alpha = 0.55f), style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"))
             }
             Spacer(Modifier.width(12.dp))
@@ -926,8 +938,8 @@ private fun LightCard(d: Device, palette: List<LightColor>, light: LightControls
         }
         Text(
             "Mehr Einstellungen",
-            Modifier.pressable(pressedScale = 0.95f, onClick = onMore).padding(vertical = 4.dp),
-            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0A84FF),
+            Modifier.heightIn(min = 48.dp).pressable(pressedScale = 0.95f, onClick = onMore).wrapContentHeight(),
+            fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = HdColors.SystemBlue, maxLines = 1,
         )
     }
 }
@@ -937,20 +949,28 @@ private fun LightCard(d: Device, palette: List<LightColor>, light: LightControls
 private fun Toggle(on: Boolean, onClick: () -> Unit) {
     val pos by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium), label = "toggle")
     val track by animateColorAsState(if (on) Color(0xFF34C759) else Color(0xFFE3E4E8), tween(180), label = "track")
+    // Sichtbar 36 dp hoch, die Tippfläche ist 48 dp.
     Box(
         Modifier
-            .size(width = 60.dp, height = 36.dp)
+            .size(width = 60.dp, height = 48.dp)
             .pressable(pressedScale = 0.94f, onClick = onClick)
-            .background(track, CircleShape)
-            .padding(3.dp),
+            .semantics { role = Role.Switch; stateDescription = if (on) "An" else "Aus" },
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .offset(x = 24.dp * pos)
-                .size(30.dp)
-                .shadow(3.dp, CircleShape)
-                .background(Color.White, CircleShape),
-        )
+                .size(width = 60.dp, height = 36.dp)
+                .background(track, CircleShape)
+                .padding(3.dp),
+        ) {
+            Box(
+                Modifier
+                    .offset(x = 24.dp * pos)
+                    .size(30.dp)
+                    .shadow(3.dp, CircleShape)
+                    .background(Color.White, CircleShape),
+            )
+        }
     }
 }
 
