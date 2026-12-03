@@ -32,7 +32,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -71,6 +71,9 @@ import de.heimdash.data.recipes.minutesLabel
 import de.heimdash.ui.components.AppHeader
 import de.heimdash.ui.components.AppScaffold
 import de.heimdash.ui.components.SelectionChip
+import de.heimdash.ui.components.SegmentedControl
+import de.heimdash.ui.components.userMessage
+import de.heimdash.data.recipes.VisionReader
 import de.heimdash.ui.components.glass
 import de.heimdash.ui.components.pressable
 import kotlinx.coroutines.delay
@@ -79,7 +82,7 @@ import java.time.LocalDate
 import de.heimdash.ui.theme.Inter
 
 /**
- * Rezepte: Sammlung, Ideen mit HeimDash, Vorrat; dazu Vergleich, Detailseite, Kochmodus und Abschluss. Den Stand
+ * Rezepte: Sammlung, Ideen mit HeimDash und Einkaufsliste; dazu Vergleich, Detailseite, Kochmodus und Abschluss. Den Stand
  * teilt sie mit Sprache und KI über [RecipeHub].
  */
 @Composable
@@ -157,7 +160,7 @@ private fun HomeTabs(onSettings: () -> Unit) {
                 PillButton("Weiterkochen", icon = R.drawable.ic_restaurant, color = CookGreen) { hub.screen = RecipeScreen.Cooking }
                 Spacer(Modifier.width(10.dp))
             }
-            RoundIcon(R.drawable.ic_settings, onClick = onSettings)
+            RoundIcon(R.drawable.ic_settings, "Einstellungen", onClick = onSettings)
             Spacer(Modifier.width(8.dp))
         },
     ) { padding ->
@@ -179,7 +182,14 @@ private fun LibraryPage(padding: PaddingValues) {
     var camera by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val tags = remember(hub.saved.toList()) { hub.saved.flatMap { it.tags }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(8).map { it.key } }
+    // Filter erst ab einer sinnvollen Sammlung, und nur solche, die etwas eingrenzen (nicht jedes Rezept treffen).
+    val tags = remember(hub.saved.toList()) {
+        val all = hub.saved.size
+        if (all < MinRecipesForTags) emptyList()
+        else hub.saved.flatMap { it.tags.distinct() }.groupingBy { it }.eachCount().entries
+            .filter { it.value in 1 until all }
+            .sortedByDescending { it.value }.take(8).map { it.key }
+    }
     val shown = hub.saved.filter { r ->
         (query.isBlank() || r.title.contains(query, true) || r.ingredients.any { it.name.contains(query, true) } || r.tags.any { it.contains(query, true) }) &&
             (tag == null || tag in r.tags) && (section != LibrarySection.Favorites || r.favorite)
@@ -203,16 +213,17 @@ private fun LibraryPage(padding: PaddingValues) {
                 Text("Meine Rezepte", Modifier.padding(top = 10.dp), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SearchField(query, { query = it }, Modifier.width(320.dp))
-                    LibrarySection.entries.forEach { sct ->
-                        SelectionChip(
+                    SegmentedControl(
+                        LibrarySection.entries.map { sct ->
                             when (sct) {
                                 LibrarySection.All -> "Alle · ${hub.saved.size}"
                                 LibrarySection.Favorites -> "Favoriten"
                                 LibrarySection.History -> "Gekocht"
-                            },
-                            section == sct, sct.icon,
-                        ) { section = sct }
-                    }
+                            }
+                        },
+                        selected = section.ordinal,
+                        onSelect = { section = LibrarySection.entries[it] },
+                    )
                     Spacer(Modifier.weight(1f))
                     PillButton(if (reading) "Wird gelesen …" else "Vom Foto", icon = R.drawable.ic_photo_camera, filled = false, color = Color.White, enabled = !reading) { camera = true }
                 }
@@ -258,12 +269,15 @@ private fun LibraryPage(padding: PaddingValues) {
                         is RecipeParse.Ok -> hub.showRecipe(parsed.recipe)
                         is RecipeParse.Bad -> hub.notice = "Auf dem Foto war kein vollständiges Rezept zu erkennen"
                     }
-                }.onFailure { hub.notice = it.message ?: "Das Foto ließ sich nicht lesen" }
+                }.onFailure { hub.notice = (it as? VisionReader.Unavailable)?.message ?: userMessage(it, "Das Foto ließ sich nicht lesen") }
             }
         },
         onCancel = { camera = false },
     )
 }
+
+/** Unter so vielen gespeicherten Rezepten gibt es keine Filter-Chips; dann reicht der Blick auf alle. */
+private const val MinRecipesForTags = 6
 
 private enum class LibrarySection(val icon: Int) {
     All(R.drawable.ic_bookmark),
@@ -279,7 +293,7 @@ private fun HistoryTile(log: CookLog, modifier: Modifier, onClick: () -> Unit) {
     Row(modifier.glass(CardShape).pressable(pressedScale = 0.97f, onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         FoodPicture(
             ImageRequest(log.title, log.imageFile ?: recipe?.imageFile, recipe?.imageUrl, recipe?.source?.url),
-            Modifier.size(96.dp).clip(RoundedCornerShape(20.dp)),
+            Modifier.size(96.dp).clip(SquircleShape(20.dp)),
         )
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
@@ -313,9 +327,9 @@ private fun RecipeTile(r: Recipe, modifier: Modifier, onClick: () -> Unit) {
         Box {
             FoodPicture(
                 ImageRequest(r.title, r.imageFile, r.imageUrl, r.source.url),
-                Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+                Modifier.fillMaxWidth().aspectRatio(1.5f).clip(SquircleShape(28.dp, 28.dp, 0.dp, 0.dp)),
             )
-            HeartButton(r.favorite, Modifier.align(Alignment.TopEnd).padding(10.dp), size = 42.dp) { RecipeHub.toggleFavorite(r) }
+            HeartButton(r.favorite, Modifier.align(Alignment.TopEnd).padding(7.dp), size = 42.dp) { RecipeHub.toggleFavorite(r) }
         }
         Column(Modifier.padding(18.dp)) {
             Text(r.title, fontSize = 21.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -354,7 +368,7 @@ private fun TodayCard(plan: de.heimdash.data.recipes.TodayPlan, modifier: Modifi
     val r = plan.recipe
     val ready = java.time.LocalTime.now().plusMinutes(r.totalMinutes.toLong()).format(RecipeHub.TimeFormat)
     Row(modifier.fillMaxWidth().glass(CardShape).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-        FoodPicture(ImageRequest(r.title, r.imageFile, r.imageUrl, r.source.url), Modifier.size(132.dp, 100.dp).clip(RoundedCornerShape(20.dp)))
+        FoodPicture(ImageRequest(r.title, r.imageFile, r.imageUrl, r.source.url), Modifier.size(132.dp, 100.dp).clip(SquircleShape(20.dp)))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
             Text("HEUTE", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CookGreen, letterSpacing = 1.sp)
@@ -366,7 +380,7 @@ private fun TodayCard(plan: de.heimdash.data.recipes.TodayPlan, modifier: Modifi
         Spacer(Modifier.width(10.dp))
         PillButton("Kochen", icon = R.drawable.ic_restaurant, color = CookGreen, big = true) { hub.startCooking(r, plan.servings) }
         Spacer(Modifier.width(10.dp))
-        RoundIcon(R.drawable.ic_close, size = 40.dp) { hub.clearToday() }
+        RoundIcon(R.drawable.ic_close, "Plan für heute entfernen", size = 40.dp) { hub.clearToday() }
     }
 }
 
@@ -395,7 +409,7 @@ private fun AskBlock() {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("Was koche ich?", Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("Oder sag: „Hey Jarvis, was koche ich heute?“", fontSize = 15.sp, color = SoftWhite)
+            rememberWakePhrase()?.let { Text("Oder sag: „$it, was koche ich heute?“", fontSize = 15.sp, color = SoftWhite, maxLines = 1) }
         }
         // Weiß man schon, was es geben soll: echte Rezepte im Netz suchen, die Seite öffnen und als Rezept übernehmen.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -424,9 +438,9 @@ private fun AskBlock() {
 @Composable
 private fun WayTile(title: String, hint: String, icon: Int, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(104.dp).clip(RoundedCornerShape(26.dp))
+        modifier.height(104.dp).clip(SquircleShape(26.dp))
             .background(Brush.linearGradient(listOf(RecipeAccent.copy(alpha = if (active) 0.75f else 0.5f), RecipeAccentDark.copy(alpha = 0.35f))))
-            .border(if (active) 2.dp else 1.dp, Color.White.copy(alpha = if (active) 0.7f else 0.18f), RoundedCornerShape(26.dp))
+            .border(if (active) 2.dp else 1.dp, Color.White.copy(alpha = if (active) 0.7f else 0.18f), SquircleShape(26.dp))
             .pressable(pressedScale = 0.96f, onClick = onClick)
             .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -450,7 +464,7 @@ private fun IdeasHeader() {
         }
         hub.ideaQuestion?.let { q ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(RecipeAccent.copy(alpha = 0.18f)).padding(horizontal = 22.dp, vertical = 16.dp),
+                Modifier.fillMaxWidth().clip(SquircleShape(22.dp)).background(RecipeAccent.copy(alpha = 0.18f)).padding(horizontal = 22.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(painterResource(R.drawable.ic_sparkle), null, tint = RecipeAccent, modifier = Modifier.size(24.dp))
@@ -478,13 +492,13 @@ private fun IdeaTile(card: IdeaCard, modifier: Modifier) {
         Box(Modifier.fillMaxWidth().aspectRatio(1.5f)) {
             FoodPicture(
                 ImageRequest(card.title, card.imageFile, card.imageUrl, card.sourceUrl),
-                Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)),
+                Modifier.fillMaxSize().clip(SquircleShape(28.dp, 28.dp, 0.dp, 0.dp)),
             )
             Text(
                 "$number", Modifier.align(Alignment.TopStart).padding(12.dp).size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).padding(top = 5.dp),
                 fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            RoundIcon(R.drawable.ic_close, Modifier.align(Alignment.TopEnd).padding(10.dp), size = 42.dp, color = Color.Black.copy(alpha = 0.45f)) { hub.dismiss(card) }
+            RoundIcon(R.drawable.ic_close, "Vorschlag verwerfen", Modifier.align(Alignment.TopEnd).padding(6.dp), size = 42.dp, color = Color.Black.copy(alpha = 0.45f)) { hub.dismiss(card) }
             if (missing != null) Text(
                 when {
                     missing.isEmpty() -> "Alles da"
@@ -495,7 +509,7 @@ private fun IdeaTile(card: IdeaCard, modifier: Modifier) {
                     .background(if (missing.isEmpty()) CookGreen else Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 6.dp),
                 fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (missing.isEmpty()) Color(0xFF0B2A12) else OvenOrange, maxLines = 1,
             )
-            if (loading) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
+            if (loading) Box(Modifier.fillMaxSize().clip(SquircleShape(28.dp, 28.dp, 0.dp, 0.dp)).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
                 Text("Rezept wird geschrieben …", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
             }
         }

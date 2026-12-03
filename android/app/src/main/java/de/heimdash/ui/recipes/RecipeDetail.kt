@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +45,9 @@ import de.heimdash.data.recipes.RecipeScreen
 import de.heimdash.data.recipes.minutesLabel
 import de.heimdash.data.recipes.shortDate
 import de.heimdash.ui.components.AppHeader
+import de.heimdash.ui.components.AppChromeInsets
+import de.heimdash.ui.components.softEdges
+import androidx.compose.ui.platform.LocalDensity
 import de.heimdash.ui.components.glass
 import kotlinx.coroutines.launch
 import java.time.Duration
@@ -78,7 +81,22 @@ fun RecipeDetailPage() {
     Box(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val viewport = maxHeight
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            val scroll = rememberScrollState()
+            val density = LocalDensity.current
+            val headerPx = with(density) { AppChromeInsets.Header.toPx() }
+            val heroPx = with(density) { viewport.toPx() }
+            val fadePx = with(density) { 36.dp.toPx() }
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    // Sobald der Inhalt unter dem Foto den Kopf erreicht, läuft er weich hinter Knöpfe und Uhr aus.
+                    .softEdges(
+                        top = { headerPx },
+                        bottom = 24.dp,
+                        strength = { ((scroll.value - (heroPx - headerPx)) / fadePx).coerceIn(0f, 1f) },
+                    )
+                    .verticalScroll(scroll),
+            ) {
                 Hero(recipe, plan.totalMinutes, Modifier.fillMaxWidth().height(viewport), onIngredients = { sheet = true })
                 Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 32.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
                     Column(Modifier.weight(0.42f)) {
@@ -93,7 +111,7 @@ fun RecipeDetailPage() {
                             Spacer(Modifier.height(12.dp))
                         }
                         recipe.notes?.let {
-                            Text("Notiz: $it", fontSize = 16.sp, color = Color.White, modifier = Modifier.padding(bottom = 16.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f)).padding(14.dp))
+                            Text("Notiz: $it", fontSize = 16.sp, color = Color.White, modifier = Modifier.padding(bottom = 16.dp).clip(SquircleShape(16.dp)).background(Color.White.copy(alpha = 0.08f)).padding(14.dp))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SectionHeading("Hast du alles?", Modifier.weight(1f))
@@ -101,7 +119,7 @@ fun RecipeDetailPage() {
                         }
                         Text("Antippen, was da ist. Oder sag: „Sahne fehlt“, „Hab ich alles“, „Rest auf die Liste“.", fontSize = 15.sp, color = SoftWhite)
                         Spacer(Modifier.height(10.dp))
-                        IngredientChecklist(recipe, factor, Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(vertical = 8.dp))
+                        IngredientChecklist(recipe, factor, Modifier.fillMaxWidth().glass(SquircleShape(24.dp)).padding(vertical = 8.dp))
                         Spacer(Modifier.height(14.dp))
                         CheckActions(recipe, hub.shownServings)
                     }
@@ -115,7 +133,7 @@ fun RecipeDetailPage() {
                             IconAction(R.drawable.ic_schedule, "Zeitplan", active = timeline) { timeline = !timeline }
                         }
                         if (timeline) {
-                            Timeline(recipe, plan, nowMinute = null, progress = emptyMap(), Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(16.dp))
+                            Timeline(recipe, plan, nowMinute = null, progress = emptyMap(), Modifier.fillMaxWidth().glass(SquircleShape(24.dp)).padding(16.dp))
                             Spacer(Modifier.height(10.dp))
                         }
                         recipe.steps.forEachIndexed { n, s ->
@@ -141,7 +159,12 @@ fun RecipeDetailPage() {
         }
         AppHeader(
             null,
-            leading = { PillButton(if (hub.ideas.isNotEmpty() && !recipe.saved) "‹ Ideen" else "‹ Rezepte", filled = false, color = Color.White) { hub.closeDetail() } },
+            leading = {
+                PillButton(
+                    if (hub.ideas.isNotEmpty() && !recipe.saved) "Ideen" else "Rezepte",
+                    icon = R.drawable.ic_chevron_left, filled = false, color = Color.White,
+                ) { hub.closeDetail() }
+            },
             actions = {
                 HeartButton(recipe.favorite, color = Color.Black.copy(alpha = 0.35f)) { hub.toggleFavorite(recipe) }
                 Spacer(Modifier.width(8.dp))
@@ -198,7 +221,7 @@ private fun PlanAhead(recipe: Recipe, total: Int) {
     var eatAt by remember(recipe.id) { mutableStateOf<LocalTime?>(null) }
     val now = LocalTime.now()
     val readyNow = now.plusMinutes(total.toLong())
-    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(24.dp)).padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().glass(SquircleShape(24.dp)).padding(20.dp)) {
         val target = eatAt
         if (target == null) {
             Text("Fertig um ${readyNow.format(RecipeHub.TimeFormat)}", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -217,12 +240,12 @@ private fun PlanAhead(recipe: Recipe, total: Int) {
                     Text(
                         if (start.isBefore(now)) "Dafür ist es schon zu spät, ${minutesLabel(total)} brauchst du"
                         else "Anfangen um ${start.format(RecipeHub.TimeFormat)}",
-                        fontSize = 17.sp, color = if (start.isBefore(now)) Color(0xFFFF9F0A) else SoftWhite,
+                        fontSize = 17.sp, color = if (start.isBefore(now)) OvenOrange else SoftWhite,
                     )
                 }
-                RoundIcon(null, text = "−") { eatAt = target.minusMinutes(15).takeIf { !it.isBefore(readyNow.minusMinutes(1)) } ?: target }
+                RoundIcon(null, "15 Minuten früher", text = "−") { eatAt = target.minusMinutes(15).takeIf { !it.isBefore(readyNow.minusMinutes(1)) } ?: target }
                 Spacer(Modifier.width(8.dp))
-                RoundIcon(null, text = "+") { eatAt = target.plusMinutes(15) }
+                RoundIcon(null, "15 Minuten später", text = "+") { eatAt = target.plusMinutes(15) }
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

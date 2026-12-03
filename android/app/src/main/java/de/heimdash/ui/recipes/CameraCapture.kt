@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -124,7 +124,7 @@ fun CameraCapture(title: String, hint: String, onPhoto: (Bitmap) -> Unit, onCanc
             Spacer(Modifier.size(120.dp, 1.dp))
         }
         if (busy) Text(
-            "Einen Moment …", Modifier.align(Alignment.Center).clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(20.dp),
+            "Einen Moment …", Modifier.align(Alignment.Center).clip(SquircleShape(20.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(20.dp),
             fontSize = 20.sp, color = Color.White,
         )
     }

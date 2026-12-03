@@ -15,7 +15,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import de.heimdash.assistant.VoicePrefs
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,7 +85,8 @@ fun FoodPicture(request: ImageRequest, modifier: Modifier = Modifier, onLoaded: 
     Box(modifier) {
         val bitmap = image?.bitmap ?: cached
         Crossfade(bitmap, animationSpec = tween(260), label = "food") { b ->
-            if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            // Gute Filterung, weil die Bilder oft größer gezogen werden, als sie gespeichert sind.
+            if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
             else FoodPlaceholder(request.title, Modifier.fillMaxSize())
         }
     }
@@ -116,7 +132,7 @@ fun Fact(@DrawableRes icon: Int, text: String, color: Color = SoftWhite, size: I
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(icon), null, tint = color, modifier = Modifier.size((size + 3).dp))
         Spacer(Modifier.width(5.dp))
-        Text(text, fontSize = size.sp, color = color, fontWeight = FontWeight.Medium)
+        Text(text, fontSize = size.sp, color = color, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -158,35 +174,87 @@ fun PillButton(
             Icon(painterResource(icon), null, tint = content, modifier = Modifier.size(if (big) 26.dp else 20.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(label, fontSize = if (big) 21.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = content)
+        Text(label, fontSize = if (big) 21.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** Runder Knopf mit Symbol oder Text. */
+/**
+ * Runder Knopf mit Symbol oder Text. [label] sagt der Screenreader an. Die Tippfläche ist immer mindestens 48 dp;
+ * ein kleineres [size] verkleinert nur den sichtbaren Kreis.
+ */
 @Composable
-fun RoundIcon(@DrawableRes icon: Int?, modifier: Modifier = Modifier, text: String? = null, size: Dp = 44.dp, color: Color = Color.White.copy(alpha = 0.14f), tint: Color = Color.White, onClick: () -> Unit) {
-    Box(modifier.size(size).clip(CircleShape).background(color).pressable(pressedScale = 0.88f, onClick = onClick), contentAlignment = Alignment.Center) {
-        if (icon != null) Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(size * 0.5f))
-        else if (text != null) Text(text, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = tint)
+fun RoundIcon(
+    @DrawableRes icon: Int?,
+    label: String,
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    size: Dp = 48.dp,
+    color: Color = Color.White.copy(alpha = 0.14f),
+    tint: Color = Color.White,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .size(size.coerceAtLeast(MinTouch))
+            .semantics(mergeDescendants = true) {
+                contentDescription = label
+                role = Role.Button
+            }
+            .clip(CircleShape)
+            .pressable(pressedScale = 0.88f, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(size).clip(CircleShape).background(color).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+            if (icon != null) Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(size * 0.5f))
+            else if (text != null) Text(text, fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold, color = tint)
+        }
     }
 }
+
+/** Kleinste Tippfläche für Knöpfe. */
+val MinTouch = 48.dp
 
 /** − Zahl + für Portionen. */
 @Composable
 fun ServingsStepper(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        RoundIcon(null, text = "−", size = 40.dp) { onChange((value - 1).coerceAtLeast(1)) }
-        Text("$value ${if (value == 1) "Portion" else "Portionen"}", Modifier.padding(horizontal = 14.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-        RoundIcon(null, text = "+", size = 40.dp) { onChange((value + 1).coerceAtMost(20)) }
+    Row(modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        RoundIcon(null, "Eine Portion weniger", text = "−", size = 40.dp) { onChange((value - 1).coerceAtLeast(1)) }
+        Text("$value ${if (value == 1) "Portion" else "Portionen"}", Modifier.padding(horizontal = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+        RoundIcon(null, "Eine Portion mehr", text = "+", size = 40.dp) { onChange((value + 1).coerceAtMost(20)) }
     }
 }
 
+/**
+ * Wakeword für Hinweise wie „Oder sag: „Okay Nabu, …““, aus den Spracheinstellungen gelesen; null, solange das
+ * Wakeword aus ist (dann gibt es keinen Hinweis).
+ */
 @Composable
-fun SectionHeading(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.padding(bottom = 10.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+fun rememberWakePhrase(): String? {
+    val context = LocalContext.current
+    return remember { VoicePrefs.wake(context).takeIf { it.enabled }?.label }
 }
 
-val CardShape = RoundedCornerShape(28.dp)
+/**
+ * Weiche Scrollkanten für Listen auf durchscheinendem Grund (Glasflächen), wo [de.heimdash.ui.components.softEdges]
+ * kein passendes Hintergrundbild hat: Der Inhalt blendet oben und unten über [edge] aus, solange es dort weitergeht.
+ * Ohne Scrollweg bleibt es eine normale Ebene ohne Zwischenpuffer.
+ */
+fun Modifier.scrollFade(state: ScrollState, edge: Dp = 28.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = if (state.maxValue > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+    .drawWithContent {
+        drawContent()
+        if (state.maxValue <= 0) return@drawWithContent
+        val e = edge.toPx()
+        if (state.value > 0) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = e), blendMode = BlendMode.DstIn)
+        if (state.canScrollForward) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - e, endY = size.height), blendMode = BlendMode.DstIn)
+    }
+
+@Composable
+fun SectionHeading(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier.padding(bottom = 10.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+}
+
+val CardShape = SquircleShape(28.dp)
 
 /** Symbol zu einem Gerät: Ofen, Herd, Kühlschrank. */
 @DrawableRes
@@ -215,9 +283,9 @@ fun timerIcon(name: String?): Int = when (de.heimdash.data.recipes.RecipeHub.tim
 
 /** Herz zum Favorisieren, gefüllt oder blass. */
 @Composable
-fun HeartButton(on: Boolean, modifier: Modifier = Modifier, size: Dp = 44.dp, color: Color = Color.Black.copy(alpha = 0.45f), onClick: () -> Unit) {
+fun HeartButton(on: Boolean, modifier: Modifier = Modifier, size: Dp = 48.dp, color: Color = Color.Black.copy(alpha = 0.45f), onClick: () -> Unit) {
     RoundIcon(
-        R.drawable.ic_favorite, modifier, size = size,
+        R.drawable.ic_favorite, if (on) "Aus den Favoriten entfernen" else "Zu den Favoriten", modifier, size = size,
         color = if (on) RecipeAccent.copy(alpha = 0.9f) else color,
         tint = if (on) Color.White else Color.White.copy(alpha = 0.8f), onClick = onClick,
     )
@@ -235,14 +303,14 @@ fun StarLine(rating: Int, size: Dp = 15.dp) {
 @Composable
 fun IconAction(@DrawableRes icon: Int, label: String, active: Boolean = false, onClick: () -> Unit) {
     Row(
-        Modifier.clip(CircleShape).background(if (active) Color.White else Color.White.copy(alpha = 0.14f))
+        Modifier.heightIn(min = MinTouch).clip(CircleShape).background(if (active) Color.White else Color.White.copy(alpha = 0.14f))
             .pressable(pressedScale = 0.92f, onClick = onClick).padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val tint = if (active) Color.Black else Color.White
         Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(7.dp))
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = tint)
+        Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
     }
 }
 
@@ -258,7 +326,7 @@ fun FieldBox(
     keyboard: androidx.compose.foundation.text.KeyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
     onDone: (() -> Unit)? = null,
 ) {
-    Box(modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.09f)).padding(horizontal = 14.dp, vertical = 11.dp)) {
+    Box(modifier.clip(SquircleShape(14.dp)).background(Color.White.copy(alpha = 0.09f)).padding(horizontal = 14.dp, vertical = 11.dp)) {
         if (value.isEmpty()) Text(placeholder, fontSize = size.sp, color = Color.White.copy(alpha = 0.38f), maxLines = 1)
         androidx.compose.foundation.text.BasicTextField(
             value, onChange, singleLine = singleLine,

@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import de.heimdash.ui.components.SquircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,13 +38,13 @@ import de.heimdash.ui.components.pressable
 
 /**
  * Zwischenfragen zum Rezept: „Frage stellen“ öffnet die Spracheingabe, Vorschläge lassen sich antippen, darüber
- * stehen die letzten Antworten. Auch Fragen per Wakeword („Hey Jarvis, kann ich statt Butter Öl nehmen?“) landen hier,
+ * stehen die letzten Antworten. Auch Fragen per Wakeword („Okay Nabu, kann ich statt Butter Öl nehmen?“) landen hier,
  * solange das Rezept offen ist. HeimDash weiß dabei, welches Rezept, welcher Schritt und welche Timer gerade laufen.
  */
 @Composable
 fun AskPanel(suggestions: List<String>, modifier: Modifier = Modifier, show: Int = 2) {
     val hub = RecipeHub
-    Column(modifier.glass(RoundedCornerShape(24.dp)).padding(16.dp).animateContentSize()) {
+    Column(modifier.glass(SquircleShape(24.dp)).padding(16.dp).animateContentSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_question_answer), null, tint = RecipeAccent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
@@ -56,16 +56,17 @@ fun AskPanel(suggestions: List<String>, modifier: Modifier = Modifier, show: Int
             Spacer(Modifier.height(10.dp))
             QaBubble(qa)
         }
-        if (recent.isEmpty()) {
+        val wake = rememberWakePhrase()
+        if (recent.isEmpty() && wake != null) {
             Spacer(Modifier.height(8.dp))
-            Text("Oder einfach sagen: „Hey Jarvis, …“", fontSize = 14.sp, color = SoftWhite)
+            Text("Oder einfach sagen: „$wake, …“", fontSize = 14.sp, color = SoftWhite)
         }
         if (suggestions.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 suggestions.forEach { s ->
                     Text(
-                        s, Modifier.clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = 0.08f))
+                        s, Modifier.clip(SquircleShape(14.dp)).background(Color.White.copy(alpha = 0.08f))
                             .pressable(pressedScale = 0.95f) { hub.askAbout(s) }.padding(horizontal = 12.dp, vertical = 8.dp),
                         fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1,
                     )
@@ -78,7 +79,7 @@ fun AskPanel(suggestions: List<String>, modifier: Modifier = Modifier, show: Int
 @Composable
 private fun QaBubble(qa: RecipeQa) {
     var open by rememberSaveable(qa.id) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.06f)).pressable(pressedScale = 0.99f) { open = !open }.padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().clip(SquircleShape(16.dp)).background(Color.White.copy(alpha = 0.06f)).pressable(pressedScale = 0.99f) { open = !open }.padding(12.dp)) {
         Text(qa.question, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = SoftWhite, maxLines = if (open) 6 else 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(4.dp))
         Text(
