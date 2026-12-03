@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import de.heimdash.ui.components.SquircleShape
+import de.heimdash.data.WeatherGap
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -111,6 +113,7 @@ fun WeatherApp(modifier: Modifier = Modifier) {
     val now by rememberNow()
     // Nach einem anderen Ort gefragt: dessen Wetter, sonst das eigene.
     val report = WeatherService.visit?.at(now) ?: WeatherService.current(now)
+    val gaps = WeatherService.shownGaps
     val sky = skyFor(report.condition, report.night)
     val dimens = LocalDimens.current
     val density = LocalDensity.current
@@ -155,19 +158,23 @@ fun WeatherApp(modifier: Modifier = Modifier) {
                 verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 if (wide) {
+                    // Die breiten Kacheln (Luftqualität, Wind) stehen links unter den Vorhersagen, damit beide
+                    // Spalten etwa gleich lang sind und links beim Scrollen keine leere Fläche bleibt.
                     Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                         Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(gap)) {
                             HourlyCard(report, sky)
                             DailyCard(report, sky)
+                            WideTiles(report, gaps, sky)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(gap)) {
-                            Tiles(report, sky, now, gap)
+                            SquareTiles(report, gaps, sky, now, gap)
                         }
                     }
                 } else {
                     HourlyCard(report, sky)
                     DailyCard(report, sky)
-                    Tiles(report, sky, now, gap)
+                    WideTiles(report, gaps, sky)
+                    SquareTiles(report, gaps, sky, now, gap)
                 }
                 SourceNote()
             }
@@ -259,7 +266,7 @@ private fun WeatherCard(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(24.dp))
+            .clip(SquircleShape(24.dp))
             .background(sky.card)
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
@@ -289,7 +296,24 @@ private fun HourlyCard(report: WeatherReport, sky: Sky) {
         Spacer(Modifier.height(12.dp))
         Divider(sky)
         Spacer(Modifier.height(4.dp))
-        LazyRow(contentPadding = PaddingValues(vertical = 8.dp)) {
+        val list = rememberLazyListState()
+        // Rechts (und nach dem Scrollen links) laufen die Stunden weich aus, statt hart abgeschnitten zu werden.
+        LazyRow(
+            Modifier
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val fade = 36.dp.toPx()
+                    if (list.canScrollForward) {
+                        drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width), blendMode = BlendMode.DstIn)
+                    }
+                    if (list.canScrollBackward) {
+                        drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = fade), blendMode = BlendMode.DstIn)
+                    }
+                },
+            state = list,
+            contentPadding = PaddingValues(vertical = 8.dp),
+        ) {
             items(report.hourly, key = { it.time.toString() + (it is HourEntry.Sun) }) { entry ->
                 HourColumn(entry, isFirst = entry === report.hourly.first())
             }
@@ -305,7 +329,7 @@ private fun HourColumn(entry: HourEntry, isFirst: Boolean) {
             entry is HourEntry.Sun -> entry.time.format(clock)
             else -> "${entry.time.hour} Uhr"
         }
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         Box(Modifier.height(58.dp), contentAlignment = Alignment.Center) {
             when (entry) {
                 is HourEntry.Hour -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -328,7 +352,9 @@ private fun HourColumn(entry: HourEntry, isFirst: Boolean) {
 private fun DailyCard(report: WeatherReport, sky: Sky) {
     val lowest = report.daily.minOf { it.low }
     val highest = report.daily.maxOf { it.high }
-    WeatherCard(sky, icon = R.drawable.ic_calendar_month, title = "10-Tage-Vorhersage") {
+    // Der Titel nennt, wie viele Tage die Quelle wirklich liefert (Home Assistant oft nur 5 bis 7).
+    val count = report.daily.size
+    WeatherCard(sky, icon = R.drawable.ic_calendar_month, title = if (count > 1) "$count-Tage-Vorhersage" else "Vorhersage") {
         report.daily.forEachIndexed { i, day ->
             Divider(sky)
             DayRow(day, lowest, highest, current = if (i == 0) report.temp else null, sky = sky)
@@ -390,27 +416,35 @@ internal fun tempColor(t: Float): Color {
 
 // ---------------------------------------------------------------- Info-Kacheln
 
+/** Breite Kacheln. Ohne Luftqualitätswert (etwa bei Home Assistant) fehlt die Kachel ganz. */
 @Composable
-private fun Tiles(report: WeatherReport, sky: Sky, now: LocalDateTime, gap: Dp) {
-    AirQualityTile(report, sky)
+private fun WideTiles(report: WeatherReport, gaps: Set<WeatherGap>, sky: Sky) {
+    if (WeatherGap.AirQuality !in gaps) AirQualityTile(report, sky)
+    WindTile(report, gaps, sky)
+}
+
+/** Quadratische Kacheln paarweise; fehlende Werte zeigen „–“ statt einer falschen 0. */
+@Composable
+private fun SquareTiles(report: WeatherReport, gaps: Set<WeatherGap>, sky: Sky, now: LocalDateTime, gap: Dp) {
     TileRow(gap) {
-        UvTile(report, sky, it)
+        UvTile(report, WeatherGap.UvIndex in gaps, sky, it)
         SunTile(report, sky, now, it)
     }
-    WindTile(report, sky)
     TileRow(gap) {
         PrecipTile(report, sky, it)
         FeelsLikeTile(report, sky, it)
     }
     TileRow(gap) {
-        HumidityTile(report, sky, it)
-        VisibilityTile(report, sky, it)
+        HumidityTile(report, gaps, sky, it)
+        VisibilityTile(report, WeatherGap.Visibility in gaps, sky, it)
     }
     TileRow(gap) {
-        PressureTile(report, sky, it)
+        PressureTile(report, WeatherGap.Pressure in gaps, sky, it)
         MoonTile(now.toLocalDate(), sky, it)
     }
 }
+
+private const val Missing = "–"
 
 @Composable
 private fun TileRow(gap: Dp, content: @Composable (Modifier) -> Unit) {
@@ -451,13 +485,25 @@ private fun AirQualityTile(report: WeatherReport, sky: Sky) {
         Spacer(Modifier.height(12.dp))
         ScaleBar(report.airQuality / 100f, severity, sky)
         Spacer(Modifier.height(12.dp))
-        Note("Die Luftqualität ist gerade ideal für die meisten Menschen.")
+        Note(
+            when {
+                report.airQuality <= 40 -> "Die Luftqualität ist gerade ideal für die meisten Menschen."
+                report.airQuality <= 60 -> "Empfindliche Menschen sollten lange Anstrengung im Freien meiden."
+                else -> "Anstrengung im Freien besser einschränken."
+            },
+        )
     }
 }
 
 @Composable
-private fun UvTile(report: WeatherReport, sky: Sky, modifier: Modifier) {
+private fun UvTile(report: WeatherReport, missing: Boolean, sky: Sky, modifier: Modifier) {
     WeatherCard(sky, modifier, R.drawable.ic_wb_sunny, "UV-Index") {
+        if (missing) {
+            BigValue(Missing)
+            Spacer(Modifier.weight(1f))
+            Note("Die Wetterquelle liefert keinen UV-Index.")
+            return@WeatherCard
+        }
         BigValue("${report.uvIndex}")
         Text(uvLabel(report.uvIndex), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(12.dp))
@@ -502,13 +548,13 @@ private fun SunArc(sunrise: LocalTime, sunset: LocalTime, now: LocalTime, modifi
 }
 
 @Composable
-private fun WindTile(report: WeatherReport, sky: Sky) {
+private fun WindTile(report: WeatherReport, gaps: Set<WeatherGap>, sky: Sky) {
     WeatherCard(sky, Modifier.fillMaxWidth(), R.drawable.ic_air, "Wind") {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 WindLine("Wind", "${report.windSpeed} km/h")
                 Divider(sky)
-                WindLine("Böen", "${report.windGust} km/h")
+                WindLine("Böen", if (WeatherGap.WindGust in gaps) Missing else "${report.windGust} km/h")
                 Divider(sky)
                 WindLine("Richtung", "${report.windDegrees}° ${windDirection(report.windDegrees)}")
             }
@@ -590,21 +636,22 @@ private fun FeelsLikeTile(report: WeatherReport, sky: Sky, modifier: Modifier) {
 }
 
 @Composable
-private fun HumidityTile(report: WeatherReport, sky: Sky, modifier: Modifier) {
+private fun HumidityTile(report: WeatherReport, gaps: Set<WeatherGap>, sky: Sky, modifier: Modifier) {
     WeatherCard(sky, modifier, R.drawable.ic_water_drop, "Luftfeuchtigkeit") {
-        BigValue("${report.humidity} %")
+        BigValue(if (WeatherGap.Humidity in gaps) Missing else "${report.humidity} %")
         Spacer(Modifier.weight(1f))
-        Note("Der Taupunkt liegt gerade bei ${report.dewPoint}°.")
+        if (WeatherGap.DewPoint !in gaps) Note("Der Taupunkt liegt gerade bei ${report.dewPoint}°.")
     }
 }
 
 @Composable
-private fun VisibilityTile(report: WeatherReport, sky: Sky, modifier: Modifier) {
+private fun VisibilityTile(report: WeatherReport, missing: Boolean, sky: Sky, modifier: Modifier) {
     WeatherCard(sky, modifier, R.drawable.ic_visibility, "Sichtweite") {
-        BigValue("${report.visibilityKm} km")
+        BigValue(if (missing) Missing else "${report.visibilityKm} km")
         Spacer(Modifier.weight(1f))
         Note(
             when {
+                missing -> "Die Wetterquelle liefert keine Sichtweite."
                 report.visibilityKm >= 20 -> "Klare Sicht."
                 report.visibilityKm >= 5 -> "Gute Sicht."
                 else -> "Eingeschränkte Sicht."
@@ -615,7 +662,7 @@ private fun VisibilityTile(report: WeatherReport, sky: Sky, modifier: Modifier) 
 
 /** Luftdruck als Halbkreis-Skala von 960 bis 1060 hPa mit Zeiger, Tendenz als Pfeil. */
 @Composable
-private fun PressureTile(report: WeatherReport, sky: Sky, modifier: Modifier) {
+private fun PressureTile(report: WeatherReport, missing: Boolean, sky: Sky, modifier: Modifier) {
     WeatherCard(sky, modifier, R.drawable.ic_compress, "Luftdruck") {
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize().padding(6.dp)) {
@@ -629,13 +676,13 @@ private fun PressureTile(report: WeatherReport, sky: Sky, modifier: Modifier) {
                         drawLine(Color.White.copy(alpha = 0.35f), Offset(c.x, c.y - r), Offset(c.x, c.y - r + 10.dp.toPx()), 1.2.dp.toPx())
                     }
                 }
-                rotate(-135f + sweep * fraction, c) {
+                if (!missing) rotate(-135f + sweep * fraction, c) {
                     drawLine(Color.White, Offset(c.x, c.y - r - 2.dp.toPx()), Offset(c.x, c.y - r + 16.dp.toPx()), 3.5.dp.toPx(), StrokeCap.Round)
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (report.pressureRising) "↑" else "↓", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text("%,d".format(Locale.GERMAN, report.pressure), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                if (!missing) Text(if (report.pressureRising) "↑" else "↓", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (missing) Missing else "%,d".format(Locale.GERMAN, report.pressure), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                 Text("hPa", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Secondary)
             }
         }
