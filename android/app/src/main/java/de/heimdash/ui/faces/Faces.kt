@@ -218,8 +218,10 @@ fun CalendarFace(modifier: Modifier = Modifier) {
                 weekdays.forEach { Text(it, Modifier.weight(1f), textAlign = TextAlign.Center, color = ink, fontSize = 24.sp, fontWeight = FontWeight.SemiBold) }
             }
             Spacer(Modifier.height(8.dp))
+            // Nur so viele Wochen, wie der Monat braucht: eine sechste Zeile ganz im Folgemonat fällt weg.
+            val weeks = ((first.lengthOfMonth() + first.dayOfWeek.value - 1) + 6) / 7
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.SpaceEvenly) {
-                for (week in 0 until 6) {
+                for (week in 0 until weeks) {
                     Row(Modifier.fillMaxWidth()) {
                         for (d in 0 until 7) {
                             val day = start.plusDays((week * 7 + d).toLong())

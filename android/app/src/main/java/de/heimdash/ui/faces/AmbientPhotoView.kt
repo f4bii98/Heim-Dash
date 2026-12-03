@@ -89,9 +89,9 @@ fun AmbientPhotoView(
         Canvas(Modifier.fillMaxSize()) {
             val (dstOffset, dstSize) = cover(photo)
             // Leichter Schleier oben, damit Weiß auch auf hellem Himmel lesbar bleibt.
-            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.22f), 0.5f to Color.Transparent))
+            drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.3f), 0.5f to Color.Transparent))
 
-            val shadow = Shadow(Color.Black.copy(alpha = 0.22f), Offset(0f, size.height * 0.004f), size.height * 0.02f)
+            val shadow = Shadow(Color.Black.copy(alpha = 0.32f), Offset(0f, size.height * 0.004f), size.height * 0.025f)
             val date = measurer.measure(
                 now.format(ambientDate),
                 TextStyle(

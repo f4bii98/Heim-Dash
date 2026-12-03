@@ -296,7 +296,7 @@ private fun OwnPhotoFace(files: List<File>, modifier: Modifier, style: Int, colo
                     androidx.compose.ui.text.TextStyle(
                         fontFamily = font.family(), fontWeight = font.weight(FontWeight.SemiBold),
                         fontSize = (size.height * 0.30f).toSp(), fontFeatureSettings = "tnum", color = tint,
-                        shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.25f), Offset(0f, 6f), 24f),
+                        shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.32f), Offset(0f, 6f), 32f),
                     ),
                 )
                 val date = measurer.measure(
@@ -375,13 +375,18 @@ private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, fon
                     return@Canvas
                 }
                 drawLandscape(l, back = true)
+                // Dezenter Schleier oben und ein weicher Schatten, damit die helle Uhr auch auf hellem Himmel lesbar bleibt.
+                drawRect(
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent), endY = size.height * 0.55f),
+                    size = size.copy(height = size.height * 0.55f),
+                )
                 val tint = color?.base ?: lerp(l.skyTop, Color.White, 0.6f)
                 val text = measurer.measure(
                     now.format(photoTime),
                     androidx.compose.ui.text.TextStyle(
                         fontFamily = font.family(), fontWeight = font.weight(FontWeight.SemiBold),
                         fontSize = (size.height * 0.36f).toSp(), fontFeatureSettings = "tnum", color = tint,
-                        shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.18f), Offset(0f, 6f), 24f),
+                        shadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.32f), Offset(0f, 6f), 32f),
                     ),
                 )
                 val date = measurer.measure(
@@ -403,7 +408,12 @@ private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, fon
                 Text(now.format(photoDate), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
         }
-        Text("Demo-Fotos · eigene über Einstellungen → Fotos senden", Modifier.align(Alignment.TopStart).padding(28.dp), fontSize = 15.sp, color = Color.White.copy(alpha = 0.75f))
+        // Hinweis unten links, klein und zurückhaltend, weit weg von Datum und Uhr.
+        Text(
+            "Beispielfotos · eigene über Einstellungen → Fotos",
+            Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = 24.dp + LocalFaceSnowInset.current),
+            fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1,
+        )
     }
 }
 

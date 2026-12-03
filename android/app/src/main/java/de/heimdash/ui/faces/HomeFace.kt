@@ -33,6 +33,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.widthIn
+import de.heimdash.ui.components.HdMotion
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.zIndex
@@ -242,7 +248,11 @@ fun ModularFace(
                                 )
                             }
                         }
-                        if (placement.overflow.isNotEmpty()) OverflowBadge(placement.overflow.size, Modifier.align(Alignment.BottomEnd).offset(x = 8.dp, y = 8.dp))
+                        // Unter dem Mosaik rechts, nicht auf der Kachelecke; Antippen nennt die fehlenden Kacheln und den Weg zum Anordnen.
+                        if (placement.overflow.isNotEmpty()) OverflowBadge(
+                            placement.overflow.map { slotName(it.key, home, camerasByKey) },
+                            Modifier.align(Alignment.BottomEnd).offset(y = 38.dp),
+                        )
                     } else {
                         ArrangeGrid(placement, types, columns, rows, cellW, cell, gap, arrange) { s, m -> Content(s, m) }
                     }
@@ -296,13 +306,27 @@ private fun slotName(key: String, home: HomeState, cameras: Map<String, Camera>)
     else -> home.device(key)?.name ?: home.climate(key)?.let { "Klima: " + home.roomName(it.roomId) } ?: home.scenes.firstOrNull { it.id == key }?.name ?: key
 }
 
-/** Zeigt auf dem Face, dass Kacheln nicht mehr passen, statt sie still wegzulassen. */
+/**
+ * Zeigt auf dem Face, dass Kacheln nicht mehr passen, statt sie still wegzulassen: eine kleine Pille „2 weitere Kacheln“.
+ * Antippen klappt sie zu einem Hinweis mit den Namen und dem Weg zum Anordnen auf, erneutes Antippen wieder zu.
+ */
 @Composable
-private fun OverflowBadge(count: Int, modifier: Modifier) {
+private fun OverflowBadge(names: List<String>, modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val count = names.size
+    val text = if (open) "Passt nicht: ${names.joinToString(", ")} · Face lange drücken, Anpassen, Anordnen"
+    else "$count ${if (count == 1) "weitere Kachel" else "weitere Kacheln"}"
     Text(
-        "+$count",
-        modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 6.dp),
-        fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        text,
+        modifier
+            .widthIn(max = 640.dp)
+            .animateContentSize(HdMotion.standard())
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.55f))
+            .pressable(pressedScale = 0.95f) { open = !open }
+            .semantics { role = Role.Button; stateDescription = if (open) "aufgeklappt" else "zugeklappt" }
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -833,17 +857,18 @@ private fun ClockTile(modifier: Modifier, onClick: () -> Unit) {
                     )
                     Text(
                         now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN) + ", ${now.dayOfMonth}.",
-                        fontSize = (h * 0.1f).sp, color = HdColors.Accent, fontWeight = FontWeight.Bold, maxLines = 1,
+                        fontSize = (h * 0.1f).sp, color = HdColors.SystemRed, fontWeight = FontWeight.Bold, maxLines = 1,
                     )
                 }
             }
             return@BoxWithConstraints
         }
-        // Wochentag und Tag im unteren Teil des Zifferblatts, wie eine Komplikation
+        // Wochentag und Tag als Komplikation im oberen Teil des Zifferblatts: Dort kreuzen die Zeiger seltener als unten
+        // in der Mitte, und das hellere Systemrot hebt sich besser vom dunklen Glas ab.
         Text(
             now.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN).removeSuffix(".").uppercase(Locale.GERMAN) + " ${now.dayOfMonth}",
-            Modifier.align(Alignment.BottomCenter).padding(bottom = maxHeight * 0.24f),
-            fontSize = (maxWidth.value * 0.085f).sp, fontWeight = FontWeight.Bold, color = HdColors.Accent,
+            Modifier.align(Alignment.TopCenter).padding(top = maxHeight * 0.27f),
+            fontSize = (maxWidth.value * 0.08f).sp, fontWeight = FontWeight.Bold, color = HdColors.SystemRed, maxLines = 1,
         )
         ClockDial(Modifier.fillMaxSize().padding(14.dp), showSeconds = true)
     }
