@@ -19,7 +19,6 @@ import de.heimdash.data.WasteReminders
 import de.heimdash.data.Seasonal
 import de.heimdash.data.SeasonalSettings
 import de.heimdash.data.SeasonalOccasion
-import java.time.LocalDate
 import de.heimdash.identity.FaceIdentity
 import de.heimdash.identity.Proximity
 
@@ -127,8 +126,8 @@ internal fun DisplaySettingsPage() {
 }
 
 /**
- * Live-Aktivitäten: generell an oder aus, Müllabfuhr aus einem Kalender von Home Assistant und eine Vorschau ohne
- * Home Assistant. Eigene Aktivitäten entstehen in Home Assistant über das Attribut `heimdash_live: true`.
+ * Live-Aktivitäten: generell an oder aus und Müllabfuhr aus einem Kalender von Home Assistant (die Vorschau ohne
+ * Home Assistant steht unter Entwickler). Eigene Aktivitäten entstehen in Home Assistant über das Attribut `heimdash_live: true`.
  */
 @Composable
 private fun LiveActivitySection() {
@@ -167,8 +166,6 @@ private fun LiveActivitySection() {
                     icon = Sym.Calendar,
                 )
             }
-            RowDivider()
-            ToggleRow("Vorschau ohne Home Assistant", live.preview, { update(live.copy(preview = it)) }, icon = Sym.LivePreview)
         }
     }
 }
@@ -213,7 +210,6 @@ private fun SeasonalSection() {
 /** Weihnachten: Schnee, Schnee auf Kacheln, Besuch, Lichterkette und Adventskerzen auf Sperrbildschirm und Faces. */
 @Composable
 private fun ChristmasSection(seasonal: SeasonalSettings, update: (SeasonalSettings) -> Unit) {
-    val inSeason = SeasonalOccasion.Christmas.inSeason(LocalDate.now())
     RowSection(
         "Weihnachten",
         footnote = "Schnee auf den Kacheln rutscht beim Wischen oder Antippen herunter. Ab und zu kommt Besuch vorbei, an " +
@@ -228,17 +224,10 @@ private fun ChristmasSection(seasonal: SeasonalSettings, update: (SeasonalSettin
         ToggleRow("Lichterkette", seasonal.lights, { update(seasonal.copy(lights = it)) }, icon = Sym.Lights)
         RowDivider()
         ToggleRow("Adventskerzen", seasonal.advent, { update(seasonal.copy(advent = it)) }, icon = Sym.Advent)
-        RowDivider()
-        ActionRow(
-            "Besuch jetzt vorführen",
-            value = if (seasonal.mode(SeasonalOccasion.Christmas) == OccasionMode.Season && !inSeason) "Erst ab dem 1. Advent" else null,
-            icon = Sym.Visitors,
-            onClick = { Seasonal.demo() },
-        )
     }
 }
 
-/** Müll-Erinnerung: am Vorabend (oder Abholtag) ab einer Uhrzeit, wenn jemand da ist, mit Animation und Stimme. */
+/** Müll-Erinnerung: am Vorabend (oder Abholtag) ab einer Uhrzeit, wenn jemand da ist, per Stimme. */
 @Composable
 private fun WasteReminderSection() {
     val context = LocalContext.current
@@ -274,9 +263,6 @@ private fun WasteReminderSection() {
                 intervals.indexOf(s.intervalMin).coerceAtLeast(0),
                 onSelect = { update(s.copy(intervalMin = intervals[it])) }, icon = Sym.Interval,
             )
-            RowDivider()
-            // „Mit Animation“ ist ausgeblendet, solange das Vollbild aus ist (WasteFullscreen in HeimDashApp.kt).
-            if (de.heimdash.ui.WasteFullscreen) ToggleRow("Mit Animation", s.animation, { update(s.copy(animation = it)) }, icon = Sym.Ai)
             RowDivider()
             ToggleRow("Sprachausgabe", s.speak, { update(s.copy(speak = it)) }, icon = Sym.Preview)
             RowDivider()

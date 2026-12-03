@@ -112,17 +112,20 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
     Screen("Bildschirm", R.drawable.ic_wb_sunny, listOf(Color(0xFF6E8BFF), Color(0xFF3A4FD8))),
     Permissions("Berechtigungen", R.drawable.ic_lock, listOf(Color(0xFFFFA25C), Color(0xFFF0532B))),
     System("System", R.drawable.ic_settings, listOf(Color(0xFFA7ADB8), Color(0xFF636A76))),
+    Developer("Entwickler", R.drawable.ic_science, listOf(Color(0xFF5E6470), Color(0xFF2E323A))),
 }
 
 /**
  * Gliederung der Seitenleiste: erst die Konten und Dienste, mit denen HeimDash spricht, dann wer im
- * Haushalt lebt und wie man mit dem Tablet spricht, dann der Startbildschirm, zuletzt das Gerät selbst.
+ * Haushalt lebt und wie man mit dem Tablet spricht, dann der Startbildschirm, dann das Gerät selbst und ganz unten
+ * die Werkzeuge für Entwickler.
  */
 private val SettingsGroups = listOf(
     "Konten & Dienste" to listOf(SettingsPage.HomeAssistant, SettingsPage.Music, SettingsPage.Assistant, SettingsPage.Calendar, SettingsPage.Weather),
     "Haushalt & Sprache" to listOf(SettingsPage.People, SettingsPage.Voice),
     "Startbildschirm" to listOf(SettingsPage.Apps, SettingsPage.Widgets, SettingsPage.Wallpaper, SettingsPage.Photos),
     "Gerät" to listOf(SettingsPage.Screen, SettingsPage.Permissions, SettingsPage.System),
+    "Entwicklung" to listOf(SettingsPage.Developer),
 )
 
 /**
@@ -145,7 +148,7 @@ fun SettingsApp(
     // Unterseite „Freigegebene Geräte“ unter Home Assistant; die Liste scrollt selbst und braucht die volle Höhe.
     var accessOpen by rememberSaveable { mutableStateOf(false) }
     val showAccess = accessOpen && selected == SettingsPage.HomeAssistant && HomeAssistant.configured
-    // Testlabor des Sprachassistenten als ganze Seite, ohne Seitenleiste.
+    // Testlabor des Sprachassistenten (Bereich Entwickler) als ganze Seite, ohne Seitenleiste.
     var benchOpen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(AppUpdate.openRequests) {
         if (AppUpdate.openRequests > 0) { selected = SettingsPage.System; detailOpen = true }
@@ -202,7 +205,7 @@ fun SettingsApp(
                                 SettingsPage.Weather -> WeatherSettings()
                                 SettingsPage.Calendar -> CalendarSettings()
                                 SettingsPage.Music -> MusicSettings()
-                                SettingsPage.Voice -> VoiceSettings(home, assistant, wake, onOpenBench = { benchOpen = true })
+                                SettingsPage.Voice -> VoiceSettings(home, assistant, wake)
                                 SettingsPage.Assistant -> AssistantSettings()
                                 SettingsPage.People -> PeopleSettings(wake)
                                 SettingsPage.Apps -> AppSettings(nativeApps, onAddApps)
@@ -212,6 +215,7 @@ fun SettingsApp(
                                 SettingsPage.Screen -> ScreenSettings()
                                 SettingsPage.Permissions -> PermissionSettings(onOpenSetup)
                                 SettingsPage.System -> SystemSettings(nativeApps)
+                                SettingsPage.Developer -> DeveloperSettings(onOpenBench = { benchOpen = true })
                             }
                         }
                     }
@@ -482,37 +486,6 @@ private fun SystemSettings(nativeApps: NativeApps) {
         LinkRow("Android-Einstellungen", subtitle = "WLAN, Bluetooth, Apps", icon = Sym.AndroidSettings, onClick = nativeApps::openAndroidSettings)
         RowDivider()
         LinkRow("Standard-Startbildschirm", subtitle = "Ob der Home-Knopf HeimDash öffnet", icon = Sym.Home, onClick = nativeApps::openHomeSettings)
-    }
-    DevLogSettings()
-}
-
-/** Entwicklung: Logs im Heimnetz abrufbar machen, etwa mit scripts/tablet-logs.sh vom Mac aus. */
-@Composable
-private fun DevLogSettings() {
-    var cleared by remember { mutableStateOf(0) }
-    val stored = remember(cleared, DevLog.serving) { DevLog.storedBytes() }
-    val crashes = remember(cleared, DevLog.serving) { DevLog.crashCount() }
-    RowSection(
-        "Entwicklung",
-        footnote = "Höchstens etwa 12 MB. Freigegeben kann jedes Gerät im WLAN sie abrufen.",
-    ) {
-        ToggleRow(
-            "Logs im WLAN freigeben", DevLog.shareEnabled, onChange = DevLog::setShare,
-            value = when {
-                !DevLog.shareEnabled -> null
-                DevLog.address != null -> "http://${DevLog.address}"
-                DevLog.serving -> "Port ${DevLog.Port}"
-                else -> "Startet …"
-            },
-            icon = Sym.Logs,
-        )
-        RowDivider()
-        ValueRow("Gespeichert", megabytes(stored) + if (crashes > 0) " · $crashes Absturz" + (if (crashes > 1) "e" else "") else "", icon = Sym.Storage) {
-            PillButton(null, "Löschen", onClick = {
-                DevLog.clear()
-                cleared++
-            }, destructive = true)
-        }
     }
 }
 

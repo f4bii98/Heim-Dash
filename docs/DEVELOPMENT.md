@@ -59,7 +59,7 @@ Gut für: echte Flüssigkeit (120 Hz), Blur-Leistung, Mikrofon und Wakeword, Mag
 
 ## Logs vom Tablet lesen
 
-HeimDash schreibt sein Logcat immer mit (`filesDir/logs/`, rotierend, höchstens etwa 12 MB) und hält Abstürze als eigene Datei fest (`data/DevLog.kt`). In **Debug-Builds** sind die Logs zusätzlich im WLAN freigegeben; in Release-Builds unter *Einstellungen → System → Entwicklung → „Logs im WLAN freigeben“*. Dort steht auch die Adresse samt Schlüssel, etwa `http://192.168.1.42:8765/?k=…`.
+HeimDash schreibt sein Logcat immer mit (`filesDir/logs/`, rotierend, höchstens etwa 12 MB) und hält Abstürze als eigene Datei fest (`data/DevLog.kt`). In **Debug-Builds** sind die Logs zusätzlich im WLAN freigegeben; in Release-Builds unter *Einstellungen → Entwickler → „Logs im WLAN freigeben“* (dort auch Testlabor, Vorschau der Live-Aktivitäten und Weihnachtsbesuch auf Knopfdruck). Dort steht auch die Adresse samt Schlüssel, etwa `http://192.168.1.42:8765/?k=…`.
 
 Vom Mac aus (im selben WLAN):
 
