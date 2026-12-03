@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
@@ -131,8 +132,10 @@ fun WheelPicker(
                             scaleX = 1f - d * 0.06f
                             scaleY = 1f - d * 0.06f
                             alpha = 1f - d * 0.28f
+                            // Um die rechte Kante der Zahl verkleinern, damit alle Zahlen bündig mit dem Wert in der Box stehen.
+                            if (size.width > 0f) transformOrigin = TransformOrigin(1f - NumberEnd.toPx() / size.width, 0.5f)
                         }
-                        .padding(end = 52.dp),
+                        .padding(end = NumberEnd),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
                     Text(
@@ -153,6 +156,9 @@ fun WheelPicker(
         )
     }
 }
+
+/** Abstand der Zahlen vom rechten Rand, Platz für die Einheit. */
+private val NumberEnd = 52.dp
 
 /** Index der Zeile, die gerade die Mitte überdeckt. */
 private fun LazyListState.centeredIndex(): Int? {
