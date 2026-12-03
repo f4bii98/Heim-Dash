@@ -59,7 +59,7 @@ object PhotoDrop {
     private lateinit var app: Context
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val clients = Executors.newFixedThreadPool(4) { Thread(it, "HeimDash-PhotoDrop").apply { isDaemon = true } }
-    private var server: ServerSocket? = null
+    @Volatile private var server: ServerSocket? = null
     private val counter = AtomicInteger()
 
     var enabled by mutableStateOf(false)
@@ -145,9 +145,15 @@ object PhotoDrop {
     private fun start() {
         if (server != null) return
         Thread({
+            var own: ServerSocket? = null
             try {
                 val socket = ServerSocket(Port)
-                server = socket
+                own = socket
+                synchronized(this) {
+                    // Schnell aus und wieder an: Ist der Server inzwischen nicht mehr gewollt, gleich wieder schließen.
+                    if (!enabled) { socket.close(); return@Thread }
+                    server = socket
+                }
                 address = localAddress()?.let { "$it:$Port" }
                 serving = true
                 Log.i(Tag, "Fotos empfangen unter http://${address ?: "<tablet>:$Port"}/")
@@ -158,8 +164,11 @@ object PhotoDrop {
             } catch (e: Exception) {
                 Log.w(Tag, "Foto-Empfang ließ sich nicht starten", e)
             } finally {
-                server = null
-                serving = false
+                // Nur den eigenen Server austragen; sonst verlöre ein inzwischen neu gestarteter seine Referenz und
+                // ließe sich nicht mehr schließen.
+                synchronized(this) {
+                    if (server === own) { server = null; serving = false }
+                }
             }
         }, "HeimDash-PhotoDropServer").apply {
             isDaemon = true
@@ -168,8 +177,10 @@ object PhotoDrop {
     }
 
     private fun stop() {
-        runCatching { server?.close() }
-        server = null
+        synchronized(this) {
+            runCatching { server?.close() }
+            server = null
+        }
         serving = false
         address = null
     }

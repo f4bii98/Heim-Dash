@@ -93,7 +93,7 @@ object TabletCamera {
     private val main = Handler(Looper.getMainLooper())
     private val clients = Executors.newFixedThreadPool(6) { Thread(it, "HeimDash-Kamera").apply { isDaemon = true } }
     private val analysisExecutor = Executors.newSingleThreadExecutor { Thread(it, "HeimDash-KameraBild") }
-    private var server: ServerSocket? = null
+    @Volatile private var server: ServerSocket? = null
 
     var enabled by mutableStateOf(false)
         private set
@@ -159,9 +159,15 @@ object TabletCamera {
     private fun start() {
         if (server != null) return
         Thread({
+            var own: ServerSocket? = null
             try {
                 val socket = ServerSocket(Port)
-                server = socket
+                own = socket
+                synchronized(this) {
+                    // Schnell aus und wieder an: Ist der Server inzwischen nicht mehr gewollt, gleich wieder schließen.
+                    if (!enabled) { socket.close(); return@Thread }
+                    server = socket
+                }
                 address = localAddress()?.let { "$it:$Port" }
                 serving = true
                 Log.i(Tag, "Kameras unter http://${address ?: "<tablet>:$Port"}/")
@@ -172,8 +178,11 @@ object TabletCamera {
             } catch (e: Exception) {
                 Log.w(Tag, "Kamera-Server ließ sich nicht starten", e)
             } finally {
-                server = null
-                serving = false
+                // Nur den eigenen Server austragen; sonst verlöre ein inzwischen neu gestarteter seine Referenz und
+                // ließe sich nicht mehr schließen.
+                synchronized(this) {
+                    if (server === own) { server = null; serving = false }
+                }
             }
         }, "HeimDash-KameraServer").apply {
             isDaemon = true
@@ -182,8 +191,10 @@ object TabletCamera {
     }
 
     private fun stop() {
-        runCatching { server?.close() }
-        server = null
+        synchronized(this) {
+            runCatching { server?.close() }
+            server = null
+        }
         serving = false
         address = null
         main.post { Feed.closeNow() }

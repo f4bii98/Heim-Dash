@@ -165,4 +165,16 @@ class EntityAccessTest {
         // Ohne gespeicherte Auswahl wie bisher alles.
         assertTrue(EntityAccess.permits(call(JSONObject().put("area_id", "wohnzimmer")), AccessRules(), index))
     }
+
+    @Test
+    fun `codes are redacted for the log`() {
+        val message = JSONObject().put("type", "call_service").put("service", "alarm_disarm")
+            .put("service_data", JSONObject().put("entity_id", "alarm_control_panel.haus").put("code", "1234"))
+            .put("list", JSONArray().put(JSONObject().put("PIN", "9999")))
+        val text = EntityAccess.redacted(message).toString()
+        assertFalse(text.contains("1234"))
+        assertFalse(text.contains("9999"))
+        assertTrue(text.contains("alarm_control_panel.haus"))
+        assertEquals("1234", message.getJSONObject("service_data").getString("code"))
+    }
 }
