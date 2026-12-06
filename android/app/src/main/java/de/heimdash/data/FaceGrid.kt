@@ -20,6 +20,7 @@ enum class SlotType(val sizes: List<GridSize>, val default: GridSize = sizes.fir
     Scene(listOf(S1, Wide)),
     Climate(listOf(S1, Wide)),
     Calendar(listOf(S1, Wide), default = Wide),
+    Parcels(listOf(S1, Wide), default = Wide),
     Camera(listOf(S1, Wide, Big, GridSize(3, 2))),
     ;
 
@@ -33,6 +34,7 @@ object SlotKeys {
     const val Weather = "@weather"
     const val Date = "@date"
     const val Calendar = "@calendar"
+    const val Parcels = "@parcels"
     const val CameraPrefix = "cam:"
 
     fun camera(id: String) = CameraPrefix + id
@@ -42,6 +44,7 @@ object SlotKeys {
         FaceTile.Weather -> Weather
         FaceTile.Date -> Date
         FaceTile.Calendar -> Calendar
+        FaceTile.Parcels -> Parcels
         else -> null
     }
 
@@ -50,6 +53,7 @@ object SlotKeys {
         Weather -> FaceTile.Weather
         Date -> FaceTile.Date
         Calendar -> FaceTile.Calendar
+        Parcels -> FaceTile.Parcels
         else -> null
     }
 }
@@ -175,7 +179,7 @@ fun arrangedSlots(content: List<SlotSpec>, arrangement: List<GridSlot>): List<Gr
 /**
  * Die bisherige automatische Anordnung: Thermostat groß links oben, rechts daneben Uhr und darunter die erste Kamera,
  * Wetter oben (ab fünf Spalten breit), Datum ab sechs Spalten oben rechts, weitere Kameras vor den übrigen Kacheln
- * (mittlere Reihe, dann unten, dann oben). Ohne gespeicherte Anordnung sieht das Face also aus wie bisher, und eine
+ * (ab der zweiten Reihe nach unten, dann oben). Ohne gespeicherte Anordnung sieht das Face also aus wie bisher, und eine
  * erste Bearbeitung startet genau von hier.
  */
 fun automaticSlots(content: List<SlotSpec>, columns: Int, rows: Int = FaceRows): List<GridSlot> {
@@ -198,7 +202,7 @@ fun automaticSlots(content: List<SlotSpec>, columns: Int, rows: Int = FaceRows):
     content.firstOrNull { it.key == SlotKeys.Weather }?.let { if (columns >= 5) put(it, 3, 0, Wide) else put(it, columns - 1, 0, S1) }
     // Das Datum gab es automatisch nur ab sechs Spalten; schmaler bleibt es weg wie bisher.
     content.firstOrNull { it.key == SlotKeys.Date }?.let { if (columns >= 6) put(it, 5, 0, S1) }
-    val free = buildList { for (yy in listOf(1, 2, 0)) for (xx in 0 until columns) if (yy < rows && !occupied[yy][xx]) add(xx to yy) }
+    val free = buildList { for (yy in (1 until rows) + 0) for (xx in 0 until columns) if (!occupied[yy][xx]) add(xx to yy) }
     cameras.drop(1).forEachIndexed { i, cam -> free.getOrNull(i)?.let { (x, y) -> put(cam, x, y, S1) } ?: run { out[cam.key] = GridSlot(cam.key) } }
     content.filter { it.key !in out && it.key != SlotKeys.Date }.forEach { spec ->
         // Wie bisher: alles Übrige klein, zeilenweise in die freien Zellen.
@@ -219,6 +223,7 @@ fun faceSlotSpecs(layout: FaceLayout, cameraIds: List<String>, hidden: Set<FaceT
     if (FaceTile.Weather !in hidden) add(SlotSpec(SlotKeys.Weather, SlotType.Weather))
     if (FaceTile.Date !in hidden) add(SlotSpec(SlotKeys.Date, SlotType.Date))
     if (FaceTile.Calendar !in hidden) add(SlotSpec(SlotKeys.Calendar, SlotType.Calendar))
+    if (FaceTile.Parcels !in hidden) add(SlotSpec(SlotKeys.Parcels, SlotType.Parcels))
     cameraIds.forEach { add(SlotSpec(SlotKeys.camera(it), SlotType.Camera, S1)) }
     layout.items.forEach { item ->
         add(

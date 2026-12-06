@@ -176,6 +176,7 @@ fun ModularFace(
     calendarPrivacy: CalendarPrivacy = CalendarPrivacy.Locked,
     arrangement: List<GridSlot>? = null,
     arrange: FaceArrange? = null,
+    rows: Int = FaceRows,
     onOpenLevel: (String) -> Unit = {},
     onOpenCamera: (String) -> Unit = {},
     onOpenApp: (AppId) -> Unit = {},
@@ -212,21 +213,21 @@ fun ModularFace(
         CompositionLocalProvider(LocalConcentricContainer provides corners, LocalLiquidBackdrop provides liquid?.let { pageGlass }) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(dimens.gutter).padding(bottom = LocalFaceSnowInset.current), contentAlignment = Alignment.Center) {
             val gap = dimens.gap
-            val rows = FaceRows
             val showHeader = FaceTile.Header !in hiddenTiles
             val header = if (showHeader) 52.dp else 0.dp
             val cell = (maxHeight - gap * (rows - 1) - 24.dp - header) / rows
-            val columns = ((maxWidth + gap) / (cell + gap)).toInt().coerceIn(3, 6)
+            // Bei vier Reihen werden die Kacheln kleiner, dann passen auch mehr Spalten nebeneinander.
+            val columns = ((maxWidth + gap) / (cell + gap)).toInt().coerceIn(3, 8)
             val cellW = min(cell, (maxWidth - gap * (columns - 1)) / columns)
 
             val specs = remember(layout, camerasByKey.keys, hiddenTiles, climates) {
                 faceSlotSpecs(layout, cameras.map { it.id }, hiddenTiles, climates)
             }
             val types = remember(specs) { specs.associate { it.key to it.type } }
-            val slots = remember(specs, custom, arrangement, columns) {
+            val slots = remember(specs, custom, arrangement, columns, rows) {
                 if (custom && arrangement != null) arrangedSlots(specs, arrangement) else automaticSlots(specs, columns, rows)
             }
-            val placement = remember(slots, columns) { placeGrid(slots, columns, rows) }
+            val placement = remember(slots, columns, rows) { placeGrid(slots, columns, rows) }
 
             val gridWidth = cellW * columns + gap * (columns - 1)
             val gridHeight = cell * rows + gap * (rows - 1)
@@ -290,6 +291,7 @@ private fun SlotContent(
         s.key == SlotKeys.Weather -> FaceWeatherTile(s.w, s.h, modifier) { onOpenApp(AppId.Weather) }
         s.key == SlotKeys.Calendar -> FaceCalendarTile(wide = s.w > 1, privacy = calendarPrivacy, modifier = modifier) { onOpenApp(AppId.Calendar) }
         s.key == SlotKeys.Date -> DateTile(modifier) { onOpenApp(AppId.Calendar) }
+        s.key == SlotKeys.Parcels -> FaceParcelTile(modifier) { onOpenApp(AppId.Calendar) }
         s.key.startsWith(SlotKeys.CameraPrefix) -> cameras[s.key]?.let { cam -> CameraTile(cam, home, modifier, onClick = { onOpenCamera(cam.id) }) }
         type == SlotType.Thermostat && s.w >= 2 && s.h >= 2 -> FaceThermostat(home, s.key, modifier)
         type == SlotType.Room -> FaceItemTile(FaceItem.RoomLights(s.key.removePrefix(RoomEntryPrefix)), home, allowed, modifier, wide, onOpenLevel)
@@ -384,12 +386,12 @@ private fun ArrangeGrid(
     var sizeMenu by remember { mutableStateOf<String?>(null) }
     val dragOffset = remember { mutableStateOf(Offset.Zero) }
     // Vorschau während des Ziehens: so sähe das Face aus, wenn man jetzt loslässt.
-    val preview = remember(current, grab, hover, columns) {
+    val preview = remember(current, grab, hover, columns, rows) {
         val g = grab
         val h = hover
         if (g == null || h == null) current else moveSlot(current, g.key, h.first, h.second, columns, rows)
     }
-    val shown = remember(preview, columns) { placeGrid(preview, columns, rows) }
+    val shown = remember(preview, columns, rows) { placeGrid(preview, columns, rows) }
     val wobble = rememberInfiniteTransition(label = "wobble").animateFloat(
         -1f, 1f, infiniteRepeatable(tween(150), RepeatMode.Reverse), label = "wobble",
     )
@@ -911,6 +913,20 @@ private fun CameraTile(camera: Camera, home: HomeState, modifier: Modifier, onCl
         )
     }
 }
+
+/** Kachel „Pakete“: dasselbe wie das Widget im Widgets-Face, auf Glas; Höhe bestimmt die Schriftgrößen. */
+@Composable
+private fun FaceParcelTile(modifier: Modifier, onClick: () -> Unit) {
+    BoxWithConstraints(modifier.pressable(pressedScale = liquidPressScale(0.95f), onClick = onClick).liquidGlass(LocalDimens.current.tileRadius)) {
+        val pad = maxHeight * 0.11f
+        val inner = (maxHeight - pad * 2).value
+        Box(Modifier.fillMaxSize().padding(horizontal = pad * 1.2f, vertical = pad)) {
+            ParcelWidget(ParcelTileAccent, inner)
+        }
+    }
+}
+
+private val ParcelTileAccent = Color(0xFFE0B07A)
 
 @Composable
 private fun DateTile(modifier: Modifier, onClick: () -> Unit) {

@@ -55,6 +55,8 @@ import de.heimdash.data.DeviceKind
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.FaceConfig
 import de.heimdash.data.FaceTile
+import de.heimdash.data.FaceGridRows
+import de.heimdash.data.FaceRows
 import de.heimdash.data.CalendarPrivacy
 import de.heimdash.data.shows
 import de.heimdash.data.withTile
@@ -233,7 +235,13 @@ fun FaceDevicePicker(
                         Chip(t.label, shown) { onChange(config.withTile(t, show = !shown)) }
                     }
                 }
-                Hint("Ausgeblendete Kacheln machen Platz für Räume und Geräte. Uhr, Wetter, Datum und Kalender öffnen beim Antippen ihre App.")
+                Hint("Ausgeblendete Kacheln machen Platz für Räume und Geräte. „Pakete“ zeigt Sendungen aus Home Assistant, am Zustelltag groß. Uhr, Wetter, Datum und Kalender öffnen beim Antippen ihre App.")
+                Spacer(Modifier.size(6.dp))
+                GroupTitle("Kachelgröße")
+                Segmented(listOf("Groß · 3 Reihen", "Kompakt · 4 Reihen"), FaceGridRows.indexOf(config.gridRows).coerceAtLeast(0)) { i ->
+                    onChange(config.copy(gridRows = FaceGridRows[i]))
+                }
+                Hint(if (config.gridRows > FaceRows) "Kleinere Kacheln, dafür eine Reihe und mehr Spalten zusätzlich." else "Große, gut lesbare Kacheln. Kompakt passen deutlich mehr Räume und Geräte aufs Face.")
                 if (config.shows(FaceTile.Calendar)) {
                     Spacer(Modifier.size(6.dp))
                     GroupTitle("Kalender ohne erkanntes Gesicht")

@@ -38,6 +38,13 @@ class FaceStoreTest {
         assertEquals(faces, decodeFaces(encodeFaces(faces), ids()))
     }
 
+    @Test fun keepsCompactGrid() {
+        val decoded = decodeFaces(encodeFaces(listOf(FaceConfig(1, FaceKind.Home, gridRows = 4), FaceConfig(2, FaceKind.Home))), ids())!!
+        assertEquals(listOf(4, 3), decoded.map { it.gridRows })
+        // Unbekannte Werte fallen auf drei Reihen zurück.
+        assertEquals(3, decodeFaces("Home|0|-1|Standard|-,-,-,-,-,-|rows=9", ids())!!.single().gridRows)
+    }
+
     @Test fun emptySelectionStaysAutomatic() {
         val decoded = decodeFaces(encodeFaces(listOf(FaceConfig(1, FaceKind.Home))), ids())!!
         assertEquals(emptyList<String>(), decoded.single().devices)

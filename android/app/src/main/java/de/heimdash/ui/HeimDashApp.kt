@@ -755,9 +755,11 @@ private fun HeimDashContent(homePresses: Int) {
     // Ein Rezept aus der Antwort liegt hinter der Blase; die Rezept-Karte darin holt es nach vorn.
     de.heimdash.data.recipes.RecipeHub.peek = { showBehindVoice(AppId.Recipes) }
     // Laufender Kochschritt als Pille oben, solange man nicht im Kochmodus ist.
-    // Dazu der Saugroboter, solange er reinigt; aufgeklappt mit Pause/Fortsetzen und „Zur Station“.
+    // Dazu der Saugroboter, solange er reinigt; aufgeklappt mit Pause/Fortsetzen und „Zur Station“, und ein Paket,
+    // solange es zugestellt wird.
     de.heimdash.data.LiveActivities.local = { now ->
-        listOfNotNull(de.heimdash.data.recipes.RecipeHub.liveActivity(now)) + de.heimdash.data.VacuumLive.activities(home.devices)
+        listOfNotNull(de.heimdash.data.recipes.RecipeHub.liveActivity(now), de.heimdash.data.Parcels.liveActivity(now)) +
+            de.heimdash.data.VacuumLive.activities(home.devices)
     }
     de.heimdash.data.VacuumLive.command = { id, command ->
         scope.launch { runCatching { home.vacuumCommand(id, command) } }

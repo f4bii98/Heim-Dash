@@ -115,6 +115,7 @@ enum class FaceTile(val label: String, val optIn: Boolean = false) {
     Date("Datum"),
     Thermostat("Thermostat"),
     Calendar("Kalender", optIn = true),
+    Parcels("Pakete", optIn = true),
 }
 
 /** Was die Kalenderkachel zeigt, solange keine Person per Gesicht erkannt ist. */
@@ -157,7 +158,12 @@ data class FaceConfig(
     val tiles: List<String?>? = null,
     /** Hintergrund hinter dem Raster von „Home Modular“. */
     val background: ModularBackground = ModularBackground.Wallpaper,
+    /** Reihen des Home-Faces: 3 (große Kacheln) oder 4 (kompakt, mehr Platz); die Spalten folgen der Breite. */
+    val gridRows: Int = FaceRows,
 )
+
+/** Wählbare Reihen des Home-Faces, siehe [FaceConfig.gridRows]. */
+val FaceGridRows = listOf(3, 4)
 
 /** Ob die feste Kachel [tile] auf dem Home-Face steht. */
 fun FaceConfig.shows(tile: FaceTile): Boolean = if (tile.optIn) tile in shownTiles else tile !in hiddenTiles
@@ -225,6 +231,11 @@ private fun decodeTileSet(fields: List<String>, prefix: String): Set<FaceTile> =
 
 private fun encodeCalendarPrivacy(p: CalendarPrivacy): String? = p.takeIf { it != CalendarPrivacy.Locked }?.let { "calpriv=" + it.name }
 
+private fun encodeGridRows(rows: Int): String? = rows.takeIf { it != FaceRows }?.let { "rows=$it" }
+
+private fun decodeGridRows(fields: List<String>): Int =
+    fields.firstOrNull { it.startsWith("rows=") }?.removePrefix("rows=")?.toIntOrNull()?.takeIf { it in FaceGridRows } ?: FaceRows
+
 private fun decodeCalendarPrivacy(fields: List<String>): CalendarPrivacy =
     fields.firstOrNull { it.startsWith("calpriv=") }?.removePrefix("calpriv=")
         ?.let { n -> CalendarPrivacy.entries.firstOrNull { it.name == n } } ?: CalendarPrivacy.Locked
@@ -273,7 +284,7 @@ internal fun encodeFaces(faces: List<FaceConfig>): String = faces.joinToString("
     listOfNotNull(
         f.kind.name, f.style, f.color, f.font.name,
         f.widgets.joinToString(",") { it?.name ?: "-" },
-    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeShownTiles(f.shownTiles), encodeCalendarPrivacy(f.calendarPrivacy), encodeFaceGrid(f.arrangement), encodeModularTiles(f.tiles), encodeModularBackground(f.background))).joinToString("|")
+    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeShownTiles(f.shownTiles), encodeCalendarPrivacy(f.calendarPrivacy), encodeFaceGrid(f.arrangement), encodeModularTiles(f.tiles), encodeModularBackground(f.background), encodeGridRows(f.gridRows))).joinToString("|")
 }
 
 /** Gegenstück zu [encodeFaces]; [newId] vergibt die Laufzeit-IDs. Null, wenn nichts Brauchbares darin steht. */
@@ -305,5 +316,6 @@ internal fun decodeFaces(raw: String, newId: () -> Long): List<FaceConfig>? = ra
         arrangement = decodeFaceGrid(extra),
         tiles = decodeModularTiles(extra),
         background = decodeModularBackground(extra),
+        gridRows = decodeGridRows(extra),
     )
 }.takeIf { it.isNotEmpty() }

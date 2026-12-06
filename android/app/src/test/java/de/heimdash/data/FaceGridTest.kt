@@ -101,6 +101,14 @@ class FaceGridTest {
         assertTrue(narrow.placed.none { it.key == SlotKeys.Date })
     }
 
+    @Test fun compactGridUsesTheFourthRow() {
+        val many = content + (1..12).map { SlotSpec("light.l$it", SlotType.Device) }
+        val p = placeGrid(automaticSlots(many, columns = 7, rows = 4), 7, rows = 4)
+        assertTrue(p.overflow.isEmpty())
+        assertTrue(p.placed.any { it.y == 3 })
+        assertEquals(3 to 1, p.at("cam:b"))
+    }
+
     @Test fun savedArrangementFollowsTheContent() {
         val saved = listOf(GridSlot("light.x", 0, 0), GridSlot("gone", 1, 0), GridSlot(SlotKeys.Clock, 2, 0, 3, 3))
         val slots = arrangedSlots(content.filter { it.key in setOf("light.x", SlotKeys.Clock, "room:kueche") }, saved)
@@ -112,7 +120,7 @@ class FaceGridTest {
 
     @Test fun specsFromLayout() {
         val layout = FaceLayout("climate.wz", listOf(FaceItem.RoomLights("kueche"), FaceItem.Single("climate.bad"), FaceItem.SceneItem("scene.film")))
-        val specs = faceSlotSpecs(layout, listOf("camera.a"), hidden = setOf(FaceTile.Date, FaceTile.Calendar), climates = setOf("climate.wz", "climate.bad"))
+        val specs = faceSlotSpecs(layout, listOf("camera.a"), hidden = setOf(FaceTile.Date, FaceTile.Calendar, FaceTile.Parcels), climates = setOf("climate.wz", "climate.bad"))
         assertEquals(listOf("climate.wz", SlotKeys.Clock, SlotKeys.Weather, "cam:camera.a", "room:kueche", "climate.bad", "scene.film"), specs.map { it.key })
         assertEquals(SlotType.Thermostat, specs[5].type)
         assertEquals(GridSize(1, 1), specs[5].defaultSize)

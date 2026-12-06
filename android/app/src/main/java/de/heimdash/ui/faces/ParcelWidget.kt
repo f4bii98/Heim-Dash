@@ -32,9 +32,9 @@ import de.heimdash.data.AccessRules
 import de.heimdash.data.EntityAccess
 import de.heimdash.data.Parcel
 import de.heimdash.data.ParcelRule
-import de.heimdash.data.ParcelStatus
 import de.heimdash.data.Parcels
 import de.heimdash.data.normalizeName
+import de.heimdash.data.parcelProgressText
 import de.heimdash.data.parcelReceivers
 import de.heimdash.data.pickupDayLabel
 import de.heimdash.data.shortContents
@@ -121,14 +121,8 @@ private fun headline(p: Parcel, showContents: Boolean) =
 private fun detail(open: List<Parcel>, delivered: List<Parcel>, showContents: Boolean): String {
     val parts = mutableListOf<String>()
     if (open.isNotEmpty()) {
-        val nearest = open.mapNotNull { it.stopsAway }.minOrNull()
-        val window = open.firstNotNullOfOrNull { it.window }
-        when {
-            nearest == 0 -> parts += "Fahrer ist als Nächstes hier"
-            nearest != null -> parts += "Noch $nearest ${if (nearest == 1) "Stopp" else "Stopps"}"
-            open.any { it.status == ParcelStatus.OutForDelivery } -> parts += "In Zustellung"
-        }
-        window?.let { parts += it }
+        parcelProgressText(open)?.let { parts += it }
+        open.firstNotNullOfOrNull { it.window }?.let { parts += it }
         if (open.size == 1 && showContents && shortContents(open.first().contents) != null) parts += open.first().carrier
         else if (open.size > 1) parts += open.map { it.carrier }.distinct().joinToString(", ")
         if (open.any { it.pickup }) parts += "Abholstelle"

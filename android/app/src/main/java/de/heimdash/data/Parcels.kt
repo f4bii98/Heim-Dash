@@ -157,6 +157,53 @@ fun parcelNotice(parcels: List<Parcel>, now: LocalDateTime): ParcelNotice {
     return ParcelNotice(today, upcoming.filter { it.plannedDay == nextDay }, nextDay)
 }
 
+/** Kennung der Live-Aktivität „Paket kommt“. */
+const val ParcelLiveId = "heimdash.parcels"
+
+/** „Noch 3 Stopps“, „Fahrer ist als Nächstes hier“ oder „In Zustellung“ für die Sendungen [open], die heute kommen. */
+fun parcelProgressText(open: List<Parcel>): String? {
+    val nearest = open.mapNotNull { it.stopsAway }.minOrNull()
+    return when {
+        nearest == 0 -> "Fahrer ist als Nächstes hier"
+        nearest != null -> "Noch $nearest ${if (nearest == 1) "Stopp" else "Stopps"}"
+        open.any { it.status == ParcelStatus.OutForDelivery } -> "In Zustellung"
+        else -> null
+    }
+}
+
+/**
+ * Live-Aktivität, solange ein Paket gerade zugestellt wird (Status „in Zustellung“ oder Amazon zählt die Stopps):
+ * Titel ist der Artikel bzw. die Anzahl, darunter Stopps, Zeitfenster und Paketdienst; endet mit dem Tag oder
+ * sobald alles zugestellt ist. Null, wenn nichts unterwegs zum Kunden ist.
+ */
+fun parcelLiveActivity(parcels: List<Parcel>, now: LocalDateTime, zone: ZoneId, showContents: Boolean): LiveActivity? {
+    val open = parcelNotice(parcels, now).open.filter { it.status == ParcelStatus.OutForDelivery || it.stopsAway != null }
+    if (open.isEmpty()) return null
+    val single = open.singleOrNull()
+    val title = when {
+        single == null -> "${open.size} Pakete kommen"
+        showContents -> shortContents(single.contents) ?: "Paket von ${single.carrier}"
+        else -> "Paket von ${single.carrier}"
+    }
+    val subtitle = listOfNotNull(
+        parcelProgressText(open),
+        open.firstNotNullOfOrNull { it.window },
+        open.map { it.carrier }.distinct().joinToString(", ").takeIf { single == null || showContents },
+    ).joinToString(" · ")
+    return LiveActivity(
+        id = ParcelLiveId,
+        title = title,
+        subtitle = subtitle.ifEmpty { null },
+        icon = "mdi:truck-delivery",
+        accent = 0xFFC8955AL,
+        steps = listOf("Versandt", "Im Fahrzeug", "Bei dir"),
+        step = 1,
+        priority = 6,
+        details = if (single == null) open.map { p -> listOfNotNull(p.carrier, if (showContents) shortContents(p.contents) else null).joinToString(" · ") } else emptyList(),
+        expires = now.toLocalDate().plusDays(1).atStartOfDay(zone).toInstant(),
+    )
+}
+
 /** Einstellung des Widgets „Pakete“; gilt für alle Faces. */
 data class ParcelRule(val receivers: Set<String> = emptySet(), val showContents: Boolean = true)
 
@@ -212,4 +259,8 @@ object Parcels {
 
     /** Was das Widget jetzt zeigt, nach Empfängern gefiltert. */
     fun notice(now: LocalDateTime): ParcelNotice = parcelNotice(filterParcels(all, rule.receivers), now)
+
+    /** Live-Aktivität „Paket kommt“ für die gewählten Empfänger, siehe [parcelLiveActivity]. */
+    fun liveActivity(now: java.time.Instant, zone: ZoneId = ZoneId.systemDefault()): LiveActivity? =
+        parcelLiveActivity(filterParcels(all, rule.receivers), LocalDateTime.ofInstant(now, zone), zone, rule.showContents)
 }
