@@ -22,7 +22,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,7 +65,6 @@ import de.heimdash.ui.theme.Inter
 import de.heimdash.ui.theme.InterDisplay
 import de.heimdash.ui.theme.LocalDimens
 import de.heimdash.ui.weather.WeatherGlyph
-import de.heimdash.ui.weather.tempColor
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -107,8 +108,8 @@ private fun BigTemp(value: Int, size: TextUnit) {
 
 /**
  * Wetter in drei Größen wie bei Apple: klein (1×1) Ort, Temperatur, Symbol und Höchst-/Tiefstwert; breit (2×1)
- * daneben die nächsten Tage mit senkrechtem Temperaturbalken; groß (2×2) oben die Lage, darunter die Tage als
- * Zeilen mit waagrechtem Balken wie in der Wetter-App.
+ * daneben die nächsten Tage mit senkrechtem Regenbalken; groß (2×2) oben die Lage, darunter die Tage als Zeilen mit
+ * Höchst-/Tiefstwert und waagrechtem Regenbalken.
  */
 @Composable
 internal fun FaceWeatherTile(w: Int, h: Int, modifier: Modifier, onClick: () -> Unit) {
@@ -124,19 +125,26 @@ internal fun FaceWeatherTile(w: Int, h: Int, modifier: Modifier, onClick: () -> 
     }
 }
 
-/** Linker Teil: Ort und Temperatur oben, unten Symbol, Zustand und Höchst-/Tiefstwert. */
+/**
+ * Linker Teil: Ort und Temperatur oben, unten Symbol, Zustand und Höchst-/Tiefstwert. Ein langer Ort („Schwäbisch
+ * Gmünd“) bricht auf zwei Zeilen um; dafür entfällt unten der Zustand als Wort, das Symbol zeigt ihn weiter.
+ */
 @Composable
 private fun WeatherSummary(weather: WeatherReport, unit: Float, modifier: Modifier) {
+    var wrapped by remember(weather.location) { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.SpaceBetween) {
         Column {
-            Text(weather.location, fontSize = (17 * unit).sp, lineHeight = (22 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height((4 * unit).dp))
+            Text(
+                weather.location, fontSize = (17 * unit).sp, lineHeight = (20 * unit).sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { wrapped = it.lineCount > 1 },
+            )
+            Spacer(Modifier.height(((if (wrapped) 0 else 4) * unit).dp))
             BigTemp(weather.temp, (52 * unit).sp)
         }
         Column {
             WeatherGlyph(weather.condition, weather.night, Modifier.size((26 * unit).dp))
             Spacer(Modifier.height((4 * unit).dp))
-            Text(weather.condition.label, fontSize = (15 * unit).sp, lineHeight = (19 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!wrapped) Text(weather.condition.label, fontSize = (15 * unit).sp, lineHeight = (19 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("H: ${weather.high}°  T: ${weather.low}°", fontSize = (15 * unit).sp, lineHeight = (19 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 1)
         }
     }
@@ -149,26 +157,24 @@ private fun WeatherMedium(weather: WeatherReport, today: LocalDate, unit: Float,
         Spacer(Modifier.width((10 * unit).dp))
         // So viele Tage, wie bei etwa 46 dp je Spalte nebeneinander passen.
         val count = ((width * 0.58f - 36 * unit) / (46 * unit)).toInt().coerceIn(3, 6)
-        val days = weather.daily.take(count)
-        val lowest = days.minOfOrNull { it.low } ?: 0
-        val highest = days.maxOfOrNull { it.high } ?: 0
         Row(Modifier.weight(0.58f).fillMaxHeight()) {
-            days.forEach { d -> DayColumn(d, today, lowest, highest, unit, Modifier.weight(1f)) }
+            weather.daily.take(count).forEach { d -> DayColumn(d, today, unit, Modifier.weight(1f)) }
         }
     }
 }
 
-/** Ein Tag als Spalte: Wochentag, Symbol, Höchstwert, senkrechter Balken der Tagesspanne, Tiefstwert. */
+/** Ein Tag als Spalte: Wochentag, Symbol, Höchst- und Tiefstwert, darunter die Regenwahrscheinlichkeit als Balken. */
 @Composable
-private fun DayColumn(day: DayForecast, today: LocalDate, lowest: Int, highest: Int, unit: Float, modifier: Modifier) {
+private fun DayColumn(day: DayForecast, today: LocalDate, unit: Float, modifier: Modifier) {
     Column(modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(dayName(day.date, today), fontSize = (14 * unit).sp, lineHeight = (18 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, maxLines = 1)
         Spacer(Modifier.height((6 * unit).dp))
         WeatherGlyph(day.condition, night = false, modifier = Modifier.size((26 * unit).dp))
         Spacer(Modifier.height((6 * unit).dp))
         Text("${day.high}°", fontSize = (15 * unit).sp, lineHeight = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        TempRange(day.low, day.high, lowest, highest, vertical = true, modifier = Modifier.weight(1f).width((6 * unit).dp).padding(vertical = (5 * unit).dp))
         Text("${day.low}°", fontSize = (15 * unit).sp, lineHeight = (18 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 1)
+        RainBar(day.precipChance, vertical = true, modifier = Modifier.weight(1f).width((6 * unit).dp).padding(vertical = (6 * unit).dp))
+        RainLabel(day.precipChance, unit, 13f)
     }
 }
 
@@ -177,7 +183,7 @@ private fun WeatherLarge(weather: WeatherReport, today: LocalDate, unit: Float, 
     Column(Modifier.fillMaxSize().padding(horizontal = (22 * unit).dp, vertical = (20 * unit).dp)) {
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text(weather.location, fontSize = (19 * unit).sp, lineHeight = (24 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(weather.location, fontSize = (19 * unit).sp, lineHeight = (23 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height((6 * unit).dp))
                 BigTemp(weather.temp, (68 * unit).sp)
             }
@@ -193,53 +199,43 @@ private fun WeatherLarge(weather: WeatherReport, today: LocalDate, unit: Float, 
         Spacer(Modifier.height((4 * unit).dp))
         // Zeilen von etwa 46 dp, so viele wie unter die Kopfzeile passen.
         val count = ((height - 170 * unit) / (46 * unit)).toInt().coerceIn(3, 7)
-        val days = weather.daily.take(count)
-        val lowest = days.minOfOrNull { it.low } ?: 0
-        val highest = days.maxOfOrNull { it.high } ?: 0
-        days.forEach { d ->
+        weather.daily.take(count).forEach { d ->
             Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(dayName(d.date, today), Modifier.width((62 * unit).dp), fontSize = (17 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 WeatherGlyph(d.condition, night = false, modifier = Modifier.size((28 * unit).dp))
-                Text("${d.low}°", Modifier.width((48 * unit).dp), textAlign = TextAlign.End, fontSize = (17 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 1)
-                TempRange(
-                    d.low, d.high, lowest, highest, vertical = false,
-                    current = weather.temp.takeIf { d.date == today },
-                    modifier = Modifier.weight(1f).height((6 * unit).dp).padding(horizontal = (12 * unit).dp),
-                )
-                Text("${d.high}°", Modifier.width((40 * unit).dp), fontSize = (17 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("${d.high}°", Modifier.width((44 * unit).dp), textAlign = TextAlign.End, fontSize = (17 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text("${d.low}°", Modifier.width((44 * unit).dp), textAlign = TextAlign.End, fontSize = (17 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 1)
+                RainBar(d.precipChance, vertical = false, modifier = Modifier.weight(1f).height((6 * unit).dp).padding(horizontal = (14 * unit).dp))
+                Box(Modifier.width((52 * unit).dp), contentAlignment = Alignment.CenterEnd) { RainLabel(d.precipChance, unit, 15f) }
             }
         }
     }
 }
 
-/**
- * Tagesspanne als Balken innerhalb der Spanne aller gezeigten Tage, von kalt (blau) nach warm (rot) eingefärbt wie in
- * der Wetter-App; [current] als weißer Punkt.
- */
+/** Regen sichtbar machen: unter 10 % nur gedämpft, darüber kräftiger blau. */
+private val RainBlue = Color(0xFF4FA8F5)
+
+/** Regenwahrscheinlichkeit als Balken von 0 bis 100 %; senkrecht füllt er sich von unten. */
 @Composable
-private fun TempRange(low: Int, high: Int, lowest: Int, highest: Int, vertical: Boolean, modifier: Modifier, current: Int? = null) {
+private fun RainBar(chance: Int, vertical: Boolean, modifier: Modifier) {
     Canvas(modifier) {
-        val span = max(1, highest - lowest).toFloat()
         val thick = if (vertical) size.width else size.height
         val length = if (vertical) size.height else size.width
         val r = thick / 2f
-        // Entlang des Balkens: waagrecht von links (kalt) nach rechts, senkrecht von unten (kalt) nach oben.
-        fun at(t: Float): Offset {
-            val p = r + (t - lowest) / span * (length - 2 * r)
-            return if (vertical) Offset(r, length - p) else Offset(p, r)
-        }
-        drawLine(Color.Black.copy(alpha = 0.22f), at(lowest.toFloat()), at(highest.toFloat()), thick, StrokeCap.Round)
-        val a = at(low.toFloat())
-        val b = at(high.toFloat())
-        val stops = (0..3).map { i -> tempColor(low + (high - low) * i / 3f) }
-        val brush = if (vertical) Brush.verticalGradient(stops.reversed(), startY = b.y, endY = max(a.y, b.y + 1f))
-        else Brush.horizontalGradient(stops, startX = a.x, endX = max(b.x, a.x + 1f))
-        drawLine(brush, a, b, thick, StrokeCap.Round)
-        if (current != null) {
-            val c = at(current.coerceIn(low, high).toFloat())
-            drawCircle(Color.Black.copy(alpha = 0.35f), r * 1.9f, c)
-            drawCircle(Color.White, r * 1.25f, c)
-        }
+        fun at(t: Float) = if (vertical) Offset(r, length - r - t * (length - 2 * r)) else Offset(r + t * (length - 2 * r), r)
+        drawLine(Color.White.copy(alpha = 0.12f), at(0f), at(1f), thick, StrokeCap.Round)
+        val t = chance.coerceIn(0, 100) / 100f
+        if (t > 0f) drawLine(RainBlue.copy(alpha = if (chance < 10) 0.45f else 1f), at(0f), at(t), thick, StrokeCap.Round)
+    }
+}
+
+/** „40 %“ mit Tropfen; ohne nennenswerten Regen gedämpft. */
+@Composable
+private fun RainLabel(chance: Int, unit: Float, size: Float) {
+    val wet = chance >= 30
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_water_drop), null, tint = if (wet) RainBlue else HdColors.TextSecondary, modifier = Modifier.size((size * 0.85f * unit).dp))
+        Text("$chance %", fontSize = (size * unit).sp, lineHeight = ((size + 3) * unit).sp, fontWeight = FontWeight.SemiBold, color = if (wet) RainBlue else HdColors.TextSecondary, maxLines = 1)
     }
 }
 
