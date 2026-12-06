@@ -158,6 +158,20 @@ class ParcelsTest {
     }
 
     @Test
+    fun shortWhenAndInitials() {
+        val today = LocalDate.of(2026, 12, 6)
+        fun on(day: String?) = parseParcel(parcel("X", status = "registered", from = day?.let { "${it}T00:00:00+01:00" }, to = day?.let { "${it}T23:59:59+01:00" }), zone)!!
+        assertEquals("Heute", parcelWhen(on("2026-12-06"), today))
+        assertEquals("Morgen", parcelWhen(on("2026-12-07"), today))
+        assertEquals("in 2 T", parcelWhen(on("2026-12-08"), today))
+        assertEquals("verspätet", parcelWhen(on("2026-12-01"), today))
+        assertEquals("Bestellt", parcelWhen(on(null), today))
+        assertEquals("SM", receiverInitials("Silke  Muster"))
+        assertEquals("AB", receiverInitials("Anna Maria Berg"))
+        assertEquals("VI", receiverInitials("Vicky"))
+    }
+
+    @Test
     fun nothingOnTheWay() {
         val notice = parcelNotice(emptyList(), LocalDateTime.of(2026, 12, 7, 18, 0))
         assertFalse(notice.due)

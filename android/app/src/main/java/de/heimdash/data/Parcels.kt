@@ -262,6 +262,33 @@ fun parcelList(parcels: List<Parcel>, now: LocalDateTime): List<Parcel> {
     return sortedOpen + delivered.filter { it.deliveredAt?.toLocalDate() == day }
 }
 
+/** Initialen des Empfängers für die kleine Marke: „Silke Muster“ → „SM“, nur ein Name → die ersten zwei Buchstaben. */
+fun receiverInitials(name: String): String {
+    val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return when {
+        words.isEmpty() -> "?"
+        words.size == 1 -> words[0].take(2).uppercase(Locale.GERMAN)
+        else -> (words.first().take(1) + words.last().take(1)).uppercase(Locale.GERMAN)
+    }
+}
+
+/** Wann es kommt, knapp: „Heute“, „Morgen“, „in 3 T“, „verspätet“; für heute Stopps bzw. „In Zustellung“, dazu das Zeitfenster. */
+fun parcelWhen(p: Parcel, today: LocalDate): String {
+    val day = p.plannedDay
+    val head = when {
+        p.delivered -> "Zugestellt" + (p.deliveredAt?.let { " · " + "%d:%02d".format(it.hour, it.minute) + " Uhr" } ?: "")
+        p.outForDeliveryOn(today) -> parcelProgressText(listOf(p)) ?: "In Zustellung"
+        day == null -> if (p.status == ParcelStatus.Registered) "Bestellt" else "Unterwegs"
+        else -> when (val n = java.time.temporal.ChronoUnit.DAYS.between(today, day)) {
+            0L -> "Heute"
+            1L -> "Morgen"
+            in 2L..Long.MAX_VALUE -> "in $n T"
+            else -> "verspätet"
+        }
+    }
+    return if (p.delivered) head else listOfNotNull(head, p.window).joinToString(" · ")
+}
+
 /** Erster Vorname des Empfängers („Silke Muster“ → „Silke“) für knappe Zeilen. */
 val Parcel.receiverFirstName: String? get() = receiver?.trim()?.substringBefore(' ')?.takeIf { it.isNotEmpty() }
 

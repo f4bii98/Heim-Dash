@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +46,8 @@ import de.heimdash.data.carrierName
 import de.heimdash.data.outForDeliveryOn
 import de.heimdash.data.receiverFirstName
 import de.heimdash.data.parcelProgressText
+import de.heimdash.data.parcelWhen
+import de.heimdash.data.receiverInitials
 import de.heimdash.data.parcelReceivers
 import de.heimdash.data.pickupDayLabel
 import de.heimdash.data.shortContents
@@ -188,44 +191,42 @@ internal fun ParcelSettings() {
 
 /**
  * Paket-Kachel des Home-Faces im Stil der Apple-Widgets: oben „Pakete“ mit Zahl, darunter so viele Sendungen, wie
- * Platz haben. Jede Zeile mit runder Plakette des Paketdiensts, Artikel und darunter Tag, Zeitfenster bzw. Stopps,
- * Dienst und Empfänger. Was heute kommt, steht oben und ist farbig markiert; heute Zugestelltes mit Haken am Ende.
+ * Platz haben. Jede Zeile: Logo des Paketdiensts, Artikel, darunter wann es kommt („Heute“, „Morgen“, „in 2 T“,
+ * Stopps, Zeitfenster) und rechts die Initialen des Empfängers. Was heute kommt, steht oben und ist farbig.
  */
 @Composable
 internal fun ParcelListTile(h: Float, w: Float, lockedHint: String) {
     val now by rememberNow()
     val rule = Parcels.rule
     val unit = h / 200f
-    val pad = 16f * unit
-    Column(Modifier.fillMaxSize().padding(horizontal = (pad * 1.1f).dp, vertical = pad.dp)) {
+    val pad = 14f * unit
+    Column(Modifier.fillMaxSize().padding(horizontal = (pad * 1.05f).dp, vertical = pad.dp)) {
         val list = Parcels.list(now)
         val open = list.count { !it.delivered }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_local_shipping), null, tint = ParcelAccent, modifier = Modifier.size((17 * unit).dp))
-            Spacer(Modifier.width((6 * unit).dp))
-            Text("Pakete", fontSize = (15 * unit).sp, fontWeight = FontWeight.SemiBold, color = ParcelAccent, maxLines = 1, modifier = Modifier.weight(1f))
-            if (open > 0) Text("$open unterwegs", fontSize = (13 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 1)
+            Icon(painterResource(R.drawable.ic_local_shipping), null, tint = ParcelAccent, modifier = Modifier.size((15 * unit).dp))
+            Spacer(Modifier.width((5 * unit).dp))
+            Text("Pakete", fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = ParcelAccent, maxLines = 1, modifier = Modifier.weight(1f))
+            if (open > 0) Text("$open", fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, maxLines = 1)
         }
-        Spacer(Modifier.height((8 * unit).dp))
+        Spacer(Modifier.height((7 * unit).dp))
         when {
             !Parcels.hasSource -> Text(
                 if (Parcels.hiddenSources.isNotEmpty()) lockedHint else "In Home Assistant die Amazon- oder DHL-Integration einrichten",
-                fontSize = (15 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 4,
+                fontSize = (14 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 4,
             )
             list.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text("Keine Pakete unterwegs", fontSize = (16 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
+                Text("Keine Pakete unterwegs", fontSize = (15 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
             }
             else -> {
-                // Zeilen von etwa 40 dp (Plakette und Abstand, bei 200 dp Kachelhöhe), so viele wie unter die Kopfzeile
-                // passen; reicht es nicht für alle, bleibt unten Platz für „+ 3 weitere“.
-                val rowH = 40f * unit
-                val room = h - pad * 2 - 25f * unit
-                val all = (room / rowH).toInt()
-                val shown = if (list.size <= all) list else list.take(((room - 16f * unit) / rowH).toInt().coerceAtLeast(1))
-                Column(verticalArrangement = Arrangement.spacedBy((6 * unit).dp)) {
-                    shown.forEach { p -> ParcelRow(p, now.toLocalDate(), rule.showContents, unit, wide = w > h * 1.4f) }
+                // Zeilen von etwa 37 dp bei 200 dp Kachelhöhe; reicht es nicht für alle, bleibt unten Platz für „+ 3“.
+                val rowH = 37f * unit
+                val room = h - pad * 2 - 24f * unit
+                val shown = if (list.size <= (room / rowH).toInt()) list else list.take(((room - 15f * unit) / rowH).toInt().coerceAtLeast(1))
+                Column(verticalArrangement = Arrangement.spacedBy((5 * unit).dp)) {
+                    shown.forEach { p -> ParcelRow(p, now.toLocalDate(), rule.showContents, unit) }
                     if (list.size > shown.size) Text(
-                        "+ ${list.size - shown.size} weitere", fontSize = (13 * unit).sp, fontWeight = FontWeight.Medium,
+                        "+ ${list.size - shown.size} weitere", fontSize = (12 * unit).sp, lineHeight = (14 * unit).sp, fontWeight = FontWeight.Medium,
                         color = HdColors.TextSecondary, modifier = Modifier.padding(start = (42 * unit).dp),
                     )
                 }
@@ -237,56 +238,72 @@ internal fun ParcelListTile(h: Float, w: Float, lockedHint: String) {
 private val ParcelAccent = Color(0xFFE0B07A)
 
 @Composable
-private fun ParcelRow(p: Parcel, today: java.time.LocalDate, showContents: Boolean, unit: Float, wide: Boolean) {
+private fun ParcelRow(p: Parcel, today: java.time.LocalDate, showContents: Boolean, unit: Float) {
     val todayish = !p.delivered && (p.outForDeliveryOn(today) || p.plannedDay == today)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CarrierBadge(p.carrier, (34 * unit).dp, unit)
-        Spacer(Modifier.width((10 * unit).dp))
+        CarrierLogo(p.carrier, unit)
+        Spacer(Modifier.width((8 * unit).dp))
         Column(Modifier.weight(1f)) {
             Text(
-                (if (showContents) shortContents(p.contents, max = if (wide) 44 else 24) else null) ?: "Paket von ${p.carrier}",
-                fontSize = (15 * unit).sp, lineHeight = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                (if (showContents) shortContents(p.contents, max = 60) else null) ?: "Paket von ${p.carrier}",
+                fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                rowDetail(p, today, wide),
-                fontSize = (13 * unit).sp, lineHeight = (16 * unit).sp, fontWeight = FontWeight.Medium,
+                parcelWhen(p, today),
+                fontSize = (12.5f * unit).sp, lineHeight = (15 * unit).sp, fontWeight = FontWeight.Medium,
                 color = if (todayish) ParcelAccent else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        if (p.delivered) Icon(painterResource(R.drawable.ic_check), "Zugestellt", tint = HdColors.SystemGreen, modifier = Modifier.size((18 * unit).dp))
-    }
-}
-
-/** „Heute · 10–14 Uhr · DHL · Silke“, „Noch 3 Stopps · Amazon“, „Übermorgen · Amazon · Leon“, „Zugestellt“. */
-private fun rowDetail(p: Parcel, today: java.time.LocalDate, wide: Boolean): String {
-    val parts = mutableListOf<String>()
-    when {
-        p.delivered -> parts += "Zugestellt"
-        p.outForDeliveryOn(today) -> parts += parcelProgressText(listOf(p)) ?: "In Zustellung"
-        p.plannedDay != null -> parts += pickupDayLabel(p.plannedDay!!, today)
-        p.status == ParcelStatus.Registered -> parts += "Bestellt"
-        else -> parts += "Unterwegs"
-    }
-    if (!p.delivered) p.window?.let { parts += it }
-    if (wide) parts += p.carrier
-    p.receiverFirstName?.let { parts += it }
-    return parts.joinToString(" · ")
-}
-
-/** Runde Plakette mit dem Kürzel des Paketdiensts in dessen Farben („a“ für Amazon, „DHL“, „DPD“ …). */
-@Composable
-private fun CarrierBadge(carrier: String, size: androidx.compose.ui.unit.Dp, unit: Float) {
-    val mark = carrierMark(carrier)
-    Box(Modifier.size(size).clip(CircleShape).background(Color(mark.background.toInt())), contentAlignment = Alignment.Center) {
-        if (carrierName(carrier) == "Amazon") {
-            // Echtes Amazon-Logo auf weißer Plakette, wie das App-Symbol.
-            Image(painterResource(R.drawable.logo_amazon), contentDescription = "Amazon", modifier = Modifier.fillMaxSize().padding(size * 0.2f))
-            return@Box
+        Spacer(Modifier.width((6 * unit).dp))
+        when {
+            p.delivered -> Icon(painterResource(R.drawable.ic_check), "Zugestellt", tint = HdColors.SystemGreen, modifier = Modifier.size((17 * unit).dp))
+            else -> p.receiver?.let { ReceiverChip(receiverInitials(it), unit) }
         }
-        Text(
-            mark.text, color = Color(mark.foreground.toInt()), fontWeight = FontWeight.Black, maxLines = 1,
-            fontSize = ((if (mark.text.length > 2) 10.5f else if (mark.text.length == 2) 13f else 19f) * unit).sp,
-            letterSpacing = (-0.02).em,
-        )
+    }
+}
+
+/** Initialen des Empfängers als kleine Marke („SN“), wie bei Apple die Kontakte. */
+@Composable
+private fun ReceiverChip(initials: String, unit: Float) {
+    Box(
+        Modifier.size((22 * unit).dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(initials, fontSize = (9.5f * unit).sp, lineHeight = (10 * unit).sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.9f), maxLines = 1)
+    }
+}
+
+/**
+ * Logo des Paketdiensts auf einer kleinen Fläche in dessen Grundfarbe (Amazon, DPD, GLS, Hermes auf Weiß, DHL auf
+ * Gelb); unbekannte Dienste mit Kürzel in ihrer Farbe.
+ */
+@Composable
+private fun CarrierLogo(carrier: String, unit: Float) {
+    val logo = when (carrierName(carrier)) {
+        "Amazon" -> R.drawable.logo_amazon
+        "DHL" -> R.drawable.logo_dhl
+        "DPD" -> R.drawable.logo_dpd
+        "GLS" -> R.drawable.logo_gls
+        "Hermes" -> R.drawable.logo_hermes
+        else -> null
+    }
+    val mark = carrierMark(carrier)
+    val back = when {
+        logo == null -> Color(mark.background.toInt())
+        carrierName(carrier) == "DHL" -> Color(0xFFFFCC00)
+        else -> Color.White
+    }
+    Box(
+        Modifier.width((34 * unit).dp).height((26 * unit).dp).clip(RoundedCornerShape((7 * unit).dp)).background(back),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (logo != null) {
+            Image(
+                painterResource(logo), contentDescription = carrierName(carrier),
+                modifier = Modifier.fillMaxSize().padding(horizontal = (3 * unit).dp, vertical = ((if (logo == R.drawable.logo_amazon) 3f else 4f) * unit).dp),
+            )
+        } else {
+            Text(mark.text, color = Color(mark.foreground.toInt()), fontWeight = FontWeight.Black, maxLines = 1, fontSize = (11 * unit).sp, letterSpacing = (-0.02).em)
+        }
     }
 }

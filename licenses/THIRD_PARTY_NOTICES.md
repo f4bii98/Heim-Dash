@@ -46,3 +46,15 @@ Die Gradle-Abhängigkeiten sind keine Kontozugangsdaten. Die öffentlichen Clien
 [KoljaWindeler/ytube_music_player](https://github.com/KoljaWindeler/ytube_music_player) ist eine separat zu installierende Serverintegration. Ihr Code und ihre Abhängigkeiten werden hier nicht ausgeliefert oder unter die HeimDash-Lizenz gestellt. Im geprüften Snapshot `8aa412fb8b87552fdb594d9cd5db15f342c83a39` wurde keine Lizenzdatei gefunden. Der generische HeimDash Tablet Player ist eigener Code.
 
 Der lokale Testserver benötigt das separat installierte, nur für Tests verwendete Python-Paket [websockets](https://github.com/python-websockets/websockets) (BSD 3-Clause); es wird nicht in die App oder HA-Integration eingebunden.
+
+## Logos der Paketdienste
+
+Die Paket-Kachel kennzeichnet Sendungen mit den Logos der Paketdienste. Die Dateien stammen von Wikimedia Commons und sind Marken ihrer Inhaber; sie dienen nur der Kennzeichnung des jeweiligen Dienstes, nicht als Hinweis auf eine Verbindung zu HeimDash.
+
+| Datei | Quelle | Marke |
+| --- | --- | --- |
+| `res/drawable/logo_amazon.xml` | [Amazon_icon.svg](https://commons.wikimedia.org/wiki/File:Amazon_icon.svg) | Amazon.com, Inc. |
+| `res/drawable-nodpi/logo_dhl.png` | [DHL_Logo.svg](https://commons.wikimedia.org/wiki/File:DHL_Logo.svg) | Deutsche Post AG |
+| `res/drawable-nodpi/logo_dpd.png` | [DPD_logo_(2015).svg](https://commons.wikimedia.org/wiki/File:DPD_logo_(2015).svg) | DPD Group |
+| `res/drawable-nodpi/logo_gls.png` | [GLS_Logo_2021.svg](https://commons.wikimedia.org/wiki/File:GLS_Logo_2021.svg) | General Logistics Systems B.V. |
+| `res/drawable-nodpi/logo_hermes.png` | [Hermes_Logo_2008.svg](https://commons.wikimedia.org/wiki/File:Hermes_Logo_2008.svg) | Hermes Germany GmbH |
