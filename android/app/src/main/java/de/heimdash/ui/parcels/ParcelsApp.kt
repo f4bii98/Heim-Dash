@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -46,9 +44,7 @@ import de.heimdash.R
 import de.heimdash.data.Parcel
 import de.heimdash.data.ParcelStatus
 import de.heimdash.data.Parcels
-import de.heimdash.data.normalizeName
 import de.heimdash.data.outForDeliveryOn
-import de.heimdash.data.parcelReceivers
 import de.heimdash.data.parcelWhen
 import de.heimdash.data.receiverInitials
 import de.heimdash.data.shortContents
@@ -56,7 +52,10 @@ import de.heimdash.ui.components.AppScaffold
 import de.heimdash.ui.components.EdgeBackground
 import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.components.CircleIconButton
 import de.heimdash.ui.faces.CarrierLogo
+import de.heimdash.ui.faces.TileSettingsSheet
+import de.heimdash.ui.faces.TileSettingsTarget
 import de.heimdash.ui.faces.ReceiverChip
 import de.heimdash.ui.faces.rememberNow
 import de.heimdash.ui.settings.QrCode
@@ -88,30 +87,38 @@ fun ParcelsApp(modifier: Modifier = Modifier) {
     val today = now.toLocalDate()
     val list = Parcels.list(now)
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var settings by remember { mutableStateOf(false) }
     val selected = list.firstOrNull { it.id == selectedId } ?: list.firstOrNull()
-    AppScaffold(
-        "Pakete",
-        modifier.background(Brush.verticalGradient(listOf(Top, Bottom))),
-        background = EdgeBackground.Solid(Top),
-        titleColor = Color.White,
-    ) { padding ->
-        Row(Modifier.fillMaxSize().padding(padding).padding(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-            LazyColumn(Modifier.weight(0.9f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item(key = "summary") { Summary(list, today) }
-                item(key = "filter") { ReceiverFilter() }
-                if (!Parcels.hasSource) item(key = "empty") { EmptyNote(Parcels.missingSourceText("Die Paket-Sensoren sind gesperrt. Lange auf die Paket-Kachel drücken und freigeben.")) }
-                else if (list.isEmpty()) item(key = "empty") { EmptyNote("Keine Pakete unterwegs.") }
-                sections(list, today).forEach { (title, parcels) ->
-                    item(key = "h-$title") { SectionTitle(title) }
-                    items(parcels, key = { it.id }) { p -> ListRow(p, today, p.id == selected?.id) { selectedId = p.id } }
+    Box(modifier.fillMaxSize()) {
+        AppScaffold(
+            "Pakete",
+            Modifier.background(Brush.verticalGradient(listOf(Top, Bottom))),
+            background = EdgeBackground.Solid(Top),
+            titleColor = Color.White,
+            actions = {
+                // Für wen, Artikel und Freigabe: selten geändert, daher hinter dem Zahnrad.
+                CircleIconButton(R.drawable.ic_settings, "Einstellungen", onClick = { settings = true }, size = 48.dp)
+                Spacer(Modifier.width(8.dp))
+            },
+        ) { padding ->
+            Row(Modifier.fillMaxSize().padding(padding).padding(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                LazyColumn(Modifier.weight(0.85f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "summary") { Summary(list, today) }
+                    if (!Parcels.hasSource) item(key = "empty") { EmptyNote(Parcels.missingSourceText("Die Paket-Sensoren sind gesperrt. Über das Zahnrad oben rechts freigeben.")) }
+                    else if (list.isEmpty()) item(key = "empty") { EmptyNote("Keine Pakete unterwegs.") }
+                    sections(list, today).forEach { (title, parcels) ->
+                        item(key = "h-$title") { SectionTitle(title) }
+                        items(parcels, key = { it.id }) { p -> ListRow(p, today, p.id == selected?.id) { selectedId = p.id } }
+                    }
                 }
-            }
-            Box(Modifier.weight(1.1f).fillMaxHeight()) {
-                Crossfade(selected?.id, animationSpec = tween(200), label = "parcel") { id ->
-                    list.firstOrNull { it.id == id }?.let { Detail(it, now) }
+                Box(Modifier.weight(1.15f).fillMaxHeight()) {
+                    Crossfade(selected?.id, animationSpec = tween(200), label = "parcel") { id ->
+                        list.firstOrNull { it.id == id }?.let { Detail(it, now) }
+                    }
                 }
             }
         }
+        if (settings) TileSettingsSheet(TileSettingsTarget.Parcels) { settings = false }
     }
 }
 
@@ -136,51 +143,19 @@ private fun sections(list: List<Parcel>, today: LocalDate): List<Pair<String, Li
     return order.mapNotNull { k -> groups[k]?.let { k to it } }
 }
 
+/** Eine ruhige Zeile statt Kacheln mit Nullen: „2 kommen heute · 5 unterwegs · 1 zugestellt“. */
 @Composable
 private fun Summary(list: List<Parcel>, today: LocalDate) {
     val todayCount = list.count { !it.delivered && (it.outForDeliveryOn(today) || it.plannedDay?.let { d -> !d.isAfter(today) } == true) }
     val open = list.count { !it.delivered }
     val done = list.count { it.delivered }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Stat("$todayCount", "kommen heute", Modifier.weight(1f), highlight = todayCount > 0)
-        Stat("$open", "unterwegs", Modifier.weight(1f))
-        Stat("$done", "heute zugestellt", Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun Stat(value: String, label: String, modifier: Modifier, highlight: Boolean = false) {
-    Column(modifier.clip(SquircleShape(22.dp)).background(Card).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(value, fontFamily = InterDisplay, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, color = if (highlight) Accent else Color.White)
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 1)
-    }
-}
-
-/** Für wen: „Alle“ oder einzelne Empfänger; dieselbe Wahl wie bei Kachel und Live-Aktivität. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ReceiverFilter() {
-    val rule = Parcels.rule
-    val names = parcelReceivers(Parcels.all).let { seen -> (seen + rule.receivers.filter { r -> seen.none { normalizeName(it) == normalizeName(r) } }).sortedBy(::normalizeName) }
-    if (names.size < 2) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-        FilterChip("Alle", rule.receivers.isEmpty()) { Parcels.update(rule.copy(receivers = emptySet())) }
-        names.forEach { name ->
-            val on = rule.receivers.any { normalizeName(it) == normalizeName(name) }
-            FilterChip(name, on) {
-                Parcels.update(rule.copy(receivers = if (on) rule.receivers.filterTo(HashSet()) { normalizeName(it) != normalizeName(name) } else rule.receivers + name))
-            }
-        }
-    }
-}
-
-@Composable
-private fun FilterChip(label: String, active: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        Modifier.clip(CircleShape).background(if (active) Color.White else Card).pressable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
-        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (active) Color(0xFF1A130D) else Color.White,
+    val parts = listOfNotNull(
+        "$todayCount ${if (todayCount == 1) "kommt" else "kommen"} heute".takeIf { todayCount > 0 },
+        "$open unterwegs".takeIf { open > 0 },
+        "$done heute zugestellt".takeIf { done > 0 },
     )
+    if (parts.isEmpty()) return
+    Text(parts.joinToString(" · "), Modifier.padding(start = 6.dp, bottom = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (todayCount > 0) Accent else HdColors.TextSecondary)
 }
 
 @Composable
@@ -229,45 +204,51 @@ private fun Detail(p: Parcel, now: LocalDateTime) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DetailCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CarrierLogo(p.carrier, 2f)
+                CarrierLogo(p.carrier, 1.7f)
                 Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(p.carrier, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
-                    p.seller?.let { Text("von $it", fontSize = 14.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-                p.receiver?.let { ReceiverChip(receiverInitials(it), 1.6f) }
+                Text(
+                    (if (showContents) shortContents(p.items.firstOrNull() ?: p.contents, max = 70) else null) ?: "Paket von ${p.carrier}",
+                    Modifier.weight(1f), fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                (if (showContents) p.items.firstOrNull() ?: p.contents else null) ?: "Paket von ${p.carrier}",
-                fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(14.dp))
-            Text(headline(p, today), fontFamily = InterDisplay, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, color = if (p.delivered) HdColors.SystemGreen else Accent)
+            Spacer(Modifier.height(18.dp))
+            Text(headline(p, today), fontFamily = InterDisplay, fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, color = if (p.delivered) HdColors.SystemGreen else Accent)
             p.rawStatus?.takeIf { !p.delivered }?.let { Text(it, fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 2) }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(18.dp))
             Progress(step(p, today))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            InfoTile("Für", p.receiver ?: "–", p.city, Modifier.weight(1f))
-            InfoTile("Lieferung", p.plannedDay?.format(dayFormat)?.replace("..", ".") ?: if (p.delivered) "Zugestellt" else "Noch offen", p.window, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            InfoTile("Sendung", p.carrier, p.trackingId, Modifier.weight(1f))
-            InfoTile("Bestellt", p.placedOn?.format(dayFormat)?.replace("..", ".") ?: "–", p.orderId, Modifier.weight(1f))
+        DetailCard(title = "Details") {
+            val rows = listOfNotNull(
+                p.receiver?.let { "Für" to listOfNotNull(it, p.city).joinToString(" · ") },
+                "Lieferung" to (p.plannedDay?.format(dayFormat)?.replace("..", ".")?.let { d -> listOfNotNull(d, p.window).joinToString(" · ") } ?: if (p.delivered) "Zugestellt" else "Noch kein Termin"),
+                p.seller?.let { "Händler" to it },
+                p.placedOn?.let { "Bestellt" to it.format(dayFormat).replace("..", ".") },
+                p.trackingId?.let { "Sendungsnummer" to "${p.carrier} · $it" },
+                p.orderId?.let { "Bestellnummer" to it },
+            )
+            rows.forEachIndexed { i, (label, value) ->
+                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.width(150.dp), fontSize = 15.sp, color = HdColors.TextSecondary)
+                    Text(value, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
         if (p.events.isNotEmpty()) DetailCard(title = "Verlauf") {
             p.events.forEachIndexed { i, e -> EventRow(e.time, e.message, e.location, first = i == 0, last = i == p.events.lastIndex) }
         }
-        if (showContents && p.items.size > 1) DetailCard(title = "Artikel · ${p.items.size}") {
-            p.items.forEach { Text("• $it", fontSize = 15.sp, lineHeight = 20.sp, modifier = Modifier.padding(vertical = 3.dp)) }
+        if (showContents && (p.items.size > 1 || (p.items.firstOrNull()?.length ?: 0) > 70)) DetailCard(title = if (p.items.size > 1) "Artikel · ${p.items.size}" else "Artikel") {
+            p.items.forEach { Text(it, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(vertical = 4.dp)) }
         }
         p.url?.let { url ->
-            DetailCard(title = "Auf dem Handy verfolgen") {
+            DetailCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    QrCode(url, 132.dp)
-                    Spacer(Modifier.width(16.dp))
-                    Text("Mit der Kamera scannen, um die Sendung bei ${p.carrier} zu öffnen.", fontSize = 15.sp, color = HdColors.TextSecondary)
+                    QrCode(url, 112.dp)
+                    Spacer(Modifier.width(18.dp))
+                    Column {
+                        Text("Auf dem Handy verfolgen", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Mit der Kamera scannen, um die Sendung bei ${p.carrier} zu öffnen.", fontSize = 14.sp, color = HdColors.TextSecondary)
+                    }
                 }
             }
         }
@@ -328,16 +309,6 @@ private fun DetailCard(title: String? = null, content: @Composable ColumnScope.(
             Spacer(Modifier.height(10.dp))
         }
         content()
-    }
-}
-
-@Composable
-private fun InfoTile(title: String, value: String, sub: String?, modifier: Modifier) {
-    Column(modifier.clip(SquircleShape(22.dp)).background(Card).padding(horizontal = 16.dp, vertical = 14.dp)) {
-        Text(title.uppercase(Locale.GERMAN), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
-        Spacer(Modifier.height(6.dp))
-        Text(value, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        sub?.let { Text(it, fontSize = 14.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
