@@ -8,6 +8,9 @@ import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.LocalLiquidBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.animation.core.animateFloatAsState
+import de.heimdash.data.HomeAssistant
 import de.heimdash.ui.components.concentricContainer
 import de.heimdash.ui.components.LocalConcentricContainer
 import de.heimdash.ui.components.ConcentricContainer
@@ -122,6 +125,7 @@ import de.heimdash.data.roomTemperature
 import de.heimdash.data.roomEntry
 import de.heimdash.ui.cameras.Camera
 import de.heimdash.ui.cameras.CameraFeed
+import de.heimdash.ui.cameras.CameraSnapshot
 import de.heimdash.ui.cameras.cameraList
 import de.heimdash.ui.components.BackdropHost
 import de.heimdash.ui.components.liquidGlass
@@ -140,6 +144,9 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import de.heimdash.ui.theme.Inter
+
+/** Ob Raum-Kacheln das Bild einer Kamera im selben Bereich zeigen, siehe [FaceConfig.roomCameras]. */
+private val LocalRoomCameras = compositionLocalOf { true }
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
 private val longDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
@@ -177,6 +184,7 @@ fun ModularFace(
     arrangement: List<GridSlot>? = null,
     arrange: FaceArrange? = null,
     rows: Int = FaceRows,
+    roomCameras: Boolean = true,
     onOpenLevel: (String) -> Unit = {},
     onOpenCamera: (String) -> Unit = {},
     onOpenApp: (AppId) -> Unit = {},
@@ -210,7 +218,7 @@ fun ModularFace(
                     .drawBehind { wall?.sharp?.let { drawImage(it, dstSize = IntSize(size.width.toInt(), size.height.toInt())) } },
             )
         }
-        CompositionLocalProvider(LocalConcentricContainer provides corners, LocalLiquidBackdrop provides liquid?.let { pageGlass }) {
+        CompositionLocalProvider(LocalConcentricContainer provides corners, LocalLiquidBackdrop provides liquid?.let { pageGlass }, LocalRoomCameras provides roomCameras) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(dimens.gutter).padding(bottom = LocalFaceSnowInset.current), contentAlignment = Alignment.Center) {
             val gap = dimens.gap
             val showHeader = FaceTile.Header !in hiddenTiles
@@ -645,7 +653,11 @@ private fun FaceItemTile(
                 level = lights.takeIf { it.isNotEmpty() }?.let { l -> l.sumOf { it.level } / l.size }, accent = DeviceKind.Light.color,
                 onClick = toggle, onLongClick = open, modifier = modifier, trailing = temperature?.let(::formatRoomTemp),
             ) { tint, size -> RoomGlyph(roomIcon, tint, size) }
-            else RoomLightsTile(home.roomName(item.roomId), roomIcon, summary, temperature, toggle, open, modifier)
+            else {
+                // Kamera im selben Bereich: ihr Bild als Hintergrund der Raum-Kachel.
+                val camera = if (LocalRoomCameras.current) HomeAssistant.cameras.firstOrNull { it.roomId == item.roomId && allowed(it.id) } else null
+                RoomLightsTile(home.roomName(item.roomId), roomIcon, summary, temperature, toggle, open, modifier, camera?.id)
+            }
         }
         is FaceItem.Climate -> RoomClimateTile(item.id, home, wide, modifier)
         is FaceItem.SceneItem -> {
@@ -665,7 +677,8 @@ private fun FaceItemTile(
  * sonst alle an; langes Drücken öffnet den Regler für den ganzen Raum mit Helligkeit, Farbe und den einzelnen Lichtern.
  */
 @Composable
-private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, temperature: Float?, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier) {
+private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, temperature: Float?, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier, cameraId: String? = null) {
+    if (cameraId != null) return RoomCameraTile(name, icon, summary, temperature, onToggle, onOpen, modifier, cameraId)
     val on = summary.anyOn
     val fill by animateColorAsState(if (on) HdColors.TileOn else HdColors.GlassFill, tween(220), label = "fill")
     val title by animateColorAsState(if (on) HdColors.TextOnLight else HdColors.TextPrimary, tween(220), label = "title")
@@ -691,6 +704,47 @@ private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, t
     }
 }
 
+/**
+ * Raum-Kachel mit Kamerabild: das Bild der Kamera im Raum abgedunkelt als Hintergrund, Symbol und Name weiß darauf.
+ * Ist Licht an, schimmert die Kachel warm und hat einen Rand in Lichtfarbe; oben rechts „5 an“ auf dunkler Pille.
+ * Schalten und Regler wie bei der normalen Raum-Kachel.
+ */
+@Composable
+private fun RoomCameraTile(name: String, icon: Int, summary: RoomLightSummary, temperature: Float?, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier, cameraId: String) {
+    val on = summary.anyOn
+    val warmth by animateFloatAsState(if (on) 1f else 0f, tween(260), label = "warm")
+    val radius = LocalDimens.current.tileRadius
+    val shape = SquircleShape(radius)
+    BoxWithConstraints(
+        modifier
+            .aspectRatio(1f)
+            .pressable(pressedScale = liquidPressScale(0.95f), onLongClick = onOpen, onClick = onToggle)
+            .clip(shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        val unit = maxWidth.value / 160f
+        // Kleines Bild reicht für die Kachel; alle 30 s neu, wie es Home Assistant liefert.
+        CameraSnapshot(cameraId, Modifier.matchParentSize(), refreshMs = 30_000, maxSize = 360)
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.30f - 0.12f * warmth), Color.Black.copy(alpha = 0.62f - 0.12f * warmth)),
+                ),
+            ).background(DeviceKind.Light.color.copy(alpha = 0.16f * warmth)),
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 10.dp)) {
+            RoomGlyph(icon, if (on) DeviceKind.Light.color else Color.White, (48 * unit).dp)
+            Spacer(Modifier.height((10 * unit).dp))
+            Text(name, color = Color.White, fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
+        if (temperature != null) {
+            RoomTempLabel(formatRoomTemp(temperature), Color.White.copy(alpha = 0.85f), unit, Modifier.align(Alignment.TopStart).padding(top = (14 * unit).dp, start = (16 * unit).dp))
+        }
+        summary.badge?.let { LightBadge(it, unit, Modifier.align(Alignment.TopEnd).padding(top = (10 * unit).dp, end = (10 * unit).dp), dark = true) }
+        if (warmth > 0f) Box(Modifier.matchParentSize().border((3 * unit).dp, DeviceKind.Light.color.copy(alpha = warmth), shape))
+    }
+}
+
 /** Raumtemperatur klein in der Ecke der Raum-Kachel, mit Thermometer; Ziffern gleich breit, damit nichts springt. */
 @Composable
 private fun RoomTempLabel(text: String, color: Color, unit: Float, modifier: Modifier) {
@@ -711,16 +765,16 @@ private fun RoomGlyph(icon: Int, tint: Color, size: Dp) {
 
 /** Etikett „5 an“ in der Ecke der Raum-Kachel, gebaut wie „Offline“ bei den Kameras: Punkt in Lichtfarbe und kurzer Text. */
 @Composable
-private fun LightBadge(text: String, unit: Float, modifier: Modifier) {
+private fun LightBadge(text: String, unit: Float, modifier: Modifier, dark: Boolean = false) {
     Row(
-        modifier.clip(RoundedCornerShape((12 * unit).dp)).background(Color.Black.copy(alpha = 0.08f))
+        modifier.clip(RoundedCornerShape((12 * unit).dp)).background(Color.Black.copy(alpha = if (dark) 0.5f else 0.08f))
             .padding(horizontal = (9 * unit).dp, vertical = (4 * unit).dp)
             .semantics { contentDescription = "Lichter: $text" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size((7 * unit).dp).background(DeviceKind.Light.color, CircleShape))
         Spacer(Modifier.width((6 * unit).dp))
-        Text(text, fontSize = (13 * unit).sp, lineHeight = (16 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextOnLight, maxLines = 1)
+        Text(text, fontSize = (13 * unit).sp, lineHeight = (16 * unit).sp, fontWeight = FontWeight.SemiBold, color = if (dark) Color.White else HdColors.TextOnLight, maxLines = 1)
     }
 }
 

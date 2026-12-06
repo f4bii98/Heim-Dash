@@ -160,6 +160,8 @@ data class FaceConfig(
     val background: ModularBackground = ModularBackground.Wallpaper,
     /** Reihen des Home-Faces: 3 (große Kacheln) oder 4 (kompakt, mehr Platz); die Spalten folgen der Breite. */
     val gridRows: Int = FaceRows,
+    /** Raum-Kacheln zeigen das Bild einer Kamera im selben Bereich als Hintergrund. */
+    val roomCameras: Boolean = true,
 )
 
 /** Wählbare Reihen des Home-Faces, siehe [FaceConfig.gridRows]. */
@@ -231,6 +233,10 @@ private fun decodeTileSet(fields: List<String>, prefix: String): Set<FaceTile> =
 
 private fun encodeCalendarPrivacy(p: CalendarPrivacy): String? = p.takeIf { it != CalendarPrivacy.Locked }?.let { "calpriv=" + it.name }
 
+private fun encodeRoomCameras(on: Boolean): String? = if (on) null else "roomcam=0"
+
+private fun decodeRoomCameras(fields: List<String>): Boolean = fields.none { it == "roomcam=0" }
+
 private fun encodeGridRows(rows: Int): String? = rows.takeIf { it != FaceRows }?.let { "rows=$it" }
 
 private fun decodeGridRows(fields: List<String>): Int =
@@ -284,7 +290,7 @@ internal fun encodeFaces(faces: List<FaceConfig>): String = faces.joinToString("
     listOfNotNull(
         f.kind.name, f.style, f.color, f.font.name,
         f.widgets.joinToString(",") { it?.name ?: "-" },
-    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeShownTiles(f.shownTiles), encodeCalendarPrivacy(f.calendarPrivacy), encodeFaceGrid(f.arrangement), encodeModularTiles(f.tiles), encodeModularBackground(f.background), encodeGridRows(f.gridRows))).joinToString("|")
+    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeShownTiles(f.shownTiles), encodeCalendarPrivacy(f.calendarPrivacy), encodeFaceGrid(f.arrangement), encodeModularTiles(f.tiles), encodeModularBackground(f.background), encodeGridRows(f.gridRows), encodeRoomCameras(f.roomCameras))).joinToString("|")
 }
 
 /** Gegenstück zu [encodeFaces]; [newId] vergibt die Laufzeit-IDs. Null, wenn nichts Brauchbares darin steht. */
@@ -317,5 +323,6 @@ internal fun decodeFaces(raw: String, newId: () -> Long): List<FaceConfig>? = ra
         tiles = decodeModularTiles(extra),
         background = decodeModularBackground(extra),
         gridRows = decodeGridRows(extra),
+        roomCameras = decodeRoomCameras(extra),
     )
 }.takeIf { it.isNotEmpty() }

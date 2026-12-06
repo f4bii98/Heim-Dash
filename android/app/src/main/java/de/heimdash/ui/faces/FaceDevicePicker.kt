@@ -241,6 +241,10 @@ fun FaceDevicePicker(
                 Segmented(listOf("Groß · 3 Reihen", "Kompakt · 4 Reihen"), FaceGridRows.indexOf(config.gridRows).coerceAtLeast(0)) { i ->
                     onChange(config.copy(gridRows = FaceGridRows[i]))
                 }
+                Spacer(Modifier.size(6.dp))
+                GroupTitle("Kamerabild in Räumen")
+                Segmented(listOf("An", "Aus"), if (config.roomCameras) 0 else 1) { i -> onChange(config.copy(roomCameras = i == 0)) }
+                Hint("Hat ein Raum eine Kamera (in Home Assistant demselben Bereich zugeordnet), zeigt seine Kachel deren Bild abgedunkelt im Hintergrund.")
                 Hint(if (config.gridRows > FaceRows) "Kleinere Kacheln, dafür eine Reihe und mehr Spalten zusätzlich." else "Große, gut lesbare Kacheln. Kompakt passen deutlich mehr Räume und Geräte aufs Face.")
                 if (config.shows(FaceTile.Calendar)) {
                     Spacer(Modifier.size(6.dp))

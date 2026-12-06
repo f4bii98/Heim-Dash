@@ -153,7 +153,7 @@ private fun FaceKindContent(
     when (config.kind) {
         FaceKind.Home -> ModularFace(
             home, custom = config.customDevices, selection = config.devices, cameraIds = config.cameras, hiddenTiles = config.absentTiles,
-            calendarPrivacy = config.calendarPrivacy, arrangement = config.arrangement, arrange = arrange, rows = config.gridRows, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
+            calendarPrivacy = config.calendarPrivacy, arrangement = config.arrangement, arrange = arrange, rows = config.gridRows, roomCameras = config.roomCameras, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
         )
         FaceKind.HomeModular -> HomeModularFace(
             home, config, onSlot = onWidgetSlot, selectedSlot = widgetSlot,

@@ -1418,7 +1418,7 @@ object HomeAssistant : HomeRemote {
         private fun publishCameras() {
             val list = allowedStates()
                 .filter { it.getString("entity_id").startsWith("camera.") && registry.visible(it.getString("entity_id")) }
-                .map { HaCamera(it.getString("entity_id"), friendlyName(it), it.optString("state") != "unavailable") }
+                .map { HaCamera(it.getString("entity_id"), friendlyName(it), it.optString("state") != "unavailable", registry.areaOf(it.getString("entity_id"))) }
                 .sortedBy { it.name }
             if (list != cameras) cameras = list
             val sources = list.associate { cam ->
@@ -1813,7 +1813,8 @@ private fun JSONObject.optStringOrNull(key: String): String? = if (isNull(key)) 
 private fun JSONObject.optIntOrNull(key: String): Int? = if (!has(key) || isNull(key)) null else optDouble(key, Double.NaN).takeUnless { it.isNaN() }?.roundToInt()
 
 /** Kamera aus Home Assistant; [available] ist falsch, solange sie als „unavailable“ gemeldet wird. */
-data class HaCamera(val id: String, val name: String, val available: Boolean)
+/** [roomId]: Bereich in Home Assistant (Entität vor Gerät), damit die Raum-Kachel das Bild zeigen kann. */
+data class HaCamera(val id: String, val name: String, val available: Boolean, val roomId: String? = null)
 
 /** Eine Assist-Pipeline aus Home Assistant; [stt]: Spracherkennung (etwa `stt.faster_whisper`), [wakeWord]: Wakeword-Erkennung. */
 data class AssistPipeline(val id: String, val name: String, val stt: String?, val wakeWord: String?, val preferred: Boolean)
