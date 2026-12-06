@@ -95,7 +95,9 @@ class ParcelsTest {
 
     @Test
     fun outForDeliveryCountsAsTodayEvenWithoutDate() {
-        val all = parcelsFrom(listOf(summary("sensor.a", parcel("DE1", status = "out_for_delivery", from = null, to = null))), zone)
+        val fresh = parcel("DE1", status = "out_for_delivery", from = null, to = null)
+            .apply { getJSONObject("raw").put("events", JSONArray().put(JSONObject().put("timestamp", "2026-12-08T06:10:00+01:00"))) }
+        val all = parcelsFrom(listOf(summary("sensor.a", fresh)), zone)
         assertTrue(parcelNotice(all, LocalDateTime.of(2026, 12, 8, 9, 0)).due)
     }
 
@@ -119,13 +121,25 @@ class ParcelsTest {
         assertNull("nur angekündigt ist noch nicht live", parcelLiveActivity(planned, now, zone, showContents = true))
         val driving = parcelsFrom(listOf(summary("sensor.a", parcel("DE1", status = "out_for_delivery", stops = 4))), zone)
         val live = parcelLiveActivity(driving, now, zone, showContents = true)!!
-        assertEquals("TP-Link Archer NX200 LTE WLAN Router", live.title)
+        assertEquals("TP-Link Archer NX200 LTE…", live.title)
         assertEquals("Noch 4 Stopps · Amazon", live.subtitle)
         assertEquals(ParcelLiveId, live.id)
         assertTrue(live.isVisible(now.atZone(zone).toInstant()))
         assertEquals("Paket von Amazon", parcelLiveActivity(driving, now, zone, showContents = false)!!.title)
         val done = parcelsFrom(listOf(summary("sensor.a", parcel("DE1", status = "delivered", deliveredAt = "2026-12-08T10:30:00+01:00"))), zone)
         assertNull(parcelLiveActivity(done, now, zone, showContents = true))
+    }
+
+    @Test
+    fun staleOutForDeliveryIsIgnored() {
+        // Amazon lässt „in Zustellung“ nach einem gescheiterten Versuch stehen; das jüngste Ereignis ist Wochen alt.
+        val old = parcel("AT1", status = "out_for_delivery", from = null, to = null, carrier = "Dpdat")
+            .apply { getJSONObject("raw").put("events", JSONArray().put(JSONObject().put("timestamp", "2026-11-23T12:45:00+01:00"))) }
+        val all = parcelsFrom(listOf(summary("sensor.a", old)), zone)
+        assertEquals("DPD", all.single().carrier)
+        val now = LocalDateTime.of(2026, 12, 6, 20, 50)
+        assertFalse(parcelNotice(all, now).due)
+        assertNull(parcelLiveActivity(all, now, zone, showContents = true))
     }
 
     @Test

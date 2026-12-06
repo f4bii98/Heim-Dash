@@ -34,15 +34,13 @@ import de.heimdash.data.Parcel
 import de.heimdash.data.ParcelRule
 import de.heimdash.data.Parcels
 import de.heimdash.data.normalizeName
+import de.heimdash.data.carrierAccent
 import de.heimdash.data.parcelProgressText
 import de.heimdash.data.parcelReceivers
 import de.heimdash.data.pickupDayLabel
 import de.heimdash.data.shortContents
 import de.heimdash.ui.theme.HdColors
 import de.heimdash.ui.theme.InterDisplay
-
-/** Paketfarbe: warmes Braun wie ein Karton, damit das Widget am Zustelltag sofort auffällt. */
-private val ParcelBrown = Color(0xFFC8955A)
 
 /**
  * Widget „Pakete“: am Zustelltag groß („Heute“ mit Zahl, Paketdienst, Zeitfenster und Stopps), sonst ruhig mit der
@@ -72,7 +70,7 @@ internal fun ParcelWidget(accent: Color, h: Float, lockedHint: String = "Paket-S
                     fontSize = (h * 0.17f).sp, lineHeight = (h * 0.2f).sp, maxLines = 1,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = (h * 0.02f).dp)) {
-                    Box(Modifier.size((h * 0.06f).dp).clip(CircleShape).background(ParcelBrown))
+                    Box(Modifier.size((h * 0.06f).dp).clip(CircleShape).background(Color(carrierAccent(notice.next.first().carrier).toInt())))
                     Spacer(Modifier.width((h * 0.03f).dp))
                     Text(
                         summary(notice.next, rule.showContents), fontSize = (h * 0.09f).sp, fontWeight = FontWeight.SemiBold,
@@ -92,7 +90,8 @@ internal fun ParcelWidget(accent: Color, h: Float, lockedHint: String = "Paket-S
 @Composable
 private fun DueToday(open: List<Parcel>, delivered: List<Parcel>, showContents: Boolean, accent: Color, h: Float) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size((h * 0.17f).dp).clip(CircleShape).background(ParcelBrown), contentAlignment = Alignment.Center) {
+        val tint = Color((open.ifEmpty { delivered }.firstOrNull()?.carrier?.let(::carrierAccent) ?: 0xFFC8955AL).toInt())
+        Box(Modifier.size((h * 0.17f).dp).clip(CircleShape).background(tint), contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_local_shipping), contentDescription = null, tint = Color.Black.copy(alpha = 0.75f), modifier = Modifier.size((h * 0.1f).dp))
         }
         Spacer(Modifier.width((h * 0.04f).dp))

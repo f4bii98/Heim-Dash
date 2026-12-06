@@ -36,6 +36,8 @@ data class Parcel(
     val pickup: Boolean,
     /** Stopps, bis der Fahrer da ist (0 = nächster Halt); nur bei Amazons eigener Zustellung. */
     val stopsAway: Int?,
+    /** Zeit des jüngsten Ereignisses im Verlauf; zeigt, ob ein Status wie „in Zustellung“ von heute ist. */
+    val lastEvent: LocalDateTime? = null,
 ) {
     val delivered get() = status == ParcelStatus.Delivered
     val plannedDay: LocalDate? get() = plannedFrom?.toLocalDate()
@@ -88,7 +90,7 @@ fun parseParcel(json: JSONObject, zone: ZoneId): Parcel? {
     val status = parseStatus(json.str("status")).let { if (it != ParcelStatus.Delivered && json.optBoolean("delivered")) ParcelStatus.Delivered else it }
     return Parcel(
         id = id,
-        carrier = json.str("carrier") ?: "Paket",
+        carrier = carrierName(json.str("carrier") ?: "Paket"),
         receiver = json.str("receiver") ?: raw?.str("ship_to_name"),
         contents = json.str("contents"),
         status = status,
@@ -98,6 +100,7 @@ fun parseParcel(json: JSONObject, zone: ZoneId): Parcel? {
         deliveredAt = parseTime(json.str("delivered_at"), zone),
         pickup = json.optBoolean("pickup"),
         stopsAway = raw?.takeIf { it.has("stops_away") && !it.isNull("stops_away") }?.optInt("stops_away", -1)?.takeIf { it >= 0 },
+        lastEvent = raw?.optJSONArray("events")?.let { ev -> (0 until ev.length()).mapNotNull { parseTime(ev.optJSONObject(it)?.str("timestamp"), zone) }.maxOrNull() },
     )
 }
 
@@ -143,18 +146,55 @@ data class ParcelNotice(val today: List<Parcel>, val next: List<Parcel>, val nex
     val deliveredToday get() = today.filter { it.delivered }
 }
 
+/**
+ * Ob „in Zustellung“ wirklich heute gilt: Amazon lässt den Status nach einem gescheiterten Versuch oft wochenlang
+ * stehen. Zählt nur, wenn das jüngste Ereignis von heute ist oder die Zustellung für heute geplant ist.
+ */
+fun Parcel.outForDeliveryOn(day: LocalDate): Boolean =
+    status == ParcelStatus.OutForDelivery && (lastEvent?.toLocalDate() == day || lastEvent == null && plannedDay == day)
+
 fun parcelNotice(parcels: List<Parcel>, now: LocalDateTime): ParcelNotice {
     val day = now.toLocalDate()
     val today = parcels.filter { p ->
         when {
             p.delivered -> p.deliveredAt?.toLocalDate() == day
-            p.status == ParcelStatus.OutForDelivery -> true
+            p.status == ParcelStatus.OutForDelivery -> p.outForDeliveryOn(day) || p.plannedDay == day
             else -> p.plannedDay == day
         }
     }.sortedWith(compareBy({ it.delivered }, { it.plannedFrom }))
     val upcoming = parcels.filter { !it.delivered && it !in today && it.plannedDay?.isAfter(day) == true }
     val nextDay = upcoming.minOfOrNull { it.plannedDay!! }
     return ParcelNotice(today, upcoming.filter { it.plannedDay == nextDay }, nextDay)
+}
+
+/** Farbe je Paketdienst für Symbolflächen, angelehnt an deren Hausfarben; sonst Kartonbraun. */
+fun carrierAccent(carrier: String): Long {
+    val c = carrier.lowercase(Locale.ROOT)
+    return when {
+        "amazon" in c -> 0xFFFF9900L
+        "dhl" in c || "deutsche post" in c -> 0xFFFFCC00L
+        "dpd" in c -> 0xFFDC0032L
+        "hermes" in c || "evri" in c -> 0xFF0091CDL
+        "gls" in c -> 0xFF061AB1L
+        "ups" in c -> 0xFF8C5A2BL
+        "royal" in c -> 0xFFE4002BL
+        else -> 0xFFC8955AL
+    }
+}
+
+/** Anzeigename des Paketdiensts: „Dpdat“ und „DHL_CONNECT“ werden zu „DPD“ und „DHL“. */
+fun carrierName(carrier: String): String {
+    val c = carrier.lowercase(Locale.ROOT)
+    return when {
+        "amazon" in c -> "Amazon"
+        "dhl" in c -> "DHL"
+        "dpd" in c -> "DPD"
+        "hermes" in c -> "Hermes"
+        "gls" in c -> "GLS"
+        "ups" in c -> "UPS"
+        "royal" in c -> "Royal Mail"
+        else -> carrier
+    }
 }
 
 /** Kennung der Live-Aktivität „Paket kommt“. */
@@ -177,12 +217,13 @@ fun parcelProgressText(open: List<Parcel>): String? {
  * sobald alles zugestellt ist. Null, wenn nichts unterwegs zum Kunden ist.
  */
 fun parcelLiveActivity(parcels: List<Parcel>, now: LocalDateTime, zone: ZoneId, showContents: Boolean): LiveActivity? {
-    val open = parcelNotice(parcels, now).open.filter { it.status == ParcelStatus.OutForDelivery || it.stopsAway != null }
+    val day = now.toLocalDate()
+    val open = parcelNotice(parcels, now).open.filter { it.outForDeliveryOn(day) || it.stopsAway != null }
     if (open.isEmpty()) return null
     val single = open.singleOrNull()
     val title = when {
         single == null -> "${open.size} Pakete kommen"
-        showContents -> shortContents(single.contents) ?: "Paket von ${single.carrier}"
+        showContents -> shortContents(single.contents, max = 26) ?: "Paket von ${single.carrier}"
         else -> "Paket von ${single.carrier}"
     }
     val subtitle = listOfNotNull(
@@ -195,7 +236,7 @@ fun parcelLiveActivity(parcels: List<Parcel>, now: LocalDateTime, zone: ZoneId, 
         title = title,
         subtitle = subtitle.ifEmpty { null },
         icon = "mdi:truck-delivery",
-        accent = 0xFFC8955AL,
+        accent = carrierAccent(open.first().carrier),
         steps = listOf("Versandt", "Im Fahrzeug", "Bei dir"),
         step = 1,
         priority = 6,

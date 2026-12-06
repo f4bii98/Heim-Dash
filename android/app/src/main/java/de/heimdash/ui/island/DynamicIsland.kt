@@ -238,7 +238,15 @@ fun DynamicIsland(
     // aus der Ruhe bleibt der Abstand, damit die Uhr nicht hin und her springt.
     var restBottom by remember { mutableFloatStateOf(0f) }
     val clearing = !hidden && resting && restItems.isNotEmpty() && (mode is IslandMode.Rest || mode is IslandMode.Expanded)
-    SideEffect { LiveTabInsets.restBottomPx = if (clearing) restBottom else 0f }
+    // Freigeben erst, wenn die Ruhe-Lasche ein paar Sekunden weg ist: Ein kurzes Flackern (Anwesenheit, Wechsel in die
+    // kompakte Form) ließ die Uhr sonst ständig hoch- und wieder herunterspringen.
+    LaunchedEffect(clearing, restBottom) {
+        if (clearing && restBottom > 0f) LiveTabInsets.restBottomPx = restBottom
+        else {
+            delay(4_000)
+            LiveTabInsets.restBottomPx = 0f
+        }
+    }
     DisposableEffect(Unit) { onDispose { LiveTabInsets.restBottomPx = 0f } }
 
     // Gegen Einbrennen driftet die Lasche in Ruhe langsam ein paar Punkte zur Seite; beim Bedienen steht sie mittig.

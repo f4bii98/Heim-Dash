@@ -995,7 +995,8 @@ private fun FaceParcelTile(modifier: Modifier, onLongClick: (() -> Unit)?, onCli
         val pad = maxHeight * 0.11f
         val inner = (maxHeight - pad * 2).value
         Box(Modifier.fillMaxSize().padding(horizontal = pad * 1.2f, vertical = pad)) {
-            ParcelWidget(ParcelTileAccent, inner, lockedHint = "Paket-Sensoren gesperrt: antippen zum Freigeben")
+            // Etwas kleiner als im Widgets-Face, damit die Schrift zu den Raum-Kacheln passt.
+            ParcelWidget(ParcelTileAccent, inner * 0.72f, lockedHint = "Paket-Sensoren gesperrt: antippen zum Freigeben")
         }
     }
 }
