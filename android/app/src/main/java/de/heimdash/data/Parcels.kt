@@ -245,6 +245,40 @@ fun parcelLiveActivity(parcels: List<Parcel>, now: LocalDateTime, zone: ZoneId, 
     )
 }
 
+/**
+ * Alle Sendungen für die Liste der Paket-Kachel: erst was heute kommt (in Zustellung zuerst), dann nach geplantem Tag,
+ * Sendungen ohne Datum dahinter, zuletzt was heute schon zugestellt wurde. Ältere Zustellungen fallen weg.
+ */
+fun parcelList(parcels: List<Parcel>, now: LocalDateTime): List<Parcel> {
+    val day = now.toLocalDate()
+    val (delivered, open) = parcels.partition { it.delivered }
+    val sortedOpen = open.sortedWith(
+        compareBy<Parcel>(
+            { if (it.outForDeliveryOn(day)) 0 else 1 },
+            { it.plannedDay ?: LocalDate.MAX },
+            { it.plannedFrom },
+        ),
+    )
+    return sortedOpen + delivered.filter { it.deliveredAt?.toLocalDate() == day }
+}
+
+/** Erster Vorname des Empfängers („Silke Muster“ → „Silke“) für knappe Zeilen. */
+val Parcel.receiverFirstName: String? get() = receiver?.trim()?.substringBefore(' ')?.takeIf { it.isNotEmpty() }
+
+/** Zeichen und Farben je Paketdienst für die runde Plakette: Kürzel, Hintergrund, Schrift (ARGB). */
+data class CarrierMark(val text: String, val background: Long, val foreground: Long)
+
+fun carrierMark(carrier: String): CarrierMark = when (carrierName(carrier)) {
+    "Amazon" -> CarrierMark("a", 0xFF232F3EL, 0xFFFF9900L)
+    "DHL" -> CarrierMark("DHL", 0xFFFFCC00L, 0xFFD40511L)
+    "DPD" -> CarrierMark("DPD", 0xFFDC0032L, 0xFFFFFFFFL)
+    "Hermes" -> CarrierMark("H", 0xFF0091CDL, 0xFFFFFFFFL)
+    "GLS" -> CarrierMark("GLS", 0xFF061AB1L, 0xFFFFD100L)
+    "UPS" -> CarrierMark("UPS", 0xFF351C15L, 0xFFFFB500L)
+    "Royal Mail" -> CarrierMark("RM", 0xFFE4002BL, 0xFFFFFFFFL)
+    else -> CarrierMark(carrier.take(1).uppercase(Locale.GERMAN), 0xFFC8955AL, 0xFFFFFFFFL)
+}
+
 /** Einstellung des Widgets „Pakete“; gilt für alle Faces. */
 data class ParcelRule(val receivers: Set<String> = emptySet(), val showContents: Boolean = true)
 
@@ -300,6 +334,9 @@ object Parcels {
 
     /** Was das Widget jetzt zeigt, nach Empfängern gefiltert. */
     fun notice(now: LocalDateTime): ParcelNotice = parcelNotice(filterParcels(all, rule.receivers), now)
+
+    /** Liste der Paket-Kachel für die gewählten Empfänger, siehe [parcelList]. */
+    fun list(now: LocalDateTime): List<Parcel> = parcelList(filterParcels(all, rule.receivers), now)
 
     /** Live-Aktivität „Paket kommt“ für die gewählten Empfänger, siehe [parcelLiveActivity]. */
     fun liveActivity(now: java.time.Instant, zone: ZoneId = ZoneId.systemDefault()): LiveActivity? =

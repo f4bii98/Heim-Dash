@@ -143,6 +143,21 @@ class ParcelsTest {
     }
 
     @Test
+    fun listPutsTodayFirstAndDeliveredLast() {
+        val all = parcelsFrom(listOf(summary("sensor.a",
+            parcel("LATER", from = "2026-12-18T00:00:00+01:00", to = "2026-12-18T23:59:59+01:00"),
+            parcel("NODATE", status = "registered", from = null, to = null),
+            parcel("DONE", status = "delivered", deliveredAt = "2026-12-08T09:00:00+01:00", from = null, to = null),
+            parcel("OLD", status = "delivered", deliveredAt = "2026-12-01T09:00:00+01:00", from = null, to = null),
+            parcel("TODAY"),
+        )), zone)
+        assertEquals(listOf("TODAY", "LATER", "NODATE", "DONE"), parcelList(all, LocalDateTime.of(2026, 12, 8, 8, 0)).map { it.id })
+        assertEquals("Erika", all.first().receiverFirstName)
+        assertEquals("DHL", carrierMark("DHL_CONNECT").text)
+        assertEquals("a", carrierMark("Amazon").text)
+    }
+
+    @Test
     fun nothingOnTheWay() {
         val notice = parcelNotice(emptyList(), LocalDateTime.of(2026, 12, 7, 18, 0))
         assertFalse(notice.due)

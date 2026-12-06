@@ -992,16 +992,9 @@ private fun FaceParcelTile(modifier: Modifier, onLongClick: (() -> Unit)?, onCli
         modifier.pressable(pressedScale = liquidPressScale(0.95f), onLongClick = onLongClick, onClick = if (locked && onLongClick != null) onLongClick else onClick)
             .liquidGlass(LocalDimens.current.tileRadius),
     ) {
-        val pad = maxHeight * 0.11f
-        val inner = (maxHeight - pad * 2).value
-        Box(Modifier.fillMaxSize().padding(horizontal = pad * 1.2f, vertical = pad)) {
-            // Etwas kleiner als im Widgets-Face, damit die Schrift zu den Raum-Kacheln passt.
-            ParcelWidget(ParcelTileAccent, inner * 0.72f, lockedHint = "Paket-Sensoren gesperrt: antippen zum Freigeben")
-        }
+        ParcelListTile(maxHeight.value, maxWidth.value, lockedHint = "Paket-Sensoren gesperrt: antippen zum Freigeben")
     }
 }
-
-private val ParcelTileAccent = Color(0xFFE0B07A)
 
 @Composable
 private fun DateTile(modifier: Modifier, onClick: () -> Unit) {
