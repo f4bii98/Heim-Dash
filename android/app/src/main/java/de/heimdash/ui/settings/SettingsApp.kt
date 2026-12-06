@@ -103,6 +103,7 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
     Assistant("KI-Anbieter", R.drawable.ic_sparkle, listOf(Color(0xFFFFB86B), Color(0xFFE5733B))),
     Calendar("Kalender", R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B))),
     Weather("Wetter", R.drawable.ic_partly_cloudy_day, listOf(Color(0xFF6FC3FF), Color(0xFF2F7BEA))),
+    Parcels("Pakete", R.drawable.ic_local_shipping, listOf(Color(0xFFE6B57E), Color(0xFFB0753A))),
     People("Personen", R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7))),
     Voice("Sprache", R.drawable.ic_mic, listOf(Color(0xFFB98CFF), Color(0xFF6A3DE8))),
     Apps("Apps", R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
@@ -122,7 +123,7 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
  * die Werkzeuge für Entwickler.
  */
 private val SettingsGroups = listOf(
-    "Konten & Dienste" to listOf(SettingsPage.HomeAssistant, SettingsPage.Music, SettingsPage.Assistant, SettingsPage.Calendar, SettingsPage.Weather),
+    "Konten & Dienste" to listOf(SettingsPage.HomeAssistant, SettingsPage.Music, SettingsPage.Assistant, SettingsPage.Calendar, SettingsPage.Weather, SettingsPage.Parcels),
     "Haushalt & Sprache" to listOf(SettingsPage.People, SettingsPage.Voice),
     "Startbildschirm" to listOf(SettingsPage.Apps, SettingsPage.Widgets, SettingsPage.Wallpaper, SettingsPage.Photos),
     "Gerät" to listOf(SettingsPage.Screen, SettingsPage.Security, SettingsPage.Permissions, SettingsPage.System),
@@ -204,6 +205,7 @@ fun SettingsApp(
                                     TabletCameraSettings()
                                 }
                                 SettingsPage.Weather -> WeatherSettings()
+                                SettingsPage.Parcels -> ParcelSettingsPage()
                                 SettingsPage.Calendar -> CalendarSettings()
                                 SettingsPage.Music -> MusicSettings()
                                 SettingsPage.Voice -> VoiceSettings(home, assistant, wake)

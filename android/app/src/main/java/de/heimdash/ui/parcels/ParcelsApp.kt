@@ -88,7 +88,6 @@ fun ParcelsApp(modifier: Modifier = Modifier) {
     val today = now.toLocalDate()
     val list = Parcels.list(now)
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    var settings by remember { mutableStateOf(false) }
     val selected = list.firstOrNull { it.id == selectedId } ?: list.firstOrNull()
     Box(modifier.fillMaxSize()) {
         AppScaffold(
@@ -96,16 +95,11 @@ fun ParcelsApp(modifier: Modifier = Modifier) {
             Modifier.background(Brush.verticalGradient(listOf(Top, Bottom))),
             background = EdgeBackground.Solid(Top),
             titleColor = Color.White,
-            actions = {
-                // Für wen, Artikel und Freigabe: selten geändert, daher hinter dem Zahnrad.
-                CircleIconButton(R.drawable.ic_settings, "Einstellungen", onClick = { settings = true }, size = 48.dp)
-                Spacer(Modifier.width(8.dp))
-            },
         ) { padding ->
             Row(Modifier.fillMaxSize().padding(padding).padding(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 LazyColumn(Modifier.weight(0.85f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item(key = "summary") { Summary(list, today) }
-                    if (!Parcels.hasSource) item(key = "empty") { EmptyNote(Parcels.missingSourceText("Die Paket-Sensoren sind gesperrt. Über das Zahnrad oben rechts freigeben.")) }
+                    if (!Parcels.hasSource) item(key = "empty") { EmptyNote(Parcels.missingSourceText("Die Paket-Sensoren sind gesperrt. Unter Einstellungen → Pakete freigeben.")) }
                     else if (list.isEmpty()) item(key = "empty") { EmptyNote("Keine Pakete unterwegs.") }
                     sections(list, today).forEach { (title, parcels) ->
                         item(key = "h-$title") { SectionTitle(title) }
@@ -119,7 +113,6 @@ fun ParcelsApp(modifier: Modifier = Modifier) {
                 }
             }
         }
-        if (settings) TileSettingsSheet(TileSettingsTarget.Parcels) { settings = false }
     }
 }
 
