@@ -264,7 +264,7 @@ private fun ParcelRow(p: Parcel, today: java.time.LocalDate, showContents: Boole
 
 /** Initialen des Empfängers als kleine Marke („SN“), wie bei Apple die Kontakte. */
 @Composable
-private fun ReceiverChip(initials: String, unit: Float) {
+internal fun ReceiverChip(initials: String, unit: Float) {
     Box(
         Modifier.size((22 * unit).dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
@@ -278,7 +278,7 @@ private fun ReceiverChip(initials: String, unit: Float) {
  * Gelb); unbekannte Dienste mit Kürzel in ihrer Farbe.
  */
 @Composable
-private fun CarrierLogo(carrier: String, unit: Float) {
+internal fun CarrierLogo(carrier: String, unit: Float) {
     val logo = when (carrierName(carrier)) {
         "Amazon" -> R.drawable.logo_amazon
         "DHL" -> R.drawable.logo_dhl

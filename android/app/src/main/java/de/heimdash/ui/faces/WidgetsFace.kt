@@ -142,7 +142,8 @@ fun WidgetsFace(
 
 /** App, die ein Widget beim Antippen öffnet. */
 private val WidgetKind.app get() = when (this) {
-    WidgetKind.Date, WidgetKind.Events, WidgetKind.Pickup, WidgetKind.Parcels -> AppId.Calendar
+    WidgetKind.Date, WidgetKind.Events, WidgetKind.Pickup -> AppId.Calendar
+    WidgetKind.Parcels -> AppId.Parcels
     WidgetKind.Clock, WidgetKind.WorldClock -> AppId.WorldClock
     WidgetKind.Music -> AppId.Music
     WidgetKind.Weather -> AppId.Weather

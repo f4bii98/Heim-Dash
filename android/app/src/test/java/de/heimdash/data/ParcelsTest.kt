@@ -172,6 +172,27 @@ class ParcelsTest {
     }
 
     @Test
+    fun readsHistoryItemsAndOrder() {
+        val json = parcel("DE9", carrier = "DHL").put("url", "https://www.amazon.de/progress-tracker/package?x=1")
+        json.getJSONObject("raw")
+            .put("events", JSONArray()
+                .put(JSONObject().put("timestamp", "2026-12-04T10:08:00+01:00").put("message", "Sendung wird zugestellt.").put("location", JSONObject.NULL))
+                .put(JSONObject().put("timestamp", "2026-12-04T15:22:00+01:00").put("message", "Zugestellt").put("location", "Musterstadt, DE"))
+                .put(JSONObject().put("timestamp", "2026-12-03T06:02:00+01:00").put("message", "Verteilzentrum").put("location", "Pï¿½chlarn, AT")))
+            .put("items", JSONArray().put("Erster Artikel").put("Zweiter Artikel"))
+            .put("order_id", "304-1").put("tracking_id", "00340").put("ship_to_city_state_zip", "Musterstadt 12345").put("placed_on", "2026-11-30")
+        val p = parseParcel(json, zone)!!
+        assertEquals(listOf("Zugestellt", "Sendung wird zugestellt.", "Verteilzentrum"), p.events.map { it.message })
+        assertEquals("Musterstadt", p.events.first().location)
+        assertNull("kaputte Umlaute fallen weg", p.events.last().location)
+        assertEquals(listOf("Erster Artikel", "Zweiter Artikel"), p.items)
+        assertEquals("Musterstadt", p.city)
+        assertEquals(LocalDate.of(2026, 11, 30), p.placedOn)
+        assertEquals("00340", p.trackingId)
+        assertEquals("https://www.amazon.de/progress-tracker/package?x=1", p.url)
+    }
+
+    @Test
     fun nothingOnTheWay() {
         val notice = parcelNotice(emptyList(), LocalDateTime.of(2026, 12, 7, 18, 0))
         assertFalse(notice.due)

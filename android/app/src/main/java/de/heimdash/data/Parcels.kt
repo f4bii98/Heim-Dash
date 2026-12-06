@@ -38,6 +38,17 @@ data class Parcel(
     val stopsAway: Int?,
     /** Zeit des jüngsten Ereignisses im Verlauf; zeigt, ob ein Status wie „in Zustellung“ von heute ist. */
     val lastEvent: LocalDateTime? = null,
+    /** Verlauf, jüngstes zuerst. */
+    val events: List<ParcelEvent> = emptyList(),
+    /** Alle Artikel der Sendung mit vollem Namen. */
+    val items: List<String> = emptyList(),
+    val orderId: String? = null,
+    val trackingId: String? = null,
+    /** Seite der Sendungsverfolgung, etwa bei Amazon. */
+    val url: String? = null,
+    val city: String? = null,
+    val seller: String? = null,
+    val placedOn: LocalDate? = null,
 ) {
     val delivered get() = status == ParcelStatus.Delivered
     val plannedDay: LocalDate? get() = plannedFrom?.toLocalDate()
@@ -101,8 +112,29 @@ fun parseParcel(json: JSONObject, zone: ZoneId): Parcel? {
         pickup = json.optBoolean("pickup"),
         stopsAway = raw?.takeIf { it.has("stops_away") && !it.isNull("stops_away") }?.optInt("stops_away", -1)?.takeIf { it >= 0 },
         lastEvent = raw?.optJSONArray("events")?.let { ev -> (0 until ev.length()).mapNotNull { parseTime(ev.optJSONObject(it)?.str("timestamp"), zone) }.maxOrNull() },
+        events = raw?.optJSONArray("events")?.let { ev ->
+            (0 until ev.length()).mapNotNull { i ->
+                val e = ev.optJSONObject(i) ?: return@mapNotNull null
+                val message = e.str("message") ?: return@mapNotNull null
+                ParcelEvent(parseTime(e.str("timestamp"), zone), message, e.str("location")?.let(::cleanLocation))
+            }.sortedByDescending { it.time }
+        }.orEmpty(),
+        items = raw?.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).trim().takeIf(String::isNotEmpty) } }.orEmpty(),
+        orderId = raw?.str("order_id"),
+        trackingId = raw?.str("tracking_id"),
+        url = json.str("url")?.takeIf { it.startsWith("https://") },
+        city = raw?.str("ship_to_city_state_zip")?.replace(Regex("\\s*\\d{4,5}$"), "")?.trim()?.takeIf { it.isNotEmpty() },
+        seller = raw?.str("seller") ?: json.str("sender"),
+        placedOn = raw?.str("placed_on")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
     )
 }
+
+/** Ein Eintrag im Verlauf einer Sendung. */
+data class ParcelEvent(val time: LocalDateTime?, val message: String, val location: String?)
+
+/** Ort aufräumen: Amazon liefert Umlaute manchmal kaputt („Pï¿½chlarn“); solche Orte und das bloße „DE“ lassen wir weg. */
+private fun cleanLocation(raw: String): String? =
+    raw.trim().takeIf { it.isNotEmpty() && it != "DE" && "ï¿½" !in it && '\uFFFD' !in it }?.removeSuffix(", DE")
 
 /** Ob ein HA-Zustand eine Paket-Übersicht ist (Sensor mit Liste `parcels`). */
 fun isParcelSummary(state: JSONObject): Boolean =

@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import de.heimdash.data.LiveActivities
+import de.heimdash.data.LiveLinks
 import de.heimdash.data.LiveSnoozes
 import de.heimdash.data.WasteReminders
 import de.heimdash.data.WasteSchedule
@@ -324,15 +325,21 @@ fun DynamicIsland(
                     ) { key ->
                         when (val m = byKey[key] ?: return@Crossfade) {
                             is IslandMode.Compact -> CompactContent(m.item, clock, liveNow) {
-                                primaryKey = m.item.key
-                                expanded = true
+                                val live = (m.item as? IslandItem.Live)?.activity
+                                if (live == null || !LiveLinks.open(live.id)) {
+                                    primaryKey = m.item.key
+                                    expanded = true
+                                }
                             }
                             is IslandMode.Rest -> RestContent(
                                 m.activities, liveNow,
                                 Modifier.onGloballyPositioned { restBottom = it.positionInWindow().y + it.size.height },
                             ) { a ->
-                                primaryKey = "live-" + a.id
-                                expanded = true
+                                // Aktivitäten mit eigener App (etwa „Paket kommt“) öffnen diese statt aufzuklappen.
+                                if (!LiveLinks.open(a.id)) {
+                                    primaryKey = "live-" + a.id
+                                    expanded = true
+                                }
                             }
                             is IslandMode.Expanded -> ExpandedContent(
                                 m.item, timers, clock, liveNow, onOpenTimers,

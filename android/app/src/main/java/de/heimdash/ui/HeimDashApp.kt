@@ -761,6 +761,13 @@ private fun HeimDashContent(homePresses: Int) {
         listOfNotNull(de.heimdash.data.recipes.RecipeHub.liveActivity(now), de.heimdash.data.Parcels.liveActivity(now)) +
             de.heimdash.data.VacuumLive.activities(home.devices)
     }
+    // „Paket kommt“ öffnet beim Antippen die Pakete-App.
+    de.heimdash.data.LiveLinks.opener = { id ->
+        if (id == de.heimdash.data.ParcelLiveId) {
+            openFromFace(AppId.Parcels)
+            true
+        } else false
+    }
     de.heimdash.data.VacuumLive.command = { id, command ->
         scope.launch { runCatching { home.vacuumCommand(id, command) } }
     }
@@ -1357,6 +1364,7 @@ private fun HeimDashContent(homePresses: Int) {
                                             when (app) {
                                                 AppId.Home -> HomeScreen(home, bottomInset, onOpenLevel = { levelId = it })
                                                 AppId.Weather -> WeatherApp()
+                                                AppId.Parcels -> de.heimdash.ui.parcels.ParcelsApp()
                                                 AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
                                                 AppId.Timer -> TimerApp(timers)
                                                 AppId.Music -> MusicApp()
@@ -1875,7 +1883,7 @@ private fun rememberNativeApps(): NativeApps {
 }
 
 /** Apps, die über dem unscharfen Hintergrund ihren eigenen zeichnen. */
-private val OwnBackgroundApps = setOf(AppId.Music, AppId.Weather, AppId.WorldClock)
+private val OwnBackgroundApps = setOf(AppId.Music, AppId.Weather, AppId.WorldClock, AppId.Parcels)
 
 /**
  * Liquid-Glass-Kreuz oben links, Uhrzeit oben rechts. Unten gibt es bewusst keinen Griff: Der Wisch vom unteren

@@ -291,3 +291,13 @@ object LiveActivities {
         return listOfNotNull(commute, waste)
     }
 }
+
+/**
+ * Live-Aktivitäten, die beim Antippen eine App öffnen statt aufzuklappen, etwa „Paket kommt“ die Pakete-App. Die App
+ * setzt [opener]; [open] sagt, ob die Kennung behandelt wurde.
+ */
+object LiveLinks {
+    var opener: ((String) -> Boolean)? = null
+
+    fun open(id: String): Boolean = opener?.invoke(id) == true
+}

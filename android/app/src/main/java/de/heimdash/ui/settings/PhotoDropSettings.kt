@@ -152,7 +152,7 @@ internal fun intervalLabel(seconds: Int): String = when {
 
 /** QR-Code als schwarze Module auf Weiß, mit Ruhezone. */
 @Composable
-private fun QrCode(text: String, size: Dp) {
+internal fun QrCode(text: String, size: Dp) {
     val matrix = remember(text) { qrMatrix(text) } ?: return
     Box(Modifier.size(size).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(12.dp)) {
         Canvas(Modifier.size(size - 24.dp)) {
