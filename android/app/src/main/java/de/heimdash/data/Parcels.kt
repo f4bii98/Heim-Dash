@@ -1,0 +1,215 @@
+package de.heimdash.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.util.Locale
+
+/**
+ * Pakete aus Home Assistant. Quelle sind die Integrationen von ha-parcel-integrations (Amazon, DHL, …): Sie
+ * veröffentlichen ein gemeinsames Format, jede Übersicht (z. B. „Eingehende Pakete“, „Zugestellte Pakete“) trägt
+ * im Attribut `parcels` die Liste der Sendungen. HeimDash fragt selbst keinen Paketdienst ab; wie oft Amazon gelesen
+ * wird, bestimmt die Integration.
+ */
+enum class ParcelStatus { Registered, InTransit, OutForDelivery, Delivered, Unknown }
+
+data class Parcel(
+    val id: String,
+    val carrier: String,
+    val receiver: String?,
+    val contents: String?,
+    val status: ParcelStatus,
+    val rawStatus: String?,
+    /** Erwartete Zustellung, Ortszeit; ganzer Tag, wenn Amazon kein Zeitfenster nennt. */
+    val plannedFrom: LocalDateTime?,
+    val plannedTo: LocalDateTime?,
+    val deliveredAt: LocalDateTime?,
+    val pickup: Boolean,
+    /** Stopps, bis der Fahrer da ist (0 = nächster Halt); nur bei Amazons eigener Zustellung. */
+    val stopsAway: Int?,
+) {
+    val delivered get() = status == ParcelStatus.Delivered
+    val plannedDay: LocalDate? get() = plannedFrom?.toLocalDate()
+
+    /** „10–14 Uhr“, wenn das Fenster enger als der ganze Tag ist und an einem Tag liegt. */
+    val window: String? get() {
+        val from = plannedFrom ?: return null
+        val to = plannedTo ?: return null
+        if (from.toLocalDate() != to.toLocalDate()) return null
+        val wholeDay = from.toLocalTime() == LocalTime.MIDNIGHT && to.toLocalTime() >= LocalTime.of(23, 59)
+        if (wholeDay) return null
+        return "${clock(from.toLocalTime())}–${clock(to.toLocalTime())} Uhr"
+    }
+}
+
+private fun clock(t: LocalTime) = if (t.minute == 0) "${t.hour}" else "%d:%02d".format(t.hour, t.minute)
+
+/** Kurzer Artikelname: Amazon-Titel sind lang („TP-Link Archer NX200 LTE WLAN Router, 5G Router …“). */
+fun shortContents(raw: String?, max: Int = 38): String? {
+    var s = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    s = s.substringBefore(" | ").substringBefore(", ").substringBefore("，").trim()
+    if (s.length <= max) return s
+    // Ein Zeichen mehr zeigt, ob das letzte Wort vollständig ist.
+    val head = s.take(max + 1)
+    val cut = (if (head.endsWith(' ')) head else head.substringBeforeLast(' ')).trimEnd(',', ';', ':', '-', ' ')
+    return (if (cut.length >= max / 2) cut else s.take(max)) + "…"
+}
+
+/** Namen vergleichbar machen: Groß-/Kleinschreibung und Leerzeichen spielen keine Rolle. */
+fun normalizeName(name: String): String = name.trim().replace(Regex("\\s+"), " ").lowercase(Locale.GERMAN)
+
+private fun JSONObject.str(key: String): String? = if (!has(key) || isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() }
+
+private fun parseTime(value: String?, zone: ZoneId): LocalDateTime? = value?.let {
+    runCatching { OffsetDateTime.parse(it).atZoneSameInstant(zone).toLocalDateTime() }.getOrNull()
+}
+
+private fun parseStatus(value: String?) = when (value) {
+    "registered" -> ParcelStatus.Registered
+    "in_transit" -> ParcelStatus.InTransit
+    "out_for_delivery" -> ParcelStatus.OutForDelivery
+    "delivered" -> ParcelStatus.Delivered
+    else -> ParcelStatus.Unknown
+}
+
+/** Eine Sendung aus dem gemeinsamen Format; null ohne Kennung. */
+fun parseParcel(json: JSONObject, zone: ZoneId): Parcel? {
+    val id = json.str("barcode") ?: return null
+    val raw = json.optJSONObject("raw")
+    val status = parseStatus(json.str("status")).let { if (it != ParcelStatus.Delivered && json.optBoolean("delivered")) ParcelStatus.Delivered else it }
+    return Parcel(
+        id = id,
+        carrier = json.str("carrier") ?: "Paket",
+        receiver = json.str("receiver") ?: raw?.str("ship_to_name"),
+        contents = json.str("contents"),
+        status = status,
+        rawStatus = json.str("raw_status"),
+        plannedFrom = parseTime(json.str("planned_from"), zone),
+        plannedTo = parseTime(json.str("planned_to"), zone),
+        deliveredAt = parseTime(json.str("delivered_at"), zone),
+        pickup = json.optBoolean("pickup"),
+        stopsAway = raw?.takeIf { it.has("stops_away") && !it.isNull("stops_away") }?.optInt("stops_away", -1)?.takeIf { it >= 0 },
+    )
+}
+
+/** Ob ein HA-Zustand eine Paket-Übersicht ist (Sensor mit Liste `parcels`). */
+fun isParcelSummary(state: JSONObject): Boolean =
+    state.optString("entity_id").startsWith("sensor.") && state.optJSONObject("attributes")?.optJSONArray("parcels") != null
+
+/**
+ * Alle Sendungen aus den Übersichten in [states], ohne Doppelte (dieselbe Sendung kann in mehreren Übersichten
+ * stehen; die mit dem weitesten Stand gewinnt).
+ */
+fun parcelsFrom(states: Collection<JSONObject>, zone: ZoneId): List<Parcel> {
+    val byId = LinkedHashMap<String, Parcel>()
+    states.filter(::isParcelSummary).forEach { state ->
+        val list: JSONArray = state.optJSONObject("attributes")?.optJSONArray("parcels") ?: return@forEach
+        for (i in 0 until list.length()) {
+            val p = list.optJSONObject(i)?.let { parseParcel(it, zone) } ?: continue
+            val old = byId[p.id]
+            if (old == null || p.status.ordinal > old.status.ordinal && p.status != ParcelStatus.Unknown) byId[p.id] = p
+        }
+    }
+    return byId.values.toList()
+}
+
+/** Empfänger, die in den Sendungen vorkommen, für die Auswahl im Widget-Editor. */
+fun parcelReceivers(parcels: List<Parcel>): List<String> =
+    parcels.mapNotNull { it.receiver }.distinctBy(::normalizeName).sortedBy { normalizeName(it) }
+
+/** Nur Sendungen an die gewählten Empfänger; ohne Auswahl alle. */
+fun filterParcels(parcels: List<Parcel>, receivers: Set<String>): List<Parcel> {
+    if (receivers.isEmpty()) return parcels
+    val wanted = receivers.mapTo(HashSet(), ::normalizeName)
+    return parcels.filter { p -> p.receiver?.let { normalizeName(it) in wanted } == true }
+}
+
+/**
+ * Was das Widget zeigt. [today]: heute erwartet, unterwegs zum Kunden oder heute zugestellt; [next]: sonst die
+ * nächste angekündigte Sendung; beides leer, wenn nichts unterwegs ist.
+ */
+data class ParcelNotice(val today: List<Parcel>, val next: List<Parcel>, val nextDay: LocalDate?) {
+    val due get() = today.isNotEmpty()
+    val open get() = today.filterNot { it.delivered }
+    val deliveredToday get() = today.filter { it.delivered }
+}
+
+fun parcelNotice(parcels: List<Parcel>, now: LocalDateTime): ParcelNotice {
+    val day = now.toLocalDate()
+    val today = parcels.filter { p ->
+        when {
+            p.delivered -> p.deliveredAt?.toLocalDate() == day
+            p.status == ParcelStatus.OutForDelivery -> true
+            else -> p.plannedDay == day
+        }
+    }.sortedWith(compareBy({ it.delivered }, { it.plannedFrom }))
+    val upcoming = parcels.filter { !it.delivered && it !in today && it.plannedDay?.isAfter(day) == true }
+    val nextDay = upcoming.minOfOrNull { it.plannedDay!! }
+    return ParcelNotice(today, upcoming.filter { it.plannedDay == nextDay }, nextDay)
+}
+
+/** Einstellung des Widgets „Pakete“; gilt für alle Faces. */
+data class ParcelRule(val receivers: Set<String> = emptySet(), val showContents: Boolean = true)
+
+/** Sendungen aus Home Assistant und die Einstellung des Widgets. */
+object Parcels {
+    private var prefs: SharedPreferences? = null
+
+    var rule by mutableStateOf(ParcelRule())
+        private set
+
+    /** Alle Sendungen aus freigegebenen Paket-Übersichten. */
+    var all by mutableStateOf<List<Parcel>>(emptyList())
+        private set
+
+    /** Paket-Übersichten, die Home Assistant kennt, HeimDash aber nicht sehen darf (Freigabe fehlt). */
+    var hiddenSources by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /** Ob überhaupt eine freigegebene Paket-Übersicht da ist. */
+    var hasSource by mutableStateOf(false)
+        private set
+
+    private var lastKey = ""
+
+    fun init(context: Context) {
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences("parcels", Context.MODE_PRIVATE)
+        prefs = p
+        rule = ParcelRule(p.getStringSet("receivers", null).orEmpty(), p.getBoolean("show_contents", true))
+    }
+
+    fun update(next: ParcelRule) {
+        rule = next
+        prefs?.edit()?.putStringSet("receivers", next.receivers)?.putBoolean("show_contents", next.showContents)?.apply()
+    }
+
+    /**
+     * Aus [HomeAssistant] bei jeder Veröffentlichung: [allowed] sind die freigegebenen Zustände, [all] alle. Gelesen
+     * wird nur, wenn sich eine Übersicht geändert hat, damit der UI-Thread nicht bei jeder Lampe JSON parst.
+     */
+    internal fun onHomeAssistant(allowed: Collection<JSONObject>, all: Collection<JSONObject>) {
+        val sources = allowed.filter(::isParcelSummary)
+        val shown = sources.mapTo(HashSet()) { it.optString("entity_id") }
+        val hidden = all.filter(::isParcelSummary).map { it.optString("entity_id") }.filterNot { it in shown }.sorted()
+        val key = sources.joinToString("|") { it.optString("entity_id") + "@" + it.optString("last_updated") }
+        if (hidden != hiddenSources) hiddenSources = hidden
+        if (sources.isNotEmpty() != hasSource) hasSource = sources.isNotEmpty()
+        if (key == lastKey) return
+        lastKey = key
+        val next = parcelsFrom(sources, ZoneId.systemDefault())
+        if (next != this.all) this.all = next
+    }
+
+    /** Was das Widget jetzt zeigt, nach Empfängern gefiltert. */
+    fun notice(now: LocalDateTime): ParcelNotice = parcelNotice(filterParcels(all, rule.receivers), now)
+}

@@ -1,0 +1,122 @@
+package de.heimdash.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+class ParcelsTest {
+    private val zone = ZoneId.of("Europe/Berlin")
+
+    /** Eine Sendung im Format von ha-parcel-integrations, wie sie in `parcels` steht. */
+    private fun parcel(
+        barcode: String,
+        receiver: String = "Erika Muster",
+        status: String = "in_transit",
+        from: String? = "2026-12-08T00:00:00+01:00",
+        to: String? = "2026-12-08T23:59:59+01:00",
+        deliveredAt: String? = null,
+        contents: String? = "TP-Link Archer NX200 LTE WLAN Router, 5G Router SIM-Karte | Dualband",
+        carrier: String = "Amazon",
+        stops: Int? = null,
+    ) = JSONObject()
+        .put("carrier", carrier).put("barcode", barcode).put("receiver", receiver).put("contents", contents ?: JSONObject.NULL)
+        .put("status", status).put("raw_status", "Ankunft Dienstag").put("delivered", status == "delivered")
+        .put("delivered_at", deliveredAt ?: JSONObject.NULL)
+        .put("planned_from", from ?: JSONObject.NULL).put("planned_to", to ?: JSONObject.NULL).put("pickup", false)
+        .put("raw", JSONObject().put("stops_away", stops ?: JSONObject.NULL).put("ship_to_name", receiver))
+
+    private fun summary(id: String, vararg parcels: JSONObject, updated: String = "1") = JSONObject()
+        .put("entity_id", id).put("state", "${parcels.size}").put("last_updated", updated)
+        .put("attributes", JSONObject().put("parcels", JSONArray(parcels.toList())))
+
+    @Test
+    fun readsTheSharedFormat() {
+        val p = parseParcel(parcel("DE1", stops = 3), zone)!!
+        assertEquals(ParcelStatus.InTransit, p.status)
+        assertEquals(LocalDate.of(2026, 12, 8), p.plannedDay)
+        assertNull("ganzer Tag ist kein Zeitfenster", p.window)
+        assertEquals(3, p.stopsAway)
+        assertEquals("Erika Muster", p.receiver)
+    }
+
+    @Test
+    fun showsANarrowWindow() {
+        val p = parseParcel(parcel("DE1", from = "2026-12-08T10:00:00+01:00", to = "2026-12-08T14:30:00+01:00"), zone)!!
+        assertEquals("10–14:30 Uhr", p.window)
+    }
+
+    @Test
+    fun shortensAmazonTitles() {
+        assertEquals("TP-Link Archer NX200 LTE WLAN Router", shortContents("TP-Link Archer NX200 LTE WLAN Router, 5G Router SIM-Karte | x"))
+        assertEquals("Elektrischer Handwärmer 2er Set…", shortContents("Elektrischer Handwärmer 2er Set 8000mAh USB-C Wiederaufladbar，Schwarz | 3-s"))
+        assertEquals("12W USB Ladegerät 4er-Pack 2,4A/5V Netzteil…", shortContents("12W USB Ladegerät 4er-Pack 2,4A/5V Netzteil Stecker auch für 1A | Lädt", max = 44))
+        assertNull(shortContents("  "))
+    }
+
+    @Test
+    fun mergesSummariesAndKeepsTheFurthestState() {
+        val incoming = summary("sensor.amazon_eingehende_pakete", parcel("DE1"), parcel("DE2", receiver = "Max Beispiel"))
+        val delivered = summary("sensor.amazon_zugestellte_pakete", parcel("DE1", status = "delivered", deliveredAt = "2026-12-08T13:00:00+01:00"))
+        val other = JSONObject().put("entity_id", "sensor.temperatur").put("attributes", JSONObject())
+        val all = parcelsFrom(listOf(incoming, delivered, other), zone)
+        assertEquals(listOf("DE1", "DE2"), all.map { it.id })
+        assertTrue(all.first { it.id == "DE1" }.delivered)
+        assertFalse(isParcelSummary(other))
+    }
+
+    @Test
+    fun filtersByReceiverIgnoringCase() {
+        val all = parcelsFrom(listOf(summary("sensor.a", parcel("DE1"), parcel("DE2", receiver = "Max Beispiel"), parcel("DE3", receiver = "Lena Weit"))), zone)
+        assertEquals(3, filterParcels(all, emptySet()).size)
+        assertEquals(listOf("DE1", "DE2"), filterParcels(all, setOf("erika  muster", "Max Beispiel")).map { it.id })
+        assertEquals(listOf("Erika Muster", "Lena Weit", "Max Beispiel"), parcelReceivers(all))
+    }
+
+    @Test
+    fun deliveryDayIsDueUntilEveningAndShowsDeliveredOnes() {
+        val all = parcelsFrom(listOf(summary("sensor.a",
+            parcel("DE1"),
+            parcel("DE2", status = "delivered", deliveredAt = "2026-12-08T11:00:00+01:00", from = null, to = null),
+            parcel("DE3", from = "2026-12-10T00:00:00+01:00", to = "2026-12-10T23:59:59+01:00"),
+        )), zone)
+        val today = parcelNotice(all, LocalDateTime.of(2026, 12, 8, 7, 0))
+        assertTrue(today.due)
+        assertEquals(listOf("DE1"), today.open.map { it.id })
+        assertEquals(listOf("DE2"), today.deliveredToday.map { it.id })
+        assertEquals(LocalDate.of(2026, 12, 10), today.nextDay)
+    }
+
+    @Test
+    fun outForDeliveryCountsAsTodayEvenWithoutDate() {
+        val all = parcelsFrom(listOf(summary("sensor.a", parcel("DE1", status = "out_for_delivery", from = null, to = null))), zone)
+        assertTrue(parcelNotice(all, LocalDateTime.of(2026, 12, 8, 9, 0)).due)
+    }
+
+    @Test
+    fun beforeTheDayShowsTheNextDelivery() {
+        val all = parcelsFrom(listOf(summary("sensor.a",
+            parcel("DE1", status = "registered"),
+            parcel("DE2", from = "2026-12-08T00:00:00+01:00"),
+            parcel("DE3", from = "2026-12-18T00:00:00+01:00", to = "2026-12-18T23:59:59+01:00"),
+        )), zone)
+        val notice = parcelNotice(all, LocalDateTime.of(2026, 12, 7, 18, 0))
+        assertFalse(notice.due)
+        assertEquals(LocalDate.of(2026, 12, 8), notice.nextDay)
+        assertEquals(listOf("DE1", "DE2"), notice.next.map { it.id })
+    }
+
+    @Test
+    fun nothingOnTheWay() {
+        val notice = parcelNotice(emptyList(), LocalDateTime.of(2026, 12, 7, 18, 0))
+        assertFalse(notice.due)
+        assertTrue(notice.next.isEmpty())
+        assertNull(notice.nextDay)
+    }
+}

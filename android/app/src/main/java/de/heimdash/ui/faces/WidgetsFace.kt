@@ -142,7 +142,7 @@ fun WidgetsFace(
 
 /** App, die ein Widget beim Antippen öffnet. */
 private val WidgetKind.app get() = when (this) {
-    WidgetKind.Date, WidgetKind.Events, WidgetKind.Pickup -> AppId.Calendar
+    WidgetKind.Date, WidgetKind.Events, WidgetKind.Pickup, WidgetKind.Parcels -> AppId.Calendar
     WidgetKind.Clock, WidgetKind.WorldClock -> AppId.WorldClock
     WidgetKind.Music -> AppId.Music
     WidgetKind.Weather -> AppId.Weather
@@ -175,6 +175,7 @@ fun FaceWidget(kind: WidgetKind, home: HomeState, accent: Color, modifier: Modif
             WidgetKind.Timer -> TimerWidget(home, accent, h)
             WidgetKind.WorldClock -> WorldWidget(accent, h)
             WidgetKind.Pickup -> PickupWidget(accent, h)
+            WidgetKind.Parcels -> ParcelWidget(accent, h)
         }
     }
 }

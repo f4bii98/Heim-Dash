@@ -1384,6 +1384,7 @@ object HomeAssistant : HomeRemote {
             // für HeimDash angelegt und gelten daher unabhängig von der Geräte-Freigabe.
             LiveActivities.onHomeAssistant(this.states.values)
             val states = allowedStates()
+            Parcels.onHomeAssistant(states, this.states.values)
             HaMusic.publish(states, registry.platforms)
             val target = home ?: return
             val model = buildHome(states, registry, ::allowedState)

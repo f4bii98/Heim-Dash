@@ -494,11 +494,12 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                                     (listOf(null) + WidgetKind.entries).forEach { w ->
                                         OptionPill(w?.label ?: "Leer", draft.widgets.getOrNull(slot) == w) {
                                             draft = draft.copy(widgets = List(WidgetSlots) { if (it == slot) w else draft.widgets.getOrNull(it) })
-                                            // Das Widget „Abholung“ will eingestellt werden: auf dem Platz bleiben.
-                                            if (w != WidgetKind.Pickup) slot = (slot + 1) % WidgetSlots
+                                            // Die Widgets „Abholung“ und „Pakete“ wollen eingestellt werden: auf dem Platz bleiben.
+                                            if (w != WidgetKind.Pickup && w != WidgetKind.Parcels) slot = (slot + 1) % WidgetSlots
                                         }
                                     }
                                     if (draft.widgets.getOrNull(slot) == WidgetKind.Pickup) PickupSettings()
+                                    if (draft.widgets.getOrNull(slot) == WidgetKind.Parcels) ParcelSettings()
                                 }
                                 EditTab.Devices, EditTab.Arrange -> Unit
                                 EditTab.Cameras -> FaceCameraPicker(draft.cameras) { draft = draft.copy(cameras = it) }
