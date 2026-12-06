@@ -212,10 +212,12 @@ internal fun ParcelListTile(h: Float, w: Float, lockedHint: String) {
                 Text("Keine Pakete unterwegs", fontSize = (16 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
             }
             else -> {
-                // Zeilen von etwa 52 dp (bei 200 dp Kachelhöhe), so viele wie unter die Kopfzeile passen.
-                val rowH = 52f * unit
-                val fit = ((h - pad * 2 - 25f * unit) / rowH).toInt().coerceAtLeast(1)
-                val shown = if (list.size > fit) list.take(fit - 1) else list
+                // Zeilen von etwa 40 dp (Plakette und Abstand, bei 200 dp Kachelhöhe), so viele wie unter die Kopfzeile
+                // passen; reicht es nicht für alle, bleibt unten Platz für „+ 3 weitere“.
+                val rowH = 40f * unit
+                val room = h - pad * 2 - 25f * unit
+                val all = (room / rowH).toInt()
+                val shown = if (list.size <= all) list else list.take(((room - 16f * unit) / rowH).toInt().coerceAtLeast(1))
                 Column(verticalArrangement = Arrangement.spacedBy((6 * unit).dp)) {
                     shown.forEach { p -> ParcelRow(p, now.toLocalDate(), rule.showContents, unit, wide = w > h * 1.4f) }
                     if (list.size > shown.size) Text(
