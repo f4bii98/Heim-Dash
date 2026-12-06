@@ -269,7 +269,7 @@ val Parcel.receiverFirstName: String? get() = receiver?.trim()?.substringBefore(
 data class CarrierMark(val text: String, val background: Long, val foreground: Long)
 
 fun carrierMark(carrier: String): CarrierMark = when (carrierName(carrier)) {
-    "Amazon" -> CarrierMark("a", 0xFF232F3EL, 0xFFFF9900L)
+    "Amazon" -> CarrierMark("a", 0xFFFFFFFFL, 0xFFFF9900L)
     "DHL" -> CarrierMark("DHL", 0xFFFFCC00L, 0xFFD40511L)
     "DPD" -> CarrierMark("DPD", 0xFFDC0032L, 0xFFFFFFFFL)
     "Hermes" -> CarrierMark("H", 0xFF0091CDL, 0xFFFFFFFFL)

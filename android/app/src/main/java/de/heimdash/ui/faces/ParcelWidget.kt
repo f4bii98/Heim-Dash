@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -278,7 +279,8 @@ private fun CarrierBadge(carrier: String, size: androidx.compose.ui.unit.Dp, uni
     val mark = carrierMark(carrier)
     Box(Modifier.size(size).clip(CircleShape).background(Color(mark.background.toInt())), contentAlignment = Alignment.Center) {
         if (carrierName(carrier) == "Amazon") {
-            AmazonMark(Modifier.fillMaxSize(), unit)
+            // Echtes Amazon-Logo auf weißer Plakette, wie das App-Symbol.
+            Image(painterResource(R.drawable.logo_amazon), contentDescription = "Amazon", modifier = Modifier.fillMaxSize().padding(size * 0.2f))
             return@Box
         }
         Text(
@@ -286,45 +288,5 @@ private fun CarrierBadge(carrier: String, size: androidx.compose.ui.unit.Dp, uni
             fontSize = ((if (mark.text.length > 2) 10.5f else if (mark.text.length == 2) 13f else 19f) * unit).sp,
             letterSpacing = (-0.02).em,
         )
-    }
-}
-
-/** Amazon-Zeichen wie im App-Symbol: weißes „a“, darunter der orange Lächeln-Pfeil. */
-@Composable
-private fun AmazonMark(modifier: Modifier, unit: Float) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Text(
-            "a", color = Color.White, fontWeight = FontWeight.Bold, maxLines = 1,
-            fontSize = (19 * unit).sp, lineHeight = (19 * unit).sp,
-            modifier = Modifier.offset(y = (-3.5f * unit).dp),
-        )
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val s = size.minDimension
-            val stroke = s * 0.075f
-            val start = Offset(s * 0.22f, s * 0.64f)
-            val control = Offset(s * 0.50f, s * 0.84f)
-            val end = Offset(s * 0.77f, s * 0.64f)
-            val smile = androidx.compose.ui.graphics.Path().apply {
-                moveTo(start.x, start.y)
-                quadraticTo(control.x, control.y, end.x, end.y)
-            }
-            val orange = Color(0xFFFF9900)
-            drawPath(smile, orange, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-            // Pfeilspitze am rechten Ende, in Richtung der Kurve (nach rechts oben).
-            val dx = end.x - control.x
-            val dy = end.y - control.y
-            val len = kotlin.math.sqrt(dx * dx + dy * dy)
-            val ux = dx / len
-            val uy = dy / len
-            val arm = s * 0.13f
-            fun armAt(angle: Double): Offset {
-                val c = kotlin.math.cos(angle).toFloat()
-                val sn = kotlin.math.sin(angle).toFloat()
-                // Rückwärts entlang der Kurve, um ±40° gedreht.
-                return Offset(end.x - arm * (ux * c - uy * sn), end.y - arm * (ux * sn + uy * c))
-            }
-            drawLine(orange, end, armAt(0.7), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
-            drawLine(orange, end, armAt(-0.7), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
-        }
     }
 }
