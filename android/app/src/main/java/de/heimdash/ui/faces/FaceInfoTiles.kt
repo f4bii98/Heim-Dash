@@ -248,14 +248,14 @@ private fun RainLabel(chance: Int, unit: Float, size: Float) {
  * (gemeinsame und ihre persönlichen Kalender); geht sie weg, sperrt sie sich wieder.
  */
 @Composable
-internal fun FaceCalendarTile(wide: Boolean, privacy: CalendarPrivacy, modifier: Modifier, onClick: () -> Unit) {
+internal fun FaceCalendarTile(wide: Boolean, privacy: CalendarPrivacy, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val context = LocalContext.current
     val identity = remember { FaceIdentity.of(context) }
     val people = remember { ProfileStore.of(context) }
     // Nur eine von der Kamera erkannte Person, die noch vor dem Tablet steht; eine Profilwahl von Hand reicht nicht.
     val active = people.active
     val viewer = active.takeIf { it.id != HouseholdProfile.id && people.source == SignInSource.Face && identity.present == it.id }
-    BoxWithConstraints(modifier.pressable(pressedScale = liquidPressScale(0.96f), onClick = onClick).liquidGlass(LocalDimens.current.tileRadius)) {
+    BoxWithConstraints(modifier.pressable(pressedScale = liquidPressScale(0.96f), onLongClick = onLongClick, onClick = onClick).liquidGlass(LocalDimens.current.tileRadius)) {
         val unit = maxHeight.value / 200f
         Crossfade(viewer, animationSpec = tween(320), label = "calendar") { person ->
             if (person == null) LockedCalendar(wide, privacy, unit) else PersonCalendar(person, wide, unit)

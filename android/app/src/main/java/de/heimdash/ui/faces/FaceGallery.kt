@@ -131,11 +131,13 @@ fun FaceContent(
     arrange: FaceArrange? = null,
     /** Inhalte über die Schneewehe heben; nur auf dem echten Face, die Vorschauen haben keinen Schnee. */
     snowInset: Boolean = true,
+    /** Speichert Änderungen, die direkt auf dem Face gemacht werden (langes Drücken auf eine Kachel). */
+    onConfigChange: ((FaceConfig) -> Unit)? = null,
 ) {
     val now by rememberNow()
     val color = resolveFaceColor(config.color, now)
     val snow = if (snowInset) faceSnowInset() else 0.dp
-    CompositionLocalProvider(LocalFaceSnowInset provides snow) { FaceKindContent(config, home, color, onOpenLevel, onOpenCamera, onOpenApp, widgetSlot, onWidgetSlot, arrange) }
+    CompositionLocalProvider(LocalFaceSnowInset provides snow) { FaceKindContent(config, home, color, onOpenLevel, onOpenCamera, onOpenApp, widgetSlot, onWidgetSlot, arrange, onConfigChange) }
 }
 
 @Composable
@@ -149,11 +151,13 @@ private fun FaceKindContent(
     widgetSlot: Int?,
     onWidgetSlot: ((Int) -> Unit)?,
     arrange: FaceArrange?,
+    onConfigChange: ((FaceConfig) -> Unit)? = null,
 ) {
     when (config.kind) {
         FaceKind.Home -> ModularFace(
             home, custom = config.customDevices, selection = config.devices, cameraIds = config.cameras, hiddenTiles = config.absentTiles,
-            calendarPrivacy = config.calendarPrivacy, arrangement = config.arrangement, arrange = arrange, rows = config.gridRows, roomCameras = config.roomCameras, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
+            calendarPrivacy = config.calendarPrivacy, arrangement = config.arrangement, arrange = arrange, rows = config.gridRows, roomCameras = config.roomCameras,
+            onCalendarPrivacy = onConfigChange?.let { save -> { p -> save(config.copy(calendarPrivacy = p)) } }, onOpenLevel = onOpenLevel, onOpenCamera = onOpenCamera, onOpenApp = onOpenApp,
         )
         FaceKind.HomeModular -> HomeModularFace(
             home, config, onSlot = onWidgetSlot, selectedSlot = widgetSlot,

@@ -1193,7 +1193,7 @@ private fun HeimDashContent(homePresses: Int) {
                                 // jedes verdeckte oder benachbarte Face weiter und hält den ganzen Bildschirm im 60-Hz-Takt.
                                 val still = reducedMotion || page != pager.settledPage || dimmed || launcherVisible || overlayOpen
                                 CompositionLocalProvider(LocalCamerasLive provides camerasLive, LocalReducedMotion provides still) {
-                                    FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it }, onOpenApp = ::openFromFace)
+                                    FaceContent(config, home, onOpenLevel = { levelId = it }, onOpenCamera = { cameraId = it }, onOpenApp = ::openFromFace, onConfigChange = faceStore::update)
                                 }
                             }
                         }

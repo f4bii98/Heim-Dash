@@ -49,7 +49,7 @@ private val ParcelBrown = Color(0xFFC8955A)
  * nächsten angekündigten Lieferung. Zeigt nur Sendungen an die im Editor gewählten Empfänger.
  */
 @Composable
-internal fun ParcelWidget(accent: Color, h: Float) {
+internal fun ParcelWidget(accent: Color, h: Float, lockedHint: String = "Paket-Sensoren freigeben: lange drücken, Anpassen, Widgets") {
     val now by rememberNow()
     val rule = Parcels.rule
     val notice = Parcels.notice(now)
@@ -59,7 +59,7 @@ internal fun ParcelWidget(accent: Color, h: Float) {
                 Text("Pakete", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
                 Spacer(Modifier.height((h * 0.03f).dp))
                 Text(
-                    if (Parcels.hiddenSources.isNotEmpty()) "Paket-Sensoren freigeben: lange drücken, Anpassen, Widgets"
+                    if (Parcels.hiddenSources.isNotEmpty()) lockedHint
                     else "In Home Assistant die Amazon- oder DHL-Integration einrichten",
                     fontSize = (h * 0.085f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f), maxLines = 3,
                 )

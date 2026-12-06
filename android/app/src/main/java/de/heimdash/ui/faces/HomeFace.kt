@@ -10,6 +10,7 @@ import de.heimdash.ui.components.LocalLiquidBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import de.heimdash.data.HomeAssistant
+import de.heimdash.data.Parcels
 import de.heimdash.ui.components.concentricContainer
 import de.heimdash.ui.components.LocalConcentricContainer
 import de.heimdash.ui.components.ConcentricContainer
@@ -184,6 +185,8 @@ fun ModularFace(
     arrange: FaceArrange? = null,
     rows: Int = FaceRows,
     roomCameras: Boolean = true,
+    /** Kalender-Einstellung direkt auf dem Face ändern (langes Drücken auf die Kachel); null ohne Speicherort. */
+    onCalendarPrivacy: ((CalendarPrivacy) -> Unit)? = null,
     onOpenLevel: (String) -> Unit = {},
     onOpenCamera: (String) -> Unit = {},
     onOpenApp: (AppId) -> Unit = {},
@@ -196,6 +199,9 @@ fun ModularFace(
     }
     val climates by remember(home) { derivedStateOf { home.devices.filter { it.kind == DeviceKind.Climate }.mapTo(HashSet()) { it.id } } }
     val cameras = faceCameras(cameraIds)
+    // Langes Drücken auf Pakete oder Kalender öffnet deren Einstellungen auf dem Face; im Editor nicht.
+    var tileSettings by remember { mutableStateOf<TileSettingsTarget?>(null) }
+    val openSettings: ((TileSettingsTarget) -> Unit)? = if (arrange == null) { t -> tileSettings = t } else null
     val camerasByKey = cameras.associateBy { SlotKeys.camera(it.id) }
 
     // Die Kacheln runden ihre Ecken konzentrisch zum Mosaik: Die äußeren Ecken der Eckkacheln, zum Tabletrand hin,
@@ -245,6 +251,10 @@ fun ModularFace(
                     @Composable
                     fun Content(s: GridSlot, m: Modifier) = SlotContent(
                         s, types[s.key], camerasByKey, home, allowed, calendarPrivacy, m, onOpenLevel, onOpenCamera, onOpenApp,
+                        onParcelSettings = openSettings?.let { open -> { open(TileSettingsTarget.Parcels) } },
+                        onCalendarSettings = if (openSettings != null && onCalendarPrivacy != null) {
+                            { openSettings(TileSettingsTarget.Calendar(calendarPrivacy, onCalendarPrivacy)) }
+                        } else null,
                     )
                     if (arrange == null) {
                         placement.placed.forEach { s ->
@@ -275,7 +285,13 @@ fun ModularFace(
                 )
             }
         }
-    } }
+    }
+        // Über allem: die Einstellungen der lange gedrückten Kachel. Der Kalender liest seinen Stand frisch.
+        tileSettings?.let { t ->
+            val shown = if (t is TileSettingsTarget.Calendar) t.copy(privacy = calendarPrivacy) else t
+            TileSettingsSheet(shown) { tileSettings = null }
+        }
+    }
 }
 
 /** Was eine Kachel zeigt, nach ihrem Schlüssel und ihrer Größe. */
@@ -291,14 +307,16 @@ private fun SlotContent(
     onOpenLevel: (String) -> Unit,
     onOpenCamera: (String) -> Unit,
     onOpenApp: (AppId) -> Unit,
+    onParcelSettings: (() -> Unit)? = null,
+    onCalendarSettings: (() -> Unit)? = null,
 ) {
     val wide = s.w > s.h
     when {
         s.key == SlotKeys.Clock -> ClockTile(modifier) { onOpenApp(AppId.WorldClock) }
         s.key == SlotKeys.Weather -> FaceWeatherTile(s.w, s.h, modifier) { onOpenApp(AppId.Weather) }
-        s.key == SlotKeys.Calendar -> FaceCalendarTile(wide = s.w > 1, privacy = calendarPrivacy, modifier = modifier) { onOpenApp(AppId.Calendar) }
+        s.key == SlotKeys.Calendar -> FaceCalendarTile(wide = s.w > 1, privacy = calendarPrivacy, modifier = modifier, onLongClick = onCalendarSettings) { onOpenApp(AppId.Calendar) }
         s.key == SlotKeys.Date -> DateTile(modifier) { onOpenApp(AppId.Calendar) }
-        s.key == SlotKeys.Parcels -> FaceParcelTile(modifier) { onOpenApp(AppId.Calendar) }
+        s.key == SlotKeys.Parcels -> FaceParcelTile(modifier, onParcelSettings) { onOpenApp(AppId.Calendar) }
         s.key.startsWith(SlotKeys.CameraPrefix) -> cameras[s.key]?.let { cam -> CameraTile(cam, home, modifier, onClick = { onOpenCamera(cam.id) }) }
         type == SlotType.Thermostat && s.w >= 2 && s.h >= 2 -> FaceThermostat(home, s.key, modifier)
         type == SlotType.Room -> FaceItemTile(FaceItem.RoomLights(s.key.removePrefix(RoomEntryPrefix)), home, allowed, modifier, wide, onOpenLevel)
@@ -654,7 +672,8 @@ private fun FaceItemTile(
             ) { tint, size -> RoomGlyph(roomIcon, tint, size) }
             else {
                 // Kamera im selben Bereich: ihr Bild als Hintergrund der Raum-Kachel.
-                val camera = if (LocalRoomCameras.current) HomeAssistant.cameras.firstOrNull { it.roomId == item.roomId && it.available && allowed(it.id) } else null
+                // Karten von Saugrobotern (camera.*_map) sind keine Raumbilder.
+                val camera = if (LocalRoomCameras.current) HomeAssistant.cameras.firstOrNull { it.roomId == item.roomId && it.available && "_map" !in it.id && allowed(it.id) } else null
                 RoomLightsTile(home.roomName(item.roomId), roomIcon, summary, temperature, toggle, open, modifier, camera?.id)
             }
         }
@@ -962,14 +981,21 @@ private fun CameraTile(camera: Camera, home: HomeState, modifier: Modifier, onCl
     }
 }
 
-/** Kachel „Pakete“: dasselbe wie das Widget im Widgets-Face, auf Glas; Höhe bestimmt die Schriftgrößen. */
+/**
+ * Kachel „Pakete“: dasselbe wie das Widget im Widgets-Face, auf Glas; Höhe bestimmt die Schriftgrößen. Langes Drücken
+ * öffnet ihre Einstellungen ([onLongClick]); sind die Sensoren gesperrt, gibt schon Antippen sie dort frei.
+ */
 @Composable
-private fun FaceParcelTile(modifier: Modifier, onClick: () -> Unit) {
-    BoxWithConstraints(modifier.pressable(pressedScale = liquidPressScale(0.95f), onClick = onClick).liquidGlass(LocalDimens.current.tileRadius)) {
+private fun FaceParcelTile(modifier: Modifier, onLongClick: (() -> Unit)?, onClick: () -> Unit) {
+    val locked = Parcels.hiddenSources.isNotEmpty() && !Parcels.hasSource
+    BoxWithConstraints(
+        modifier.pressable(pressedScale = liquidPressScale(0.95f), onLongClick = onLongClick, onClick = if (locked && onLongClick != null) onLongClick else onClick)
+            .liquidGlass(LocalDimens.current.tileRadius),
+    ) {
         val pad = maxHeight * 0.11f
         val inner = (maxHeight - pad * 2).value
         Box(Modifier.fillMaxSize().padding(horizontal = pad * 1.2f, vertical = pad)) {
-            ParcelWidget(ParcelTileAccent, inner)
+            ParcelWidget(ParcelTileAccent, inner, lockedHint = "Paket-Sensoren gesperrt: antippen zum Freigeben")
         }
     }
 }
