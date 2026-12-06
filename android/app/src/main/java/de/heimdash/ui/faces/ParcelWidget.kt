@@ -69,8 +69,7 @@ internal fun ParcelWidget(accent: Color, h: Float, lockedHint: String = "Paket-S
                 Text("Pakete", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
                 Spacer(Modifier.height((h * 0.03f).dp))
                 Text(
-                    if (Parcels.hiddenSources.isNotEmpty()) lockedHint
-                    else "In Home Assistant die Amazon- oder DHL-Integration einrichten",
+                    Parcels.missingSourceText(lockedHint),
                     fontSize = (h * 0.085f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f), maxLines = 3,
                 )
             }
@@ -212,7 +211,7 @@ internal fun ParcelListTile(h: Float, w: Float, lockedHint: String) {
         Spacer(Modifier.height((7 * unit).dp))
         when {
             !Parcels.hasSource -> Text(
-                if (Parcels.hiddenSources.isNotEmpty()) lockedHint else "In Home Assistant die Amazon- oder DHL-Integration einrichten",
+                Parcels.missingSourceText(lockedHint),
                 fontSize = (14 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 4,
             )
             list.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {

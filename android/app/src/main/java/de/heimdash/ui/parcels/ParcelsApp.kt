@@ -99,7 +99,7 @@ fun ParcelsApp(modifier: Modifier = Modifier) {
             LazyColumn(Modifier.weight(0.9f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item(key = "summary") { Summary(list, today) }
                 item(key = "filter") { ReceiverFilter() }
-                if (!Parcels.hasSource) item(key = "empty") { EmptyNote(if (Parcels.hiddenSources.isNotEmpty()) "Die Paket-Sensoren sind gesperrt. Lange auf die Paket-Kachel drücken und freigeben." else "In Home Assistant die Amazon- oder DHL-Integration einrichten.") }
+                if (!Parcels.hasSource) item(key = "empty") { EmptyNote(Parcels.missingSourceText("Die Paket-Sensoren sind gesperrt. Lange auf die Paket-Kachel drücken und freigeben.")) }
                 else if (list.isEmpty()) item(key = "empty") { EmptyNote("Keine Pakete unterwegs.") }
                 sections(list, today).forEach { (title, parcels) ->
                     item(key = "h-$title") { SectionTitle(title) }

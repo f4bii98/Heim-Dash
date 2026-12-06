@@ -391,6 +391,13 @@ object Parcels {
         if (next != this.all) this.all = next
     }
 
+    /** Hinweis, solange keine Paket-Übersicht da ist: Verbindung fehlt, Sensoren gesperrt oder keine Integration. */
+    fun missingSourceText(locked: String): String = when {
+        de.heimdash.data.HomeAssistant.status != HaStatus.Connected -> "Warte auf Home Assistant …"
+        hiddenSources.isNotEmpty() -> locked
+        else -> "In Home Assistant die Amazon- oder DHL-Integration einrichten"
+    }
+
     /** Was das Widget jetzt zeigt, nach Empfängern gefiltert. */
     fun notice(now: LocalDateTime): ParcelNotice = parcelNotice(filterParcels(all, rule.receivers), now)
 
