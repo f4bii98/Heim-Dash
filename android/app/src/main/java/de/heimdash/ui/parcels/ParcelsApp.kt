@@ -53,7 +53,7 @@ import de.heimdash.ui.components.EdgeBackground
 import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.components.CircleIconButton
-import de.heimdash.ui.faces.CarrierLogo
+import de.heimdash.ui.faces.ParcelLogo
 import de.heimdash.ui.faces.TileSettingsSheet
 import de.heimdash.ui.faces.TileSettingsTarget
 import de.heimdash.ui.faces.ReceiverChip
@@ -74,6 +74,7 @@ private val CardSelected = Color.White.copy(alpha = 0.18f)
 private val Accent = Color(0xFFE0B07A)
 private val dayFormat = DateTimeFormatter.ofPattern("EEE, d. MMM", Locale.GERMAN)
 private val eventFormat = DateTimeFormatter.ofPattern("EEE d. MMM, HH:mm", Locale.GERMAN)
+private val shortDay = DateTimeFormatter.ofPattern("d. MMM", Locale.GERMAN)
 
 /**
  * Pakete-App im Stil der Wetter-App: warmer Verlauf, Glas-Karten. Links alle Sendungen nach Tagen gruppiert, oben
@@ -177,15 +178,15 @@ private fun ListRow(p: Parcel, today: LocalDate, selected: Boolean, onClick: () 
         Modifier.fillMaxWidth().clip(SquircleShape(20.dp)).background(fill).pressable(pressedScale = 0.98f, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CarrierLogo(p.carrier, 1.25f)
-        Spacer(Modifier.width(12.dp))
+        ParcelLogo(p, 1.25f)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 (if (showContents) shortContents(p.contents, max = 60) else null) ?: "Paket von ${p.carrier}",
                 fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
-                parcelWhen(p, today) + " · " + p.carrier, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                parcelWhen(p, today) + " · " + p.sourceText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 color = if (todayish) Accent else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -204,53 +205,66 @@ private fun Detail(p: Parcel, now: LocalDateTime) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         DetailCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CarrierLogo(p.carrier, 1.7f)
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    (if (showContents) shortContents(p.items.firstOrNull() ?: p.contents, max = 70) else null) ?: "Paket von ${p.carrier}",
-                    Modifier.weight(1f), fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(18.dp))
-            Text(headline(p, today), fontFamily = InterDisplay, fontSize = 36.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold, color = if (p.delivered) HdColors.SystemGreen else Accent)
-            p.rawStatus?.takeIf { !p.delivered }?.let { Text(it, fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 2) }
-            Spacer(Modifier.height(18.dp))
-            Progress(step(p, today))
-        }
-        DetailCard(title = "Details") {
-            val rows = listOfNotNull(
-                p.receiver?.let { "Für" to listOfNotNull(it, p.city).joinToString(" · ") },
-                "Lieferung" to (p.plannedDay?.format(dayFormat)?.replace("..", ".")?.let { d -> listOfNotNull(d, p.window).joinToString(" · ") } ?: if (p.delivered) "Zugestellt" else "Noch kein Termin"),
-                p.seller?.let { "Händler" to it },
-                p.placedOn?.let { "Bestellt" to it.format(dayFormat).replace("..", ".") },
-                p.trackingId?.let { "Sendungsnummer" to "${p.carrier} · $it" },
-                p.orderId?.let { "Bestellnummer" to it },
-            )
-            rows.forEachIndexed { i, (label, value) ->
-                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
-                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(label, Modifier.width(150.dp), fontSize = 15.sp, color = HdColors.TextSecondary)
-                    Text(value, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                ParcelLogo(p, 1.7f)
+                Spacer(Modifier.width(18.dp))
+                Column(Modifier.weight(1f)) {
+                    // Woher es kommt zuerst: „Amazon-Bestellung · Versand mit DHL“.
+                    Text(
+                        p.shop?.let { shop -> if (shop == p.carrier) "$shop-Bestellung" else "$shop-Bestellung · Versand mit ${p.carrier}" } ?: "Versand mit ${p.carrier}",
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, maxLines = 1,
+                    )
+                    Text(
+                        (if (showContents) shortContents(p.items.firstOrNull() ?: p.contents, max = 70) else null) ?: "Paket von ${p.shop ?: p.carrier}",
+                        fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
+            Spacer(Modifier.height(14.dp))
+            Text(headline(p, today), fontFamily = InterDisplay, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, color = if (p.delivered) HdColors.SystemGreen else Accent)
+            p.rawStatus?.takeIf { !p.delivered }?.let { Text(it, fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 2) }
+            Spacer(Modifier.height(14.dp))
+            Progress(step(p, today))
         }
-        if (p.events.isNotEmpty()) DetailCard(title = "Verlauf") {
-            p.events.forEachIndexed { i, e -> EventRow(e.time, e.message, e.location, first = i == 0, last = i == p.events.lastIndex) }
-        }
-        if (showContents && (p.items.size > 1 || (p.items.firstOrNull()?.length ?: 0) > 70)) DetailCard(title = if (p.items.size > 1) "Artikel · ${p.items.size}" else "Artikel") {
-            p.items.forEach { Text(it, fontSize = 15.sp, lineHeight = 20.sp, color = Color.White.copy(alpha = 0.85f), modifier = Modifier.padding(vertical = 4.dp)) }
-        }
-        p.url?.let { url ->
-            DetailCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    QrCode(url, 112.dp)
-                    Spacer(Modifier.width(18.dp))
-                    Column {
-                        Text("Auf dem Handy verfolgen", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Mit der Kamera scannen, um die Sendung bei ${p.carrier} zu öffnen.", fontSize = 14.sp, color = HdColors.TextSecondary)
+        // Angaben und QR-Code nebeneinander, damit alles ohne Scrollen auf die Seite passt.
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DetailCard(Modifier.weight(1f)) {
+                val ordered = listOfNotNull(
+                    p.shop ?: p.seller,
+                    p.seller?.takeIf { s -> p.shop != null && !s.lowercase(Locale.ROOT).startsWith(p.shop.lowercase(Locale.ROOT)) },
+                    p.placedOn?.let { "am " + it.format(shortDay) },
+                ).joinToString(" · ")
+                val rows = listOfNotNull(
+                    p.receiver?.let { "Für" to listOfNotNull(it, p.city).joinToString(" · ") },
+                    "Lieferung" to (p.plannedDay?.format(dayFormat)?.replace("..", ".")?.let { d -> listOfNotNull(d, p.window).joinToString(" · ") } ?: if (p.delivered) "Zugestellt" else "Noch kein Termin"),
+                    ordered.takeIf { it.isNotEmpty() }?.let { "Bestellt" to it },
+                    p.trackingId?.let { "Sendung" to it },
+                )
+                rows.forEachIndexed { i, (label, value) ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, Modifier.width(96.dp), fontSize = 15.sp, color = HdColors.TextSecondary)
+                        Text(value, Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
+            p.url?.let { url ->
+                Column(
+                    Modifier.width(168.dp).clip(SquircleShape(24.dp)).background(Card).padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    QrCode(url, 124.dp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Am Handy öffnen", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
+                }
+            }
+        }
+        // Nur die letzten drei Schritte; der Rest steht bei Amazon bzw. dem Paketdienst.
+        if (p.events.isNotEmpty()) DetailCard(title = "Verlauf") {
+            val recent = p.events.take(3)
+            recent.forEachIndexed { i, e -> EventRow(e.time, e.message, e.location, first = i == 0, last = i == recent.lastIndex) }
+        }
+        if (showContents && p.items.size > 1) DetailCard(title = "Artikel · ${p.items.size}") {
+            p.items.forEach { Text(shortContents(it, max = 80) ?: it, fontSize = 15.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 3.dp)) }
         }
         Spacer(Modifier.height(8.dp))
     }
@@ -302,8 +316,8 @@ private fun Progress(current: Int) {
 }
 
 @Composable
-private fun DetailCard(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(Card).padding(horizontal = 20.dp, vertical = 16.dp)) {
+private fun DetailCard(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(Card).padding(horizontal = 20.dp, vertical = 14.dp)) {
         if (title != null) {
             Text(title.uppercase(Locale.GERMAN), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
             Spacer(Modifier.height(10.dp))
@@ -318,11 +332,11 @@ private fun EventRow(time: LocalDateTime?, message: String, location: String?, f
     Row {
         Column(Modifier.width(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.padding(top = 5.dp).size(10.dp).clip(CircleShape).background(if (first) Accent else Color.White.copy(alpha = 0.35f)))
-            if (!last) Box(Modifier.width(2.dp).height(38.dp).background(Color.White.copy(alpha = 0.15f)))
+            if (!last) Box(Modifier.width(2.dp).height(30.dp).background(Color.White.copy(alpha = 0.15f)))
         }
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.padding(bottom = if (last) 0.dp else 8.dp)) {
-            Text(message, fontSize = 15.sp, fontWeight = if (first) FontWeight.SemiBold else FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.padding(bottom = if (last) 0.dp else 4.dp)) {
+            Text(message, fontSize = 15.sp, fontWeight = if (first) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull(
                 time?.let { if (it.toLocalTime() == java.time.LocalTime.MIDNIGHT) it.toLocalDate().format(dayFormat) else it.format(eventFormat) }?.replace("..", "."),
                 location,

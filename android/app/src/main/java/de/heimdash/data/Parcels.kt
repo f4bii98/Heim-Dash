@@ -49,7 +49,16 @@ data class Parcel(
     val city: String? = null,
     val seller: String? = null,
     val placedOn: LocalDate? = null,
+    /** Wo bestellt wurde, etwa „Amazon“; null, wenn die Quelle nur den Paketdienst kennt. */
+    val shop: String? = null,
 ) {
+    /** „Amazon · Versand mit DHL“, „Amazon“ (liefert selbst) oder nur der Paketdienst. */
+    val sourceText: String get() = when {
+        shop == null -> carrier
+        shop == carrier -> shop
+        else -> "$shop · Versand mit $carrier"
+    }
+
     val delivered get() = status == ParcelStatus.Delivered
     val plannedDay: LocalDate? get() = plannedFrom?.toLocalDate()
 
@@ -126,6 +135,7 @@ fun parseParcel(json: JSONObject, zone: ZoneId): Parcel? {
         city = raw?.str("ship_to_city_state_zip")?.replace(Regex("\\s*\\d{4,5}$"), "")?.trim()?.takeIf { it.isNotEmpty() },
         seller = raw?.str("seller") ?: json.str("sender"),
         placedOn = raw?.str("placed_on")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+        shop = raw?.str("domain")?.let { d -> if ("amazon" in d.lowercase(Locale.ROOT)) "Amazon" else null },
     )
 }
 

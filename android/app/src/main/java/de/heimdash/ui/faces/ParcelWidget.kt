@@ -240,7 +240,7 @@ private val ParcelAccent = Color(0xFFE0B07A)
 private fun ParcelRow(p: Parcel, today: java.time.LocalDate, showContents: Boolean, unit: Float) {
     val todayish = !p.delivered && (p.outForDeliveryOn(today) || p.plannedDay == today)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CarrierLogo(p.carrier, unit)
+        ParcelLogo(p, unit)
         Spacer(Modifier.width((8 * unit).dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -269,6 +269,24 @@ internal fun ReceiverChip(initials: String, unit: Float) {
         contentAlignment = Alignment.Center,
     ) {
         Text(initials, fontSize = (9.5f * unit).sp, lineHeight = (10 * unit).sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.9f), maxLines = 1)
+    }
+}
+
+/**
+ * Logo einer Sendung: groß der Shop (etwa Amazon), liefert ein anderer Dienst, klein dessen Logo in der Ecke; ohne
+ * bekannten Shop nur der Paketdienst.
+ */
+@Composable
+internal fun ParcelLogo(p: Parcel, unit: Float) {
+    val shop = p.shop
+    Box {
+        CarrierLogo(shop ?: p.carrier, unit)
+        if (shop != null && shop != p.carrier) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).offset(x = (7 * unit).dp, y = (6 * unit).dp)
+                    .clip(RoundedCornerShape((5 * unit).dp)).background(Color.Black.copy(alpha = 0.55f)).padding((1.2f * unit).dp),
+            ) { CarrierLogo(p.carrier, unit * 0.5f) }
+        }
     }
 }
 
