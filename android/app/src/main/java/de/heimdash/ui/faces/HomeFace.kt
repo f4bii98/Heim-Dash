@@ -9,7 +9,6 @@ import de.heimdash.ui.components.LocalBackdrop
 import de.heimdash.ui.components.LocalLiquidBackdrop
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.animation.core.animateFloatAsState
 import de.heimdash.data.HomeAssistant
 import de.heimdash.ui.components.concentricContainer
 import de.heimdash.ui.components.LocalConcentricContainer
@@ -655,7 +654,7 @@ private fun FaceItemTile(
             ) { tint, size -> RoomGlyph(roomIcon, tint, size) }
             else {
                 // Kamera im selben Bereich: ihr Bild als Hintergrund der Raum-Kachel.
-                val camera = if (LocalRoomCameras.current) HomeAssistant.cameras.firstOrNull { it.roomId == item.roomId && allowed(it.id) } else null
+                val camera = if (LocalRoomCameras.current) HomeAssistant.cameras.firstOrNull { it.roomId == item.roomId && it.available && allowed(it.id) } else null
                 RoomLightsTile(home.roomName(item.roomId), roomIcon, summary, temperature, toggle, open, modifier, camera?.id)
             }
         }
@@ -705,16 +704,17 @@ private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, t
 }
 
 /**
- * Raum-Kachel mit Kamerabild: das Bild der Kamera im Raum abgedunkelt als Hintergrund, Symbol und Name weiß darauf.
- * Ist Licht an, schimmert die Kachel warm und hat einen Rand in Lichtfarbe; oben rechts „5 an“ auf dunkler Pille.
- * Schalten und Regler wie bei der normalen Raum-Kachel.
+ * Raum-Kachel mit Kamerabild: sieht aus wie die normale Raum-Kachel (hell, wenn Licht an ist, sonst dunkles Glas),
+ * nur scheint das Bild der Kamera im Raum durch. Schalten und Regler wie bei der normalen Raum-Kachel.
  */
 @Composable
 private fun RoomCameraTile(name: String, icon: Int, summary: RoomLightSummary, temperature: Float?, onToggle: () -> Unit, onOpen: () -> Unit, modifier: Modifier, cameraId: String) {
     val on = summary.anyOn
-    val warmth by animateFloatAsState(if (on) 1f else 0f, tween(260), label = "warm")
-    val radius = LocalDimens.current.tileRadius
-    val shape = SquircleShape(radius)
+    val veil by animateColorAsState(if (on) HdColors.TileOn.copy(alpha = 0.78f) else Color.Black.copy(alpha = 0.42f), tween(220), label = "veil")
+    val title by animateColorAsState(if (on) HdColors.TextOnLight else HdColors.TextPrimary, tween(220), label = "title")
+    val sub by animateColorAsState(if (on) HdColors.TextOnLightSecondary else HdColors.TextSecondary, tween(220), label = "sub")
+    val iconTint by animateColorAsState(if (on) DeviceKind.Light.color else Color.White, tween(220), label = "icon")
+    val shape = SquircleShape(LocalDimens.current.tileRadius)
     BoxWithConstraints(
         modifier
             .aspectRatio(1f)
@@ -725,23 +725,17 @@ private fun RoomCameraTile(name: String, icon: Int, summary: RoomLightSummary, t
         val unit = maxWidth.value / 160f
         // Kleines Bild reicht für die Kachel; alle 30 s neu, wie es Home Assistant liefert.
         CameraSnapshot(cameraId, Modifier.matchParentSize(), refreshMs = 30_000, maxSize = 360)
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.verticalGradient(
-                    listOf(Color.Black.copy(alpha = 0.30f - 0.12f * warmth), Color.Black.copy(alpha = 0.62f - 0.12f * warmth)),
-                ),
-            ).background(DeviceKind.Light.color.copy(alpha = 0.16f * warmth)),
-        )
+        // Schleier in der Farbe der normalen Kachel: hell bei Licht an, sonst dunkel wie Glas.
+        Box(Modifier.matchParentSize().background(veil))
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 10.dp)) {
-            RoomGlyph(icon, if (on) DeviceKind.Light.color else Color.White, (48 * unit).dp)
+            RoomGlyph(icon, iconTint, (48 * unit).dp)
             Spacer(Modifier.height((10 * unit).dp))
-            Text(name, color = Color.White, fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(name, color = title, fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
         if (temperature != null) {
-            RoomTempLabel(formatRoomTemp(temperature), Color.White.copy(alpha = 0.85f), unit, Modifier.align(Alignment.TopStart).padding(top = (14 * unit).dp, start = (16 * unit).dp))
+            RoomTempLabel(formatRoomTemp(temperature), sub, unit, Modifier.align(Alignment.TopStart).padding(top = (14 * unit).dp, start = (16 * unit).dp))
         }
-        summary.badge?.let { LightBadge(it, unit, Modifier.align(Alignment.TopEnd).padding(top = (10 * unit).dp, end = (10 * unit).dp), dark = true) }
-        if (warmth > 0f) Box(Modifier.matchParentSize().border((3 * unit).dp, DeviceKind.Light.color.copy(alpha = warmth), shape))
+        summary.badge?.let { LightBadge(it, unit, Modifier.align(Alignment.TopEnd).padding(top = (10 * unit).dp, end = (10 * unit).dp)) }
     }
 }
 
@@ -763,18 +757,18 @@ private fun RoomGlyph(icon: Int, tint: Color, size: Dp) {
     Icon(painterResource(icon), contentDescription = "Raum", tint = tint, modifier = Modifier.size(size))
 }
 
-/** Etikett „5 an“ in der Ecke der Raum-Kachel, gebaut wie „Offline“ bei den Kameras: Punkt in Lichtfarbe und kurzer Text. */
+/** Etikett in der Ecke der Raum-Kachel, gebaut wie „Offline“ bei den Kameras: Lampe in Lichtfarbe und die Zahl der Lichter, die an sind. */
 @Composable
-private fun LightBadge(text: String, unit: Float, modifier: Modifier, dark: Boolean = false) {
+private fun LightBadge(text: String, unit: Float, modifier: Modifier) {
     Row(
-        modifier.clip(RoundedCornerShape((12 * unit).dp)).background(Color.Black.copy(alpha = if (dark) 0.5f else 0.08f))
-            .padding(horizontal = (9 * unit).dp, vertical = (4 * unit).dp)
-            .semantics { contentDescription = "Lichter: $text" },
+        modifier.clip(RoundedCornerShape((12 * unit).dp)).background(Color.Black.copy(alpha = 0.08f))
+            .padding(start = (6 * unit).dp, end = (9 * unit).dp, top = (3 * unit).dp, bottom = (3 * unit).dp)
+            .semantics { contentDescription = "$text Lichter an" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size((7 * unit).dp).background(DeviceKind.Light.color, CircleShape))
-        Spacer(Modifier.width((6 * unit).dp))
-        Text(text, fontSize = (13 * unit).sp, lineHeight = (16 * unit).sp, fontWeight = FontWeight.SemiBold, color = if (dark) Color.White else HdColors.TextOnLight, maxLines = 1)
+        Icon(painterResource(R.drawable.ic_lightbulb), contentDescription = null, tint = DeviceKind.Light.color, modifier = Modifier.size((15 * unit).dp))
+        Spacer(Modifier.width((3 * unit).dp))
+        Text(text, fontSize = (13 * unit).sp, lineHeight = (16 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextOnLight, maxLines = 1)
     }
 }
 

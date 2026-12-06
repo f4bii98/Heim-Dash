@@ -29,9 +29,10 @@ class FaceGridTest {
     }
 
     @Test fun overflowIsReportedNotDropped() {
-        val slots = List(8) { GridSlot("k$it") } + GridSlot("cam", w = 3, h = 2)
+        // Ganz voll: auch als 1×1 ist kein Platz mehr.
+        val slots = List(9) { GridSlot("k$it") } + GridSlot("cam", w = 3, h = 2)
         val p = placeGrid(slots, columns = 3)
-        assertEquals(8, p.placed.size)
+        assertEquals(9, p.placed.size)
         assertEquals(listOf("cam"), p.overflow.map { it.key })
         // Positionen außerhalb des Rasters (weniger Spalten) zählen als frei wählbar.
         assertEquals(0 to 0, placeGrid(listOf(GridSlot("x", 5, 0)), columns = 3).at("x"))
@@ -107,6 +108,13 @@ class FaceGridTest {
         assertTrue(p.overflow.isEmpty())
         assertTrue(p.placed.any { it.y == 3 })
         assertEquals(3 to 1, p.at("cam:b"))
+    }
+
+    @Test fun wideTileShrinksIntoTheLastSingleGap() {
+        val full = (0 until 3).map { GridSlot("light.$it", it, 0) } + GridSlot("light.x", 0, 1) + GridSlot("light.y", 1, 1) + GridSlot("@parcels", w = 2, h = 1)
+        val p = placeGrid(full, columns = 3, rows = 2)
+        assertTrue(p.overflow.isEmpty())
+        assertEquals(GridSize(1, 1), p.placed.first { it.key == "@parcels" }.size)
     }
 
     @Test fun savedArrangementFollowsTheContent() {

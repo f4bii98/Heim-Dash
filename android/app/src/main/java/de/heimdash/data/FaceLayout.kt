@@ -59,8 +59,8 @@ data class RoomLightSummary(val on: Int, val ids: List<String>) {
         else -> "$on von $total an"
     }
 
-    /** Kurzes Etikett oben rechts auf der kleinen Raum-Kachel („5 an“); null, solange alles aus ist. */
-    val badge get() = if (on == 0) null else "$on an"
+    /** Zahl neben dem Lampensymbol oben rechts auf der kleinen Raum-Kachel („5“); null, solange alles aus ist. */
+    val badge get() = if (on == 0) null else "$on"
 }
 
 fun roomLightSummary(devices: List<Device>, roomId: String, allowed: (String) -> Boolean = EntityAccess::isAllowed): RoomLightSummary {

@@ -78,7 +78,8 @@ const val FaceRows = 3
 
 /**
  * Setzt die Kacheln ins Raster: Erst bekommen Kacheln mit gültiger, freier Position genau diese, dann rücken alle
- * übrigen in Reihenfolge in die erste freie Lücke (zeilenweise). Was nirgends passt, landet in [GridPlacement.overflow];
+ * übrigen in Reihenfolge in die erste freie Lücke (zeilenweise); passt eine große dort nicht mehr, nimmt sie eine einzelne
+ * Zelle (jede Kachelart kann 1×1). Was nirgends passt, landet in [GridPlacement.overflow];
  * es fällt nie still weg. Kollisionen gibt es so nicht: jede Zelle gehört höchstens einer Kachel.
  */
 fun placeGrid(slots: List<GridSlot>, columns: Int, rows: Int = FaceRows): GridPlacement {
@@ -105,6 +106,12 @@ fun placeGrid(slots: List<GridSlot>, columns: Int, rows: Int = FaceRows): GridPl
         loop@ for (y in 0 until rows) for (x in 0 until columns) if (fits(x, y, s.w, s.h)) {
             spot = s.copy(x = x, y = y)
             break@loop
+        }
+        if (spot == null && (s.w > 1 || s.h > 1)) {
+            loop@ for (y in 0 until rows) for (x in 0 until columns) if (fits(x, y, 1, 1)) {
+                spot = s.copy(x = x, y = y, w = 1, h = 1)
+                break@loop
+            }
         }
         if (spot == null) overflow += s.copy(x = -1, y = -1) else {
             take(spot.x, spot.y, spot.w, spot.h)

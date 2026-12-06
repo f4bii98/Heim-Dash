@@ -162,7 +162,7 @@ class FaceStoreTest {
         assertEquals(listOf("light.a", "light.b", "light.c"), summary.ids)
         assertEquals(1, summary.on)
         assertEquals("1 von 3 an", summary.label)
-        assertEquals("1 an", summary.badge)
+        assertEquals("1", summary.badge)
         assertFalse(summary.nextOn)
 
         val off = roomLightSummary(lights.map { it.copy(isOn = false) }, "living", allowed = { true })
