@@ -51,14 +51,16 @@ data class RoomLightSummary(val on: Int, val ids: List<String>) {
     /** Antippen schaltet aus, sobald eines an ist, sonst alle an. */
     val nextOn get() = !anyOn
 
-    /** Zusatz auf der Raum-Kachel, z. B. „2 von 5 Lichtern an“; sagt mit, dass hier mehrere Lichter schalten. */
+    /** Zusatz auf der breiten Raum-Kachel, z. B. „2 von 5 an“ oder „5 Lichter an“. */
     val label get() = when {
         total == 0 -> "Keine Lichter"
-        total == 1 -> if (on == 1) "1 Licht an" else "1 Licht aus"
-        on == 0 -> "Alle $total Lichter aus"
-        on == total -> "Alle $total Lichter an"
-        else -> "$on von $total Lichtern an"
+        on == 0 -> "Aus"
+        on == total -> if (total == 1) "1 Licht an" else "$total Lichter an"
+        else -> "$on von $total an"
     }
+
+    /** Kurzes Etikett oben rechts auf der kleinen Raum-Kachel („5 an“); null, solange alles aus ist. */
+    val badge get() = if (on == 0) null else "$on an"
 }
 
 fun roomLightSummary(devices: List<Device>, roomId: String, allowed: (String) -> Boolean = EntityAccess::isAllowed): RoomLightSummary {

@@ -79,6 +79,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -641,7 +642,7 @@ private fun FaceItemTile(
                 title = home.roomName(item.roomId), subtitle = summary.label, on = summary.anyOn,
                 level = lights.takeIf { it.isNotEmpty() }?.let { l -> l.sumOf { it.level } / l.size }, accent = DeviceKind.Light.color,
                 onClick = toggle, onLongClick = open, modifier = modifier, trailing = temperature?.let(::formatRoomTemp),
-            ) { tint, size -> RoomGlyph(roomIcon, tint, size, if (summary.anyOn) HdColors.TileOn else HdColors.GlassFill) }
+            ) { tint, size -> RoomGlyph(roomIcon, tint, size) }
             else RoomLightsTile(home.roomName(item.roomId), roomIcon, summary, temperature, toggle, open, modifier)
         }
         is FaceItem.Climate -> RoomClimateTile(item.id, home, wide, modifier)
@@ -657,8 +658,8 @@ private fun FaceItemTile(
 }
 
 /**
- * Licht-Hauptschalter eines Raums: Raumsymbol mit Lichterzahl statt Glühbirne, damit er nicht wie ein einzelnes
- * Licht aussieht, darunter Raumname und „2 von 5 Lichtern an“. Antippen schaltet alle Lichter aus, sobald eines an ist,
+ * Licht-Hauptschalter eines Raums: Raumsymbol und Raumname, oben rechts ein Etikett „5 an“ wie „Offline“ bei den
+ * Kameras, oben links die Raumtemperatur. Antippen schaltet alle Lichter aus, sobald eines an ist,
  * sonst alle an; langes Drücken öffnet den Regler für den ganzen Raum mit Helligkeit, Farbe und den einzelnen Lichtern.
  */
 @Composable
@@ -677,14 +678,14 @@ private fun RoomLightsTile(name: String, icon: Int, summary: RoomLightSummary, t
     ) {
         val unit = maxWidth.value / 160f
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 10.dp)) {
-            RoomGlyph(icon, iconTint, (48 * unit).dp, fill)
+            RoomGlyph(icon, iconTint, (48 * unit).dp)
             Spacer(Modifier.height((10 * unit).dp))
             Text(name, color = title, fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            Text(summary.label, color = sub, fontSize = (15 * unit).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
         if (temperature != null) {
-            RoomTempLabel(formatRoomTemp(temperature), sub, unit, Modifier.align(Alignment.TopEnd).padding(top = (14 * unit).dp, end = (16 * unit).dp))
+            RoomTempLabel(formatRoomTemp(temperature), sub, unit, Modifier.align(Alignment.TopStart).padding(top = (14 * unit).dp, start = (16 * unit).dp))
         }
+        summary.badge?.let { LightBadge(it, unit, Modifier.align(Alignment.TopEnd).padding(top = (10 * unit).dp, end = (10 * unit).dp)) }
     }
 }
 
@@ -702,14 +703,22 @@ private fun RoomTempLabel(text: String, color: Color, unit: Float, modifier: Mod
 
 /** Raumsymbol (Bad, Küche, Flur …) mit kleiner Glühbirne unten rechts: der Schalter gilt den Lichtern dieses Raums. */
 @Composable
-private fun RoomGlyph(icon: Int, tint: Color, size: Dp, behind: Color) {
-    Box(Modifier.size(size)) {
-        Icon(painterResource(icon), contentDescription = "Raum", tint = tint, modifier = Modifier.fillMaxSize())
-        Icon(
-            painterResource(R.drawable.ic_lightbulb), contentDescription = null, tint = tint,
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = size / 6, y = size / 12).size(size * 0.46f)
-                .clip(CircleShape).background(behind).padding(size / 24),
-        )
+private fun RoomGlyph(icon: Int, tint: Color, size: Dp) {
+    Icon(painterResource(icon), contentDescription = "Raum", tint = tint, modifier = Modifier.size(size))
+}
+
+/** Etikett „5 an“ in der Ecke der Raum-Kachel, gebaut wie „Offline“ bei den Kameras: Punkt in Lichtfarbe und kurzer Text. */
+@Composable
+private fun LightBadge(text: String, unit: Float, modifier: Modifier) {
+    Row(
+        modifier.clip(RoundedCornerShape((12 * unit).dp)).background(Color.Black.copy(alpha = 0.08f))
+            .padding(horizontal = (9 * unit).dp, vertical = (4 * unit).dp)
+            .semantics { contentDescription = "Lichter: $text" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size((7 * unit).dp).background(DeviceKind.Light.color, CircleShape))
+        Spacer(Modifier.width((6 * unit).dp))
+        Text(text, fontSize = (13 * unit).sp, lineHeight = (16 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextOnLight, maxLines = 1)
     }
 }
 

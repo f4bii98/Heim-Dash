@@ -154,13 +154,15 @@ class FaceStoreTest {
         val summary = roomLightSummary(lights, "living", allowed = { it != "light.gesperrt" })
         assertEquals(listOf("light.a", "light.b", "light.c"), summary.ids)
         assertEquals(1, summary.on)
-        assertEquals("1 von 3 Lichtern an", summary.label)
+        assertEquals("1 von 3 an", summary.label)
+        assertEquals("1 an", summary.badge)
         assertFalse(summary.nextOn)
 
         val off = roomLightSummary(lights.map { it.copy(isOn = false) }, "living", allowed = { true })
         assertTrue(off.nextOn)
-        assertEquals("Alle 4 Lichter aus", off.label)
-        assertEquals("Alle 4 Lichter an", roomLightSummary(lights.map { it.copy(isOn = true) }, "living", allowed = { true }).label)
+        assertEquals("Aus", off.label)
+        assertEquals(null, off.badge)
+        assertEquals("4 Lichter an", roomLightSummary(lights.map { it.copy(isOn = true) }, "living", allowed = { true }).label)
     }
 
     @Test fun automaticSelectionStartsCustomList() {
