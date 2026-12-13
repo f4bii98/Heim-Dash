@@ -11,7 +11,7 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Live-Aktivität für die Waschmaschine: Solange sie läuft, zeigt die Lasche Programm, Fortschritt und Restzeit.
- * Ist sie fertig, bleibt „Wäsche fertig · Bitte ausräumen“ stehen, bis die Tür aufgeht (oder nach zwölf Stunden).
+ * Ist sie fertig, bleibt „Fertig · Bitte ausräumen“ stehen, bis die Tür aufgeht oder man sie aufgeklappt zum Erledigen schiebt.
  *
  * Gelesen werden die Entitäten der Haier/Hisense-Integration des Geräts „Waschmaschine“ direkt aus dem Zustands-Abo,
  * ohne Helfer oder YAML in Home Assistant.
@@ -31,9 +31,6 @@ object WasherLive {
     const val DoorEntity = "sensor.waschmaschine_door_status"
 
     private val Entities = setOf(StatusEntity, ProgramEntity, RemainingEntity, TotalEntity, DoorEntity)
-
-    /** So lange bleibt „Bitte ausräumen“ ohne Türöffnung stehen. */
-    private val DoneVisible: Duration = Duration.ofHours(12)
 
     /** Aktueller Zustand der Maschine in Minuten; rein, damit testbar. */
     data class Snapshot(
@@ -91,6 +88,11 @@ object WasherLive {
         }
     }
 
+    /** „Zum Erledigen schieben“: die Meldung „fertig“ verschwindet bis zum nächsten Lauf. */
+    fun dismiss() {
+        finishedAt = null
+    }
+
     /** Beim Trennen von Home Assistant vergessen, damit nichts Altes stehen bleibt. */
     internal fun reset() {
         snapshot = null
@@ -109,7 +111,7 @@ object WasherLive {
         val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
         return when {
             s.status == Alarm -> LiveActivity(
-                id = Id, title = "Waschmaschine meldet einen Fehler", subtitle = program, icon = "mdi:washing-machine-alert",
+                id = Id, title = "Waschmaschine: Fehler", subtitle = program, icon = "mdi:washing-machine-alert",
                 accent = AlarmAccent, priority = 45, state = Alarm,
             )
             s.active -> {
@@ -120,7 +122,7 @@ object WasherLive {
                 val eta = if (!paused && remaining != null && remaining > 0) now.plus(Duration.ofMinutes(remaining.toLong())) else null
                 LiveActivity(
                     id = Id,
-                    title = if (paused) "Waschmaschine pausiert" else "Waschmaschine läuft",
+                    title = if (paused) "Waschmaschine: Pausiert" else "Waschmaschine: Läuft",
                     subtitle = when {
                         remaining == 0 && !paused -> "Gleich fertig"
                         else -> program
@@ -129,6 +131,7 @@ object WasherLive {
                     accent = WasherAccent,
                     progress = progress,
                     eta = eta,
+                    etaLabel = "Fertig um",
                     priority = 35,
                     details = listOfNotNull(
                         program?.takeIf { remaining == 0 && !paused },
@@ -138,15 +141,14 @@ object WasherLive {
                     state = if (paused) Paused else Running,
                 )
             }
-            finishedAt != null && !s.doorOpen && now < finishedAt.plus(DoneVisible) -> LiveActivity(
+            finishedAt != null && !s.doorOpen -> LiveActivity(
                 id = Id,
-                title = "Wäsche fertig",
+                title = "Waschmaschine: Fertig",
                 subtitle = "Bitte ausräumen",
                 icon = "mdi:washing-machine",
                 accent = DoneAccent,
                 priority = 35,
                 details = listOfNotNull(program, "Fertig seit ${clock.format(finishedAt)}"),
-                expires = finishedAt.plus(DoneVisible),
                 state = Done,
             )
             else -> null

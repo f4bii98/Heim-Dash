@@ -542,6 +542,18 @@ private fun LiveExpanded(activity: LiveActivity, now: Instant, onInteract: () ->
                 }
             }
         }
+        if (activity.id == de.heimdash.data.WasherLive.Id && activity.state == de.heimdash.data.WasherLive.Done) {
+            Spacer(Modifier.height(28.dp))
+            SlideToConfirm(
+                "Zum Erledigen schieben", activity.readableAccent,
+                onConfirm = {
+                    de.heimdash.data.WasherLive.dismiss()
+                    onCollapse()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                onInteract = onInteract,
+            )
+        }
         if (isWaste) {
             Spacer(Modifier.height(28.dp))
             SlideToConfirm(

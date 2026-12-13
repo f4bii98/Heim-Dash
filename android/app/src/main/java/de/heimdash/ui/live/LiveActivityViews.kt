@@ -9,6 +9,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -145,6 +147,7 @@ fun liveIcon(mdi: String?): Int {
         has("timer") -> R.drawable.ic_timer
         has("clock", "alarm") -> R.drawable.ic_schedule
         has("calendar") -> R.drawable.ic_calendar_month
+        has("washing-machine", "washing_machine", "laundry") -> R.drawable.ic_washing_machine
         has("washing", "dishwasher", "water", "tumble") -> R.drawable.ic_water_drop
         has("flash", "lightning", "battery", "ev-", "power-plug", "solar") -> R.drawable.ic_bolt
         has("fire", "flame") -> R.drawable.ic_flame
@@ -400,11 +403,63 @@ fun LiveIconTile(activity: LiveActivity, size: Dp, animate: Boolean = true, corn
             Modifier.size(size).clip(shape).background(Brush.verticalGradient(listOf(lerp(accent, Color.White, 0.28f), accent))),
             contentAlignment = Alignment.Center,
         ) {
+            if (activity.id == de.heimdash.data.WasherLive.Id) {
+                WasherGlyph(
+                    spinning = animate && activity.state == de.heimdash.data.WasherLive.Running,
+                    tint = if (light) Color.Black.copy(alpha = 0.78f) else Color.White,
+                    modifier = Modifier.size(size * 0.62f),
+                )
+                return@Box
+            }
             Icon(
                 painterResource(liveIcon(activity.icon)), null,
                 tint = if (light) Color.Black.copy(alpha = 0.78f) else Color.White,
                 modifier = Modifier.size(size * 0.56f),
             )
+        }
+    }
+}
+
+/**
+ * Waschmaschine als Zeichnung: Gehäuse mit zwei Knöpfen und einer Tür, in der die Wäsche mit dem Wasser rund läuft,
+ * solange [spinning] gilt. Steht sie still, ruht auch die Animation und kostet keine Frames.
+ */
+@Composable
+private fun WasherGlyph(spinning: Boolean, tint: Color, modifier: Modifier) {
+    val angle = if (spinning) {
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "washer").animateFloat(
+            0f, 360f,
+            androidx.compose.animation.core.infiniteRepeatable(tween(2600, easing = LinearEasing)),
+            label = "drum",
+        ).value
+    } else 0f
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = w * 0.075f
+        val left = w * 0.13f
+        val top = h * 0.05f
+        val bodyW = w * 0.74f
+        val bodyH = h * 0.90f
+        drawRoundRect(
+            tint, Offset(left, top), Size(bodyW, bodyH),
+            androidx.compose.ui.geometry.CornerRadius(w * 0.12f), style = Stroke(stroke),
+        )
+        // Knöpfe oben links, Linie darunter trennt das Bedienfeld von der Tür.
+        drawCircle(tint, w * 0.045f, Offset(left + bodyW * 0.18f, top + bodyH * 0.12f))
+        drawCircle(tint, w * 0.045f, Offset(left + bodyW * 0.34f, top + bodyH * 0.12f))
+        drawLine(tint, Offset(left, top + bodyH * 0.23f), Offset(left + bodyW, top + bodyH * 0.23f), stroke * 0.7f)
+        val center = Offset(w / 2f, top + bodyH * 0.61f)
+        val door = bodyW * 0.36f
+        drawCircle(tint, door, center, style = Stroke(stroke))
+        // Wäsche und Wasser: eine halbe Scheibe, die in der Trommel rund läuft.
+        val inner = door - stroke * 0.9f
+        rotate(angle, center) {
+            drawArc(
+                tint.copy(alpha = 0.55f), 0f, 180f, true,
+                Offset(center.x - inner, center.y - inner), Size(inner * 2, inner * 2),
+            )
+            drawCircle(tint, inner * 0.16f, Offset(center.x - inner * 0.45f, center.y + inner * 0.38f))
         }
     }
 }
@@ -600,7 +655,7 @@ internal fun LiveActivityContent(activity: LiveActivity, now: Instant, expanded:
             if (eta != null) {
                 Spacer(Modifier.width(spec.gap))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Ankunft", fontSize = spec.etaLabel.sp, color = Secondary)
+                    Text(activity.etaLabel ?: "Ankunft", fontSize = spec.etaLabel.sp, color = Secondary)
                     Text(
                         clock.format(eta.atZone(zone)), fontSize = spec.eta.sp, fontWeight = FontWeight.Bold,
                         fontFamily = InterDisplay, color = Color.White, maxLines = 1,

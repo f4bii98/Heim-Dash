@@ -43,6 +43,8 @@ data class LiveActivity(
      * `steps`-Einträgen der Form `symbol:Beschriftung` oder aus `step_icons`.
      */
     val stepIconNames: List<String?> = emptyList(),
+    /** Beschriftung über der Uhrzeit rechts statt „Ankunft“, etwa „Fertig um“. */
+    val etaLabel: String? = null,
 ) {
     /** Ob die Timeline unter den Punkten Symbole zeigt. */
     val hasStepSymbols: Boolean get() = stepIconNames.any { it != null }

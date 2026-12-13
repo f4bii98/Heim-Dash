@@ -15,7 +15,7 @@ class WasherLiveTest {
     fun runningShowsProgressAndEta() {
         val s = WasherLive.Snapshot(WasherLive.Running, "daily_wash", remainingMinutes = 30, totalMinutes = 120)
         val a = WasherLive.activity(s, null, now, zone)!!
-        assertEquals("Waschmaschine läuft", a.title)
+        assertEquals("Waschmaschine: Läuft", a.title)
         assertEquals("Alltag", a.subtitle)
         assertEquals(0.75f, a.progress!!, 0.001f)
         assertEquals(now.plusSeconds(30 * 60), a.eta)
@@ -39,8 +39,12 @@ class WasherLiveTest {
     }
 
     @Test
-    fun finishedExpiresAfterTwelveHours() {
-        val s = WasherLive.Snapshot("standby")
-        assertNull(WasherLive.activity(s, now, now.plusSeconds(13 * 3600), zone))
+    fun finishedStaysUntilDismissed() {
+        WasherLive.reset()
+        WasherLive.apply(WasherLive.Snapshot(WasherLive.Running, remainingMinutes = 1, totalMinutes = 100), now)
+        WasherLive.apply(WasherLive.Snapshot("standby"), now.plusSeconds(60))
+        assertNotNull(WasherLive.activity(now.plusSeconds(3 * 86400)))
+        WasherLive.dismiss()
+        assertNull(WasherLive.activity(now.plusSeconds(3 * 86400)))
     }
 }
