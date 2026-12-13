@@ -759,7 +759,8 @@ private fun HeimDashContent(homePresses: Int) {
     // solange es zugestellt wird.
     de.heimdash.data.LiveActivities.local = { now ->
         listOfNotNull(de.heimdash.data.recipes.RecipeHub.liveActivity(now), de.heimdash.data.Parcels.liveActivity(now)) +
-            de.heimdash.data.VacuumLive.activities(home.devices)
+            de.heimdash.data.VacuumLive.activities(home.devices) +
+            listOfNotNull(de.heimdash.data.WasherLive.activity(now))
     }
     // „Paket kommt“ öffnet beim Antippen die Pakete-App.
     de.heimdash.data.LiveLinks.opener = { id ->

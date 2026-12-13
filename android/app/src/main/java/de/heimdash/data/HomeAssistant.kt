@@ -1383,6 +1383,7 @@ object HomeAssistant : HomeRemote {
             // Live-Aktivitäten (Attribut heimdash_live, input_text.heimdash_live_*) sind in Home Assistant ausdrücklich
             // für HeimDash angelegt und gelten daher unabhängig von der Geräte-Freigabe.
             LiveActivities.onHomeAssistant(this.states.values)
+            WasherLive.onHomeAssistant(this.states.values)
             val states = allowedStates()
             Parcels.onHomeAssistant(states, this.states.values)
             HaMusic.publish(states, registry.platforms)
@@ -1471,6 +1472,7 @@ object HomeAssistant : HomeRemote {
             if (!known && id.startsWith("media_player.")) mediaIds += id
             captureEventShot(id, oldState, newState)
             if (LiveActivityContract.isLive(newState) || LiveActivityContract.isInputText(id) || id.startsWith(LiveActivityContract.RoutePrefix) || LiveActivities.knows(id)) LiveActivities.onHomeAssistant(states.values)
+            if (WasherLive.watches(id)) WasherLive.onHomeAssistant(states.values)
             if (!EntityAccess.isAllowed(id)) return
             // Die Zahl offener Einträge hat sich geändert, etwa vom iPhone aus: Einkaufsliste neu laden.
             if (id.startsWith("todo.")) todoChanges.tryEmit(id)

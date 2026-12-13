@@ -309,6 +309,14 @@ Timeline die Räume mit dem aktuellen als erreichtem Schritt. Rechts in der komp
 falls der Sauger ihn meldet (`cleaning_progress`), sonst die Dauer. Details: Dauer, Fläche, Akku. Aufgeklappt gibt es
 **Pause** bzw. **Fortsetzen** und **Zur Station**.
 
+## Eingebaut: Waschmaschine
+
+Ohne Konfiguration (`data/WasherLive.kt`, ID `heimdash.washer`), gelesen aus den Entitäten `sensor.waschmaschine_*`
+(Maschinenstatus, Programm, Restzeit, Gesamtdauer, Türstatus). Solange sie läuft: „Waschmaschine läuft“ mit Programm,
+Fortschritt, Restzeit und „Fertig gegen HH:mm“; pausiert: „pausiert“; bei Fehler rot. Geht der Lauf zu Ende, steht
+**„Wäsche fertig · Bitte ausräumen“** in Grün, bis die Tür aufgeht (oder nach zwölf Stunden). Das Ende merkt sich
+HeimDash nur im Speicher; nach einem App-Neustart zwischen Ende und Ausräumen fehlt die Meldung.
+
 ## Code
 
 - `android/app/src/main/java/de/heimdash/data/LiveActivity.kt`: Modell, Parser des Vertrags und Zeitfenster der Müllabfuhr

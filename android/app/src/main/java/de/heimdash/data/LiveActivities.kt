@@ -215,6 +215,7 @@ object LiveActivities {
     internal fun clearHomeAssistant() {
         fromHomeAssistant = emptyList()
         wastePickups = emptyList()
+        WasherLive.reset()
     }
 
     /**
