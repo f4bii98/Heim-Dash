@@ -623,7 +623,7 @@ private fun ArrangeHints(config: FaceConfig, onShow: (FaceTile) -> Unit, modifie
             else "Automatisch angeordnet. Sobald du etwas verschiebst, entfernst oder vergrößerst, wechselt das Face zu „Eigene Auswahl“ und behält diese Anordnung.",
             fontSize = 15.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
         )
-        val hidden = listOf(FaceTile.Clock, FaceTile.Weather, FaceTile.Date, FaceTile.Calendar, FaceTile.Parcels).filter { !config.shows(it) }
+        val hidden = listOf(FaceTile.Clock, FaceTile.Weather, FaceTile.Date, FaceTile.Calendar, FaceTile.Parcels, FaceTile.Car).filter { !config.shows(it) }
         if (hidden.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             hidden.forEach { t ->
                 Text(

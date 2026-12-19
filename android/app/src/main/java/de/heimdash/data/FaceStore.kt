@@ -116,6 +116,7 @@ enum class FaceTile(val label: String, val optIn: Boolean = false) {
     Thermostat("Thermostat"),
     Calendar("Kalender", optIn = true),
     Parcels("Pakete", optIn = true),
+    Car("Auto", optIn = true),
 }
 
 /** Was die Kalenderkachel zeigt, solange keine Person per Gesicht erkannt ist. */

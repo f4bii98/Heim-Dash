@@ -181,6 +181,7 @@ enum class AppId(
     Browser("Browser", R.drawable.ic_near_me, Color(0xFF39B4FF), Color(0xFF1466F0), R.drawable.app_browser),
     Settings("Einstellungen", R.drawable.ic_settings, Color(0xFFA9B0BC), Color(0xFF6B7380), R.drawable.app_settings),
     Parcels("Pakete", R.drawable.ic_local_shipping, Color(0xFFE6B57E), Color(0xFFB0753A)),
+    Car("Auto", R.drawable.ic_directions_car, Color(0xFF4A5568), Color(0xFF151A22)),
 }
 
 /** Gemeinsamer Federverlauf für Icon → App und zurück. */

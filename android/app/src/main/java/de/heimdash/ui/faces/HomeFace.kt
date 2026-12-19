@@ -317,6 +317,7 @@ private fun SlotContent(
         s.key == SlotKeys.Calendar -> FaceCalendarTile(wide = s.w > 1, privacy = calendarPrivacy, modifier = modifier, onLongClick = onCalendarSettings) { onOpenApp(AppId.Calendar) }
         s.key == SlotKeys.Date -> DateTile(modifier) { onOpenApp(AppId.Calendar) }
         s.key == SlotKeys.Parcels -> FaceParcelTile(modifier, onParcelSettings) { onOpenApp(AppId.Parcels) }
+        s.key == SlotKeys.Car -> FaceCarTile(wide, modifier) { onOpenApp(AppId.Car) }
         s.key.startsWith(SlotKeys.CameraPrefix) -> cameras[s.key]?.let { cam -> CameraTile(cam, home, modifier, onClick = { onOpenCamera(cam.id) }) }
         type == SlotType.Thermostat && s.w >= 2 && s.h >= 2 -> FaceThermostat(home, s.key, modifier)
         type == SlotType.Room -> FaceItemTile(FaceItem.RoomLights(s.key.removePrefix(RoomEntryPrefix)), home, allowed, modifier, wide, onOpenLevel)

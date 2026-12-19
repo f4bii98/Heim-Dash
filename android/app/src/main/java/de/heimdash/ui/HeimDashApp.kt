@@ -1366,6 +1366,7 @@ private fun HeimDashContent(homePresses: Int) {
                                                 AppId.Home -> HomeScreen(home, bottomInset, onOpenLevel = { levelId = it })
                                                 AppId.Weather -> WeatherApp()
                                                 AppId.Parcels -> de.heimdash.ui.parcels.ParcelsApp()
+                                                AppId.Car -> de.heimdash.ui.car.CarApp()
                                                 AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
                                                 AppId.Timer -> TimerApp(timers)
                                                 AppId.Music -> MusicApp()
@@ -1884,7 +1885,7 @@ private fun rememberNativeApps(): NativeApps {
 }
 
 /** Apps, die über dem unscharfen Hintergrund ihren eigenen zeichnen. */
-private val OwnBackgroundApps = setOf(AppId.Music, AppId.Weather, AppId.WorldClock, AppId.Parcels)
+private val OwnBackgroundApps = setOf(AppId.Music, AppId.Weather, AppId.WorldClock, AppId.Parcels, AppId.Car)
 
 /**
  * Liquid-Glass-Kreuz oben links, Uhrzeit oben rechts. Unten gibt es bewusst keinen Griff: Der Wisch vom unteren

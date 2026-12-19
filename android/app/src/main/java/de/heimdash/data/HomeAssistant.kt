@@ -600,6 +600,9 @@ object HomeAssistant : HomeRemote {
         }
     }
 
+    /** Bild des Autos aus der `image`-Entität der BMW-Integration (`/api/image_proxy/…`), mit Transparenz. */
+    suspend fun vehicleImage(path: String): ImageBitmap? = image(path, maxSize = 1600, maxBytes = 8 * 1024 * 1024)
+
     /** Lädt ein Bild von Home Assistant und dekodiert es verkleinert; [opaque] spart bei JPEGs die Hälfte des Speichers. */
     private suspend fun image(path: String, maxSize: Int, maxBytes: Int, opaque: Boolean = false): ImageBitmap? {
         val creds = freshCredentials() ?: return null
@@ -1386,6 +1389,7 @@ object HomeAssistant : HomeRemote {
             WasherLive.onHomeAssistant(this.states.values)
             val states = allowedStates()
             Parcels.onHomeAssistant(states, this.states.values)
+            Car.onHomeAssistant(states, this.states.values)
             HaMusic.publish(states, registry.platforms)
             val target = home ?: return
             val model = buildHome(states, registry, ::allowedState)
