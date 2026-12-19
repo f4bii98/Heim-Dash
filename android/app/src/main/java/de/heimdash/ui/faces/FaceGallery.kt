@@ -337,7 +337,11 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
                     }
                     gridItems(kinds, key = { it.name }) { kind ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressable(pressedScale = 0.95f) { onPick(kind) }) {
-                            FaceThumbnail(FaceConfig(-1, kind), home, screen, thumb, Modifier.border(1.5.dp, Color.White.copy(alpha = 0.25f), SquircleShape(22.dp)))
+                            // Die Schicht darüber nimmt den Tipp an, denn manche Faces (Auto) reagieren selbst auf Antippen.
+                            Box(contentAlignment = Alignment.Center) {
+                                FaceThumbnail(FaceConfig(-1, kind), home, screen, thumb, Modifier.border(1.5.dp, Color.White.copy(alpha = 0.25f), SquircleShape(22.dp)))
+                                Box(Modifier.size(thumb).pointerInput(kind) { detectTapGestures { onPick(kind) } })
+                            }
                             Spacer(Modifier.height(10.dp))
                             Text(kind.label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                         }

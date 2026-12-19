@@ -281,6 +281,27 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 
 <div align="center">
 
+<table>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/face-today.png" alt="Faces"><br><b>Faces</b><br><sub>Datum, Uhr und Wetter – der schnelle Blick</sub></td>
+    <td width="50%" align="center"><img src="docs/media/face-clock.png" alt="Große Uhr"><br><b>Große Uhr</b><br><sub>Von weitem lesbar, frei wählbar</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/home-app.png" alt="Dein Zuhause"><br><b>Dein Zuhause</b><br><sub>Räume, Geräte, Szenen, live aus Home Assistant</sub></td>
+    <td width="50%" align="center"><img src="docs/media/app-grid.png" alt="Apps &amp; Widgets"><br><b>Apps &amp; Widgets</b><br><sub>Lieblings-Apps und Android-Widgets</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/live-tab-expanded.png" alt="Live-Aktivitäten"><br><b>Live-Aktivitäten</b><br><sub>Heimweg mit Timeline und Ankunftszeit</sub></td>
+    <td width="50%" align="center"><img src="docs/media/live-tab-waste.png" alt="Müll-Erinnerung"><br><b>Müll-Erinnerung</b><br><sub>Die richtige Tonne, direkt aus dem Abfallkalender</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/profiles.png" alt="Profile"><br><b>Profile</b><br><sub>Eigene Termine und Begrüßung pro Person</sub></td>
+    <td width="50%" align="center"><img src="docs/media/christmas.png" alt="Weihnachtszeit"><br><b>Weihnachtszeit</b><br><sub>Schnee, Lichterkette und Besuch vom Weihnachtsmann</sub></td>
+  </tr>
+</table>
+
+<h3>Alles im Überblick</h3>
+
 <p align="center"><img src="https://img.shields.io/badge/Zuhause%20steuern-18BCF2?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Zuhause steuern"></p>
 
 <table>
