@@ -323,8 +323,10 @@ fun carLiveActivity(car: CarSnapshot?, offers: List<FuelOffer>, now: Instant): L
 
 /** Das Auto und seine Daten aus Home Assistant für Kachel und App. */
 object Car {
-    var snapshot by mutableStateOf<CarSnapshot?>(null)
-        private set
+    private var real by mutableStateOf<CarSnapshot?>(null)
+
+    /** Das Auto aus Home Assistant; ohne Zugang ein erfundenes Beispiel, damit die Demo die App zeigen kann. */
+    val snapshot: CarSnapshot? get() = real ?: if (HaConfigured.value) null else demoCar()
 
     /** Entitäten des Autos, die Home Assistant kennt, HeimDash aber nicht sehen darf (Freigabe fehlt). */
     var hiddenSources by mutableStateOf<List<String>>(emptyList())
@@ -335,7 +337,7 @@ object Car {
     private var customFile: File? = null
 
     /** Fahrzeugbild für Kachel, Face und App: ein eigenes Bild hat Vorrang, sonst das aus Home Assistant. */
-    val image: ImageBitmap? get() = customImage ?: haImage
+    val image: ImageBitmap? get() = customImage ?: haImage ?: if (HaConfigured.value) null else demoImage
 
     /** Ob ein eigenes Bild gewählt ist. */
     val hasCustomImage: Boolean get() = customImage != null
@@ -374,7 +376,7 @@ object Car {
     internal fun onHomeAssistant(allowed: Collection<JSONObject>, all: Collection<JSONObject>) {
         val vins = carVins(all)
         if (vins.isEmpty()) {
-            if (snapshot != null) snapshot = null
+            if (real != null) real = null
             if (hiddenSources.isNotEmpty()) hiddenSources = emptyList()
             lastKey = ""
             return
@@ -393,14 +395,14 @@ object Car {
         if (key.toString() == lastKey) return
         lastKey = key.toString()
         val next = parseCar(allowed)
-        if (next != snapshot) snapshot = next
+        if (next != real) real = next
     }
 
     /**
      * Live-Aktivität „Bald tanken“ bzw. „Bald laden“, solange Tank oder Akku unter [LowLevel] Prozent liegen und das Auto
      * nicht lädt. Beim Tanken stehen die günstigsten Tankstellen in der Nähe dabei, wenn Preise da sind.
      */
-    fun liveActivity(now: Instant): LiveActivity? = carLiveActivity(snapshot, FuelPrices.offers(3), now)
+    fun liveActivity(now: Instant): LiveActivity? = carLiveActivity(real, FuelPrices.offers(3), now)
 
     /** Hinweis, solange kein Auto da ist: Verbindung fehlt, Sensoren gesperrt oder keine Integration. */
     fun missingText(locked: String): String = when {
@@ -411,7 +413,7 @@ object Car {
 
     /** Lädt das Fahrzeugbild, wenn es sich geändert hat (der Pfad trägt einen wechselnden Zugriffsschlüssel, das Bild bleibt). */
     suspend fun loadImage() {
-        val path = snapshot?.imagePath ?: return
+        val path = real?.imagePath ?: return
         val key = path.substringBefore('?')
         if (key == imageKey && haImage != null) return
         HomeAssistant.vehicleImage(path)?.let {
@@ -419,4 +421,76 @@ object Car {
             imageKey = key
         }
     }
+}
+
+/** Erfundenes Auto für die Demo ohne Home Assistant: ein Plug-in-Hybrid, zu Hause, alles in Ordnung. Ohne Standort und Bild. */
+private fun demoCar() = CarSnapshot(
+    vin = "DEMO0000000000000",
+    name = "Familienauto",
+    model = "3er Touring",
+    color = "Grau",
+    fuelPercent = 68,
+    chargePercent = 85,
+    rangeKm = 640,
+    electricRangeKm = 52,
+    odometerKm = 23480,
+    locked = true,
+    lockText = "Verriegelt",
+    atHome = true,
+    location = "Zuhause",
+    tyres = TyrePositions.map { CarTyre(it, 240, 250) },
+    services = listOf(
+        CarService("Motoröl", "11/2027", 18200, true),
+        CarService("Bremsflüssigkeit", "03/2028", 31000, true),
+        CarService("Hauptuntersuchung", "04/2028", null, true),
+    ),
+    updated = Instant.now(),
+    engine = "B48",
+)
+
+/** Gezeichnetes Auto (Kombi von der Seite) für die Demo ohne Home Assistant; einmal gemalt, dann gemerkt. */
+private val demoImage: ImageBitmap by lazy {
+    val bmp = Bitmap.createBitmap(1600, 640, Bitmap.Config.ARGB_8888)
+    val c = android.graphics.Canvas(bmp)
+    fun paint(color: Long, style: android.graphics.Paint.Style = android.graphics.Paint.Style.FILL, width: Float = 0f) =
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = color.toInt(); this.style = style; strokeWidth = width }
+    // Schatten auf dem Boden
+    c.drawOval(android.graphics.RectF(150f, 500f, 1480f, 575f), paint(0x66000000))
+    // Karosserie
+    val body = android.graphics.Path().apply {
+        moveTo(130f, 460f); lineTo(130f, 335f); quadTo(135f, 300f, 175f, 290f); lineTo(300f, 190f)
+        quadTo(320f, 168f, 355f, 168f); lineTo(985f, 168f); quadTo(1035f, 170f, 1075f, 195f); lineTo(1185f, 292f)
+        lineTo(1415f, 335f); quadTo(1480f, 350f, 1488f, 410f); lineTo(1488f, 460f); close()
+    }
+    val bodyPaint = paint(0xFF8C97A6).apply {
+        shader = android.graphics.LinearGradient(0f, 168f, 0f, 460f, intArrayOf(0xFFB4BDC9.toInt(), 0xFF8C97A6.toInt(), 0xFF5F6978.toInt()), floatArrayOf(0f, 0.55f, 1f), android.graphics.Shader.TileMode.CLAMP)
+    }
+    c.drawPath(body, bodyPaint)
+    // Schweller
+    c.drawRect(android.graphics.RectF(170f, 440f, 1450f, 462f), paint(0xFF3B424D))
+    // Fenster mit Säulen
+    val glass = android.graphics.Path().apply {
+        moveTo(330f, 206f); lineTo(985f, 206f); quadTo(1022f, 208f, 1048f, 228f); lineTo(1130f, 292f); lineTo(262f, 292f); lineTo(318f, 222f); close()
+    }
+    c.drawPath(glass, paint(0xFF1E2733))
+    for (x in listOf(560f, 840f)) c.drawRect(android.graphics.RectF(x, 200f, x + 22f, 296f), paint(0xFF7E8998))
+    // Türfugen und Griffe
+    val seam = paint(0x553B424D, android.graphics.Paint.Style.STROKE, 3f)
+    for (x in listOf(571f, 851f, 1131f)) c.drawLine(x, 296f, x, 438f, seam)
+    for (x in listOf(520f, 800f)) c.drawRoundRect(android.graphics.RectF(x, 318f, x + 70f, 332f), 7f, 7f, paint(0xFF3B424D))
+    // Lichter
+    c.drawRoundRect(android.graphics.RectF(1405f, 345f, 1480f, 372f), 12f, 12f, paint(0xFFEFF4FA))
+    c.drawRoundRect(android.graphics.RectF(128f, 318f, 165f, 392f), 10f, 10f, paint(0xFFC0392B))
+    // Räder
+    for (cx in listOf(400f, 1190f)) {
+        c.drawCircle(cx, 448f, 108f, paint(0xFF0E1218))
+        c.drawCircle(cx, 448f, 90f, paint(0xFF1A1F27))
+        c.drawCircle(cx, 448f, 58f, paint(0xFFC9D1DC))
+        for (i in 0 until 5) {
+            val a = Math.toRadians(i * 72.0 - 90.0)
+            c.drawLine(cx, 448f, cx + (52 * Math.cos(a)).toFloat(), 448f + (52 * Math.sin(a)).toFloat(), paint(0xFF7E8998, android.graphics.Paint.Style.STROKE, 9f))
+        }
+        c.drawCircle(cx, 448f, 14f, paint(0xFF5F6978))
+    }
+    bmp.asImageBitmap()
 }

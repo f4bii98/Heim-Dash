@@ -82,7 +82,17 @@ gif_faces() { swipe 80 50 20 50 350 1.8; swipe 80 50 20 50 350 1.8; swipe 20 50 
 scene_gesture_faces() { reset_app; gif gesture-faces gif_faces; }
 gif_grid() { swipe 59 96 59 20 500 2.2; swipe 50 20 50 85 400 1.5; }
 scene_gesture_grid() { reset_app; gif gesture-grid gif_grid; }
-SCENES=(faces grid profiles edit home gesture_faces gesture_grid)
+# Eine App aus dem Raster öffnen: Position der Kachel im Raster (Anteil von Breite/Höhe).
+app_shot() { reset_app; open_grid; tap "$2" "$3" 3; shot "$1"; }
+scene_weather() { app_shot app-weather 79 22; }
+scene_worldclock() { app_shot app-worldclock 21 44; }
+scene_cameras() { app_shot app-cameras 21 22; }
+scene_calendar() { app_shot app-calendar 56 22; }
+scene_music() { app_shot app-music 67 22; }
+scene_parcels() { app_shot app-parcels 44 85; }
+scene_car() { app_shot app-car 56 85; }
+# Nicht aufgenommen: Rezepte (die Beispielbilder sind eigene Fotos; erst mit frei nutzbaren Bildern aufnehmen).
+SCENES=(faces grid profiles edit home weather worldclock cameras calendar music parcels car gesture_faces gesture_grid)
 
 # ── Emulator vorbereiten ───────────────────────────────────────────────────────────────
 ensure_avd() {

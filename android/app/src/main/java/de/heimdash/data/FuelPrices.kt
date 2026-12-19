@@ -108,15 +108,19 @@ fun fuelDistance(km: Double?): String? = km?.let { if (it < 1.0) "${(it * 100).t
 object FuelPrices {
     private var prefs: SharedPreferences? = null
 
-    var stations by mutableStateOf<List<FuelStation>>(emptyList())
-        private set
+    private var realStations by mutableStateOf<List<FuelStation>>(emptyList())
+
+    /** Tankstellen aus Home Assistant; ohne Zugang erfundene Beispiele für die Demo. */
+    val stations: List<FuelStation> get() = if (HaConfigured.value) realStations else DemoStations
 
     /** Preis-Sensoren, die Home Assistant kennt, HeimDash aber nicht sehen darf (Freigabe fehlt). */
     var hiddenSources by mutableStateOf<List<String>>(emptyList())
         private set
 
-    var hasSource by mutableStateOf(false)
-        private set
+    private var realSource by mutableStateOf(false)
+
+    /** Ob Preise da sind (in der Demo immer). */
+    val hasSource: Boolean get() = realSource || !HaConfigured.value
 
     /** Gewählte Sorte; null, solange keine gewählt ist (dann passend zum Auto). */
     var choice by mutableStateOf<FuelType?>(null)
@@ -154,7 +158,7 @@ object FuelPrices {
         val shownIds = shown.mapTo(HashSet()) { it.optString("entity_id") }
         val hidden = all.filter(::isFuelSensor).map { it.optString("entity_id") }.filterNot { it in shownIds }.sorted()
         if (hidden != hiddenSources) hiddenSources = hidden
-        if (shown.isNotEmpty() != hasSource) hasSource = shown.isNotEmpty()
+        if (shown.isNotEmpty() != realSource) realSource = shown.isNotEmpty()
         all.firstOrNull { it.optString("entity_id") == "zone.home" }?.optJSONObject("attributes")?.let { a ->
             val lat = a.coordinate("latitude")
             val lon = a.coordinate("longitude")
@@ -164,7 +168,7 @@ object FuelPrices {
         if (key == lastKey) return
         lastKey = key
         val next = parseFuelStations(shown)
-        if (next != stations) stations = next
+        if (next != realStations) realStations = next
     }
 
     /** Hinweis, solange keine Preise da sind. */
@@ -174,3 +178,13 @@ object FuelPrices {
         else -> "In Home Assistant die Integration „Tankerkönig“ einrichten (kostenloser API-Schlüssel)"
     }
 }
+
+/** Erfundene Tankstellen für die Demo ohne Home Assistant, ohne Standort. */
+private val DemoStations = listOf(
+    FuelStation("demo-1", "Beispiel-Tankstelle Nord", "Beispiel", "Musterstraße 1, Beispielstadt", null, null,
+        mapOf(FuelType.E5 to 1.789, FuelType.E10 to 1.729, FuelType.Diesel to 1.639)),
+    FuelStation("demo-2", "Beispiel-Tankstelle Mitte", "Muster-Energie", "Hauptstraße 12, Beispielstadt", null, null,
+        mapOf(FuelType.E5 to 1.809, FuelType.E10 to 1.749, FuelType.Diesel to 1.659)),
+    FuelStation("demo-3", "Beispiel-Tankstelle Süd", "Demo-Oil", "Bahnhofstraße 5, Beispielstadt", null, null,
+        mapOf(FuelType.E5 to 1.819, FuelType.E10 to 1.759, FuelType.Diesel to 1.679)),
+)

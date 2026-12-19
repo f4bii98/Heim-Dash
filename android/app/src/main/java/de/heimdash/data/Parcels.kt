@@ -358,17 +358,19 @@ object Parcels {
     var rule by mutableStateOf(ParcelRule())
         private set
 
-    /** Alle Sendungen aus freigegebenen Paket-Übersichten. */
-    var all by mutableStateOf<List<Parcel>>(emptyList())
-        private set
+    private var real by mutableStateOf<List<Parcel>>(emptyList())
+
+    /** Alle Sendungen aus freigegebenen Paket-Übersichten; ohne Zugang erfundene Beispiele für die Demo. */
+    val all: List<Parcel> get() = if (HaConfigured.value) real else demoParcels(LocalDateTime.now())
 
     /** Paket-Übersichten, die Home Assistant kennt, HeimDash aber nicht sehen darf (Freigabe fehlt). */
     var hiddenSources by mutableStateOf<List<String>>(emptyList())
         private set
 
-    /** Ob überhaupt eine freigegebene Paket-Übersicht da ist. */
-    var hasSource by mutableStateOf(false)
-        private set
+    private var realSource by mutableStateOf(false)
+
+    /** Ob überhaupt eine freigegebene Paket-Übersicht da ist (in der Demo immer). */
+    val hasSource: Boolean get() = realSource || !HaConfigured.value
 
     private var lastKey = ""
 
@@ -394,11 +396,11 @@ object Parcels {
         val hidden = all.filter(::isParcelSummary).map { it.optString("entity_id") }.filterNot { it in shown }.sorted()
         val key = sources.joinToString("|") { it.optString("entity_id") + "@" + it.optString("last_updated") }
         if (hidden != hiddenSources) hiddenSources = hidden
-        if (sources.isNotEmpty() != hasSource) hasSource = sources.isNotEmpty()
+        if (sources.isNotEmpty() != realSource) realSource = sources.isNotEmpty()
         if (key == lastKey) return
         lastKey = key
         val next = parcelsFrom(sources, ZoneId.systemDefault())
-        if (next != this.all) this.all = next
+        if (next != real) real = next
     }
 
     /** Hinweis, solange keine Paket-Übersicht da ist: Verbindung fehlt, Sensoren gesperrt oder keine Integration. */
@@ -416,5 +418,49 @@ object Parcels {
 
     /** Live-Aktivität „Paket kommt“ für die gewählten Empfänger, siehe [parcelLiveActivity]. */
     fun liveActivity(now: java.time.Instant, zone: ZoneId = ZoneId.systemDefault()): LiveActivity? =
-        parcelLiveActivity(filterParcels(all, rule.receivers), LocalDateTime.ofInstant(now, zone), zone, rule.showContents)
+        parcelLiveActivity(filterParcels(real, rule.receivers), LocalDateTime.ofInstant(now, zone), zone, rule.showContents)
+}
+
+/** Erfundene Sendungen für die Demo ohne Home Assistant; die Zeiten hängen an [now], damit sie immer frisch wirken. */
+private fun demoParcels(now: LocalDateTime): List<Parcel> {
+    val day = now.toLocalDate().atStartOfDay()
+    fun at(days: Long, hour: Int, minute: Int = 0) = day.plusDays(days).withHour(hour).withMinute(minute)
+    return listOf(
+        Parcel(
+            id = "demo-1", carrier = "Amazon", receiver = "Anna", contents = "Kaffeemühle mit Kegelmahlwerk",
+            status = ParcelStatus.OutForDelivery, rawStatus = "Wird heute zugestellt",
+            plannedFrom = at(0, 14), plannedTo = at(0, 16), deliveredAt = null, pickup = false, stopsAway = 3,
+            lastEvent = now.minusHours(1),
+            events = listOf(
+                ParcelEvent(now.minusHours(1), "In Zustellung", "Beispielstadt"),
+                ParcelEvent(at(0, 6), "Im Paketzentrum eingetroffen", "Beispielstadt"),
+                ParcelEvent(at(-1, 18), "Versandt", null),
+            ),
+            items = listOf("Kaffeemühle mit Kegelmahlwerk"), orderId = "DEMO-0001", trackingId = "DEMO0001",
+            city = "Beispielstadt", seller = "Amazon", placedOn = day.toLocalDate().minusDays(2), shop = "Amazon",
+        ),
+        Parcel(
+            id = "demo-2", carrier = "DHL", receiver = "Ben", contents = "Laufschuhe",
+            status = ParcelStatus.InTransit, rawStatus = "Unterwegs",
+            plannedFrom = at(1, 9), plannedTo = at(1, 13), deliveredAt = null, pickup = false, stopsAway = null,
+            lastEvent = at(0, 5),
+            events = listOf(ParcelEvent(at(0, 5), "Im Zustellfahrzeug auf dem Weg", "Beispielstadt"), ParcelEvent(at(-1, 20), "Abgeholt", null)),
+            items = listOf("Laufschuhe"), orderId = "DEMO-0002", trackingId = "DEMO0002",
+            city = "Beispielstadt", seller = "Beispiel-Sport", placedOn = day.toLocalDate().minusDays(3), shop = "Amazon",
+        ),
+        Parcel(
+            id = "demo-3", carrier = "DPD", receiver = "Anna", contents = "Pflanzentopf-Set",
+            status = ParcelStatus.Registered, rawStatus = "Angekündigt",
+            plannedFrom = at(3, 0), plannedTo = at(3, 23, 59), deliveredAt = null, pickup = false, stopsAway = null,
+            items = listOf("Pflanzentopf-Set"), trackingId = "DEMO0003", city = "Beispielstadt", seller = "Beispiel-Garten",
+        ),
+        Parcel(
+            id = "demo-4", carrier = "Hermes", receiver = "Ben", contents = "Kochbuch",
+            status = ParcelStatus.Delivered, rawStatus = "Zugestellt",
+            plannedFrom = at(-1, 0), plannedTo = at(-1, 23, 59), deliveredAt = at(-1, 11, 20), pickup = false, stopsAway = null,
+            lastEvent = at(-1, 11, 20),
+            events = listOf(ParcelEvent(at(-1, 11, 20), "Zugestellt", "Beispielstadt")),
+            items = listOf("Kochbuch"), trackingId = "DEMO0004", city = "Beispielstadt", seller = "Beispiel-Verlag",
+        ),
+    )
 }

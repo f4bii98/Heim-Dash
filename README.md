@@ -284,15 +284,27 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 <table>
   <tr>
     <td width="50%" align="center"><img src="docs/media/face-today.png" alt="Faces"><br><b>Faces</b><br><sub>Datum, Uhr und Wetter – der schnelle Blick</sub></td>
-    <td width="50%" align="center"><img src="docs/media/face-clock.png" alt="Große Uhr"><br><b>Große Uhr</b><br><sub>Von weitem lesbar, frei wählbar</sub></td>
+    <td width="50%" align="center"><img src="docs/media/home-app.png" alt="Dein Zuhause"><br><b>Dein Zuhause</b><br><sub>Räume, Geräte, Szenen, live aus Home Assistant</sub></td>
   </tr>
   <tr>
-    <td width="50%" align="center"><img src="docs/media/home-app.png" alt="Dein Zuhause"><br><b>Dein Zuhause</b><br><sub>Räume, Geräte, Szenen, live aus Home Assistant</sub></td>
     <td width="50%" align="center"><img src="docs/media/app-grid.png" alt="Apps &amp; Widgets"><br><b>Apps &amp; Widgets</b><br><sub>Lieblings-Apps und Android-Widgets</sub></td>
+    <td width="50%" align="center"><img src="docs/media/app-cameras.png" alt="Kameras"><br><b>Kameras</b><br><sub>Haustür, Einfahrt, Garten – als Kachel und im Vollbild</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/media/live-tab-expanded.png" alt="Live-Aktivitäten"><br><b>Live-Aktivitäten</b><br><sub>Heimweg mit Timeline und Ankunftszeit</sub></td>
     <td width="50%" align="center"><img src="docs/media/live-tab-waste.png" alt="Müll-Erinnerung"><br><b>Müll-Erinnerung</b><br><sub>Die richtige Tonne, direkt aus dem Abfallkalender</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/app-calendar.png" alt="Kalender"><br><b>Kalender</b><br><sub>Google, Android und geteilte Apple-Kalender</sub></td>
+    <td width="50%" align="center"><img src="docs/media/app-music.png" alt="Musik"><br><b>Musik</b><br><sub>YouTube Music, Spotify und Music Assistant</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/app-weather.png" alt="Wetter"><br><b>Wetter</b><br><sub>Stundenwerte, 10-Tage-Vorhersage, Sonne und UV</sub></td>
+    <td width="50%" align="center"><img src="docs/media/app-worldclock.png" alt="Weltuhr"><br><b>Weltuhr</b><br><sub>Die Zeit rund um den Globus</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="docs/media/app-parcels.png" alt="Pakete"><br><b>Pakete</b><br><sub>Was heute kommt, mit Verlauf und Zustellfenster</sub></td>
+    <td width="50%" align="center"><img src="docs/media/app-car.png" alt="Auto"><br><b>Auto</b><br><sub>Tank, Akku, Reichweite und Spritpreise in der Nähe</sub></td>
   </tr>
   <tr>
     <td width="50%" align="center"><img src="docs/media/profiles.png" alt="Profile"><br><b>Profile</b><br><sub>Eigene Termine und Begrüßung pro Person</sub></td>
