@@ -58,3 +58,4 @@ Die Paket-Kachel kennzeichnet Sendungen mit den Logos der Paketdienste. Die Date
 | `res/drawable-nodpi/logo_dpd.png` | [DPD_logo_(2015).svg](https://commons.wikimedia.org/wiki/File:DPD_logo_(2015).svg) | DPD Group |
 | `res/drawable-nodpi/logo_gls.png` | [GLS_Logo_2021.svg](https://commons.wikimedia.org/wiki/File:GLS_Logo_2021.svg) | General Logistics Systems B.V. |
 | `res/drawable-nodpi/logo_hermes.png` | [Hermes_Logo_2008.svg](https://commons.wikimedia.org/wiki/File:Hermes_Logo_2008.svg) | Hermes Germany GmbH |
+| Foto „BMW iX5 Hydrogen“ | Beispielbild des Autos in der Demo (`android/app/src/main/res/drawable-nodpi/demo_car.png`), vom Hintergrund freigestellt und verkleinert | CC0 1.0 (gemeinfrei, kein Hinweis nötig) | https://commons.wikimedia.org/wiki/File:BMW_iX5_Hydrogen_JMS_2025.jpg (Foto: TTTNIS) |
