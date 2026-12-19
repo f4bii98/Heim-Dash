@@ -279,25 +279,74 @@ Nach einer Weile ohne Berührung kehrt HeimDash automatisch zu den Faces zurück
 
 ## Was schon geht
 
-- Faces, App-Raster, Gesten & Animationen
-- Home Assistant: Live-Status, Räume mit eigenen Symbolen, Szenen, letzter Stand bei Verbindungsausfall
-- Licht, Schalter, Heizung, Rollläden, Schlösser, Lüfter, Media-Player
-- Saugroboter mit Karte und Raumauswahl, Alarmanlage mit Ziffernblock
-- Live-Aktivitäten aus Home Assistant, Müll-Erinnerung per Stimme und in der Lasche
-- Einkaufsliste per Sprache
-- Weihnachtsdeko mit Schnee und Besuch
-- Kameras und Türklingel, Gegensprechen und Durchsagen
-- Kameras des Tablets als Kameras in Home Assistant
-- YouTube Music, Spotify & Music Assistant
-- Kalender: Google, Android und geteilte Apple-Kalender (webcal)
-- Sprachsteuerung mit Claude, OpenAI oder Ollama, Websuche
-- Wakeword, Erkennung und Stimme offline auf dem Tablet oder das Tablet als Sprachsatellit von Home Assistant
-- Gesichts- und Stimmerkennung für Profile
-- Rezepte-App mit KI-Ideen und Kochmodus
-- Foto-Uhr, die beim Näherkommen ausblendet; Fotos vom Handy per WLAN
-- Timer, einmalige Wecker und Erinnerungen
-- Kiosk-Modus
-- Wetter aus Home Assistant oder Open-Meteo mit eigener Wetter-App, Weltuhr als Face
+<div align="center">
+
+<p align="center"><img src="https://img.shields.io/badge/Zuhause%20steuern-18BCF2?style=for-the-badge&logo=homeassistant&logoColor=white" alt="Zuhause steuern"></p>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><h1>💡</h1><b>Licht &amp; Schalter</b><br><sub>Live-Status, Helligkeit, Farbe</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🌡️</h1><b>Heizung &amp; Rollläden</b><br><sub>Temperatur und Position per Geste</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🔒</h1><b>Schlösser &amp; Alarm</b><br><sub>PIN-Schutz, Ziffernblock für den Code</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><h1>🤖</h1><b>Saugroboter</b><br><sub>Karte und Raumauswahl</sub></td>
+    <td width="33%" align="center" valign="top"><h1>📷</h1><b>Kameras &amp; Türklingel</b><br><sub>Kachel und Vollbild</sub></td>
+    <td width="33%" align="center" valign="top"><h1>📢</h1><b>Gegensprechen</b><br><sub>Durchsagen an Lautsprecher und Tablets</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><h1>🎬</h1><b>Szenen &amp; Räume</b><br><sub>Eigene Symbole, letzter Stand bei Ausfall</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🚗</h1><b>Auto</b><br><sub>BMW aus Home Assistant als App und Kachel</sub></td>
+    <td width="33%" align="center" valign="top"><h1>📦</h1><b>Pakete</b><br><sub>Sendungen im Blick, mit QR-Code</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="https://img.shields.io/badge/Live%20%26%20Alltag-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Live %26 Alltag"></p>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><h1>🟢</h1><b>Live-Aktivitäten</b><br><sub>Heimweg, Waschmaschine, Müllabfuhr in der Lasche</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🗑️</h1><b>Müll-Erinnerung</b><br><sub>Per Stimme, nur wenn jemand da ist</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🛒</h1><b>Einkaufsliste</b><br><sub>Per Sprache hinzufügen, vorlesen, abhaken</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><h1>⏱️</h1><b>Timer &amp; Wecker</b><br><sub>Auch Erinnerungen per Zuruf</sub></td>
+    <td width="33%" align="center" valign="top"><h1>📅</h1><b>Kalender</b><br><sub>Google, Android, Apple (webcal)</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🌦️</h1><b>Wetter &amp; Weltuhr</b><br><sub>Home Assistant oder Open-Meteo</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="https://img.shields.io/badge/Sprache%20%26%20KI-D97757?style=for-the-badge&logo=anthropic&logoColor=white" alt="Sprache %26 KI"></p>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><h1>🎙️</h1><b>Wakeword offline</b><br><sub>Läuft direkt auf dem Tablet</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🧠</h1><b>Claude · OpenAI · Ollama</b><br><sub>Antwort wird schon beim Entstehen gesprochen</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🌍</h1><b>Websuche</b><br><sub>Wenn die KI etwas nachschlagen muss</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><h1>📡</h1><b>Sprachsatellit</b><br><sub>Tablet als Assist-Satellit für Home Assistant</sub></td>
+    <td width="33%" align="center" valign="top"><h1>👋</h1><b>Gesicht &amp; Stimme</b><br><sub>Passendes Profil, alles bleibt lokal</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🍳</h1><b>Rezepte</b><br><sub>KI-Ideen, Kochmodus, Timer und Zeitplan</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="https://img.shields.io/badge/Optik%20%26%20Musik-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Optik %26 Musik"></p>
+
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top"><h1>🕰️</h1><b>Faces</b><br><sub>Uhr, Kalender, Musik, Fotos, Widgets</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🖼️</h1><b>Foto-Uhr</b><br><sub>Blendet aus, wenn jemand näher kommt</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🎵</h1><b>Musik</b><br><sub>YouTube Music, Spotify, Music Assistant</sub></td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top"><h1>🎄</h1><b>Weihnachtszeit</b><br><sub>Schnee, Lichterkette, Weihnachtsmann</sub></td>
+    <td width="33%" align="center" valign="top"><h1>📱</h1><b>App-Raster</b><br><sub>Lieblings-Apps und Android-Widgets</sub></td>
+    <td width="33%" align="center" valign="top"><h1>🔐</h1><b>Kiosk-Modus</b><br><sub>Nur HeimDash, nach Neustart sofort da</sub></td>
+  </tr>
+</table>
+
+</div>
 
 > ⚠️ HeimDash schickt Befehle direkt an Home Assistant. Vor dem Aufschließen von Schlössern und Öffnen von Toren fragt es nach, mit einer PIN unter *Einstellungen → Sicherheit* nur noch mit dieser (nach fünf Fehlversuchen eine Minute gesperrt); per Sprache öffnet es beides nie. Die Einstellungen selbst sind nicht geschützt. Verlangt die Alarmanlage in Home Assistant einen Code, fragt HeimDash danach. Im Satelliten-Modus entscheidet Home Assistant, was sein Sprachassistent schalten darf.
 

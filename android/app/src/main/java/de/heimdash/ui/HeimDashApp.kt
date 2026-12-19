@@ -758,7 +758,7 @@ private fun HeimDashContent(homePresses: Int) {
     // Dazu der Saugroboter, solange er reinigt; aufgeklappt mit Pause/Fortsetzen und „Zur Station“, und ein Paket,
     // solange es zugestellt wird.
     de.heimdash.data.LiveActivities.local = { now ->
-        listOfNotNull(de.heimdash.data.recipes.RecipeHub.liveActivity(now), de.heimdash.data.Parcels.liveActivity(now)) +
+        listOfNotNull(de.heimdash.data.recipes.RecipeHub.liveActivity(now), de.heimdash.data.Parcels.liveActivity(now), de.heimdash.data.Car.liveActivity(now)) +
             de.heimdash.data.VacuumLive.activities(home.devices) +
             listOfNotNull(de.heimdash.data.WasherLive.activity(now))
     }
@@ -766,6 +766,9 @@ private fun HeimDashContent(homePresses: Int) {
     de.heimdash.data.LiveLinks.opener = { id ->
         if (id == de.heimdash.data.ParcelLiveId) {
             openFromFace(AppId.Parcels)
+            true
+        } else if (id == de.heimdash.data.CarLiveId) {
+            openFromFace(AppId.Car)
             true
         } else false
     }
@@ -1733,7 +1736,8 @@ private fun HeimDashContent(homePresses: Int) {
         val snowOnFaces = !ambientShown && openApp == null && !overlayOpen && !editingFaces && levelId == null && !ringing &&
             launcher.value < 0.999f
         de.heimdash.ui.seasonal.ChristmasLayer(
-            visible = !black && !reducedMotion && (ambientShown || snowOnFaces && !dimmed),
+            // Weihnachtsdeko nur auf dem Sperrbild; auf den Faces bleibt alles ruhig.
+            visible = !black && !reducedMotion && ambientShown,
             hideInstantly = launcherVisible || panelVisible,
             // Blendet mit dem hereingleitenden Startbildschirm bzw. dem Panel aus, ohne neu gezeichnet zu werden.
             cover = { (1f - (launcher.value * 1.6f).coerceAtMost(1f)) * (1f - panel.value.coerceIn(0f, 1f)) },
@@ -1777,10 +1781,10 @@ private fun HeimDashContent(homePresses: Int) {
         // Gegensprechen (Durchsage) als Vollbild; geöffnet über Intercom.open() (Sprachbefehl „Durchsage“, Knöpfe).
         de.heimdash.ui.intercom.IntercomOverlay(home)
 
-        // Live-Aktivitäten: in der Lasche am oberen Rand, im Ruhezustand groß (auch über der Foto-Uhr), beim Bedienen
-        // kompakt bei den Timern. Bei offenem Panel, Türklingel, Face-Bearbeitung oder klingelndem Timer bleiben sie
+        // Live-Aktivitäten: in der Lasche am oberen Rand, groß nur auf dem Sperrbild (Foto-Uhr), sonst auch im
+        // entsperrten Home-Face klein bei den Timern. Bei offenem Panel, Türklingel, Face-Bearbeitung oder klingelndem Timer bleiben sie
         // beim Bedienen weg, damit sie nichts verdecken.
-        val liveResting = !black && (ambientShown || sceneIdle && !launcherVisible && (phase == DisplayPhase.Sleep || phase == DisplayPhase.Room))
+        val liveResting = !black && ambientShown
         val liveInteractive = !black && !panelVisible && !ringing && !editingFaces && !timerRinging && !coaching
 
         // Laufende Timer als Bubble oben links über allem, außer in der Timer-App selbst und im Kochmodus, der sie

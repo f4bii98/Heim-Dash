@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -48,11 +49,14 @@ import de.heimdash.data.CarSnapshot
 import de.heimdash.data.CarTyre
 import de.heimdash.data.CarWarning
 import de.heimdash.data.EntityAccess
+import de.heimdash.data.FuelPrices
+import de.heimdash.data.FuelType
 import de.heimdash.data.carAge
 import de.heimdash.ui.components.AppScaffold
 import de.heimdash.ui.components.EdgeBackground
 import de.heimdash.ui.components.SquircleShape
 import de.heimdash.ui.components.pressable
+import de.heimdash.ui.faces.FuelOfferRow
 import de.heimdash.ui.faces.rememberNow
 import de.heimdash.ui.theme.HdColors
 import de.heimdash.ui.theme.InterDisplay
@@ -145,7 +149,14 @@ private fun Hero(car: CarSnapshot, age: String?, modifier: Modifier) {
                 Icon(painterResource(R.drawable.ic_directions_car), null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(140.dp))
             }
         }
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) scope.launch(kotlinx.coroutines.Dispatchers.IO)  { Car.setCustomImage(context, uri) }
+        }
         Row(Modifier.padding(bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Pill(if (Car.hasCustomImage) "Bild ändern" else "Eigenes Bild") { pick.launch("image/*") }
+            if (Car.hasCustomImage) Pill("Zurücksetzen") { Car.clearCustomImage() }
             car.lockText?.let { Chip(it, if (car.locked == true) HdColors.SystemGreen else HdColors.SystemOrange, R.drawable.ic_lock) }
             car.location?.let { Chip(it, CarAccent, R.drawable.ic_location_on) }
             car.odometerKm?.let { Chip("${km(it)} km", Color.White.copy(alpha = 0.7f), R.drawable.ic_road) }
@@ -155,7 +166,7 @@ private fun Hero(car: CarSnapshot, age: String?, modifier: Modifier) {
 
 /** Bühne unter dem Auto: weicher Lichtkegel von oben und ein Schattenoval am Boden. */
 @Composable
-private fun Stage() {
+internal fun Stage() {
     Canvas(Modifier.fillMaxSize()) {
         drawCircle(
             Brush.radialGradient(listOf(CarAccent.copy(alpha = 0.30f), Color.Transparent), center = Offset(size.width / 2, size.height * 0.45f), radius = size.width * 0.55f),
@@ -199,6 +210,7 @@ private fun Details(car: CarSnapshot, modifier: Modifier) {
         Spacer(Modifier.height(2.dp))
         Energy(car)
         Messages(car)
+        if (!car.electric) Fuel()
         if (car.tyres.isNotEmpty()) Tyres(car.tyres)
         if (car.services.isNotEmpty()) Services(car)
     }
@@ -238,7 +250,7 @@ private fun Energy(car: CarSnapshot) {
 }
 
 @Composable
-private fun Ring(percent: Int, label: String, modifier: Modifier) {
+internal fun Ring(percent: Int, label: String, modifier: Modifier) {
     val color = carLevelColor(percent)
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize().padding(8.dp)) {
@@ -322,6 +334,41 @@ private fun Services(car: CarSnapshot) {
                     listOfNotNull(s.due?.let { "bis $it" }, s.remainingKm?.let { "${km(it)} km" }).joinToString(" · "),
                     fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 1,
                 )
+            }
+        }
+    }
+}
+
+/** Günstigste Tankstellen in der Nähe, mit Wahl der Sorte. Die Preise kommen aus der Tankerkönig-Integration. */
+@Composable
+private fun Fuel() {
+    Section("Spritpreise in der Nähe") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FuelType.entries.forEach { t ->
+                val on = FuelPrices.fuel == t
+                Text(
+                    t.label, Modifier.clip(CircleShape).background(if (on) CarAccent else Color.White.copy(alpha = 0.1f)).pressable(pressedScale = 0.95f) { FuelPrices.select(t) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.Black else Color.White,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        val offers = FuelPrices.offers(5)
+        when {
+            !FuelPrices.hasSource -> {
+                Text(FuelPrices.missingText("Die Preis-Sensoren sind gesperrt."), fontSize = 15.sp, color = HdColors.TextSecondary)
+                if (FuelPrices.hiddenSources.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Pill("Freigeben") {
+                        val rules: AccessRules = EntityAccess.rules.value
+                        EntityAccess.update(rules.copy(entities = rules.entities + FuelPrices.hiddenSources))
+                    }
+                }
+            }
+            offers.isEmpty() -> Text("Keine offene Tankstelle mit ${FuelPrices.fuel.label} im Umkreis.", fontSize = 15.sp, color = HdColors.TextSecondary)
+            else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                offers.forEachIndexed { i, o -> FuelOfferRow(o, 1.25f, cheapest = i == 0) }
             }
         }
     }

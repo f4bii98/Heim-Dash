@@ -174,6 +174,7 @@ private fun FaceKindContent(
         FaceKind.Photos -> PhotoFace(style = config.style, color = color, font = config.font)
         FaceKind.Calendar -> CalendarFace()
         FaceKind.Cameras -> CamerasFace(home, onOpen = { onOpenCamera(it.id) })
+        FaceKind.Car -> CarFace(onOpen = { onOpenApp(AppId.Car) })
     }
 }
 
@@ -327,7 +328,7 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 groups.forEach { (category, kinds) ->
-                    item(key = category.name, span = { GridItemSpan(maxLineSpan) }) {
+                    item(key = "category:${category.name}", span = { GridItemSpan(maxLineSpan) }) {
                         Column(Modifier.padding(top = 18.dp, bottom = 4.dp)) {
                             Text(category.title, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(4.dp))
@@ -623,7 +624,7 @@ private fun ArrangeHints(config: FaceConfig, onShow: (FaceTile) -> Unit, modifie
             else "Automatisch angeordnet. Sobald du etwas verschiebst, entfernst oder vergrößerst, wechselt das Face zu „Eigene Auswahl“ und behält diese Anordnung.",
             fontSize = 15.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
         )
-        val hidden = listOf(FaceTile.Clock, FaceTile.Weather, FaceTile.Date, FaceTile.Calendar, FaceTile.Parcels, FaceTile.Car).filter { !config.shows(it) }
+        val hidden = listOf(FaceTile.Clock, FaceTile.Weather, FaceTile.Date, FaceTile.Calendar, FaceTile.Parcels, FaceTile.Car, FaceTile.Fuel).filter { !config.shows(it) }
         if (hidden.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             hidden.forEach { t ->
                 Text(

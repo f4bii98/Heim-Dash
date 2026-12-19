@@ -224,13 +224,18 @@ fun ModularFace(
             )
         }
         CompositionLocalProvider(LocalConcentricContainer provides corners, LocalLiquidBackdrop provides liquid?.let { pageGlass }, LocalRoomCameras provides roomCameras) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(dimens.gutter).padding(bottom = LocalFaceSnowInset.current), contentAlignment = Alignment.Center) {
+        // Kacheln reichen bis nah an den Displayrand: schmaler Rand statt des breiten Seitenrands der anderen Seiten.
+        // Oben beginnt das Mosaik auf Höhe der Unterkante der Live-Lasche (kompakt 84 dp), unabhängig davon, ob gerade eine hängt.
+        val edge = min(dimens.gutter, 14.dp)
+        BoxWithConstraints(Modifier.fillMaxSize().padding(start = edge, end = edge, bottom = edge).padding(bottom = LocalFaceSnowInset.current), contentAlignment = Alignment.TopCenter) {
             val gap = dimens.gap
             val showHeader = FaceTile.Header !in hiddenTiles
             val header = if (showHeader) 52.dp else 0.dp
-            val cell = (maxHeight - gap * (rows - 1) - 24.dp - header) / rows
+            val topSpace = (LiveTabBottom - header).coerceAtLeast(edge)
+            val cell = (maxHeight - topSpace - gap * (rows - 1) - 12.dp - header) / rows
             // Bei vier Reihen werden die Kacheln kleiner, dann passen auch mehr Spalten nebeneinander.
             val columns = ((maxWidth + gap) / (cell + gap)).toInt().coerceIn(3, 8)
+            // Kacheln bleiben quadratisch (viele zeichnen sich über aspectRatio(1f)); breiter gezogen würden sie in die Reihe darunter wachsen.
             val cellW = min(cell, (maxWidth - gap * (columns - 1)) / columns)
 
             val specs = remember(layout, camerasByKey.keys, hiddenTiles, climates) {
@@ -244,7 +249,7 @@ fun ModularFace(
 
             val gridWidth = cellW * columns + gap * (columns - 1)
             val gridHeight = cell * rows + gap * (rows - 1)
-            Column {
+            Column(Modifier.padding(top = topSpace)) {
                 // Datum und Uhrzeit über dem Mosaik, damit das Face auch als Uhr taugt
                 if (showHeader) FaceHeader(gridWidth, header, onOpenApp)
                 Box(Modifier.width(gridWidth).height(gridHeight).concentricContainer(corners)) {
@@ -318,6 +323,7 @@ private fun SlotContent(
         s.key == SlotKeys.Date -> DateTile(modifier) { onOpenApp(AppId.Calendar) }
         s.key == SlotKeys.Parcels -> FaceParcelTile(modifier, onParcelSettings) { onOpenApp(AppId.Parcels) }
         s.key == SlotKeys.Car -> FaceCarTile(wide, modifier) { onOpenApp(AppId.Car) }
+        s.key == SlotKeys.Fuel -> FaceFuelTile(modifier) { onOpenApp(AppId.Car) }
         s.key.startsWith(SlotKeys.CameraPrefix) -> cameras[s.key]?.let { cam -> CameraTile(cam, home, modifier, onClick = { onOpenCamera(cam.id) }) }
         type == SlotType.Thermostat && s.w >= 2 && s.h >= 2 -> FaceThermostat(home, s.key, modifier)
         type == SlotType.Room -> FaceItemTile(FaceItem.RoomLights(s.key.removePrefix(RoomEntryPrefix)), home, allowed, modifier, wide, onOpenLevel)
@@ -1025,4 +1031,7 @@ private fun ModularFacePreview() {
 }
 
 /** Radius der äußeren Mosaik-Ecken im Verhältnis zum Kachelradius. */
-private const val MosaicCornerFactor = 1.6f
+private const val MosaicCornerFactor = 1.2f
+
+/** Unterkante der kompakten Live-Lasche am oberen Rand ([de.heimdash.ui.island.DynamicIsland]). */
+private val LiveTabBottom = 84.dp

@@ -3,7 +3,13 @@ package de.heimdash.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import java.io.File
 import org.json.JSONObject
 import java.time.Duration
 import java.time.Instant
@@ -52,6 +58,11 @@ data class CarSnapshot(
     /** Pfad des Fahrzeugbilds auf Home Assistant (`/api/image_proxy/…`). */
     val imagePath: String? = null,
     val updated: Instant? = null,
+    /** Standort des Autos, wenn der Tracker ihn meldet. */
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    /** Motorcode wie „B58D“; sagt, ob Benzin oder Diesel. */
+    val engine: String? = null,
 ) {
     /** Ein reines Elektroauto zeigt nur den Ladestand, ein Hybrid beide Anzeigen. */
     val electric: Boolean get() = chargePercent != null && fuelPercent == null
@@ -163,6 +174,9 @@ fun parseCar(states: Collection<JSONObject>, now: Instant = Instant.now()): CarS
         locked = locked, lockText = lockText, driving = driving, atHome = atHome, location = location,
         charging = charging, chargeText = chargeSensor?.value(), open = open, tyres = tyres, warnings = warnings, services = services,
         imagePath = info?.attrs()?.text("entity_picture"), updated = updated?.takeIf { !it.isAfter(now.plusSeconds(3600)) },
+        latitude = tracker.attrs().let { a -> if (a.has("latitude") && !a.isNull("latitude")) a.optDouble("latitude", Double.NaN).takeUnless { it.isNaN() } else null },
+        longitude = tracker.attrs().let { a -> if (a.has("longitude") && !a.isNull("longitude")) a.optDouble("longitude", Double.NaN).takeUnless { it.isNaN() } else null },
+        engine = basic?.text("engine_code"),
     )
 }
 
@@ -275,6 +289,38 @@ fun carAge(updated: Instant?, now: Instant): String? {
     }
 }
 
+const val CarLiveId = "heimdash.car.fuel"
+
+/** Ab diesem Stand in Prozent meldet das Auto, dass getankt bzw. geladen werden sollte. */
+const val LowLevel = 20
+
+/** Rein, damit testbar: [offers] sind die günstigsten Tankstellen (leer ohne Preise). */
+fun carLiveActivity(car: CarSnapshot?, offers: List<FuelOffer>, now: Instant): LiveActivity? {
+    car ?: return null
+    val fuel = car.fuelPercent
+    val charge = car.chargePercent
+    val low = when {
+        fuel != null && fuel <= LowLevel -> true
+        fuel == null && charge != null && charge <= LowLevel && !car.charging -> true
+        else -> false
+    }
+    if (!low) return null
+    val percent = fuel ?: charge ?: return null
+    val title = if (fuel != null) "Bald tanken" else "Bald laden"
+    val subtitle = listOfNotNull("${car.name.substringBefore(' ')} bei $percent %", car.rangeKm?.let { "$it km Reichweite" }).joinToString(" · ")
+    return LiveActivity(
+        id = CarLiveId,
+        title = title,
+        subtitle = subtitle,
+        icon = if (fuel != null) "mdi:gas-station" else "mdi:ev-station",
+        accent = if (percent <= 10) 0xFFFF453AL else 0xFFFF9F0AL,
+        progress = percent / 100f,
+        priority = 5,
+        details = offers.map { o -> listOfNotNull(o.fuel.label, fuelPrice(o.price) + " €", o.station.title, fuelDistance(o.distanceKm)).joinToString(" · ") },
+        updated = now,
+    )
+}
+
 /** Das Auto und seine Daten aus Home Assistant für Kachel und App. */
 object Car {
     var snapshot by mutableStateOf<CarSnapshot?>(null)
@@ -284,9 +330,42 @@ object Car {
     var hiddenSources by mutableStateOf<List<String>>(emptyList())
         private set
 
-    /** Fahrzeugbild, einmal geladen für Kachel und App. */
-    var image by mutableStateOf<ImageBitmap?>(null)
-        private set
+    private var haImage by mutableStateOf<ImageBitmap?>(null)
+    private var customImage by mutableStateOf<ImageBitmap?>(null)
+    private var customFile: File? = null
+
+    /** Fahrzeugbild für Kachel, Face und App: ein eigenes Bild hat Vorrang, sonst das aus Home Assistant. */
+    val image: ImageBitmap? get() = customImage ?: haImage
+
+    /** Ob ein eigenes Bild gewählt ist. */
+    val hasCustomImage: Boolean get() = customImage != null
+
+    /** Lädt ein früher gewähltes eigenes Bild. */
+    fun init(context: Context) {
+        if (customFile != null) return
+        val f = File(context.applicationContext.filesDir, "car_image.png").also { customFile = it }
+        if (f.exists()) customImage = runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull()
+    }
+
+    /** Übernimmt ein Bild aus der Auswahl (verkleinert auf höchstens 1600 px, bleibt auf dem Tablet). Nicht auf dem Hauptthread. */
+    fun setCustomImage(context: Context, uri: Uri): Boolean {
+        val file = customFile ?: return false
+        val bitmap = runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+        }.getOrNull() ?: return false
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        customImage = bitmap.asImageBitmap()
+        return true
+    }
+
+    fun clearCustomImage() {
+        customFile?.delete()
+        customImage = null
+    }
 
     private var lastKey = ""
     private var imageKey: String? = null
@@ -317,6 +396,12 @@ object Car {
         if (next != snapshot) snapshot = next
     }
 
+    /**
+     * Live-Aktivität „Bald tanken“ bzw. „Bald laden“, solange Tank oder Akku unter [LowLevel] Prozent liegen und das Auto
+     * nicht lädt. Beim Tanken stehen die günstigsten Tankstellen in der Nähe dabei, wenn Preise da sind.
+     */
+    fun liveActivity(now: Instant): LiveActivity? = carLiveActivity(snapshot, FuelPrices.offers(3), now)
+
     /** Hinweis, solange kein Auto da ist: Verbindung fehlt, Sensoren gesperrt oder keine Integration. */
     fun missingText(locked: String): String = when {
         HomeAssistant.status != HaStatus.Connected -> "Warte auf Home Assistant …"
@@ -328,9 +413,9 @@ object Car {
     suspend fun loadImage() {
         val path = snapshot?.imagePath ?: return
         val key = path.substringBefore('?')
-        if (key == imageKey && image != null) return
+        if (key == imageKey && haImage != null) return
         HomeAssistant.vehicleImage(path)?.let {
-            image = it
+            haImage = it
             imageKey = key
         }
     }

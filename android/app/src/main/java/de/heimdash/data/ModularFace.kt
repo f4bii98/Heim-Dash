@@ -147,7 +147,7 @@ enum class FaceCategory(val title: String, val description: String) {
 /** Bewusst ohne `else`: Eine neue Face-Art muss hier eine Rubrik bekommen, sonst kompiliert es nicht. */
 val FaceKind.category: FaceCategory
     get() = when (this) {
-        FaceKind.Home, FaceKind.HomeModular, FaceKind.Cameras -> FaceCategory.Home
+        FaceKind.Home, FaceKind.HomeModular, FaceKind.Cameras, FaceKind.Car -> FaceCategory.Home
         FaceKind.Digital, FaceKind.Stacked, FaceKind.Analog, FaceKind.Sculpted, FaceKind.WorldClock -> FaceCategory.Clocks
         FaceKind.Photos -> FaceCategory.Photos
         FaceKind.Weather, FaceKind.Calendar, FaceKind.Widgets, FaceKind.Music -> FaceCategory.Info

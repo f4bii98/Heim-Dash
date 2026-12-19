@@ -128,7 +128,7 @@ class FaceGridTest {
 
     @Test fun specsFromLayout() {
         val layout = FaceLayout("climate.wz", listOf(FaceItem.RoomLights("kueche"), FaceItem.Single("climate.bad"), FaceItem.SceneItem("scene.film")))
-        val specs = faceSlotSpecs(layout, listOf("camera.a"), hidden = setOf(FaceTile.Date, FaceTile.Calendar, FaceTile.Parcels, FaceTile.Car), climates = setOf("climate.wz", "climate.bad"))
+        val specs = faceSlotSpecs(layout, listOf("camera.a"), hidden = setOf(FaceTile.Date, FaceTile.Calendar, FaceTile.Parcels, FaceTile.Car, FaceTile.Fuel), climates = setOf("climate.wz", "climate.bad"))
         assertEquals(listOf("climate.wz", SlotKeys.Clock, SlotKeys.Weather, "cam:camera.a", "room:kueche", "climate.bad", "scene.film"), specs.map { it.key })
         assertEquals(SlotType.Thermostat, specs[5].type)
         assertEquals(GridSize(1, 1), specs[5].defaultSize)

@@ -197,7 +197,8 @@ internal fun ParcelSettings() {
 internal fun ParcelListTile(h: Float, w: Float, lockedHint: String) {
     val now by rememberNow()
     val rule = Parcels.rule
-    val unit = h / 200f
+    // Etwas größer als der Maßstab der Kachelhöhe, damit die Schrift auf dem Face gut lesbar bleibt.
+    val unit = h / 200f * 1.2f
     val pad = 14f * unit
     Column(Modifier.fillMaxSize().padding(horizontal = (pad * 1.05f).dp, vertical = pad.dp)) {
         val list = Parcels.list(now)

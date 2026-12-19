@@ -33,6 +33,7 @@ enum class FaceKind(
     Photos("Fotos", styles = listOf("Tiefe", "Rahmen"), colors = true, fonts = true),
     Calendar("Kalender", lightBackground = true),
     Cameras("Kameras"),
+    Car("Auto"),
     ;
 
     val customizable get() = styles.isNotEmpty() || colors || fonts || widgets || devices || cameras || background
@@ -117,6 +118,7 @@ enum class FaceTile(val label: String, val optIn: Boolean = false) {
     Calendar("Kalender", optIn = true),
     Parcels("Pakete", optIn = true),
     Car("Auto", optIn = true),
+    Fuel("Spritpreise", optIn = true),
 }
 
 /** Was die Kalenderkachel zeigt, solange keine Person per Gesicht erkannt ist. */

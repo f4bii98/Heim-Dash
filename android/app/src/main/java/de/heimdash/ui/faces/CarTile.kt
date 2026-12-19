@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.heimdash.R
 import de.heimdash.data.Car
-import de.heimdash.ui.car.CarAccent
 import de.heimdash.ui.car.carLevelColor
 import de.heimdash.ui.car.carWarningColor
 import de.heimdash.ui.components.liquidGlass
@@ -44,9 +43,9 @@ import de.heimdash.ui.theme.LocalDimens
 import java.util.Locale
 
 /**
- * Kachel „Auto“ des Home-Faces: Tank- bzw. Akkustand und Reichweite auf einen Blick, darunter entweder der Zustand
- * („Verriegelt · Zuhause“) oder, wenn etwas nicht stimmt, die erste Meldung in Orange bzw. Rot. Breit (2×1) steht das
- * Fahrzeugbild daneben. Antippen öffnet die Auto-App.
+ * Kachel „Auto“ des Home-Faces: oben links der Name, oben rechts Schloss und Standort als Badges wie die Lampen bei den
+ * Räumen; darunter Tank- bzw. Akkustand und Reichweite und, wenn etwas nicht stimmt, die erste Meldung in Orange bzw.
+ * Rot. Breit (2×1) steht das Fahrzeugbild daneben. Antippen öffnet die Auto-App.
  */
 @Composable
 internal fun FaceCarTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit) {
@@ -59,11 +58,7 @@ internal fun FaceCarTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit)
         val pad = (14 * unit).dp
         if (car == null) {
             Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_directions_car), null, tint = CarAccent, modifier = Modifier.size((16 * unit).dp))
-                    Spacer(Modifier.width((6 * unit).dp))
-                    Text("Auto", fontSize = (14 * unit).sp, fontWeight = FontWeight.SemiBold, color = CarAccent)
-                }
+                Text("Auto", fontSize = (15 * unit).sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 Spacer(Modifier.height((6 * unit).dp))
                 Text(
                     Car.missingText("Auto-Sensoren gesperrt: antippen zum Freigeben"),
@@ -72,37 +67,41 @@ internal fun FaceCarTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit)
             }
             return@BoxWithConstraints
         }
+        // Kleine Kachel: größere Schrift.
+        val big = if (wide) 1.15f else 1.6f
         val level = car.level
         val tint = carLevelColor(level)
         val warning = car.warnings.firstOrNull()
         val lines = warning?.title?.let { if (car.warnings.size > 1) "$it +${car.warnings.size - 1}" else it }
         Row(Modifier.fillMaxSize().padding(pad)) {
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_directions_car), null, tint = CarAccent, modifier = Modifier.size((16 * unit).dp))
-                    Spacer(Modifier.width((6 * unit).dp))
-                    Text(car.model ?: "Auto", fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = CarAccent, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (warning != null) {
-                        Spacer(Modifier.width((6 * unit).dp))
-                        Box(Modifier.size((9 * unit).dp).clip(CircleShape).background(carWarningColor(warning)))
-                    }
-                }
+                // Nur der Name; klein reicht „M240i“, damit neben den Badges Platz bleibt.
+                Text(
+                    if (wide) car.model ?: car.name else (car.model ?: car.name).substringBefore(' '),
+                    fontSize = (15 * unit * (if (wide) 1.1f else 1.2f)).sp, lineHeight = (18 * unit * 1.2f).sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = (if (wide) 0f else 56f * unit).dp),
+                )
                 Column {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            level?.let { "$it" } ?: "–", fontFamily = InterDisplay, fontSize = (44 * unit).sp, lineHeight = (46 * unit).sp,
+                            level?.let { "$it" } ?: "–", fontFamily = InterDisplay, fontSize = (46 * unit * big).sp, lineHeight = (48 * unit * big).sp,
                             fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
                         )
-                        Text("%", fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, modifier = Modifier.padding(start = (2 * unit).dp, bottom = (7 * unit).dp))
+                        Text(
+                            "%", fontSize = (18 * unit * big).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary,
+                            modifier = Modifier.padding(start = (2 * unit).dp, bottom = (7 * unit * big).dp),
+                        )
                     }
                     Text(
-                        car.rangeKm?.let { "%,d km Reichweite".format(Locale.GERMAN, it) } ?: if (car.electric) "Akku" else "Tank",
-                        fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        car.rangeKm?.let { (if (wide) "%,d km Reichweite" else "%,d km").format(Locale.GERMAN, it) } ?: if (car.electric) "Akku" else "Tank",
+                        fontSize = (14 * unit * big).sp, lineHeight = (17 * unit * big).sp, fontWeight = FontWeight.SemiBold,
+                        color = if ((level ?: 100) <= 30) tint else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height((5 * unit).dp))
                     Text(
-                        lines ?: car.statusLine.ifEmpty { "Alles in Ordnung" },
-                        fontSize = (12.5f * unit).sp, lineHeight = (15 * unit).sp, fontWeight = FontWeight.Medium,
+                        lines ?: "Alles in Ordnung",
+                        fontSize = (12.5f * unit * big).sp, lineHeight = (15 * unit * big).sp, fontWeight = FontWeight.Medium,
                         color = if (warning != null) carWarningColor(warning) else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -115,5 +114,23 @@ internal fun FaceCarTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit)
                 }
             }
         }
+        // Schloss und Standort als kleine Badges oben rechts in der Karte.
+        Row(Modifier.align(Alignment.TopEnd).padding(top = pad, end = pad), horizontalArrangement = Arrangement.spacedBy((4 * unit).dp)) {
+            car.locked?.let { locked ->
+                CarBadge(if (locked) R.drawable.ic_lock else R.drawable.ic_lock_open, if (locked) HdColors.SystemGreen else HdColors.SystemOrange, unit)
+            }
+            CarBadge(if (car.atHome) R.drawable.ic_home else R.drawable.ic_location_on, if (car.atHome) HdColors.SystemBlue else Color.White, unit)
+        }
+    }
+}
+
+/** Kleine runde Marke mit Symbol, im Stil der Lampen-Badges auf den Raum-Kacheln. */
+@Composable
+private fun CarBadge(icon: Int, tint: Color, scale: Float) {
+    Box(
+        Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.22f)).padding(horizontal = (7 * scale).dp, vertical = (5 * scale).dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size((15 * scale).dp))
     }
 }

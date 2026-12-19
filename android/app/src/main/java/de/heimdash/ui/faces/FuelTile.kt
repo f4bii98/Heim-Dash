@@ -1,0 +1,83 @@
+package de.heimdash.ui.faces
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import de.heimdash.data.FuelOffer
+import de.heimdash.data.FuelPrices
+import de.heimdash.data.fuelDistance
+import de.heimdash.data.fuelPrice
+import de.heimdash.ui.components.liquidGlass
+import de.heimdash.ui.components.liquidPressScale
+import de.heimdash.ui.components.pressable
+import de.heimdash.ui.theme.HdColors
+import de.heimdash.ui.theme.InterDisplay
+import de.heimdash.ui.theme.LocalDimens
+
+/**
+ * Kachel „Spritpreise“ des Home-Faces: die günstigsten Tankstellen in der Nähe für die gewählte Sorte, so viele wie
+ * Platz haben. Antippen öffnet die Auto-App, langes Drücken schaltet die Sorte durch (E5, E10, Diesel).
+ */
+@Composable
+internal fun FaceFuelTile(modifier: Modifier, onClick: () -> Unit) {
+    BoxWithConstraints(
+        modifier.pressable(pressedScale = liquidPressScale(0.95f), onLongClick = { FuelPrices.cycle() }, onClick = onClick)
+            .liquidGlass(LocalDimens.current.tileRadius),
+    ) {
+        val unit = maxHeight.value / 200f * 1.1f
+        val rowH = 48f * unit
+        val room = maxHeight.value - 14f * unit * 2 - 24f * unit
+        val count = (room / rowH).toInt().coerceIn(1, 4)
+        Column(Modifier.fillMaxSize().padding(horizontal = (14 * unit).dp, vertical = (12 * unit).dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Spritpreise", fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+                Text(FuelPrices.fuel.label, fontSize = (13 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, maxLines = 1)
+            }
+            Spacer(Modifier.height((6 * unit).dp))
+            val offers = FuelPrices.offers(count)
+            when {
+                !FuelPrices.hasSource -> Text(
+                    FuelPrices.missingText("Preis-Sensoren gesperrt: in der Auto-App freigeben"),
+                    fontSize = (13 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 4,
+                )
+                offers.isEmpty() -> Text("Keine offene Tankstelle mit ${FuelPrices.fuel.label}", fontSize = (14 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 3)
+                else -> Column(verticalArrangement = Arrangement.spacedBy((4 * unit).dp)) {
+                    offers.forEachIndexed { i, o -> FuelOfferRow(o, unit, cheapest = i == 0) }
+                }
+            }
+        }
+    }
+}
+
+/** Eine Zeile: Preis groß (die günstigste grün), daneben Tankstelle und Entfernung. */
+@Composable
+internal fun FuelOfferRow(offer: FuelOffer, unit: Float, cheapest: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            fuelPrice(offer.price), Modifier.width((82 * unit).dp), fontFamily = InterDisplay, fontSize = (23 * unit).sp, lineHeight = (26 * unit).sp,
+            fontWeight = FontWeight.Bold, color = if (cheapest) HdColors.SystemGreen else Color.White, maxLines = 1,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(offer.station.title, fontSize = (14 * unit).sp, lineHeight = (16 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(fuelDistance(offer.distanceKm), offer.station.address?.substringBefore(',')).joinToString(" · "),
+                fontSize = (12 * unit).sp, lineHeight = (14 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

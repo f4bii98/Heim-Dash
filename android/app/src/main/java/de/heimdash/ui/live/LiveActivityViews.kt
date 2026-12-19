@@ -138,6 +138,7 @@ fun liveIcon(mdi: String?): Int {
         has("dumbbell", "weight", "gym", "fitness") -> R.drawable.ic_fitness_center
         has("hamburger", "burger", "fast-food", "fastfood") -> R.drawable.ic_lunch_dining
         has("briefcase", "office", "work") -> R.drawable.ic_work
+        has("gas-station", "fuel", "ev-station", "charging") -> R.drawable.ic_local_gas_station
         has("truck", "package", "parcel", "dolly") -> R.drawable.ic_local_shipping
         has("train", "tram", "subway", "bus") -> R.drawable.ic_train
         has("car", "taxi", "van", "jeep", "steering") -> R.drawable.ic_directions_car

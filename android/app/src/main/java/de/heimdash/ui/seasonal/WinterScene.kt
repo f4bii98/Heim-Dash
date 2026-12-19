@@ -557,5 +557,6 @@ fun faceSnowInset(): Dp {
     remember(context) { Seasonal.load(context.applicationContext) }
     val settings = Seasonal.settings
     val now by rememberNow()
-    return if (settings.snow && settings.active(SeasonalOccasion.Christmas, now.toLocalDate())) FaceSnowdriftHeight else 0.dp
+    // Schnee und Wehe gibt es nur noch auf dem Sperrbild, die Faces bleiben frei.
+    return 0.dp
 }

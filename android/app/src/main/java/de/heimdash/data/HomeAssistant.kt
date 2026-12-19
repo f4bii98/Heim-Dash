@@ -1390,6 +1390,7 @@ object HomeAssistant : HomeRemote {
             val states = allowedStates()
             Parcels.onHomeAssistant(states, this.states.values)
             Car.onHomeAssistant(states, this.states.values)
+            FuelPrices.onHomeAssistant(states, this.states.values)
             HaMusic.publish(states, registry.platforms)
             val target = home ?: return
             val model = buildHome(states, registry, ::allowedState)

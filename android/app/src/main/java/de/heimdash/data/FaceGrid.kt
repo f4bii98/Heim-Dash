@@ -22,6 +22,7 @@ enum class SlotType(val sizes: List<GridSize>, val default: GridSize = sizes.fir
     Calendar(listOf(S1, Wide), default = Wide),
     Parcels(listOf(S1, Wide), default = Wide),
     Car(listOf(S1, Wide), default = Wide),
+    Fuel(listOf(Wide, Big), default = Wide),
     Camera(listOf(S1, Wide, Big, GridSize(3, 2))),
     ;
 
@@ -37,6 +38,7 @@ object SlotKeys {
     const val Calendar = "@calendar"
     const val Parcels = "@parcels"
     const val Car = "@car"
+    const val Fuel = "@fuel"
     const val CameraPrefix = "cam:"
 
     fun camera(id: String) = CameraPrefix + id
@@ -48,6 +50,7 @@ object SlotKeys {
         FaceTile.Calendar -> Calendar
         FaceTile.Parcels -> Parcels
         FaceTile.Car -> Car
+        FaceTile.Fuel -> Fuel
         else -> null
     }
 
@@ -58,6 +61,7 @@ object SlotKeys {
         Calendar -> FaceTile.Calendar
         Parcels -> FaceTile.Parcels
         Car -> FaceTile.Car
+        Fuel -> FaceTile.Fuel
         else -> null
     }
 }
@@ -236,6 +240,7 @@ fun faceSlotSpecs(layout: FaceLayout, cameraIds: List<String>, hidden: Set<FaceT
     if (FaceTile.Calendar !in hidden) add(SlotSpec(SlotKeys.Calendar, SlotType.Calendar))
     if (FaceTile.Parcels !in hidden) add(SlotSpec(SlotKeys.Parcels, SlotType.Parcels))
     if (FaceTile.Car !in hidden) add(SlotSpec(SlotKeys.Car, SlotType.Car))
+    if (FaceTile.Fuel !in hidden) add(SlotSpec(SlotKeys.Fuel, SlotType.Fuel))
     cameraIds.forEach { add(SlotSpec(SlotKeys.camera(it), SlotType.Camera, S1)) }
     layout.items.forEach { item ->
         add(
