@@ -1,259 +1,239 @@
 <div align="center">
 
-<img src="docs/media/face-home-framed.png" alt="HeimDash auf einem Tablet: Thermostat, Uhr, Wetter, Kamera und Gerätekacheln im Glas-Look" width="880">
+<img src="docs/media/face-home-framed.png" alt="HeimDash on a tablet: thermostat, clock, weather, camera and device tiles in a glass look" width="880">
 
 # HeimDash
 
-### Dein Android-Tablet als Smart-Home-Zentrale.
+**A native Android dashboard that turns a tablet into your smart-home control center.**
 
-Licht, Heizung, Kameras, Musik, Termine und eine KI, die zuhört.<br>
-Auf einen Blick, mit einem Tippen oder einem Wort.
+Lights, heating, cameras, music, calendar and a voice assistant that listens.<br>
+Built for [Home Assistant](https://www.home-assistant.io/).
 
-<br>
-
-<a href="https://github.com/f4bii98/Heim-Dash/releases/latest/download/HeimDash.apk"><img src="https://img.shields.io/badge/APK%20herunterladen-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="APK herunterladen"></a>
+<a href="https://github.com/f4bii98/Heim-Dash/releases/latest/download/HeimDash.apk"><img src="https://img.shields.io/badge/Download%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download APK"></a>
 
 ![Android 12+](https://img.shields.io/badge/Android-12%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
-![Home Assistant](https://img.shields.io/badge/Home%20Assistant-kompatibel-18BCF2?logo=homeassistant&logoColor=white)
-![Lizenz](https://img.shields.io/badge/Lizenz-GPLv3-blue)
+![Home Assistant](https://img.shields.io/badge/Home%20Assistant-compatible-18BCF2?logo=homeassistant&logoColor=white)
+![License](https://img.shields.io/badge/License-GPLv3-blue)
 ![Status](https://img.shields.io/badge/Status-Alpha-orange)
 
-[Loslegen](#loslegen) · [Funktionen](#funktionen) · [Bedienung](#bedienung) · [Dokumentation](#dokumentation)
+[Install](#install) · [Features](#features) · [Gestures](#gestures) · [Docs](#documentation)
 
 </div>
 
 <br>
 
-## Auf einen Blick
+## Why HeimDash
 
-HeimDash ist eine **native Android-App** für das Tablet an der Wand, in der Küche oder auf dem Sideboard. Keine Webseite im Browser, sondern große, ruhige Bedienelemente in Glas-Optik. **Home Assistant bleibt das Gehirn**, HeimDash ist die schöne Fernbedienung dazu.
+- **Native, not a web page.** Jetpack Compose, glass-style UI, smooth on a wall-mounted tablet.
+- **Home Assistant stays the brain.** Your devices and automations live in HA; HeimDash is the front end. If the tablet goes off, your home keeps running.
+- **Voice built in.** Wakeword on the device, answers from Claude, OpenAI or Ollama.
+- **No Home Assistant yet?** HeimDash starts with a demo home so you can try everything.
+
+<br>
+
+## Features
 
 <table>
   <tr>
-    <td width="33%" valign="top"><h3>🏠 Steuern</h3>Licht, Heizung, Rollläden, Schlösser, Alarmanlage, Saugroboter, Kameras. Live aus Home Assistant.</td>
-    <td width="33%" valign="top"><h3>🎙️ Sprechen</h3>„Hey Jarvis, Heizung auf 22 Grad.“ Wakeword auf dem Tablet, Antworten von Claude, OpenAI oder Ollama.</td>
-    <td width="33%" valign="top"><h3>🖼️ Ansehen</h3>Faces mit Uhr, Kalender, Fotos und Wetter. Gesicht und Stimme wählen das passende Profil.</td>
+    <td width="33%"><img src="docs/media/face-today.png" alt="Face with date, clock and weather"></td>
+    <td width="33%"><img src="docs/media/home-app.png" alt="Rooms and devices"></td>
+    <td width="33%"><img src="docs/media/app-grid.png" alt="App grid with widgets"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Faces</b><br><sub>Clock, date and weather at a glance</sub></td>
+    <td align="center"><b>Home</b><br><sub>Rooms, devices, scenes</sub></td>
+    <td align="center"><b>Apps &amp; widgets</b><br><sub>Customizable grid</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/app-cameras.png" alt="Cameras"></td>
+    <td><img src="docs/media/app-music.png" alt="Music"></td>
+    <td><img src="docs/media/app-calendar.png" alt="Calendar"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Cameras &amp; doorbell</b><br><sub>Live tiles and fullscreen</sub></td>
+    <td align="center"><b>Music</b><br><sub>YouTube Music, Spotify, Music Assistant</sub></td>
+    <td align="center"><b>Calendar</b><br><sub>Google, Android, shared Apple calendars</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/app-weather.png" alt="Weather"></td>
+    <td><img src="docs/media/app-car.png" alt="Car"></td>
+    <td><img src="docs/media/app-parcels.png" alt="Parcels"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Weather</b><br><sub>Hourly, 10 days, sun and UV</sub></td>
+    <td align="center"><b>Car</b><br><sub>Fuel, battery, range, fuel prices</sub></td>
+    <td align="center"><b>Parcels</b><br><sub>What arrives today, with time window</sub></td>
   </tr>
 </table>
 
-Du hast **kein Home Assistant**? HeimDash startet dann mit einem Demo-Zuhause, damit du alles ausprobieren kannst.
+### Live activities
 
-<br>
-
-## Funktionen
+Commute home, trash pickup, washing machine: what's happening right now sits as a tab at the top edge. Big when idle, slim while you use the tablet, tap to expand. All it takes is a Home Assistant event.
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/media/face-today.png" alt="Face mit Datum, Uhr und Wetter"></td>
-    <td width="33%"><img src="docs/media/home-app.png" alt="Räume und Geräte"></td>
-    <td width="33%"><img src="docs/media/app-grid.png" alt="App-Raster mit Widgets"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Faces</b><br><sub>Der schnelle Blick: Datum, Uhr, Wetter</sub></td>
-    <td align="center"><b>Dein Zuhause</b><br><sub>Räume, Geräte, Szenen</sub></td>
-    <td align="center"><b>Apps &amp; Widgets</b><br><sub>Lieblings-Apps im Raster</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/media/app-cameras.png" alt="Kameras"></td>
-    <td><img src="docs/media/app-music.png" alt="Musik"></td>
-    <td><img src="docs/media/app-calendar.png" alt="Kalender"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Kameras &amp; Türklingel</b><br><sub>Als Kachel und im Vollbild</sub></td>
-    <td align="center"><b>Musik</b><br><sub>YouTube Music, Spotify, Music Assistant</sub></td>
-    <td align="center"><b>Kalender</b><br><sub>Google, Android, geteilte Apple-Kalender</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/media/app-weather.png" alt="Wetter"></td>
-    <td><img src="docs/media/app-car.png" alt="Auto"></td>
-    <td><img src="docs/media/app-parcels.png" alt="Pakete"></td>
-  </tr>
-  <tr>
-    <td align="center"><b>Wetter</b><br><sub>Stunden, 10 Tage, Sonne und UV</sub></td>
-    <td align="center"><b>Auto</b><br><sub>Tank, Akku, Reichweite, Spritpreise</sub></td>
-    <td align="center"><b>Pakete</b><br><sub>Was heute kommt, mit Zustellfenster</sub></td>
+    <td width="50%"><img src="docs/media/live-tab-expanded.png" alt="Expanded tab: on the way home with timeline and arrival time"></td>
+    <td width="50%"><img src="docs/media/live-tab-waste.png" alt="Expanded tab: trash pickup with two bins"></td>
   </tr>
 </table>
 
-<br>
+→ [Set up live activities](docs/live-activities.md)
 
-### 🟢 Live-Aktivitäten
+### Voice assistant
 
-Heimweg, Müllabfuhr, Waschmaschine: Was gerade läuft, hängt als Lasche oben am Bildschirmrand. Im Ruhezustand groß und von weitem lesbar, beim Bedienen schmal. Antippen klappt sie auf. Du musst dafür nichts installieren, ein Home-Assistant-Event genügt.
+- **Say the wakeword** ("Hey Jarvis, set the heating to 22"). Detection runs on the tablet, no cloud.
+- **Replies are spoken while they're still being written.**
+- Control the home, set timers, add calendar events, search the web, manage the shopping list, cook with recipes and a cooking mode.
+- **Recognizes who's talking** by face and voice, all local.
+- Works offline (Kroko speech recognition, Piper voice) or as a Home Assistant satellite.
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/media/live-tab-expanded.png" alt="Aufgeklappte Lasche: Auf dem Heimweg mit Timeline und Ankunftszeit"></td>
-    <td width="50%"><img src="docs/media/live-tab-waste.png" alt="Aufgeklappte Lasche: Müllabfuhr mit zwei Tonnen mit Gesicht"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Heimweg mit Timeline</sub></td>
-    <td align="center"><sub>Müll-Erinnerung aus dem Abfallkalender</sub></td>
-  </tr>
-</table>
+→ [Voice control](docs/ASSISTANT-CONTROLS.md) · [Voice modes](docs/VOICE-MODES.md) · [Satellite](docs/SATELLITE.md) · [Face identity](docs/FACE-IDENTITY.md) · [Recipes](docs/RECIPES.md)
 
-→ [Live-Aktivitäten einrichten](docs/live-activities.md)
-
-<br>
-
-### 🎙️ Eine KI, die zuhört
-
-Ein Wakeword genügt, direkt auf dem Tablet und ohne Cloud. Die Antwort wird schon gesprochen, während sie noch entsteht.
-
-- **Zuhause steuern**, Timer und Wecker stellen, Termine anlegen, Websuche
-- **Einkaufsliste per Zuruf:** „Setz Milch auf die Einkaufsliste.“ Landet in Home Assistant, auf Wunsch auch in den Apple-Erinnerungen
-- **Rezepte** mit Kochmodus, Timern und Zeitplan
-- **Erkennt, wer spricht:** Gesicht und Stimme, alles lokal auf dem Tablet
-- **Offline oder als Home-Assistant-Satellit:** Erkennung mit Kroko, Stimme mit Piper
-
-→ [Sprachsteuerung](docs/ASSISTANT-CONTROLS.md) · [Sprachmodi](docs/VOICE-MODES.md) · [Satellit](docs/SATELLITE.md) · [Gesichtserkennung](docs/FACE-IDENTITY.md) · [Rezepte](docs/RECIPES.md)
-
-<br>
-
-### 🎄 Und mit Gefühl
+### Seasonal touches
 
 <p align="center">
-  <img src="docs/media/christmas.gif" alt="Animation: Der Weihnachtsmann fliegt mit Rentierschlitten über die verschneite Startansicht" width="720"><br>
-  <sub>Von Advent bis Heilige Drei Könige: Schnee auf den Kacheln, Lichterkette und Besuch vom Weihnachtsmann</sub>
+  <img src="docs/media/christmas.gif" alt="Animation: Santa's sleigh flies over the snowy home screen" width="720">
 </p>
 
-Dazu eine **Foto-Uhr**, die ausblendet, sobald jemand näher kommt, und ein **Kiosk-Modus**, in dem das Tablet ganz HeimDash gehört.
+Plus a photo clock that fades out as you approach, and a kiosk mode where the tablet belongs entirely to HeimDash.
 
 <br>
 
-## Bedienung
+## Gestures
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/gesture-faces.gif" alt="Zwischen Faces wischen"></td>
-    <td width="50%"><img src="docs/media/gesture-grid.gif" alt="App-Raster nach oben öffnen"></td>
+    <td width="50%"><img src="docs/media/gesture-faces.gif" alt="Swipe between faces"></td>
+    <td width="50%"><img src="docs/media/gesture-grid.gif" alt="Swipe up to open the app grid"></td>
   </tr>
   <tr>
-    <td align="center"><sub>← → Zwischen Faces wischen</sub></td>
-    <td align="center"><sub>↑ App-Raster öffnen</sub></td>
+    <td align="center"><sub>← → Swipe between faces</sub></td>
+    <td align="center"><sub>↑ Open the app grid</sub></td>
   </tr>
 </table>
 
 <details>
-<summary><b>Alle Gesten</b></summary>
+<summary><b>All gestures</b></summary>
 
-| Geste | Was passiert |
+| Gesture | Action |
 | --- | --- |
-| ← → Wischen | Zwischen den Faces wechseln |
-| ↑ Nach oben wischen | App-Raster öffnen |
-| Face lange drücken | Face auswählen und anpassen |
-| Kachel antippen | Gerät ein- oder ausschalten |
-| Kachel lange drücken | Details (Helligkeit, Temperatur, Position …) |
-| Von oben rechts ziehen | Kontrollzentrum |
-| Vom unteren Rand nach oben | Zurück zum App-Raster |
-| „Hey Jarvis“ | Sprachassistent |
+| Swipe left / right | Switch faces |
+| Swipe up | Open app grid |
+| Long-press face | Choose and customize faces |
+| Tap tile | Toggle device |
+| Long-press tile | Details (brightness, temperature, position …) |
+| Drag from top right | Control center |
+| Swipe up from bottom edge | Back to app grid |
+| "Hey Jarvis" | Voice assistant |
 
-Nach einer Weile ohne Berührung kehrt HeimDash zu den Faces zurück und dimmt das Display.
+After a while without touch, HeimDash returns to the faces and dims the display.
 
 </details>
 
 <br>
 
-## Loslegen
+## Install
 
-**Du brauchst:** ein Android-Tablet mit Android 12 oder neuer.
+**Requires:** an Android tablet running Android 12 or newer.
 
-1. **APK laden.** Öffne [diesen Link](https://github.com/f4bii98/Heim-Dash/releases/latest/download/HeimDash.apk) direkt auf dem Tablet und tippe die Datei an. Beim ersten Mal fragt Android, ob der Browser Apps installieren darf: erlauben.
-2. **Einrichtung durchlaufen.** Der Assistent führt dich durch Sprache, Home Assistant, Raum und Berechtigungen. Alles lässt sich überspringen und später nachholen.
-3. **Home Assistant verbinden.** Der Server wird im Heimnetz automatisch gefunden. Anmelden, Geräte wählen, fertig. Räume und Szenen erscheinen von selbst.
+1. **Download the APK** by opening [this link](https://github.com/f4bii98/Heim-Dash/releases/latest/download/HeimDash.apk) on the tablet and tapping the file. Android will ask once to allow installs from your browser.
+2. **Run the setup.** It walks you through language, Home Assistant, room and permissions. Everything can be skipped and done later.
+3. **Connect Home Assistant.** The server is found automatically on your network. Sign in, pick devices, done.
 
-Updates findet HeimDash selbst, ein Tipp auf „Installieren“ genügt. Deine Einstellungen bleiben erhalten.
+HeimDash finds updates itself; your settings are kept.
 
-> 💡 Wähle HeimDash als Standard-Startbildschirm, dann bringt dich die Home-Taste immer zurück zum Dashboard.
+> Tip: set HeimDash as the default home app so the Home button always brings you back.
 
-**Für Fortgeschrittene:** [Kiosk-Modus](docs/KIOSK.md) (nur noch HeimDash, nach Neustart sofort da) · [Ballast abschalten](docs/DEBLOAT.md) (Hersteller-Apps loswerden, schnellerer Start)
+Going further: [Kiosk mode](docs/KIOSK.md) · [Remove vendor bloatware](docs/DEBLOAT.md)
 
 <br>
 
-## So hängt es zusammen
+## How it fits together
 
 ```text
    ┌──────────────────────┐          ┌──────────────────────────┐
    │   Tablet · HeimDash  │  ◀────▶  │      Home Assistant      │
-   │  Anzeige & Bedienung │  WLAN    │  Geräte & Automationen   │
+   │   Display & control  │   Wi-Fi  │  Devices & automations   │
    └──────────────────────┘          └──────────────────────────┘
 ```
 
-Deine Geräte und Automationen bleiben in Home Assistant. Geht das Tablet aus, läuft dein Zuhause einfach weiter. Ist Home Assistant mal nicht erreichbar, zeigt HeimDash den letzten bekannten Stand mit Uhrzeit.
+If Home Assistant is unreachable, HeimDash shows the last known state with a timestamp.
 
 <details>
-<summary><b>🔒 Privatsphäre und Sicherheit</b></summary>
+<summary><b>🔒 Privacy and security</b></summary>
 
 <br>
 
-- Zugangsdaten und API-Schlüssel bleiben auf dem Tablet, verschlüsselt mit einem Schlüssel aus dem Android Keystore.
-- Wakeword und Gesichtserkennung laufen auf dem Tablet. Die Gesichtserkennung ist aus, bis du sie einschaltest, speichert keine Bilder (nur verschlüsselte Merkmale) und schickt nichts weg.
-- An die KI geht nur, was für die Antwort nötig ist. Persönliche Kalender sieht nur die Person, der sie gehören.
-- HeimDash schickt Befehle direkt an Home Assistant. Vor dem Aufschließen von Schlössern und Öffnen von Toren fragt es nach, auf Wunsch mit einer PIN (*Einstellungen → Sicherheit*, nach fünf Fehlversuchen eine Minute gesperrt). Per Sprache öffnet es beides nie. Die Einstellungen selbst sind nicht geschützt.
+- Credentials and API keys stay on the tablet, encrypted with a key from the Android Keystore.
+- Wakeword and face recognition run on-device. Face recognition is off until you enable it, stores no images (only encrypted features) and sends nothing away.
+- Only what's needed for an answer goes to the AI. Personal calendars are only visible to their owner.
+- Commands go straight to Home Assistant. Unlocking locks and opening gates asks for confirmation, optionally a PIN (*Settings → Security*, one-minute lockout after five wrong tries). Voice never opens either. The settings themselves are not protected.
 
 </details>
 
 <details>
-<summary><b>⚡ Live-Aktivität per Home-Assistant-Automation</b></summary>
+<summary><b>⚡ Live activity via Home Assistant automation</b></summary>
 
 <br>
 
-Entweder bekommt eine Entität das Attribut `heimdash_live: true`, oder eine Automation schickt das Event `heimdash_live_activity`:
+Either give an entity the attribute `heimdash_live: true`, or fire the `heimdash_live_activity` event from an automation:
 
 ```yaml
 actions:
   - event: heimdash_live_activity
     event_data:
-      id: heimweg_anna
-      title: Anna kommt nach Hause
-      subtitle: "Noch {{ states('sensor.waze_heimweg') | int(0) }} Minuten"
+      id: commute_anna
+      title: Anna is on her way home
+      subtitle: "{{ states('sensor.waze_commute') | int(0) }} minutes left"
       icon: mdi:car
       accent: blue
-      steps: [Büro, Autobahn, Ortseingang, Zuhause]
+      steps: [Office, Highway, Town, Home]
 ```
 
-Alle Felder und weitere Beispiele: [Live-Aktivitäten einrichten](docs/live-activities.md).
+All fields and more examples: [live activities](docs/live-activities.md).
 
 </details>
 
 <details>
-<summary><b>🛠️ Selbst bauen und mitmachen</b></summary>
+<summary><b>🛠️ Build and contribute</b></summary>
 
 <br>
 
-Eine native Android-App in **Kotlin** mit **Jetpack Compose**, dazu eine kleine Home-Assistant-Integration ([`custom_components/heimdash_player`](custom_components/heimdash_player)), die das Tablet als Lautsprecher einbindet.
+A native Android app in **Kotlin** with **Jetpack Compose**, plus a small Home Assistant integration ([`custom_components/heimdash_player`](custom_components/heimdash_player)) that exposes the tablet as a speaker.
 
 ```bash
 cd android && ./gradlew :app:installDebug
 ```
 
-Release-Version mit eigener Signatur (ohne R8, deutlich schneller): `scripts/install-release.sh --fast`.
-Alle README-Bilder entstehen per Skript aus dem Demo-Zuhause: `scripts/readme-media.sh`.
+Release build with your own signature (no R8, much faster): `scripts/install-release.sh --fast`.
+All README images are generated from the demo home: `scripts/readme-media.sh`.
 
-HeimDash ist in der **Alpha**, Versionen tragen den Zusatz `-alpha`. Neue Versionen erscheinen über einen Git-Tag (`v0.4.66`), ein Workflow baut und veröffentlicht die signierte APK.
+HeimDash is in **alpha**; versions carry the `-alpha` suffix. New releases are cut by pushing a git tag (`v0.4.66`); a workflow builds and publishes the signed APK.
 
-Ideen, Fehlerberichte und Pull Requests sind willkommen. Bei Bugs helfen Tablet-Modell, Android-Version und die Schritte zum Nachstellen. Bitte keine Passwörter, Tokens oder privaten Daten in Issues posten.
+Ideas, bug reports and pull requests are welcome. For bugs, include tablet model, Android version and steps to reproduce. Please don't post passwords, tokens or private data in issues.
 
 </details>
 
 <br>
 
-## Dokumentation
+## Documentation
+
+Most guides are currently written in German.
 
 | | |
 | --- | --- |
-| **Benutzen** | [Live-Aktivitäten](docs/live-activities.md) · [Musik](docs/MUSIC.md) · [Rezepte](docs/RECIPES.md) · [Fotos senden](docs/PHOTO-DROP.md) · [Kiosk-Modus](docs/KIOSK.md) · [Ballast abschalten](docs/DEBLOAT.md) |
-| **Sprache und KI** | [Sprachsteuerung](docs/ASSISTANT-CONTROLS.md) · [Sprachmodi](docs/VOICE-MODES.md) · [Sprachsatellit](docs/SATELLITE.md) · [Gesichtserkennung](docs/FACE-IDENTITY.md) · [KI-Ansichten](docs/AI-VIEWS.md) |
-| **Entwickeln** | [Entwicklungsumgebung](docs/DEVELOPMENT.md) · [Design und Bedienkonzept](docs/DESIGN.md) · [UI-Bausteine](docs/UI-BAUSTEINE.md) · [Tablet-Kameras in HA](docs/tablet-kameras.md) |
-| **Rechtliches** | [Hinweise zu Modellen und Diensten](docs/LEGAL.md) · [Drittanbieter-Lizenzen](licenses/THIRD_PARTY_NOTICES.md) |
+| **Using** | [Live activities](docs/live-activities.md) · [Music](docs/MUSIC.md) · [Recipes](docs/RECIPES.md) · [Photo drop](docs/PHOTO-DROP.md) · [Kiosk mode](docs/KIOSK.md) · [Debloat](docs/DEBLOAT.md) |
+| **Voice & AI** | [Voice control](docs/ASSISTANT-CONTROLS.md) · [Voice modes](docs/VOICE-MODES.md) · [Satellite](docs/SATELLITE.md) · [Face identity](docs/FACE-IDENTITY.md) · [AI views](docs/AI-VIEWS.md) |
+| **Developing** | [Dev setup](docs/DEVELOPMENT.md) · [Design](docs/DESIGN.md) · [UI building blocks](docs/UI-BAUSTEINE.md) · [Tablet cameras in HA](docs/tablet-kameras.md) |
+| **Legal** | [Models and services](docs/LEGAL.md) · [Third-party licenses](licenses/THIRD_PARTY_NOTICES.md) |
 
 <br>
 
-## Lizenz und Dank
+## License and credits
 
-HeimDash steht unter der [GPLv3](LICENSE). Eingebundene Schriften, Grafiken, Modelle und Bibliotheken haben eigene Lizenzen, siehe [THIRD_PARTY_NOTICES.md](licenses/THIRD_PARTY_NOTICES.md).
+HeimDash is licensed under the [GPLv3](LICENSE). Bundled fonts, graphics, models and libraries have their own licenses, see [THIRD_PARTY_NOTICES.md](licenses/THIRD_PARTY_NOTICES.md).
 
-Danke an **HouseView** von dandoingdev, dessen Hintergrund-Design ([MIT](licenses/HouseView-MIT.txt)) nach Kotlin portiert wurde. Wetterdaten von [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+Thanks to **HouseView** by dandoingdev, whose background design ([MIT](licenses/HouseView-MIT.txt)) was ported to Kotlin. Weather data by [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
-<sub>HeimDash ist ein unabhängiges Community-Projekt und steht in keiner Verbindung zu Home Assistant, Google, Spotify, Apple, BMW, Anthropic oder OpenAI. Alle Bilder in dieser README zeigen das Demo-Zuhause.</sub>
+<sub>HeimDash is an independent community project, not affiliated with Home Assistant, Google, Spotify, Apple, BMW, Anthropic or OpenAI. All images show the demo home.</sub>
