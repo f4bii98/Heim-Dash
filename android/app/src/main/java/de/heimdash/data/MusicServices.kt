@@ -7,7 +7,10 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.webkit.CookieManager
+import android.webkit.WebStorage
 import androidx.core.content.edit
+import java.security.KeyStore
 import de.heimdash.data.spotify.Spotify
 
 /** Musikdienste, die HeimDash direkt anbindet. */
@@ -34,8 +37,27 @@ object MusicServices {
         private set
     private var owner: String? = null
 
+    /**
+     * Frühere Versionen konnten ein YouTube-Music-Konto speichern. Diese Version hat die Anbindung nicht mehr;
+     * beim ersten Start werden Zugangsdaten, Schlüssel, Web-Sitzung und gemerkte Titel einmalig gelöscht.
+     */
+    private fun removeLegacyYouTube() {
+        if (prefs.getBoolean("youtube_removed", false)) return
+        runCatching { context.deleteSharedPreferences("youtube_account") }
+        runCatching { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("youtube_account_v1") }
+        runCatching { CookieManager.getInstance().removeAllCookies { CookieManager.getInstance().flush() } }
+        runCatching { WebStorage.getInstance().deleteAllData() }
+        runCatching { context.getSharedPreferences("last_played", Context.MODE_PRIVATE).edit { remove("YouTubeMusic") } }
+        val oldChoice = prefs.getString("service", null) == "YouTubeMusic"
+        prefs.edit {
+            if (oldChoice) remove("service")
+            putBoolean("youtube_removed", true)
+        }
+    }
+
     fun init(context: Context) {
         this.context = context.applicationContext
+        removeLegacyYouTube()
         Spotify.init(context)
         MusicAssistant.init(context)
         preferred = MusicService.entries.firstOrNull { it.name == prefs.getString("service", null) } ?: MusicService.Spotify
