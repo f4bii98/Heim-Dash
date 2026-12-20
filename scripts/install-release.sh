@@ -39,7 +39,8 @@ if [ -z "${ANDROID_SERIAL:-}" ]; then
     if [ -z "$SERIAL" ]; then
         # Rückfall: fester Port 5555 (einmal per Kabel `adb tcpip 5555`). Android schaltet „Kabelloses Debugging“ bei
         # Netzwechsel und Neustart von selbst ab; Port 5555 überlebt den Netzwechsel, nur einen Neustart nicht.
-        "$ADB" connect "${HEIMDASH_TABLET_IP:-192.168.0.51}:5555" >/dev/null 2>&1 || true
+        # Die Tablet-IP kommt aus HEIMDASH_TABLET_IP (z. B. in ~/.zshrc), sie steht bewusst nicht im Repo.
+        [ -z "${HEIMDASH_TABLET_IP:-}" ] || "$ADB" connect "$HEIMDASH_TABLET_IP:5555" >/dev/null 2>&1 || true
         SERIAL="$(pick_device)"
     fi
     [ -n "$SERIAL" ] || { echo "Kein Tablet gefunden: Kabel anstecken und einmal \`adb shell settings put global adb_wifi_enabled 1; adb tcpip 5555\` ausführen (Android schaltet das drahtlose Debugging nach Neustart/Netzwechsel ab)" >&2; exit 1; }
