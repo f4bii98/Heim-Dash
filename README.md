@@ -65,6 +65,26 @@ Built for [Home Assistant](https://www.home-assistant.io/).
     <td align="center"><b>Car</b><br><sub>Fuel, battery, range, fuel prices</sub></td>
     <td align="center"><b>Parcels</b><br><sub>What arrives today, with time window</sub></td>
   </tr>
+  <tr>
+    <td><img src="docs/media/face-clock.png" alt="Big clock face"></td>
+    <td><img src="docs/media/face-edit.png" alt="Edit mode with removable tiles"></td>
+    <td><img src="docs/media/profiles.png" alt="Profile switcher with six people"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Big clock</b><br><sub>Readable from across the room</sub></td>
+    <td align="center"><b>Edit mode</b><br><sub>Rearrange and remove tiles, jiggle-style</sub></td>
+    <td align="center"><b>Profiles</b><br><sub>Per-person apps, music and calendars</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/app-worldclock.png" alt="World clock"></td>
+    <td><img src="docs/media/face-home.png" alt="Home face with thermostat, camera and device tiles"></td>
+    <td><img src="docs/media/christmas.png" alt="Christmas look with snow on the tiles"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>World clock</b><br><sub>Time zones of family and friends</sub></td>
+    <td align="center"><b>Home face</b><br><sub>Thermostat, camera and tiles on one page</sub></td>
+    <td align="center"><b>Seasonal looks</b><br><sub>Snow, lights and a visit from Santa</sub></td>
+  </tr>
 </table>
 
 ### Live activities
@@ -232,7 +252,7 @@ Most guides are currently written in German.
 
 ## License and credits
 
-HeimDash is licensed under the [GPLv3](LICENSE). Bundled fonts, graphics, models and libraries have their own licenses, see [THIRD_PARTY_NOTICES.md](licenses/THIRD_PARTY_NOTICES.md).
+Copyright © 2026 the HeimDash contributors. HeimDash is licensed under the [GPLv3](LICENSE). Bundled fonts, graphics, models and libraries have their own licenses, see [THIRD_PARTY_NOTICES.md](licenses/THIRD_PARTY_NOTICES.md).
 
 Thanks to **HouseView** by dandoingdev, whose background design ([MIT](licenses/HouseView-MIT.txt)) was ported to Kotlin. Weather data by [Open-Meteo.com](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
