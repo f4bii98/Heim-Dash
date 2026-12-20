@@ -79,10 +79,8 @@ import de.heimdash.data.MusicService
 import de.heimdash.data.MusicServices
 import de.heimdash.data.spotify.Spotify
 import de.heimdash.data.spotify.SpotifyAuth
-import de.heimdash.data.ytmusic.DirectMusic
 import de.heimdash.ui.music.MUSIC_ASSISTANT_SETUP
 import de.heimdash.ui.music.SpotifyConnect
-import de.heimdash.ui.music.YouTubeLogin
 import de.heimdash.R
 import de.heimdash.data.HostedWidgets
 import de.heimdash.data.Kiosk
@@ -355,10 +353,6 @@ private fun MusicSettings() {
     var signOut by remember { mutableStateOf<MusicService?>(null) }
     var massHelp by remember { mutableStateOf(false) }
     when (connecting) {
-        MusicService.YouTubeMusic -> {
-            YouTubeLogin(onDone = { connecting = null }, Modifier.fillMaxWidth().height(680.dp))
-            return
-        }
         MusicService.Spotify -> {
             SpotifyConnect(onDone = { connecting = null; editClientId = false }, Modifier.fillMaxWidth().height(720.dp), editClientId = editClientId)
             return
@@ -406,7 +400,7 @@ private fun MusicSettings() {
         confirmLabel = "Abmelden",
         destructive = true,
         onConfirm = {
-            if (leaving == MusicService.YouTubeMusic) DirectMusic.logout() else Spotify.logout()
+            Spotify.logout()
             signOut = null
         },
         onDismiss = { signOut = null },

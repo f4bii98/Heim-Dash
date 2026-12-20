@@ -52,7 +52,7 @@ Built for [Home Assistant](https://www.home-assistant.io/).
   </tr>
   <tr>
     <td align="center"><b>Cameras &amp; doorbell</b><br><sub>Live tiles and fullscreen</sub></td>
-    <td align="center"><b>Music</b><br><sub>YouTube Music, Spotify, Music Assistant</sub></td>
+    <td align="center"><b>Music</b><br><sub>Spotify, Music Assistant (Apple Music, Tidal and more)</sub></td>
     <td align="center"><b>Calendar</b><br><sub>Google, Android, shared Apple calendars</sub></td>
   </tr>
   <tr>

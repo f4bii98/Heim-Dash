@@ -117,10 +117,8 @@ import kotlinx.coroutines.flow.collectLatest
 import de.heimdash.data.MusicService
 import de.heimdash.data.MusicServices
 import de.heimdash.data.spotify.Spotify
-import de.heimdash.data.ytmusic.DirectMusic
 import de.heimdash.ui.music.MusicServiceIcon
 import de.heimdash.ui.music.SpotifyConnect
-import de.heimdash.ui.music.YouTubeLogin
 import de.heimdash.assistant.wake.WakeWordEngine
 import de.heimdash.data.Calendars
 import de.heimdash.data.Profile
@@ -212,7 +210,7 @@ private fun PersonOnboarding(request: OnboardingRequest, wake: WakeWordEngine?, 
         OnboardingStep.Face -> profile != null && profile.id in faces.enrolled
         OnboardingStep.Voice -> profile != null && profile.id in speaker.enrolled
         OnboardingStep.Calendars -> profile?.calendars?.isNotEmpty() == true
-        OnboardingStep.Music -> profile != null && (DirectMusic.accountNameFor(profile.id) != null || Spotify.accountNameFor(profile.id) != null)
+        OnboardingStep.Music -> profile != null && Spotify.accountNameFor(profile.id) != null
     }
     val next: (() -> Unit)? = when {
         step == OnboardingStep.Welcome -> onClose
@@ -753,7 +751,7 @@ private fun CalendarStep(profile: Profile, store: ProfileStore) {
         onPrimary = {},
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Die YouTube-Anmeldung gilt für Musik. Kalender werden über dein Android-Konto synchronisiert.", fontSize = 15.sp, color = HdColors.TextSecondary)
+            Text("Kalender werden über dein Android-Konto synchronisiert.", fontSize = 15.sp, color = HdColors.TextSecondary)
             PillButton(R.drawable.ic_add, "Google-/Kalenderkonto hinzufügen", onClick = {
                 runCatching {
                     context.startActivity(Intent(Settings.ACTION_ADD_ACCOUNT).putExtra(Settings.EXTRA_AUTHORITIES, arrayOf(android.provider.CalendarContract.AUTHORITY)))
@@ -803,7 +801,6 @@ private fun MusicStep(profile: Profile, connecting: MusicService?, onConnecting:
         onDispose { MusicServices.followActive() }
     }
     when (connecting) {
-        MusicService.YouTubeMusic -> return YouTubeLogin(onDone = { onConnecting(null) }, Modifier.fillMaxSize().padding(horizontal = 24.dp))
         MusicService.Spotify -> return SpotifyConnect(onDone = { onConnecting(null) }, Modifier.fillMaxSize().padding(horizontal = 32.dp))
         MusicService.MusicAssistant, null -> Unit
     }
@@ -844,7 +841,6 @@ private fun WelcomeStep(profile: Profile) {
             if (profile.id in faces.enrolled) add(SetUpItem("Gesicht", Color(0xFF1E88C7)) { ItemIcon(R.drawable.ic_person) })
             if (profile.id in voices.enrolled) add(SetUpItem("Stimme", Color(0xFF6A3DE8)) { ItemIcon(R.drawable.ic_mic) })
             calendars.forEach { add(SetUpItem(it.name, it.color) { ItemIcon(R.drawable.ic_calendar_month) }) }
-            if (DirectMusic.accountNameFor(profile.id) != null) add(SetUpItem("YouTube Music", Color(0xFF2A2A2A)) { MusicServiceIcon(MusicService.YouTubeMusic, 40.dp) })
             if (Spotify.accountNameFor(profile.id) != null) add(SetUpItem("Spotify", Color(0xFF2A2A2A)) { MusicServiceIcon(MusicService.Spotify, 40.dp) })
         }.take(8)
     }

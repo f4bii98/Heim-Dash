@@ -23,28 +23,6 @@
 | Vitro | Commit `3384d04`, Quellcode in `android/app/src/main/java/io/github/itshedimisawi/vitro/`, Glas-Shader für Squircle-Ecken angepasst (siehe `NOTICE-HeimDash.md` dort); Liquid Glass der Kacheln auf dem Hauptbildschirm und der Scheibe des App-Rasters | Apache License 2.0 – Text in [licenses/Apache-2.0.txt](Apache-2.0.txt) | https://github.com/itshedimisawi/vitro |
 | HouseView | Hintergrund-Geometrie und Farben (`ui/components/Backdrop.kt`), nach Kotlin portiert | MIT License, Copyright (c) 2026 dandoingdev – Text in [licenses/HouseView-MIT.txt](licenses/HouseView-MIT.txt) | https://github.com/dandoingdev/HouseView |
 
-## Direkte YouTube-Music-Anbindung
-
-Die kombinierte Android-App steht unter GPL-3.0-only. Frühere Apache-2.0-Beiträge behalten ihre ursprünglichen Lizenzhinweise (`licenses/Apache-2.0.txt`); vorhandene MIT-, Apache- und OFL-Komponenten behalten ihre jeweiligen Bedingungen.
-
-| Komponente | Version / Herkunft | Verwendung | Lizenz |
-| --- | --- | --- | --- |
-| [InnerTubeX](https://github.com/MetrolistGroup/innertubex) | `v0.11.0`, Commit `9276796` | YouTube-Music-API und Streamauflösung | GPL-3.0 |
-| [QuackJS](https://github.com/MetrolistGroup/quackjs) | `0.1.0`, transitiv durch InnerTubeX | Kotlin-Player-Skriptverarbeitung | GPL-3.0, siehe veröffentlichtes POM und Upstream-Lizenz |
-| [Metrolist](https://github.com/MetrolistGroup/Metrolist) | Commit `6d08504262de76a4ba841dc24489a754e2f48e4f` | `data/ytmusic/potoken/*.kt` und `assets/po_token.html` | GPL-3.0; Lizenztext: `licenses/Metrolist-GPL-3.0.txt` |
-| [AndroidX Media3](https://github.com/androidx/media) | `1.10.0` | ExoPlayer, HLS, Mediensitzung und Benachrichtigung | Apache-2.0 |
-| [Ktor](https://github.com/ktorio/ktor) | `3.6.0` | API-Transport | Apache-2.0 |
-| [OkHttp / Okio](https://github.com/square/okhttp) | Über Gradle aufgelöst | HTTP und Puffer | Apache-2.0 |
-| [kotlinx.serialization / coroutines](https://github.com/Kotlin/kotlinx.serialization) | Über Gradle aufgelöst | JSON und asynchrone Verarbeitung | Apache-2.0 |
-
-Die Metrolist-Dateien wurden am 24.10.2026 angepasst: eigenes Package, entfernte Metrolist-/Proxy-/BuildConfig-/Timber-Abhängigkeiten, keine Konsolen- oder Token-Protokollierung, eingeschränkter WebView-Zugriff, begrenzte Netzwerkantworten, keine Redirects bei Token-Anfragen, sichere JavaScript-Stringkodierung und Freigabe abgebrochener Token-Anfragen. Die lokale HTML-Datei enthält den BotGuard-Client aus demselben Quellstand. Google-Challengecode wird erst zur Laufzeit geladen, nicht mit dem Projekt ausgeliefert.
-
-Die Gradle-Abhängigkeiten sind keine Kontozugangsdaten. Die öffentlichen Clientkennungen der Token-Referenzimplementierung gehören zum YouTube-Protokoll, nicht zu einem persönlichen Google-Cloud-Projekt.
-
-## Optionale externe Home-Assistant-Integration
-
-[KoljaWindeler/ytube_music_player](https://github.com/KoljaWindeler/ytube_music_player) ist eine separat zu installierende Serverintegration. Ihr Code und ihre Abhängigkeiten werden hier nicht ausgeliefert oder unter die HeimDash-Lizenz gestellt. Im geprüften Snapshot `8aa412fb8b87552fdb594d9cd5db15f342c83a39` wurde keine Lizenzdatei gefunden. Der generische HeimDash Tablet Player ist eigener Code.
-
 Der lokale Testserver benötigt das separat installierte, nur für Tests verwendete Python-Paket [websockets](https://github.com/python-websockets/websockets) (BSD 3-Clause); es wird nicht in die App oder HA-Integration eingebunden.
 
 ## Logos der Paketdienste

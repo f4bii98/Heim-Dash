@@ -37,17 +37,15 @@ import de.heimdash.data.MusicAssistant
 import de.heimdash.data.MusicService
 import de.heimdash.data.MusicServices
 import de.heimdash.data.spotify.Spotify
-import de.heimdash.data.ytmusic.DirectMusic
-import de.heimdash.data.ytmusic.MusicEntry
+import de.heimdash.data.music.MusicEntry
 import de.heimdash.ui.components.pressable
 
 /**
- * Spotify, YouTube Music und Music Assistant hinter einer Oberfläche: der Dienst, der gerade spielt, sonst der zuletzt
+ * Spotify und Music Assistant hinter einer Oberfläche: der Dienst, der gerade spielt, sonst der zuletzt
  * aktive, sonst der in der Musik-App gewählte. Ohne laufenden Player steht der gemerkte Titel aus [LastPlayed].
  */
 internal object ActiveMusic {
     val service: MusicService? get() = when {
-        DirectMusic.connected && DirectMusic.playing -> MusicService.YouTubeMusic
         Spotify.connected && Spotify.playing -> MusicService.Spotify
         MusicAssistant.playing -> MusicService.MusicAssistant
         else -> LastPlayed.latest?.service ?: MusicServices.active
@@ -56,7 +54,6 @@ internal object ActiveMusic {
     /** Titel im Player des Dienstes, falls einer geladen ist. */
     private val live: MusicEntry? get() = when (service) {
         MusicService.Spotify -> Spotify.current
-        MusicService.YouTubeMusic -> DirectMusic.current
         MusicService.MusicAssistant -> MusicAssistant.current
         null -> null
     }
@@ -64,18 +61,16 @@ internal object ActiveMusic {
     val track: MusicEntry? get() = live ?: saved
     val playing get() = when (service) {
         MusicService.Spotify -> Spotify.playing
-        MusicService.YouTubeMusic -> DirectMusic.playing
         MusicService.MusicAssistant -> MusicAssistant.playing
         null -> false
     }
     /** Vor und zurück gibt es nur mit geladenem Player; der gemerkte Titel kennt keine Warteschlange. */
     val hasPrevious get() = live != null
-    val hasNext get() = live != null && if (service == MusicService.YouTubeMusic) DirectMusic.hasNext else true
+    val hasNext get() = live != null
 
     /** Zweite Zeile: Fehler, Ladezustand oder Interpret, bei Spotify mit dem Connect-Gerät. */
     val status: String get() = when (service) {
         null -> "Einen Musikdienst in der Musik-App verbinden"
-        MusicService.YouTubeMusic -> DirectMusic.error ?: if (DirectMusic.loading) "Wird geladen …" else track?.subtitle ?: "Musik in der Musik-App auswählen"
         MusicService.Spotify -> Spotify.error ?: track?.let { listOfNotNull(it.subtitle.ifBlank { null }, Spotify.device?.name).joinToString(" · ") } ?: "Musik in der Musik-App auswählen"
         MusicService.MusicAssistant -> MusicAssistant.error ?: track?.let { listOfNotNull(it.subtitle.ifBlank { null }, MusicAssistant.player?.name).joinToString(" · ") } ?: "Musik in der Musik-App auswählen"
     }
@@ -85,7 +80,6 @@ internal object ActiveMusic {
         if (live == null) return 0f
         val (position, duration) = when (service) {
             MusicService.Spotify -> Spotify.position to Spotify.duration
-            MusicService.YouTubeMusic -> DirectMusic.position to DirectMusic.duration
             MusicService.MusicAssistant -> MusicAssistant.position to MusicAssistant.duration
             null -> 0L to 0L
         }
@@ -95,13 +89,6 @@ internal object ActiveMusic {
     /** Pause oder Fortsetzen; ohne geladenen Player startet der gemerkte Titel beim Dienst neu. */
     fun toggle() {
         when (service) {
-            MusicService.YouTubeMusic -> when {
-                DirectMusic.current == null -> saved?.let { DirectMusic.play(it, listOf(it)) }
-                // Am Ende der Warteschlange setzt Play den letzten Titel von vorn an.
-                !DirectMusic.playing && !DirectMusic.loading && DirectMusic.duration > 0 && DirectMusic.position >= DirectMusic.duration - 1000 ->
-                    DirectMusic.select(DirectMusic.index)
-                else -> DirectMusic.toggle()
-            }
             MusicService.Spotify -> when {
                 // Ohne aktives Connect-Gerät gibt es keinen Stand zum Fortsetzen: den Titel neu starten.
                 !Spotify.playing && Spotify.device == null -> (Spotify.current ?: saved)?.let { Spotify.play(it, listOf(it), null) } ?: Spotify.toggle()
@@ -115,7 +102,6 @@ internal object ActiveMusic {
     fun next() {
         when (service) {
             MusicService.Spotify -> Spotify.next()
-            MusicService.YouTubeMusic -> DirectMusic.next()
             MusicService.MusicAssistant -> MusicAssistant.next()
             null -> Unit
         }
@@ -123,7 +109,6 @@ internal object ActiveMusic {
     fun previous() {
         when (service) {
             MusicService.Spotify -> Spotify.previous()
-            MusicService.YouTubeMusic -> DirectMusic.previous()
             MusicService.MusicAssistant -> MusicAssistant.previous()
             null -> Unit
         }
@@ -139,8 +124,8 @@ internal object ActiveMusic {
 @Composable
 fun NowPlayingCard(modifier: Modifier = Modifier, scale: Float = 1f) {
     val service = ActiveMusic.service
-    // Spotify mitlesen, solange es angezeigt wird oder auf YouTube Music gerade nichts läuft.
-    if (service == MusicService.Spotify || (Spotify.connected && !DirectMusic.playing)) WatchSpotify()
+    // Spotify mitlesen, solange es angezeigt wird oder nichts anderes läuft.
+    if (service == MusicService.Spotify || (Spotify.connected && !MusicAssistant.playing)) WatchSpotify()
     if (service == MusicService.MusicAssistant) WatchMusicAssistant()
     val track = ActiveMusic.track
     val scrim = remember { Brush.verticalGradient(0f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.55f), 1f to Color.Black.copy(alpha = 0.8f)) }
@@ -204,7 +189,6 @@ fun NowPlayingCard(modifier: Modifier = Modifier, scale: Float = 1f) {
 
 /** Grundfarbe des Ersatz-Covers je Dienst. */
 private val MusicService?.coverTint get() = when (this) {
-    MusicService.YouTubeMusic -> Color(0xFFFF3B5C)
     MusicService.Spotify -> Color(0xFF1ED760)
     MusicService.MusicAssistant -> MusicAssistantBlue
     null -> Color(0xFFFA2D48)
@@ -246,7 +230,7 @@ private fun TransportButton(@DrawableRes icon: Int, label: String, size: Dp, fil
 @Composable
 fun CompactNowPlaying(modifier: Modifier = Modifier) {
     val service = ActiveMusic.service
-    if (service == MusicService.Spotify || (Spotify.connected && !DirectMusic.playing)) WatchSpotify()
+    if (service == MusicService.Spotify || (Spotify.connected && !MusicAssistant.playing)) WatchSpotify()
     if (service == MusicService.MusicAssistant) WatchMusicAssistant()
     val track = ActiveMusic.track
     var choosing by remember { mutableStateOf(false) }

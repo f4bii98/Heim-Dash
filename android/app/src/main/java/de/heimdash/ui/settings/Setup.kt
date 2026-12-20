@@ -942,8 +942,6 @@ private fun ConnectedStatus() {
 }
 
 private val MusicService.info get() = when (this) {
-    MusicService.YouTubeMusic -> "Melde dich mit deinem Google-Konto an. Die Musik spielt direkt auf dem Tablet oder einem verbundenen Bluetooth-Lautsprecher. " +
-        "Es ist ein inoffizieller Client; Google kann gelegentlich eine erneute Anmeldung verlangen."
     MusicService.Spotify -> "Spotify spielt per Spotify Connect auf dem Tablet, einem Echo oder einem anderen Lautsprecher und braucht Premium. " +
         "Einmalig ist eine kostenlose Spotify-Entwickler-App nötig; die Anleitung erscheint beim Verbinden."
     MusicService.MusicAssistant -> "Music Assistant läuft in Home Assistant und spielt auf dessen Lautsprechern. Apple Music, Tidal und andere " +

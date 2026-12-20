@@ -18,7 +18,7 @@ Ziel: Das Projekt soll jederzeit öffentlich auf GitHub stehen können, in Deuts
 
 ## 2. Lizenzen von Abhängigkeiten
 
-Für die direkte YouTube-Music-Anbindung sind zusätzlich GPLv3-Abhängigkeiten ausdrücklich freigegeben; die Android-App wird entsprechend unter GPLv3 ausgeliefert.
+Die Android-App wird unter GPLv3 ausgeliefert.
 
 Jede Bibliothek, Schrift, jedes Icon-Set und Modell wird vor der Aufnahme geprüft und in `licenses/THIRD_PARTY_NOTICES.md` eingetragen.
 
@@ -26,7 +26,12 @@ Jede Bibliothek, Schrift, jedes Icon-Set und Modell wird vor der Aufnahme geprü
 | --- | --- | --- |
 | MIT, Apache 2.0, BSD, ISC, SIL OFL, CC0, CC BY | LGPL (nur dynamisch gelinkt), MPL | ohne Lizenz, „nur privat“, CC BY-NC, proprietär |
 
-**Wichtig – Wakeword-Modelle:** Der Code von openWakeWord ist frei, die **vortrainierten Modelle** („Hey Jarvis“ usw.) stehen aber unter CC BY-NC-SA 4.0 (nicht kommerziell). Sie werden deshalb **nicht ins Repo eingecheckt**, sondern beim Einrichten heruntergeladen. Langfristig: eigenes Modell mit klar lizenzierten Trainingsdaten.
+**Wichtig – Wakeword-Modelle:** Zwei Familien, zwei Regeln.
+
+- **microWakeWord (ESPHome)**: `okay_nabu`, `hey_jarvis`, `alexa`, `hey_mycroft` stehen unter Apache 2.0 und liegen deshalb **im Repo und in der APK** (`assets/microwakeword/`, mit `NOTICE`). Die Wörter sind nur Namen der Modelle; Marken wie „Alexa“ gehören Dritten, es wird keine Verbindung behauptet.
+- **openWakeWord**: Der Code ist frei, die **vortrainierten Modelle** stehen aber unter CC BY-NC-SA 4.0 (nicht kommerziell). Sie werden **nicht ins Repo eingecheckt**, sondern beim Einrichten heruntergeladen.
+
+Langfristig: eigenes Modell mit klar lizenzierten Trainingsdaten.
 
 **Spracherkennungsmodelle (HeimDash offline):** Die Modelle werden wie die Wakeword-Modelle nur beim Einrichten heruntergeladen, nicht eingecheckt und nicht in die APK gepackt. Herkunft und Prüfsummen stehen in `assistant/stt/SttModels.kt`, Details in [SPEECH-RECOGNITION.md](archiv/SPEECH-RECOGNITION.md).
 
@@ -66,12 +71,14 @@ Das Projekt selbst verarbeitet keine Daten für Dritte. Wer es betreibt, ist fü
 
 ## 5. Projektlizenz
 
-Aktueller Stand: **GPL-3.0-only für die kombinierte Android-App**. Die direkte YouTube-Music-Anbindung verwendet GPLv3-Komponenten; die Lizenzumstellung wurde vom Projektinhaber freigegeben. Frühere Apache-2.0-Lizenzhinweise werden erhalten. Die ursprüngliche Empfehlung war **Apache License 2.0** – erlaubt freie Nutzung, enthält eine Patentklausel und ist mit allen geplanten Abhängigkeiten verträglich. Alternative: MIT (kürzer, ohne Patentklausel).
+Aktueller Stand: **GPL-3.0-only für die kombinierte Android-App**. Frühere Apache-2.0-Lizenzhinweise werden erhalten. Die ursprüngliche Empfehlung war **Apache License 2.0** – erlaubt freie Nutzung, enthält eine Patentklausel und ist mit allen geplanten Abhängigkeiten verträglich. Alternative: MIT (kürzer, ohne Patentklausel).
 
 ## 6. Haftung
 
 README und Lizenz enthalten den üblichen Haftungsausschluss. Zusätzlich: Hinweis, dass Aktionen wie Türen öffnen oder Alarm ausschalten auf eigenes Risiko konfiguriert werden und standardmäßig eine Bestätigung verlangen.
 
-## 7. Optionale YouTube-Music-Anbindung
+## 7. Streamingdienste (YouTube Music und andere)
 
-Die gesonderte Prüfung steht in [MUSIC.md](MUSIC.md#legal-review--2026-10-24). Kein Code des externen `ytube_music_player` wird übernommen oder als Apache 2.0 ausgegeben. Serverbetrieb und Kontoanmeldung sind getrennte Einrichtungsschritte. YouTube-Premium und ein öffentliches GitHub-Repository sind keine pauschale Erlaubnis für automatisierte Zugriffe oder die Weiterverbreitung eines Streamingprodukts. Eine allgemeine Rechtsfreigabe wird nicht behauptet.
+HeimDash enthält **keine** Anbindung an YouTube Music und keinen Code, der Schutzmaßnahmen von Streamingdiensten umgeht oder nicht freigegebene Schnittstellen anspricht (u. a. wegen § 95a UrhG und der Nutzungsbedingungen der Anbieter). Direkt angebunden ist nur Spotify über die offizielle Web API.
+
+Wer weitere Dienste nutzen will, richtet sie in **Music Assistant** ein (siehe [MUSIC.md](MUSIC.md)). Das ist ein eigenständiges Projekt, das der Nutzer selbst installiert; HeimDash steuert nur dessen Player über Home Assistant. Ob und unter welchen Bedingungen ein Dienst so nutzbar ist, entscheidet der jeweilige Anbieter; die Verantwortung dafür liegt beim Nutzer. Beiträge, die solche Anbindungen oder Umgehungen in dieses Repository bringen, werden nicht aufgenommen.

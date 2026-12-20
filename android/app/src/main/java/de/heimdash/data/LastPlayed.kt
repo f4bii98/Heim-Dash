@@ -7,8 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.edit
 import de.heimdash.data.spotify.Spotify
-import de.heimdash.data.ytmusic.DirectMusic
-import de.heimdash.data.ytmusic.MusicEntry
+import de.heimdash.data.music.MusicEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,7 +68,6 @@ object LastPlayed {
         if (this::context.isInitialized) return
         this.context = context.applicationContext
         tracks = MusicService.entries.mapNotNull { decodeLastTrack(it, prefs.getString(it.name, null)) }.associateBy { it.service }
-        follow(MusicService.YouTubeMusic) { Triple(DirectMusic.connected, DirectMusic.current, DirectMusic.playing) }
         follow(MusicService.Spotify) { Triple(Spotify.connected, Spotify.current, Spotify.playing) }
         // Die Player verschwinden bei jeder Neuverbindung kurz; vergessen erst, wenn HA ganz getrennt ist.
         follow(MusicService.MusicAssistant) { Triple(HomeAssistant.configured, MusicAssistant.current, MusicAssistant.playing) }

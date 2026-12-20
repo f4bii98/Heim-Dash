@@ -2,9 +2,9 @@ package de.heimdash.data.spotify
 
 import android.net.Uri
 import android.util.Base64
-import de.heimdash.data.ytmusic.MusicEntry
-import de.heimdash.data.ytmusic.MusicPage
-import de.heimdash.data.ytmusic.readBounded
+import de.heimdash.data.music.MusicEntry
+import de.heimdash.data.music.MusicPage
+import de.heimdash.data.music.readBounded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

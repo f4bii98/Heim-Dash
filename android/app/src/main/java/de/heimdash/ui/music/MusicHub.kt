@@ -34,7 +34,6 @@ import de.heimdash.data.MusicAssistant
 import de.heimdash.data.MusicService
 import de.heimdash.data.MusicServices
 import de.heimdash.data.spotify.Spotify
-import de.heimdash.data.ytmusic.DirectMusic
 import de.heimdash.ui.components.pressable
 import de.heimdash.ui.components.GlassDialog
 import de.heimdash.ui.theme.HdColors
@@ -42,18 +41,15 @@ import de.heimdash.ui.theme.HdColors
 /** Verlauf der Icon-Kachel je Dienst, hell oben, dunkel unten. */
 /** Originallogo: Hintergrund und Farbe des Zeichens, wie der Dienst es selbst zeigt. */
 internal val MusicService.logoBackground get() = when (this) {
-    MusicService.YouTubeMusic -> Color.White
     MusicService.Spotify -> Color.Black
     MusicService.MusicAssistant -> Color(0xFF0E2A3B)
 }
 internal val MusicService.logoColor get() = when (this) {
-    MusicService.YouTubeMusic -> Color(0xFFFF0000)
     MusicService.Spotify -> Color(0xFF1ED760)
     MusicService.MusicAssistant -> MusicAssistantBlue
 }
 
 internal val MusicService.logo get() = when (this) {
-    MusicService.YouTubeMusic -> R.drawable.ic_logo_youtubemusic
     MusicService.Spotify -> R.drawable.ic_logo_spotify
     MusicService.MusicAssistant -> R.drawable.ic_logo_musicassistant
 }
@@ -99,7 +95,6 @@ fun MusicApp(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize()) {
         val fill = Modifier.fillMaxSize()
         when {
-            connecting == MusicService.YouTubeMusic -> YouTubeLogin(onDone = { connecting = null }, fill.background(Color(0xFF131724)).padding(start = 28.dp, end = 28.dp, top = 80.dp, bottom = 24.dp))
             connecting == MusicService.Spotify -> SpotifyConnect(onDone = { connecting = null }, fill.background(Color(0xFF121614)).padding(start = 28.dp, end = 28.dp, top = 80.dp, bottom = 24.dp))
             shown == null -> MusicWelcome(onConnect = ::connect, fill)
             !shown.connected -> NotConnected(shown, trailing, onConnect = { connect(shown) }, fill)
@@ -115,7 +110,7 @@ fun MusicApp(modifier: Modifier = Modifier) {
             confirmLabel = "Abmelden",
             destructive = true,
             onConfirm = {
-                if (leaving == MusicService.Spotify) Spotify.logout() else if (leaving != null) DirectMusic.logout()
+                if (leaving == MusicService.Spotify) Spotify.logout() 
                 signOut.value = null
             },
             onDismiss = { signOut.value = null },
@@ -168,17 +163,6 @@ private fun AccountButton(service: MusicService, onRelogin: () -> Unit, onSignOu
         DropdownMenu(menu, { menu = false }) {
             Text(account, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).widthIn(max = 260.dp), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             HorizontalDivider()
-            if (service == MusicService.YouTubeMusic) {
-                val people = de.heimdash.data.ProfileStore.of(androidx.compose.ui.platform.LocalContext.current)
-                people.profiles.forEach { person ->
-                    val name = DirectMusic.accountNameFor(person.id)
-                    if (name != null) DropdownMenuItem(
-                        text = { Text("${if (DirectMusic.owner == person.id) "✓ " else ""}${person.displayName} · $name") },
-                        onClick = { menu = false; DirectMusic.switchTo(person.id) },
-                    )
-                }
-                HorizontalDivider()
-            }
             DropdownMenuItem({ Text("Neu anmelden") }, { menu = false; onRelogin() })
             DropdownMenuItem({ Text("Abmelden") }, { menu = false; onSignOut() })
         }
@@ -219,7 +203,6 @@ private fun NotConnected(service: MusicService, trailing: @Composable RowScope.(
             Text(
                 when (service) {
                     MusicService.Spotify -> "Melde dich einmal an. Abgespielt wird per Spotify Connect auf dem Tablet oder deinen Lautsprechern (Premium nötig)."
-                    MusicService.YouTubeMusic -> "Melde dich einmal mit deinem Google-Konto an. Danach spielt die Musik direkt auf dem Tablet."
                     MusicService.MusicAssistant -> MUSIC_ASSISTANT_SETUP
                 },
                 fontSize = 18.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
@@ -269,7 +252,6 @@ internal const val MUSIC_ASSISTANT_SETUP = "Richte Music Assistant in Home Assis
 /** Kurz, wo der Dienst abspielt. */
 internal val MusicService.playbackHint get() = when (this) {
     MusicService.Spotify -> "Wiedergabe per Spotify Connect · Premium"
-    MusicService.YouTubeMusic -> "Wiedergabe direkt auf dem Tablet"
     MusicService.MusicAssistant -> "Über Home Assistant auf deinen Lautsprechern"
 }
 

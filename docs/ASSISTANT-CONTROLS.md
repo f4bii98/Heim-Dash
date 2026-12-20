@@ -20,7 +20,7 @@ Stand: 3. Dezember 2026. Die Werkzeuge sind unabhängig vom gewählten Text-KI-A
 | „Trage morgen von neun bis zehn Zahnarzt ein.“ | Kalender wählen, falls mehrdeutig; vor dem Speichern konkrete Bestätigung im Overlay. |
 | „Heizung im Wohnzimmer auf 22 Grad.“ | Temperatur und bei Bedarf unterstützten Heizmodus setzen. |
 | „Rollladen im Wohnzimmer auf 40 Prozent.“ | 40 % offen; öffnen, schließen und stoppen ebenfalls verfügbar. |
-| „Mach die Musik zwanzig Prozentpunkte leiser.“ | Aktives Spotify-Ausgabegerät oder lokale Medienlautstärke bei YouTube Music. |
+| „Mach die Musik zwanzig Prozentpunkte leiser.“ | Aktives Spotify-Ausgabegerät oder der gewählte Music-Assistant-Player. |
 | „Suche die aktuellen Nachrichten.“ | Anbietereigene Websuche, Quellenlinks unter der Antwort. |
 
 ## Schnellpfad ohne KI

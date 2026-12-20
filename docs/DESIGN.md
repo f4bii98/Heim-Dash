@@ -228,7 +228,7 @@ Vollbild in Orange (`ui/intercom/IntercomScreen.kt`):
 
 Technik:
 - Aufgenommen wird über den einen Wakeword-Recorder (`WakeWordEngine.capture`); liefert er nicht, öffnet die Aufnahme nach 1,5 s selbst ein Mikrofon.
-- Ziele sind die `media_player` aus Home Assistant ohne Fernseher, YouTube-Music-Steuerung und Alexa. Andere Tablets erscheinen über den HeimDash Tablet Player; das eigene Tablet erkennt HeimDash am Attribut `tablet_id`.
+- Ziele sind die `media_player` aus Home Assistant ohne Fernseher, Dienste ohne Audio-Wiedergabe (etwa Alexa). Andere Tablets erscheinen über den HeimDash Tablet Player; das eigene Tablet erkennt HeimDash am Attribut `tablet_id`.
 - Versand (`IntercomSender`): WAV unter „Meine Medien“ in HA hochladen (braucht Admin-Rechte), signierte Adresse über `media_source/resolve_media` holen und per `media_player.play_media` abspielen, mit `announce` bei Lautsprechern, die das können. Ohne Admin-Rechte liefert das Tablet die Datei selbst im Heimnetz aus (Port 6056, zufälliges Kürzel, 10 Minuten gültig). Hochgeladene Dateien löscht HeimDash nach 10 Minuten wieder.
 
 ## Zielgeräte
