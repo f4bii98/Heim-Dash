@@ -324,7 +324,7 @@ fun carLiveActivity(car: CarSnapshot?, offers: List<FuelOffer>, now: Instant): L
         accent = if (percent <= 10) 0xFFFF453AL else 0xFFFF9F0AL,
         progress = percent / 100f,
         priority = 5,
-        details = offers.map { o -> listOfNotNull(o.fuel.label, fuelPrice(o.price) + " €", o.station.title, fuelDistance(o.distanceKm)).joinToString(" · ") },
+        details = offers.map { o -> listOfNotNull(o.fuel.label, fuelPrice(o.price) + " €", o.station.title, o.station.city, fuelDistance(o.distanceKm)).joinToString(" · ") },
         updated = now,
     )
 }

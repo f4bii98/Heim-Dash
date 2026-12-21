@@ -1,0 +1,27 @@
+<resources>
+    <string name="fuel_app">Tanken</string>
+    <string name="fuel_favs">Favoriten</string>
+    <string name="fuel_pin">Als Favorit speichern</string>
+    <string name="fuel_unpin">Aus Favoriten entfernen</string>
+    <string name="fuel_list">Liste zeigen</string>
+    <string name="fuel_map">Vollbild</string>
+    <string name="fuel_back_map">Karte</string>
+    <string name="fuel_history">Preisverlauf</string>
+    <string name="fuel_low">Günstigste</string>
+    <string name="fuel_near">Nächste</string>
+    <string name="fuel_from">Ab</string>
+    <string name="fuel_home">Zuhause</string>
+    <string name="fuel_all">Alle</string>
+    <string name="fuel_no_origin">Kein Standort verfügbar</string>
+    <string name="fuel_empty_favs">Tippe auf den Stern einer Tankstelle, um sie hier zu sehen.</string>
+    <string name="fuel_empty">Keine Tankstelle im Umkreis. Wähle einen größeren Radius.</string>
+    <string name="fuel_scope">Tankstellen aus Home Assistant · Entfernungen in Luftlinie</string>
+    <string name="fuel_no_coords">Keine Koordinaten verfügbar</string>
+    <string name="fuel_week">7 Tage</string>
+    <string name="fuel_failed">Verlauf konnte nicht geladen werden.</string>
+    <string name="fuel_no_history">Noch keine Preise für diesen Zeitraum.</string>
+    <string name="fuel_min">Tief</string>
+    <string name="fuel_max">Hoch</string>
+    <string name="fuel_delta">Jetzt %1$.1f ct/l über dem Tief</string>
+    <string name="fuel_reset">Zum Tief</string>
+</resources>

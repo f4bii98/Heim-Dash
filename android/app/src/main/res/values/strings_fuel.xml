@@ -1,0 +1,27 @@
+<resources>
+    <string name="fuel_app">Fuel</string>
+    <string name="fuel_favs">Favorites</string>
+    <string name="fuel_pin">Add to favorites</string>
+    <string name="fuel_unpin">Remove from favorites</string>
+    <string name="fuel_list">Show list</string>
+    <string name="fuel_map">Full screen</string>
+    <string name="fuel_back_map">Map</string>
+    <string name="fuel_history">Price history</string>
+    <string name="fuel_low">Cheapest</string>
+    <string name="fuel_near">Nearest</string>
+    <string name="fuel_from">From</string>
+    <string name="fuel_home">Home</string>
+    <string name="fuel_all">All</string>
+    <string name="fuel_no_origin">No location available</string>
+    <string name="fuel_empty_favs">Tap the star on a station to see it here.</string>
+    <string name="fuel_empty">No stations nearby. Increase the radius.</string>
+    <string name="fuel_scope">Stations from Home Assistant · Straight-line distances</string>
+    <string name="fuel_no_coords">No coordinates available</string>
+    <string name="fuel_week">7 days</string>
+    <string name="fuel_failed">Could not load history.</string>
+    <string name="fuel_no_history">No prices recorded for this period yet.</string>
+    <string name="fuel_min">Low</string>
+    <string name="fuel_max">High</string>
+    <string name="fuel_delta">Now %1$.1f ct/l above the low</string>
+    <string name="fuel_reset">Show low</string>
+</resources>

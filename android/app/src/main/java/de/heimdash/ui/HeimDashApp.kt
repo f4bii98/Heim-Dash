@@ -1371,6 +1371,7 @@ private fun HeimDashContent(homePresses: Int) {
                                                 AppId.Weather -> WeatherApp()
                                                 AppId.Parcels -> de.heimdash.ui.parcels.ParcelsApp()
                                                 AppId.Car -> de.heimdash.ui.car.CarApp()
+                                                AppId.Fuel -> de.heimdash.ui.car.FuelApp(bottomInset)
                                                 AppId.Settings -> SettingsApp(nativeApps, widgets, home, assistant, wake, onAddApps = { pickingApps = true }, onOpenSetup = { showSetup = true })
                                                 AppId.Timer -> TimerApp(timers)
                                                 AppId.Music -> MusicApp()

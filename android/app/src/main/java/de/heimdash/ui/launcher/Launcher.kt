@@ -185,7 +185,8 @@ enum class AppId(
     Browser(R.string.app_browser, R.drawable.ic_near_me, Color(0xFF39B4FF), Color(0xFF1466F0), R.drawable.app_browser),
     Settings(R.string.app_settings, R.drawable.ic_settings, Color(0xFFA9B0BC), Color(0xFF6B7380), R.drawable.app_settings),
     Parcels(R.string.app_parcels, R.drawable.ic_local_shipping, Color(0xFFE6B57E), Color(0xFFB0753A)),
-    Car(R.string.app_car, R.drawable.ic_directions_car, Color(0xFF4A5568), Color(0xFF151A22)),;
+    Car(R.string.app_car, R.drawable.ic_directions_car, Color(0xFF4A5568), Color(0xFF151A22)),
+    Fuel(R.string.fuel_app, R.drawable.ic_local_gas_station, Color(0xFF14B998), Color(0xFF006457)),;
 
     val label: String get() = tr(labelRes)
 

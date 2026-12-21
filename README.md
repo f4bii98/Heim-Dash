@@ -187,6 +187,7 @@ If Home Assistant is unreachable, HeimDash shows the last known state with a tim
 
 <br>
 
+- Fuel prices and history come from Tankerkönig sensors in Home Assistant. The Fuel app and the optional Home map load visible map tiles from [OpenStreetMap](https://www.openstreetmap.org/copyright). Tile requests reveal the viewed area and your IP address. Favorites stay on the tablet.
 - Credentials and API keys stay on the tablet, encrypted with a key from the Android Keystore.
 - Wakeword and face recognition run on-device. Face recognition is off until you enable it, stores no images (only encrypted features) and sends nothing away.
 - Only what's needed for an answer goes to the AI. Personal calendars are only visible to their owner.

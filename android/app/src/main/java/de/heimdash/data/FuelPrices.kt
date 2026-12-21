@@ -29,14 +29,17 @@ data class FuelStation(
     val key: String,
     val name: String,
     val brand: String?,
-    val address: String?,
+    val street: String?,
     val latitude: Double?,
     val longitude: Double?,
     /** Preise je Sorte in Euro; fehlt eine Sorte, führt die Tankstelle sie nicht oder hat gerade zu. */
     val prices: Map<FuelType, Double>,
+    val city: String? = null,
+    val sensors: Map<FuelType, String> = emptyMap(),
 ) {
     /** Marke, sonst Name: „Aral“. */
     val title: String get() = brand ?: name
+    val address: String? get() = listOfNotNull(street, city).joinToString(", ").ifEmpty { null }
 }
 
 data class FuelOffer(val station: FuelStation, val fuel: FuelType, val price: Double, val distanceKm: Double?)
@@ -60,7 +63,8 @@ fun isFuelSensor(state: JSONObject): Boolean {
 
 /** Fasst die Preis-Sensoren zu Tankstellen zusammen. Rein, damit testbar. */
 fun parseFuelStations(states: Collection<JSONObject>): List<FuelStation> {
-    class Acc(val name: String, val brand: String?, val address: String?, val lat: Double?, val lon: Double?) {
+    class Acc(val name: String, val brand: String?, val street: String?, val city: String?, val lat: Double?, val lon: Double?) {
+        val sensors = mutableMapOf<FuelType, String>()
         val prices = LinkedHashMap<FuelType, Double>()
     }
     val groups = LinkedHashMap<String, Acc>()
@@ -73,11 +77,12 @@ fun parseFuelStations(states: Collection<JSONObject>): List<FuelStation> {
         val lon = a.coordinate("longitude")
         val key = listOf(name, a.text("street"), lat, lon).joinToString("|")
         val street = listOfNotNull(a.text("street"), a.text("house_number")).joinToString(" ").ifEmpty { null }
-        val address = listOfNotNull(street, a.text("city")).joinToString(", ").ifEmpty { null }
-        val acc = groups.getOrPut(key) { Acc(name, a.text("brand"), address, lat, lon) }
+        val city = a.text("city")
+        val acc = groups.getOrPut(key) { Acc(name, a.text("brand"), street, city, lat, lon) }
+        acc.sensors[fuel] = s.getString("entity_id")
         s.optString("state").toDoubleOrNull()?.takeIf { it > 0.0 }?.let { acc.prices[fuel] = it }
     }
-    return groups.map { (key, g) -> FuelStation(key, g.name, g.brand, g.address, g.lat, g.lon, g.prices) }
+    return groups.map { (key, g) -> FuelStation(key, g.name, g.brand, g.street, g.lat, g.lon, g.prices, g.city, g.sensors) }
 }
 
 /** Abstand in Kilometern (Luftlinie). */
@@ -131,13 +136,50 @@ object FuelPrices {
     var choice by mutableStateOf<FuelType?>(null)
         private set
 
-    private var home: Pair<Double, Double>? = null
+    var home by mutableStateOf<Pair<Double, Double>?>(null)
+        private set
+    val carLocation get() = Car.snapshot?.let { c ->
+        if (c.latitude != null && c.longitude != null) c.latitude to c.longitude else null
+    }
+    var favorites by mutableStateOf(emptySet<String>())
+        private set
+    var useCar by mutableStateOf(false)
+        private set
+    val fromCar get() = carLocation != null && (useCar || home == null)
+    val location get() = if (fromCar) carLocation else home
+
+    fun chooseOrigin(car: Boolean) {
+        useCar = car
+        prefs?.edit()?.putBoolean("useCar", car)?.apply()
+    }
+
+    fun toggleFavorite(key: String) {
+        favorites = if (key in favorites) favorites - key else favorites + key
+        prefs?.edit()?.putStringSet("favorites", favorites)?.apply()
+    }
+
+    var homeMap by mutableStateOf(false)
+        private set
+
+    fun toggleHomeMap() {
+        homeMap = !homeMap
+        prefs?.edit()?.putBoolean("homeMap", homeMap)?.apply()
+    }
+
+    fun homeResults(): List<StationResult> {
+        val pinned = stations.filter { it.key in favorites }
+        return findStations(pinned.ifEmpty { stations }, fuel, location, false, null, null)
+    }
+
     private var lastKey = ""
 
     fun init(context: Context) {
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences("fuel", Context.MODE_PRIVATE)
         prefs = p
+        favorites = p.getStringSet("favorites", null).orEmpty().toSet()
+        homeMap = p.getBoolean("homeMap", false)
+        useCar = p.getBoolean("useCar", false)
         choice = p.getString("fuel", null)?.let { n -> FuelType.entries.firstOrNull { it.name == n } }
     }
 
@@ -153,8 +195,7 @@ object FuelPrices {
     fun cycle() = select(FuelType.entries[(fuel.ordinal + 1) % FuelType.entries.size])
 
     /** Von wo aus die Nähe zählt: das Auto, wenn es seinen Standort meldet, sonst das Zuhause. */
-    private fun origin(): Pair<Double, Double>? =
-        Car.snapshot?.let { c -> if (c.latitude != null && c.longitude != null) c.latitude to c.longitude else null } ?: home
+    private fun origin() = carLocation ?: home
 
     fun offers(limit: Int): List<FuelOffer> = nearestOffers(stations, fuel, origin(), limit)
 
@@ -164,10 +205,10 @@ object FuelPrices {
         val hidden = all.filter(::isFuelSensor).map { it.optString("entity_id") }.filterNot { it in shownIds }.sorted()
         if (hidden != hiddenSources) hiddenSources = hidden
         if (shown.isNotEmpty() != realSource) realSource = shown.isNotEmpty()
-        all.firstOrNull { it.optString("entity_id") == "zone.home" }?.optJSONObject("attributes")?.let { a ->
+        home = all.firstOrNull { it.optString("entity_id") == "zone.home" }?.optJSONObject("attributes")?.let { a ->
             val lat = a.coordinate("latitude")
             val lon = a.coordinate("longitude")
-            home = if (lat != null && lon != null) lat to lon else null
+            if (lat != null && lon != null) lat to lon else null
         }
         val key = shown.joinToString("|") { it.optString("entity_id") + "@" + it.optString("last_updated") }
         if (key == lastKey) return
@@ -193,3 +234,22 @@ private val DemoStations = listOf(
     FuelStation("demo-3", AppText.get(R.string.carapp_demo_station, AppText.get(R.string.carapp_demo_dir_3)), "Demo-Oil", AppText.get(R.string.carapp_demo_addr_3), null, null,
         mapOf(FuelType.E5 to 1.819, FuelType.E10 to 1.759, FuelType.Diesel to 1.679)),
 )
+
+
+data class StationResult(val station: FuelStation, val price: Double?, val km: Double?)
+
+fun findStations(
+    stations: List<FuelStation>, type: FuelType, origin: Pair<Double, Double>?,
+    nearest: Boolean, radius: Int?, favoritesOnly: Set<String>?,
+): List<StationResult> {
+    val results = stations.mapNotNull { station ->
+        if (favoritesOnly != null && station.key !in favoritesOnly) return@mapNotNull null
+        val km = if (origin != null && station.latitude != null && station.longitude != null)
+            distanceKm(origin.first, origin.second, station.latitude, station.longitude) else null
+        if (radius != null && (km == null || km > radius)) return@mapNotNull null
+        StationResult(station, station.prices[type], km)
+    }
+    val byPrice = compareBy<StationResult> { it.price ?: Double.MAX_VALUE }
+    val byDistance = compareBy<StationResult> { it.km ?: Double.MAX_VALUE }
+    return results.sortedWith(if (nearest) byDistance.then(byPrice) else byPrice.then(byDistance))
+}
