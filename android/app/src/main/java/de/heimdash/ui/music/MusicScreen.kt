@@ -82,8 +82,8 @@ import de.heimdash.R
 import de.heimdash.data.MusicAssistant
 import de.heimdash.data.MusicService
 import de.heimdash.data.spotify.Spotify
-import de.heimdash.data.ytmusic.MusicEntry
-import de.heimdash.data.ytmusic.MusicPage
+import de.heimdash.data.music.MusicEntry
+import de.heimdash.data.music.MusicPage
 import de.heimdash.ui.components.pressable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -99,10 +99,9 @@ private val InkSoft = Color.White.copy(alpha = 0.62f)
 private val Glass = Color.White.copy(alpha = 0.1f)
 private val GlassStrong = Color.White.copy(alpha = 0.18f)
 
-/** Apple-Pink für YouTube Music, Spotify-Grün, Music-Assistant-Blau: nur für kleine Hinweise wie den laufenden Titel. */
+/** Spotify-Grün, Music-Assistant-Blau: nur für kleine Hinweise wie den laufenden Titel. */
 private val MusicService.accent get() = when (this) {
     MusicService.Spotify -> SpotifyGreen
-    MusicService.YouTubeMusic -> Color(0xFFFF375F)
     MusicService.MusicAssistant -> MusicAssistantBlue
 }
 
@@ -219,8 +218,8 @@ private fun TabBar(selected: MusicTab, onSelect: (MusicTab) -> Unit) {
 private fun NowPlaying(source: MusicSource, onBrowse: () -> Unit) {
     val track = source.current
     var panel by remember { mutableStateOf(SidePanel.Cover) }
-    // YouTube Music spielt auf dem Tablet: dessen Lautstärke und Ausgabe; Spotify regelt sein Connect-Gerät.
-    val output = if (source.service == MusicService.YouTubeMusic) rememberTabletOutput() else null
+    // Spotify regelt sein Connect-Gerät, Music Assistant seinen Player: kein Tablet-Ausgang nötig.
+    val output: TabletOutput? = null
     if (track == null) {
         EmptyNowPlaying(source, onBrowse)
         return
@@ -555,7 +554,7 @@ private fun OutputPanel(source: MusicSource, output: TabletOutput?) {
                 DeviceChoice(name, stringResource(R.string.music_connected), true, R.drawable.ic_speaker) {}
             }
             Spacer(Modifier.height(18.dp))
-            Text(stringResource(R.string.music_yt_tablet_hint), fontSize = 15.sp, color = InkSoft)
+            Text(stringResource(R.string.music_tablet_hint), fontSize = 15.sp, color = InkSoft)
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton(stringResource(R.string.music_connect_bt), filled = true, onClick = { output.openBluetooth() })

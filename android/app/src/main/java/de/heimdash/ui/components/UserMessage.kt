@@ -4,7 +4,6 @@ import de.heimdash.tr
 import de.heimdash.R
 import de.heimdash.data.HaHttpException
 import de.heimdash.data.spotify.SpotifyException
-import io.ktor.client.plugins.ResponseException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
@@ -42,6 +41,5 @@ private val HttpPattern = Regex("""\bHTTP\s*(\d{3})\b""")
 private fun httpStatus(e: Throwable): Int? = when (e) {
     is HaHttpException -> e.code
     is SpotifyException -> e.status
-    is ResponseException -> e.response.status.value
     else -> e.message?.let { HttpPattern.find(it)?.groupValues?.get(1)?.toIntOrNull() }
 }

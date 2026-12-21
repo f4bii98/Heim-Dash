@@ -178,7 +178,7 @@ private fun SpotifyLogin(onDone: () -> Unit, modifier: Modifier) {
                     }
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { if (!busy) error = null }
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
-                        if (request.isForMainFrame && !request.url.toString().startsWith(SpotifyAuth.REDIRECT_URI)) error = AppText.get(R.string.music_yt_err_load)
+                        if (request.isForMainFrame && !request.url.toString().startsWith(SpotifyAuth.REDIRECT_URI)) error = AppText.get(R.string.music_login_err_load)
                     }
                     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                         web = null; view.destroy()

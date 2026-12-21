@@ -943,8 +943,6 @@ private fun ConnectedStatus() {
 }
 
 private val MusicService.info get() = when (this) {
-    MusicService.YouTubeMusic -> tr(R.string.setup_ytm_text1) +
-        tr(R.string.setup_ytm_text2)
     MusicService.Spotify -> tr(R.string.setup_spotify_text1) +
         tr(R.string.setup_spotify_text2)
     MusicService.MusicAssistant -> tr(R.string.setup_mass_text1) +

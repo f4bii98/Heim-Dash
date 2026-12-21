@@ -6,10 +6,8 @@ import de.heimdash.data.MusicAssistant
 import de.heimdash.data.MusicService
 import de.heimdash.data.spotify.Spotify
 import de.heimdash.data.spotify.SpotifyClient
-import de.heimdash.data.ytmusic.DirectMusic
-import de.heimdash.data.ytmusic.MusicEntry
-import de.heimdash.data.ytmusic.MusicPage
-import de.heimdash.data.ytmusic.QueueTail
+import de.heimdash.data.music.MusicEntry
+import de.heimdash.data.music.MusicPage
 
 /** Eine Seite der Musik-App: Bibliotheksbereich, geöffnetes Album bzw. Playlist oder Suchergebnis. */
 internal data class MusicRoute(
@@ -24,7 +22,7 @@ internal data class MusicRoute(
 )
 
 /**
- * YouTube Music, Spotify und Music Assistant hinter einer Schnittstelle, damit „Jetzt läuft“, Bibliothek und Suche
+ * Spotify und Music Assistant hinter einer Schnittstelle, damit „Jetzt läuft“, Bibliothek und Suche
  * für alle Dienste dieselbe Oberfläche nutzen. Alle Werte lesen den Compose-Zustand der Datenschicht.
  */
 internal sealed interface MusicSource {
@@ -60,54 +58,6 @@ internal sealed interface MusicSource {
     /** Ganze Seite abspielen; ohne Titel (z. B. fremde Spotify-Playlists) der Kontext selbst. */
     fun playAll(page: MusicPage, route: MusicRoute, shuffled: Boolean)
     fun canPlayAll(page: MusicPage, route: MusicRoute): Boolean
-
-    data object YouTube : MusicSource {
-        override val service = MusicService.YouTubeMusic
-        override val current get() = DirectMusic.current
-        override val playing get() = DirectMusic.playing
-        override val loading get() = DirectMusic.loading
-        override val position get() = DirectMusic.position
-        override val duration get() = DirectMusic.duration
-        override val shuffle get() = DirectMusic.shuffle
-        override val repeat get() = DirectMusic.repeat
-        override val error get() = DirectMusic.error
-        override val hasNext get() = DirectMusic.hasNext
-        override val upNext get() = DirectMusic.queue.withIndex().drop(DirectMusic.index + 1).map { (i, e) -> i to e }
-        override val discover = listOf(
-            MusicRoute(AppText.get(R.string.music_sec_recently_played), "FEmusic_history"),
-            MusicRoute(AppText.get(R.string.music_sec_for_you), "FEmusic_home"),
-            MusicRoute(AppText.get(R.string.music_sec_mixes), "FEmusic_mixed_for_you", optional = true),
-            MusicRoute(AppText.get(R.string.music_sec_new_releases), "FEmusic_new_releases_albums", optional = true),
-            MusicRoute(AppText.get(R.string.music_sec_charts), "FEmusic_charts", optional = true),
-            MusicRoute(AppText.get(R.string.music_sec_your_playlists), "FEmusic_liked_playlists"),
-            MusicRoute(AppText.get(R.string.music_sec_liked_tracks), "VLLM", optional = true),
-            MusicRoute(AppText.get(R.string.music_sec_podcasts), "FEmusic_non_music_audio", optional = true),
-        )
-        override val library = listOf(
-            MusicRoute(AppText.get(R.string.music_sec_playlists), "FEmusic_liked_playlists"),
-            MusicRoute(AppText.get(R.string.music_sec_albums), "FEmusic_liked_albums"),
-            MusicRoute(AppText.get(R.string.music_sec_liked_tracks), "VLLM"),
-            MusicRoute(AppText.get(R.string.music_sec_overview), "FEmusic_library_landing"),
-        )
-        override fun toggle() = DirectMusic.toggle()
-        override fun next() = DirectMusic.next()
-        override fun previous() = DirectMusic.previous()
-        override fun seek(ms: Long) = DirectMusic.seek(ms)
-        override fun toggleShuffle() = DirectMusic.toggleShuffle()
-        override fun toggleRepeat() = DirectMusic.toggleRepeat()
-        override fun jumpTo(index: Int) = DirectMusic.select(index)
-        override suspend fun load(route: MusicRoute, continuation: String?) =
-            if (route.query != null) DirectMusic.client.search(route.query, continuation) else DirectMusic.client.browse(route.id, route.params, continuation)
-        override fun isTrack(entry: MusicEntry) = entry.video
-        private fun tail(page: MusicPage, route: MusicRoute) = page.continuation?.let { QueueTail(route.id, route.params, route.query, it) }
-        override fun play(entry: MusicEntry, page: MusicPage, route: MusicRoute) = DirectMusic.play(entry, page.entries, tail(page, route))
-        override fun canPlayAll(page: MusicPage, route: MusicRoute) = page.entries.any { it.video }
-        override fun playAll(page: MusicPage, route: MusicRoute, shuffled: Boolean) {
-            val tracks = page.entries.filter { it.video }.ifEmpty { return }
-            DirectMusic.play(if (shuffled) tracks.random() else tracks.first(), tracks, tail(page, route))
-            if (shuffled) DirectMusic.toggleShuffle()
-        }
-    }
 
     data object SpotifyConnect : MusicSource {
         override val service = MusicService.Spotify
@@ -219,7 +169,6 @@ internal sealed interface MusicSource {
 
     companion object {
         fun of(service: MusicService): MusicSource = when (service) {
-            MusicService.YouTubeMusic -> YouTube
             MusicService.Spotify -> SpotifyConnect
             MusicService.MusicAssistant -> Mass
         }

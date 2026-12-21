@@ -17,7 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import de.heimdash.BuildConfig
 import de.heimdash.data.SecretStore
-import de.heimdash.data.ytmusic.MusicEntry
+import de.heimdash.data.music.MusicEntry
 import kotlinx.coroutines.*
 import org.json.JSONObject
 

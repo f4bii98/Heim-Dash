@@ -171,8 +171,6 @@
     <string name="setup_all_ready">All set</string>
     <string name="setup_info_about">About %1$s</string>
     <string name="setup_connected">Connected</string>
-    <string name="setup_ytm_text1">"Sign in with your Google account. Music plays directly on the tablet or on a connected Bluetooth speaker. "</string>
-    <string name="setup_ytm_text2">It is an unofficial client; Google may occasionally ask you to sign in again.</string>
     <string name="setup_spotify_text1">"Spotify plays via Spotify Connect on the tablet, an Echo or another speaker and requires Premium. "</string>
     <string name="setup_spotify_text2">A free Spotify developer app is needed once; the instructions appear when you connect.</string>
     <string name="setup_mass_text1">"Music Assistant runs in Home Assistant and plays on its speakers. Apple Music, Tidal and others "</string>
@@ -226,7 +224,7 @@
     <string name="onb_record">Record</string>
     <string name="onb_your_calendars">Your calendars</string>
     <string name="onb_calendars_text">Allow your Google account for calendars, then choose your calendars.</string>
-    <string name="onb_calendar_note">The YouTube sign-in is for music. Calendars are synced through your Android account.</string>
+    <string name="onb_calendar_note">Calendars are synced through your Android account.</string>
     <string name="onb_add_calendar_account">Add Google/calendar account</string>
     <string name="onb_allow_calendar">Allow calendar access</string>
     <string name="onb_sync_calendars">Sync calendars</string>

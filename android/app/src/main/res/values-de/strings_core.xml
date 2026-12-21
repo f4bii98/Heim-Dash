@@ -171,8 +171,6 @@
     <string name="setup_all_ready">Alles bereit</string>
     <string name="setup_info_about">Info zu %1$s</string>
     <string name="setup_connected">Verbunden</string>
-    <string name="setup_ytm_text1">"Melde dich mit deinem Google-Konto an. Die Musik spielt direkt auf dem Tablet oder einem verbundenen Bluetooth-Lautsprecher. "</string>
-    <string name="setup_ytm_text2">Es ist ein inoffizieller Client; Google kann gelegentlich eine erneute Anmeldung verlangen.</string>
     <string name="setup_spotify_text1">"Spotify spielt per Spotify Connect auf dem Tablet, einem Echo oder einem anderen Lautsprecher und braucht Premium. "</string>
     <string name="setup_spotify_text2">Einmalig ist eine kostenlose Spotify-Entwickler-App nötig; die Anleitung erscheint beim Verbinden.</string>
     <string name="setup_mass_text1">"Music Assistant läuft in Home Assistant und spielt auf dessen Lautsprechern. Apple Music, Tidal und andere "</string>
@@ -226,7 +224,7 @@
     <string name="onb_record">Aufnehmen</string>
     <string name="onb_your_calendars">Deine Kalender</string>
     <string name="onb_calendars_text">Google-Konto für Kalender freigeben, danach deine Kalender auswählen.</string>
-    <string name="onb_calendar_note">Die YouTube-Anmeldung gilt für Musik. Kalender werden über dein Android-Konto synchronisiert.</string>
+    <string name="onb_calendar_note">Kalender werden über dein Android-Konto synchronisiert.</string>
     <string name="onb_add_calendar_account">Google-/Kalenderkonto hinzufügen</string>
     <string name="onb_allow_calendar">Kalenderzugriff erlauben</string>
     <string name="onb_sync_calendars">Kalender synchronisieren</string>

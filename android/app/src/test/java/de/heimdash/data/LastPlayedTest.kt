@@ -1,6 +1,6 @@
 package de.heimdash.data
 
-import de.heimdash.data.ytmusic.MusicEntry
+import de.heimdash.data.music.MusicEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -10,8 +10,8 @@ class LastPlayedTest {
     private val track = MusicEntry("spotify:track:4uLU6hMCjMI75M1A2tKUQC", "Bohemian Rhapsody", "Queen", null, video = true, params = "354000")
 
     @Test fun roundTripKeepsEntryAndTime() {
-        val last = LastTrack(MusicService.YouTubeMusic, song, 1_700_000_000_000)
-        assertEquals(last, decodeLastTrack(MusicService.YouTubeMusic, encodeLastTrack(last)))
+        val last = LastTrack(MusicService.MusicAssistant, song, 1_700_000_000_000)
+        assertEquals(last, decodeLastTrack(MusicService.MusicAssistant, encodeLastTrack(last)))
     }
 
     @Test fun roundTripKeepsMissingCoverAndParams() {
@@ -34,14 +34,14 @@ class LastPlayedTest {
     }
 
     @Test fun latestIsMostRecentlyStarted() {
-        val yt = LastTrack(MusicService.YouTubeMusic, song, 200)
+        val yt = LastTrack(MusicService.MusicAssistant, song, 200)
         val spotify = LastTrack(MusicService.Spotify, track, 100)
         assertEquals(yt, latestTrack(listOf(spotify, yt)) { true })
         assertEquals(spotify, latestTrack(listOf(spotify, yt.copy(at = 50))) { true })
     }
 
     @Test fun latestSkipsDisconnectedServices() {
-        val yt = LastTrack(MusicService.YouTubeMusic, song, 200)
+        val yt = LastTrack(MusicService.MusicAssistant, song, 200)
         val spotify = LastTrack(MusicService.Spotify, track, 100)
         assertEquals(spotify, latestTrack(listOf(spotify, yt)) { it == MusicService.Spotify })
         assertNull(latestTrack(listOf(spotify, yt)) { false })

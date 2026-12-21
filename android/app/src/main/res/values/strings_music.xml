@@ -33,7 +33,6 @@
     <string name="music_start_spotify">Start Spotify on the tablet</string>
     <string name="music_tablet_speaker">Tablet speaker</string>
     <string name="music_connected">Connected</string>
-    <string name="music_yt_tablet_hint">YouTube Music plays on the tablet. A connected Bluetooth speaker takes over automatically.</string>
     <string name="music_connect_bt">Connect Bluetooth speaker</string>
     <string name="music_switch_output">Switch output</string>
     <string name="music_active">Active</string>
@@ -75,14 +74,12 @@
     <string name="music_relogin">Sign in again</string>
     <string name="music_not_connected">%1$s isn’t connected yet</string>
     <string name="music_connect_spotify_hint">Sign in once. Music plays via Spotify Connect on the tablet or your speakers (Premium required).</string>
-    <string name="music_connect_yt_hint">Sign in once with your Google account. After that, music plays directly on the tablet.</string>
     <string name="music_connect_service">Connect %1$s</string>
     <string name="music_welcome_title">Your music. Right here.</string>
     <string name="music_welcome_text">Connect a music service. Search, playlists and controls stay in HeimDash.</string>
     <string name="music_connect">Connect</string>
     <string name="music_assistant_setup">Set up Music Assistant in Home Assistant and sign in to Apple Music, Tidal or other services there. As soon as its players are enabled for the tablet, they’ll show up here.</string>
     <string name="music_hint_spotify">Plays via Spotify Connect · Premium</string>
-    <string name="music_hint_yt">Plays directly on the tablet</string>
     <string name="music_hint_mass">Via Home Assistant on your speakers</string>
     <string name="music_shuffle_on">Shuffle on</string>
     <string name="music_shuffle_off">Shuffle</string>
@@ -127,12 +124,8 @@
     <string name="music_sp_signin_hint">Sign in with your email or username. Signing in with Google doesn’t work here.</string>
     <string name="music_err_link">This link (%1$s) isn’t part of the sign-in and won’t be opened here.</string>
     <string name="music_sp_err_page_crashed">The sign-in page was closed. Please close the sign-in and open it again.</string>
-    <string name="music_yt_err_verify">The account couldn’t be verified. Check the sign-in and tap “Use account”.</string>
     <string name="music_close_signin">Close sign-in</string>
     <string name="music_use_account">Use account</string>
-    <string name="music_yt_signin_hint">Sign in directly with Google. HeimDash stores the session encrypted on this tablet.</string>
-    <string name="music_yt_err_load">The sign-in page couldn’t be loaded. Check your internet connection.</string>
-    <string name="music_yt_err_page_crashed">The sign-in page was closed. Close the sign-in and open it again.</string>
     <string name="music_dev_tablet">Tablet</string>
     <string name="music_dev_phone">Smartphone</string>
     <string name="music_dev_speaker">Speaker</string>
@@ -146,7 +139,6 @@
     <string name="music_headphones">Headphones</string>
     <string name="music_status_playing">Playing: %1$s (%2$s)</string>
     <string name="music_status_paused">Paused: %1$s (%2$s)</string>
-    <string name="music_err_yt_connect_first">Connect your YouTube Music account first.</string>
     <string name="music_err_play_failed">Playback couldn’t be started. Open Music and try again.</string>
     <string name="music_err_more_unavailable">More tracks aren’t available right now. Tap Next to try again.</string>
     <string name="music_err_playlist_more">The playlist couldn’t be loaded further. Tap Next to try again.</string>
@@ -178,4 +170,6 @@
     <string name="media_demo_t7">Stardust</string>
     <string name="media_demo_a_nachtblau">Night blue</string>
     <string name="media_demo_speaker">Kitchen · Speaker</string>
+    <string name="music_tablet_hint">Music plays on the tablet. A connected Bluetooth speaker takes over automatically.</string>
+    <string name="music_login_err_load">The sign-in page couldn’t be loaded. Check your internet connection.</string>
 </resources>

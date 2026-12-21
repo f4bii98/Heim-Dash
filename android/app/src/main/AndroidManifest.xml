@@ -92,9 +92,6 @@
             </intent-filter>
         </activity>
 
-        <service android:name=".data.ytmusic.DirectMusicService" android:exported="false" android:foregroundServiceType="mediaPlayback">
-            <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
-        </service>
 
         <receiver android:name=".data.InstallResultReceiver" android:exported="false" />
         <receiver android:name=".data.TimerRestoreReceiver" android:exported="false">

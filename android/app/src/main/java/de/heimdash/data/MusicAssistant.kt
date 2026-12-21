@@ -9,8 +9,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
-import de.heimdash.data.ytmusic.MusicEntry
-import de.heimdash.data.ytmusic.MusicPage
+import de.heimdash.data.music.MusicEntry
+import de.heimdash.data.music.MusicPage
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject

@@ -32,7 +32,6 @@
     <string name="music_start_spotify">Spotify auf dem Tablet starten</string>
     <string name="music_tablet_speaker">Lautsprecher des Tablets</string>
     <string name="music_connected">Verbunden</string>
-    <string name="music_yt_tablet_hint">YouTube Music spielt auf dem Tablet. Ein verbundener Bluetooth-Lautsprecher übernimmt automatisch.</string>
     <string name="music_connect_bt">Bluetooth-Lautsprecher verbinden</string>
     <string name="music_switch_output">Ausgabe wechseln</string>
     <string name="music_active">Aktiv</string>
@@ -74,14 +73,12 @@
     <string name="music_relogin">Neu anmelden</string>
     <string name="music_not_connected">%1$s ist noch nicht verbunden</string>
     <string name="music_connect_spotify_hint">Melde dich einmal an. Abgespielt wird per Spotify Connect auf dem Tablet oder deinen Lautsprechern (Premium nötig).</string>
-    <string name="music_connect_yt_hint">Melde dich einmal mit deinem Google-Konto an. Danach spielt die Musik direkt auf dem Tablet.</string>
     <string name="music_connect_service">%1$s verbinden</string>
     <string name="music_welcome_title">Deine Musik. Direkt hier.</string>
     <string name="music_welcome_text">Verbinde einen Musikdienst. Suche, Playlists und Steuerung bleiben in HeimDash.</string>
     <string name="music_connect">Verbinden</string>
     <string name="music_assistant_setup">Richte Music Assistant in Home Assistant ein und melde dort Apple Music, Tidal oder andere Dienste an. Sobald seine Player für das Tablet freigegeben sind, erscheinen sie hier.</string>
     <string name="music_hint_spotify">Wiedergabe per Spotify Connect · Premium</string>
-    <string name="music_hint_yt">Wiedergabe direkt auf dem Tablet</string>
     <string name="music_hint_mass">Über Home Assistant auf deinen Lautsprechern</string>
     <string name="music_shuffle_on">Zufall an</string>
     <string name="music_shuffle_off">Zufall</string>
@@ -126,12 +123,8 @@
     <string name="music_sp_signin_hint">Melde dich mit E-Mail oder Benutzername an. Die Anmeldung über Google funktioniert hier nicht.</string>
     <string name="music_err_link">Dieser Link (%1$s) gehört nicht zur Anmeldung und wird hier nicht geöffnet.</string>
     <string name="music_sp_err_page_crashed">Die Anmeldeseite wurde beendet. Bitte Anmeldung schließen und erneut öffnen.</string>
-    <string name="music_yt_err_verify">Das Konto konnte nicht bestätigt werden. Prüfe die Anmeldung und tippe auf Konto übernehmen.</string>
     <string name="music_close_signin">Anmeldung schließen</string>
     <string name="music_use_account">Konto übernehmen</string>
-    <string name="music_yt_signin_hint">Melde dich direkt bei Google an. HeimDash speichert die Sitzung verschlüsselt auf diesem Tablet.</string>
-    <string name="music_yt_err_load">Die Anmeldeseite konnte nicht geladen werden. Prüfe die Internetverbindung.</string>
-    <string name="music_yt_err_page_crashed">Die Anmeldeseite wurde beendet. Schließe die Anmeldung und öffne sie erneut.</string>
     <string name="music_dev_tablet">Tablet</string>
     <string name="music_dev_phone">Smartphone</string>
     <string name="music_dev_speaker">Lautsprecher</string>
@@ -145,7 +138,6 @@
     <string name="music_headphones">Kopfhörer</string>
     <string name="music_status_playing">Läuft: %1$s (%2$s)</string>
     <string name="music_status_paused">Pausiert: %1$s (%2$s)</string>
-    <string name="music_err_yt_connect_first">Verbinde zuerst dein YouTube-Music-Konto.</string>
     <string name="music_err_play_failed">Wiedergabe konnte nicht gestartet werden. Öffne Musik und versuche es erneut.</string>
     <string name="music_err_more_unavailable">Weitere Titel sind gerade nicht verfügbar. Tippe auf Weiter, um es erneut zu versuchen.</string>
     <string name="music_err_playlist_more">Die Playlist konnte nicht weitergeladen werden. Tippe auf Weiter, um es erneut zu versuchen.</string>
@@ -177,4 +169,6 @@
     <string name="media_demo_t7">Sternenstaub</string>
     <string name="media_demo_a_nachtblau">Nachtblau</string>
     <string name="media_demo_speaker">Küche · Lautsprecher</string>
+    <string name="music_tablet_hint">Die Musik spielt auf dem Tablet. Ein verbundener Bluetooth-Lautsprecher übernimmt automatisch.</string>
+    <string name="music_login_err_load">Die Anmeldeseite konnte nicht geladen werden. Prüfe die Internetverbindung.</string>
 </resources>

@@ -71,7 +71,7 @@ object AssistantMusic : MusicControl {
     }
 
     /** Alben, Playlists und Interpreten haben bei keinem Dienst eine Titel-ID. */
-    private fun isCollection(entry: de.heimdash.data.ytmusic.MusicEntry) = !entry.video && !entry.id.startsWith("spotify:track:")
+    private fun isCollection(entry: de.heimdash.data.music.MusicEntry) = !entry.video && !entry.id.startsWith("spotify:track:")
 
     private fun describe(title: String, subtitle: String) = listOf(title, subtitle).filter { it.isNotBlank() }.joinToString(" – ")
 }

@@ -336,9 +336,8 @@ private fun PersonDetail(person: Profile, profiles: ProfileStore, onOpen: (Onboa
         PeopleValue(tr(R.string.set_page_calendar), if (count == 0) tr(R.string.people_none) else count.toString(), icon = Sym.Calendar) { onOpen(OnboardingStep.Calendars) }
         PeopleDivider()
         // Eigene Musikkonten: gelten, sobald diese Person angemeldet ist.
-        val music = remember(person.id, de.heimdash.data.ytmusic.DirectMusic.accountName, de.heimdash.data.spotify.Spotify.accountName) {
+        val music = remember(person.id, de.heimdash.data.spotify.Spotify.accountName) {
             listOfNotNull(
-                de.heimdash.data.ytmusic.DirectMusic.accountNameFor(person.id)?.let { "YouTube Music" },
                 de.heimdash.data.spotify.Spotify.accountNameFor(person.id)?.let { "Spotify" },
             ).joinToString(", ").ifEmpty { tr(R.string.set_connect) }
         }
