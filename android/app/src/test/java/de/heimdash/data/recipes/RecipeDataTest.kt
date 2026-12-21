@@ -11,6 +11,13 @@ import java.time.LocalDate
 
 class RecipeDataTest {
     @Test fun amountsAreRoundedSensibly() {
+        // Das Dezimaltrennzeichen folgt dem Standard-Locale; der CI-Runner steht auf Englisch.
+        val before = java.util.Locale.getDefault()
+        java.util.Locale.setDefault(java.util.Locale.GERMANY)
+        try { checkAmounts() } finally { java.util.Locale.setDefault(before) }
+    }
+
+    private fun checkAmounts() {
         assertEquals("600", formatAmount(600.0, "g"))
         assertEquals("900", formatAmount(600.0 * 1.5, "g"))
         assertEquals("135", formatAmount(133.3, "g"))
