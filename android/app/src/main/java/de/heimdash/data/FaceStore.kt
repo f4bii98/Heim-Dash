@@ -22,6 +22,7 @@ enum class FaceKind(
     val devices: Boolean = false,
     val cameras: Boolean = false,
     val background: Boolean = false,
+    val server: Boolean = false,
 ) {
     Home(R.string.fdata_home, devices = true, cameras = true),
     HomeModular(R.string.fdata_home_modular, styleRes = listOf(R.string.fdata_thermostat_gross, R.string.fdata_4x3, R.string.fdata_5x3, R.string.fdata_breite_kacheln, R.string.fdata_mit_infospalte), colors = true, widgets = true, background = true),
@@ -37,11 +38,12 @@ enum class FaceKind(
     Calendar(R.string.fdata_kalender, lightBackground = true),
     Cameras(R.string.fdata_kameras),
     Car(R.string.fdata_auto),
+    Server(R.string.fdata_server, server = true),
     ;
 
     val label: String get() = AppText.get(labelRes)
     val styles: List<String> get() = styleRes.map { AppText.get(it) }
-    val customizable get() = styleRes.isNotEmpty() || colors || fonts || widgets || devices || cameras || background
+    val customizable get() = styleRes.isNotEmpty() || colors || fonts || widgets || devices || cameras || background || server
 }
 
 /** Farbe eines Faces: [base] ist die Fläche oder bei Digitaluhren die Ziffernfarbe, [ink] die Schrift darauf. */
@@ -179,6 +181,8 @@ data class FaceConfig(
     val gridRows: Int = FaceRows,
     /** Raum-Kacheln zeigen das Bild einer Kamera im selben Bereich als Hintergrund. */
     val roomCameras: Boolean = true,
+    /** Adresse des Servers für das Server-Face: „host“, „host:port“ oder URL; leer heißt noch nicht eingerichtet. */
+    val serverAddress: String = "",
 )
 
 /** Wählbare Reihen des Home-Faces, siehe [FaceConfig.gridRows]. */
@@ -254,6 +258,11 @@ private fun encodeRoomCameras(on: Boolean): String? = if (on) null else "roomcam
 
 private fun decodeRoomCameras(fields: List<String>): Boolean = fields.none { it == "roomcam=0" }
 
+/** Trennzeichen des Formats dürfen nicht in der Adresse stehen. */
+private fun encodeServerAddress(a: String): String? = a.filterNot { it in ";|,\n" }.trim().takeIf { it.isNotEmpty() }?.let { "server=$it" }
+
+private fun decodeServerAddress(fields: List<String>): String = fields.firstOrNull { it.startsWith("server=") }?.removePrefix("server=").orEmpty()
+
 private fun encodeGridRows(rows: Int): String? = rows.takeIf { it != FaceRows }?.let { "rows=$it" }
 
 private fun decodeGridRows(fields: List<String>): Int =
@@ -268,7 +277,7 @@ class FaceStore(context: Context) {
     private val prefs = context.getSharedPreferences("faces", Context.MODE_PRIVATE)
     private var nextId = 1L
 
-    val faces = mutableStateListOf<FaceConfig>().apply { addAll(load() ?: FaceKind.entries.map(::create)) }
+    val faces = mutableStateListOf<FaceConfig>().apply { addAll(load() ?: FaceKind.entries.filterNot { it.server }.map(::create)) }
 
     fun create(kind: FaceKind) = FaceConfig(nextId++, kind)
 
@@ -307,7 +316,7 @@ internal fun encodeFaces(faces: List<FaceConfig>): String = faces.joinToString("
     listOfNotNull(
         f.kind.name, f.style, f.color, f.font.name,
         f.widgets.joinToString(",") { it?.name ?: "-" },
-    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeShownTiles(f.shownTiles), encodeCalendarPrivacy(f.calendarPrivacy), encodeFaceGrid(f.arrangement), encodeModularTiles(f.tiles), encodeModularBackground(f.background), encodeGridRows(f.gridRows), encodeRoomCameras(f.roomCameras))).joinToString("|")
+    ).plus(encodeFaceDevices(f)).plus(listOfNotNull(encodeFaceCameras(f.cameras), encodeHiddenTiles(f.hiddenTiles), encodeShownTiles(f.shownTiles), encodeCalendarPrivacy(f.calendarPrivacy), encodeFaceGrid(f.arrangement), encodeModularTiles(f.tiles), encodeModularBackground(f.background), encodeGridRows(f.gridRows), encodeRoomCameras(f.roomCameras), encodeServerAddress(f.serverAddress))).joinToString("|")
 }
 
 /** Gegenstück zu [encodeFaces]; [newId] vergibt die Laufzeit-IDs. Null, wenn nichts Brauchbares darin steht. */
@@ -341,5 +350,6 @@ internal fun decodeFaces(raw: String, newId: () -> Long): List<FaceConfig>? = ra
         background = decodeModularBackground(extra),
         gridRows = decodeGridRows(extra),
         roomCameras = decodeRoomCameras(extra),
+        serverAddress = decodeServerAddress(extra),
     )
 }.takeIf { it.isNotEmpty() }

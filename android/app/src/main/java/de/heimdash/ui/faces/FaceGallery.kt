@@ -176,6 +176,7 @@ private fun FaceKindContent(
         FaceKind.Calendar -> CalendarFace()
         FaceKind.Cameras -> CamerasFace(home, onOpen = { onOpenCamera(it.id) })
         FaceKind.Car -> CarFace(onOpen = { onOpenApp(AppId.Car) })
+        FaceKind.Server -> ServerFace(config.serverAddress)
     }
 }
 
@@ -368,7 +369,7 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
 
 private enum class EditTab(@androidx.annotation.StringRes val labelRes: Int) {
     Style(R.string.face_tab_style), Widgets(R.string.face_tab_widgets), Color(R.string.face_tab_color), Font(R.string.face_tab_font), Background(R.string.face_tab_background),
-    Devices(R.string.face_tab_devices), Cameras(R.string.face_tab_cameras), Arrange(R.string.face_tab_arrange),
+    Devices(R.string.face_tab_devices), Cameras(R.string.face_tab_cameras), Arrange(R.string.face_tab_arrange), Server(R.string.face_tab_server),
     ;
 
     val label: String get() = de.heimdash.ui.AppText.get(labelRes)
@@ -396,6 +397,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
         if (kind.devices) add(EditTab.Devices)
         if (kind.cameras) add(EditTab.Cameras)
         if (kind.devices) add(EditTab.Arrange)
+        if (kind.server) add(EditTab.Server)
     }
     var tab by remember { mutableStateOf(tabs.first()) }
     // Anordnen: Wer in der Automatik etwas ändert, wechselt zur eigenen Auswahl und behält die aktuelle Anordnung.
@@ -515,6 +517,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                                     if (draft.widgets.getOrNull(slot) == WidgetKind.Parcels) ParcelSettings()
                                 }
                                 EditTab.Devices, EditTab.Arrange -> Unit
+                                EditTab.Server -> ServerAddressField(draft.serverAddress) { draft = draft.copy(serverAddress = it) }
                                 EditTab.Cameras -> FaceCameraPicker(draft.cameras) { draft = draft.copy(cameras = it) }
                             }
                         }

@@ -432,6 +432,10 @@ object HomeAssistant : HomeRemote {
     fun entityState(entityId: String): JSONObject? =
         if (entityId == SUN || EntityAccess.isAllowed(entityId)) session?.state(entityId) else null
 
+    /** Freigegebene Entitäten einer Domäne mit aktuellem Zustand, solange die Verbindung steht. */
+    fun entitiesOf(domain: String): List<JSONObject> =
+        session?.entities(domain)?.filter { EntityAccess.isAllowed(it.optString("entity_id")) }.orEmpty()
+
     /** Vorhersage einer `weather.*`-Entität über `weather.get_forecasts`; [type] ist „hourly“ oder „daily“. */
     suspend fun weatherForecast(entityId: String, type: String): JSONArray {
         val result = musicRequest(

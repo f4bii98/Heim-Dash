@@ -157,6 +157,7 @@ enum class FaceCategory(@StringRes val titleRes: Int, @StringRes val description
 val FaceKind.category: FaceCategory
     get() = when (this) {
         FaceKind.Home, FaceKind.HomeModular, FaceKind.Cameras, FaceKind.Car -> FaceCategory.Home
+        FaceKind.Server -> FaceCategory.Info
         FaceKind.Digital, FaceKind.Stacked, FaceKind.Analog, FaceKind.Sculpted, FaceKind.WorldClock -> FaceCategory.Clocks
         FaceKind.Photos -> FaceCategory.Photos
         FaceKind.Weather, FaceKind.Calendar, FaceKind.Widgets, FaceKind.Music -> FaceCategory.Info

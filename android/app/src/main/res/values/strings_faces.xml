@@ -224,6 +224,17 @@
     <string name="fdata_kalender">Calendar</string>
     <string name="fdata_kameras">Cameras</string>
     <string name="fdata_auto">Car</string>
+    <string name="fdata_server">Server</string>
+    <string name="face_tab_server">SERVER</string>
+    <string name="server_title">Plex server</string>
+    <string name="server_setup">Set the server address in Customize</string>
+    <string name="server_online">Reachable · %1$d ms</string>
+    <string name="server_offline">Not reachable</string>
+    <string name="server_checking">Checking…</string>
+    <string name="server_streams">Now streaming</string>
+    <string name="server_idle">Nobody is watching right now</string>
+    <string name="server_address_hint">Address, e.g. plex.example.com:32400</string>
+    <string name="server_ha_note">Streams come from the Plex integration in Home Assistant</string>
     <string name="fdata_thermostat_gross">Large thermostat</string>
     <string name="fdata_4x3">4×3</string>
     <string name="fdata_5x3">5×3</string>
