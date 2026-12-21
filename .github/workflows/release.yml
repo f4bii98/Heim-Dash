@@ -48,4 +48,8 @@ jobs:
         run: |
           STAGE="$(grep -oP 'val releaseStage = "\K[^"]*' android/app/build.gradle.kts || true)"
           TITLE="HeimDash ${GITHUB_REF_NAME#v}${STAGE:+ (${STAGE^})}"
-          gh release create "${{ github.ref_name }}" HeimDash.apk --title "$TITLE" --generate-notes
+          # Die Notes sind der Text im Rumpf der getaggten Commit-Nachricht (ohne Co-Authored-By-Zeilen). Das Tablet zeigt
+          # sie unverändert als Klartext an. Ist der Rumpf leer, erzeugt GitHub die Notes selbst.
+          git log -1 --format=%b | grep -viE '^(co-authored-by|🤖)' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > notes.txt
+          if [ -s notes.txt ]; then NOTES=(--notes-file notes.txt); else NOTES=(--generate-notes); fi
+          gh release create "${{ github.ref_name }}" HeimDash.apk --title "$TITLE" "${NOTES[@]}"
