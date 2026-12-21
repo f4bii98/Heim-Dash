@@ -200,6 +200,7 @@ private fun ModularSlot(
     when {
         tileKey == null -> EmptySlot(editing, shape, m, s, onEdit)
         tileKey == ModularKeys.Home -> IconTile(R.drawable.ic_home, null, null, tint, shape, m, s, editing, onEdit) { onOpenApp(AppId.Home) }
+        tileKey == ModularKeys.Plex -> PlexSlot(tint, shape, m, s, editing, onEdit, wide)
         tileKey == ModularKeys.ClockNumbers || tileKey == ModularKeys.ClockTicks ->
             ClockSlot(tileKey == ModularKeys.ClockNumbers, wide, tint, shape, m, s, editing, onEdit) { onOpenApp(AppId.WorldClock) }
         tileKey.startsWith(ModularKeys.CameraPrefix) -> {
@@ -226,6 +227,17 @@ private fun ModularSlot(
             }
         }
     }
+}
+
+/** Plex-Kachel: Zahl der laufenden Streams aus Home Assistant, Antippen ohne Wirkung. */
+@Composable
+private fun PlexSlot(tint: ModularTint, shape: Shape, modifier: Modifier, s: Float, editing: Boolean, onEdit: () -> Unit, wide: Boolean) {
+    val n = rememberPlexStreams().size
+    IconTile(
+        R.drawable.ic_play_arrow, AppText.get(R.string.fdata_plex),
+        if (n == 0) AppText.get(R.string.plex_tile_idle) else AppText.get(R.string.plex_tile_n, n),
+        tint, shape, modifier, s, editing, onEdit, wide, onClick = {},
+    )
 }
 
 /** Grundfläche einer Kachel: Milchglas oder deckende Farbe. */

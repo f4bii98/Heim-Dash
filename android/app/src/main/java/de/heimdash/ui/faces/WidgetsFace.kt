@@ -119,7 +119,7 @@ fun WidgetsFace(
                             .then(
                                 when {
                                     onSlot != null -> Modifier.pressable(pressedScale = 0.97f) { onSlot(slot) }
-                                    kind != null -> Modifier.pressable(pressedScale = 0.97f) { onOpenApp(kind.app) }
+                                    kind?.app != null -> Modifier.pressable(pressedScale = 0.97f) { onOpenApp(kind.app!!) }
                                     else -> Modifier
                                 },
                             )
@@ -143,7 +143,7 @@ fun WidgetsFace(
 }
 
 /** App, die ein Widget beim Antippen öffnet. */
-private val WidgetKind.app get() = when (this) {
+private val WidgetKind.app: AppId? get() = when (this) {
     WidgetKind.Date, WidgetKind.Events, WidgetKind.Pickup -> AppId.Calendar
     WidgetKind.Parcels -> AppId.Parcels
     WidgetKind.Clock, WidgetKind.WorldClock -> AppId.WorldClock
@@ -151,6 +151,7 @@ private val WidgetKind.app get() = when (this) {
     WidgetKind.Weather -> AppId.Weather
     WidgetKind.Home -> AppId.Home
     WidgetKind.Timer -> AppId.Timer
+    WidgetKind.Plex -> null
 }
 
 /** Gestrichelter Rahmen für leere Plätze im Editor. */
@@ -179,6 +180,7 @@ fun FaceWidget(kind: WidgetKind, home: HomeState, accent: Color, modifier: Modif
             WidgetKind.WorldClock -> WorldWidget(accent, h)
             WidgetKind.Pickup -> PickupWidget(accent, h)
             WidgetKind.Parcels -> ParcelWidget(accent, h)
+            WidgetKind.Plex -> PlexWidget(accent, h)
         }
     }
 }

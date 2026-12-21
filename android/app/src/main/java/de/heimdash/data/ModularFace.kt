@@ -17,6 +17,7 @@ object ModularKeys {
     const val ClockNumbers = "@clock1"
     const val ClockTicks = "@clock2"
     const val Home = "@home"
+    const val Plex = "@plex"
     const val CameraPrefix = "@cam:"
 
     fun camera(id: String) = CameraPrefix + id

@@ -224,6 +224,10 @@
     <string name="fdata_kameras">Kameras</string>
     <string name="fdata_auto">Auto</string>
     <string name="fdata_server">Server</string>
+    <string name="fdata_plex">Plex</string>
+    <string name="plex_tile_idle">Ruhig</string>
+    <string name="plex_tile_n">%1$d im Stream</string>
+    <string name="plex_tile_hint">Wer gerade schaut</string>
     <string name="face_tab_server">SERVER</string>
     <string name="server_title">Plex-Server</string>
     <string name="server_setup">Adresse des Servers im Anpassen-Editor eintragen</string>

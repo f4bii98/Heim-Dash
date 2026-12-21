@@ -1838,6 +1838,14 @@ private fun HeimDashContent(homePresses: Int) {
             de.heimdash.ui.components.StatusPill(text)
         } }
 
+        // Statussymbole oben rechts: nur sichtbar, wenn das WLAN fehlt oder schwach ist oder Home Assistant nicht verbunden ist.
+        if (!black && !coaching && !ringing) Box(Modifier.fillMaxSize()) {
+            de.heimdash.ui.components.ConnectionBadges(
+                de.heimdash.ui.components.rememberWifiQuality(), offlineShown,
+                Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 12.dp, end = 44.dp),
+            )
+        }
+
         if (coaching) CoachMarks(onDone = {
             SetupPrefs.markCoached(appContext)
             coaching = false

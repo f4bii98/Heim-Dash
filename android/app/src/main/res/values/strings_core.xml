@@ -688,6 +688,10 @@
     <string name="appearance_dark">Dark</string>
     <string name="bd_blush">Rosé</string>
     <string name="cmn_ha_unreachable">Home Assistant unreachable</string>
+    <string name="net_wifi_off">No Wi-Fi connection</string>
+    <string name="net_wifi_weak">Weak Wi-Fi signal</string>
+    <string name="net_wifi_no_internet">Wi-Fi without internet</string>
+    <string name="net_ha_off">Not connected to Home Assistant</string>
     <string name="cmn_close">Close</string>
     <string name="cmn_camera">Camera</string>
     <string name="cmn_microphone">Microphone</string>

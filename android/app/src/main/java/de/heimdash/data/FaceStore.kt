@@ -107,6 +107,7 @@ enum class WidgetKind(@StringRes val labelRes: Int) {
     WorldClock(R.string.fdata_weltuhr),
     Pickup(R.string.fdata_abholung),
     Parcels(R.string.fdata_pakete),
+    Plex(R.string.fdata_plex),
     ;
     val label: String get() = AppText.get(labelRes)
 }

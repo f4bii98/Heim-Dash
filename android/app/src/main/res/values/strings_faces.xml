@@ -225,6 +225,10 @@
     <string name="fdata_kameras">Cameras</string>
     <string name="fdata_auto">Car</string>
     <string name="fdata_server">Server</string>
+    <string name="fdata_plex">Plex</string>
+    <string name="plex_tile_idle">Idle</string>
+    <string name="plex_tile_n">%1$d streaming</string>
+    <string name="plex_tile_hint">Who is watching</string>
     <string name="face_tab_server">SERVER</string>
     <string name="server_title">Plex server</string>
     <string name="server_setup">Set the server address in Customize</string>

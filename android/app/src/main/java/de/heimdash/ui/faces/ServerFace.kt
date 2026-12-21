@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -54,6 +55,44 @@ private val Offline = Color(0xFFFF453A)
 /** Standard-Abstand der Abfragen: Erreichbarkeit und Streams aktualisieren sich alle paar Sekunden. */
 private const val RefreshMs = 10_000L
 
+/** Laufende Plex-Streams aus Home Assistant, alle [RefreshMs] neu gelesen. */
+@Composable
+internal fun rememberPlexStreams(): List<PlexStream> {
+    var streams by remember { mutableStateOf<List<PlexStream>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            streams = ServerStatus.streams(HomeAssistant.entitiesOf("media_player"))
+            delay(RefreshMs)
+        }
+    }
+    return streams
+}
+
+/**
+ * Widget „Plex“: klein und ohne Fläche. Oben die Zahl der Streams, darunter pro Stream Nutzer und Titel; ohne
+ * Streams steht dort „Gerade schaut niemand“. Wie das Server-Face liest es die Player aus Home Assistant.
+ */
+@Composable
+internal fun PlexWidget(accent: Color, h: Float) {
+    val streams = rememberPlexStreams()
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
+        Text(stringResource(R.string.fdata_plex), fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
+        Spacer(Modifier.height((h * 0.03f).dp))
+        if (streams.isEmpty()) {
+            Text(stringResource(R.string.server_idle), fontSize = (h * 0.085f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f), maxLines = 3)
+        } else {
+            Text("${streams.size}", fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, fontSize = (h * 0.34f).sp, lineHeight = (h * 0.36f).sp, color = Color.White)
+            streams.take(3).forEach {
+                Text(
+                    listOf(it.user, it.title).filter { p -> p.isNotBlank() }.joinToString(" · "),
+                    fontSize = (h * 0.075f).sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = if (it.playing) 0.85f else 0.5f),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 /**
  * Face „Server“: oben Name und Erreichbarkeit der eingetragenen Adresse (TCP-Verbindung samt Antwortzeit), darunter
  * wer gerade über Plex schaut. Die Streams liefert die Plex-Integration von Home Assistant, die App fragt keinen
@@ -62,11 +101,10 @@ private const val RefreshMs = 10_000L
 @Composable
 fun ServerFace(address: String) {
     var reach by remember { mutableStateOf<Reachability?>(null) }
-    var streams by remember { mutableStateOf<List<PlexStream>>(emptyList()) }
+    val streams = rememberPlexStreams()
     LaunchedEffect(address) {
         reach = null
         while (true) {
-            streams = ServerStatus.streams(HomeAssistant.entitiesOf("media_player"))
             if (address.isNotBlank()) reach = ServerStatus.check(address)
             delay(RefreshMs)
         }
