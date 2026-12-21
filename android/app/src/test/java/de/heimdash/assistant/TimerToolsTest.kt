@@ -1,5 +1,6 @@
 package de.heimdash.assistant
 
+import org.junit.Rule
 import de.heimdash.assistant.intent.Command
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -8,6 +9,8 @@ import org.junit.Test
 import java.time.Duration
 
 class TimerToolsTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     @Test fun schemasAreValidJson() {
         for (spec in TimerTools.specs) assertEquals("object", JSONObject(spec.schema).getString("type"))
     }

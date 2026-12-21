@@ -2,7 +2,12 @@ package de.heimdash.assistant.ai
 
 import de.heimdash.assistant.ActionDispatcher
 import de.heimdash.assistant.AnswerApps
+import de.heimdash.R
+import de.heimdash.assistant.AssistantLanguage
+import de.heimdash.assistant.Lang
 import de.heimdash.assistant.Outcome
+import de.heimdash.assistant.pick
+import de.heimdash.assistant.tx
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.data.Device
@@ -75,25 +80,41 @@ class AiToolbox(
     private val shopping: ShoppingTools = ShoppingTools(),
 ) {
     val tools: List<AiTool> = buildList {
-        add(AiTool("get_home", "Aktueller Zustand aller Geräte (an/aus, Helligkeit, Schlösser, Rollläden, Temperaturen). Vor Antworten auf Fragen zum Zustand aufrufen."))
+        add(
+            AiTool(
+                "get_home",
+                pick(
+                    "Aktueller Zustand aller Geräte (an/aus, Helligkeit, Schlösser, Rollläden, Temperaturen). Vor Antworten auf Fragen zum Zustand aufrufen.",
+                    "Current state of all devices (on/off, brightness, locks, shutters, temperatures). Call before answering questions about state.",
+                ),
+            ),
+        )
         add(
             AiTool(
                 "set_lights",
-                "Lichter schalten, dimmen oder färben. Ziele per device_ids, room_ids (auch mehrere Räume auf einmal) oder everywhere. " +
-                    "Genau eine Aktion: on, brightness, change, color oder kelvin; brightness darf zusätzlich zu color oder kelvin stehen. " +
-                    "Farbe oder Weißton schaltet ausgeschaltete Lichter mit ein.",
+                pick(
+                    "Lichter schalten, dimmen oder färben. Ziele per device_ids, room_ids (auch mehrere Räume auf einmal) oder everywhere. " +
+                        "Genau eine Aktion: on, brightness, change, color oder kelvin; brightness darf zusätzlich zu color oder kelvin stehen. " +
+                        "Farbe oder Weißton schaltet ausgeschaltete Lichter mit ein.",
+                    "Switch, dim or color lights. Targets via device_ids, room_ids (several rooms at once are fine) or everywhere. " +
+                        "Exactly one action: on, brightness, change, color or kelvin; brightness may be combined with color or kelvin. " +
+                        "A color or white tone also switches on lights that are off.",
+                ),
                 properties = mapOf(
-                    "device_ids" to mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to "Geräte-IDs aus dem Katalog"),
-                    "room_ids" to mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to "Alle Lichter dieser Räume"),
-                    "everywhere" to mapOf("type" to "boolean", "description" to "Alle Lichter im Haus"),
-                    "on" to mapOf("type" to "boolean", "description" to "Einschalten (true) oder ausschalten (false)"),
-                    "brightness" to mapOf("type" to "integer", "description" to "Helligkeit in Prozent, 1 bis 100"),
-                    "change" to mapOf("type" to "integer", "description" to "Relativ heller (positiv) oder dunkler (negativ) in Prozentpunkten"),
+                    "device_ids" to mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to pick("Geräte-IDs aus dem Katalog", "Device IDs from the catalog")),
+                    "room_ids" to mapOf("type" to "array", "items" to mapOf("type" to "string"), "description" to pick("Alle Lichter dieser Räume", "All lights in these rooms")),
+                    "everywhere" to mapOf("type" to "boolean", "description" to pick("Alle Lichter im Haus", "All lights in the house")),
+                    "on" to mapOf("type" to "boolean", "description" to pick("Einschalten (true) oder ausschalten (false)", "Switch on (true) or off (false)")),
+                    "brightness" to mapOf("type" to "integer", "description" to pick("Helligkeit in Prozent, 1 bis 100", "Brightness in percent, 1 to 100")),
+                    "change" to mapOf("type" to "integer", "description" to pick("Relativ heller (positiv) oder dunkler (negativ) in Prozentpunkten", "Relative change, brighter (positive) or dimmer (negative), in percentage points")),
                     "color" to mapOf(
                         "type" to "string", "enum" to NamedColor.entries.map { it.key },
-                        "description" to "Farbe oder Weißton; nur Lichter, die im Katalog „Farbe“ bzw. „Weißtöne“ haben",
+                        "description" to pick(
+                            "Farbe oder Weißton; nur Lichter, die im Katalog „Farbe“ bzw. „Weißtöne“ haben",
+                            "Color or white tone; only lights marked \"color\" or \"white tones\" in the catalog",
+                        ),
                     ),
-                    "kelvin" to mapOf("type" to "integer", "description" to "Weißton in Kelvin, 2000 (warm) bis 6500 (kalt), statt color"),
+                    "kelvin" to mapOf("type" to "integer", "description" to pick("Weißton in Kelvin, 2000 (warm) bis 6500 (kalt), statt color", "White tone in Kelvin, 2000 (warm) to 6500 (cold), instead of color")),
                 ),
             ),
         )
@@ -101,20 +122,39 @@ class AiToolbox(
             "device_ids" to mapOf<String, Any>("type" to "array", "items" to mapOf("type" to "string")),
             "room_ids" to mapOf<String, Any>("type" to "array", "items" to mapOf("type" to "string")),
         )
-        add(AiTool("set_climate", "Heizung: Zieltemperatur in Celsius (5–30) und/oder Modus off, heat, auto, cool. Geräte oder Räume aus dem Katalog. Ohne Ziel gilt nur der Raum des Tablets.", targets + mapOf(
-            "temperature" to mapOf("type" to "number"),
-            "mode" to mapOf("type" to "string", "enum" to listOf("off", "heat", "auto", "cool", "heat_cool", "dry", "fan_only")),
-        )))
-        add(AiTool("set_covers", "Rollläden öffnen, schließen, stoppen oder auf Öffnungsgrad setzen: 0 geschlossen, 100 offen. Geräte oder Räume aus dem Katalog.", targets + mapOf(
-            "action" to mapOf("type" to "string", "enum" to listOf("open", "close", "stop", "position")),
-            "position" to mapOf("type" to "integer", "minimum" to 0, "maximum" to 100),
-        ), listOf("action")))
+        add(
+            AiTool(
+                "set_climate",
+                pick(
+                    "Heizung: Zieltemperatur in Celsius (5–30) und/oder Modus off, heat, auto, cool. Geräte oder Räume aus dem Katalog. Ohne Ziel gilt nur der Raum des Tablets.",
+                    "Heating: target temperature in Celsius (5–30) and/or mode off, heat, auto, cool. Devices or rooms from the catalog. Without a target only the tablet's room is meant.",
+                ),
+                targets + mapOf(
+                    "temperature" to mapOf("type" to "number"),
+                    "mode" to mapOf("type" to "string", "enum" to listOf("off", "heat", "auto", "cool", "heat_cool", "dry", "fan_only")),
+                ),
+            ),
+        )
+        add(
+            AiTool(
+                "set_covers",
+                pick(
+                    "Rollläden öffnen, schließen, stoppen oder auf Öffnungsgrad setzen: 0 geschlossen, 100 offen. Geräte oder Räume aus dem Katalog.",
+                    "Open, close or stop shutters and blinds, or set an opening position: 0 closed, 100 open. Devices or rooms from the catalog.",
+                ),
+                targets + mapOf(
+                    "action" to mapOf("type" to "string", "enum" to listOf("open", "close", "stop", "position")),
+                    "position" to mapOf("type" to "integer", "minimum" to 0, "maximum" to 100),
+                ),
+                listOf("action"),
+            ),
+        )
         extra?.tools?.let { addAll(it) }
         recipes?.tools?.let { addAll(it) }
         addAll(shopping.tools)
         add(
             AiTool(
-                "activate_scene", "Eine Szene aus dem Katalog aktivieren.",
+                "activate_scene", pick("Eine Szene aus dem Katalog aktivieren.", "Activate a scene from the catalog."),
                 properties = mapOf("scene_id" to mapOf("type" to "string")),
                 required = listOf("scene_id"),
             ),
@@ -122,12 +162,15 @@ class AiToolbox(
         add(
             AiTool(
                 "timer",
-                "Küchentimer: starten (seconds nötig, optional name wie „Nudeln“), Restzeit abfragen, pausieren, fortsetzen oder beenden.",
+                pick(
+                    "Küchentimer: starten (seconds nötig, optional name wie „Nudeln“), Restzeit abfragen, pausieren, fortsetzen oder beenden.",
+                    "Kitchen timer: start (seconds required, optional name like \"pasta\"), query remaining time, pause, resume or cancel.",
+                ),
                 properties = mapOf(
                     "action" to mapOf("type" to "string", "enum" to listOf("start", "status", "pause", "resume", "cancel")),
-                    "seconds" to mapOf("type" to "integer", "description" to "Dauer in Sekunden, nur bei start"),
-                    "name" to mapOf("type" to "string", "description" to "Name des Timers, optional"),
-                    "all" to mapOf("type" to "boolean", "description" to "Bei cancel: alle Timer beenden"),
+                    "seconds" to mapOf("type" to "integer", "description" to pick("Dauer in Sekunden, nur bei start", "Duration in seconds, only for start")),
+                    "name" to mapOf("type" to "string", "description" to pick("Name des Timers, optional", "Name of the timer, optional")),
+                    "all" to mapOf("type" to "boolean", "description" to pick("Bei cancel: alle Timer beenden", "For cancel: end all timers")),
                 ),
                 required = listOf("action"),
             ),
@@ -135,17 +178,25 @@ class AiToolbox(
         add(
             AiTool(
                 "vacuum",
-                "Saugroboter: start (ohne room_ids die ganze Wohnung, mit room_ids nur diese Räume, auch mehrere), pause, " +
-                    "return (zur Ladestation) oder locate. Standard ist immer nur Saugen. mop=true nur, wenn ausdrücklich Wischen " +
-                    "verlangt wird; HeimDash fragt dann selbst nach, weil der Mopp lange trocknen muss.",
+                pick(
+                    "Saugroboter: start (ohne room_ids die ganze Wohnung, mit room_ids nur diese Räume, auch mehrere), pause, " +
+                        "return (zur Ladestation) oder locate. Standard ist immer nur Saugen. mop=true nur, wenn ausdrücklich Wischen " +
+                        "verlangt wird; HeimDash fragt dann selbst nach, weil der Mopp lange trocknen muss.",
+                    "Robot vacuum: start (without room_ids the whole home, with room_ids only those rooms, several allowed), pause, " +
+                        "return (to the charging station) or locate. The default is always vacuuming only. mop=true only when mopping is " +
+                        "explicitly requested; HeimDash then asks for confirmation itself because the mop needs a long time to dry.",
+                ),
                 properties = mapOf(
                     "action" to mapOf("type" to "string", "enum" to listOf("start", "pause", "return", "locate")),
-                    "vacuum_id" to mapOf("type" to "string", "description" to "Geräte-ID des Saugroboters; weglassen, wenn es nur einen gibt"),
+                    "vacuum_id" to mapOf("type" to "string", "description" to pick("Geräte-ID des Saugroboters; weglassen, wenn es nur einen gibt", "Device ID of the robot vacuum; omit if there is only one")),
                     "room_ids" to mapOf(
                         "type" to "array", "items" to mapOf("type" to "string"),
-                        "description" to "Raum-IDs des Saugers aus dem Katalog (\"Räume des Saugers\"), nicht die Haus-Räume",
+                        "description" to pick(
+                            "Raum-IDs des Saugers aus dem Katalog (\"Räume des Saugers\"), nicht die Haus-Räume",
+                            "Room IDs of the vacuum from the catalog (\"Vacuum rooms\"), not the house rooms",
+                        ),
                     ),
-                    "mop" to mapOf("type" to "boolean", "description" to "Wischen statt nur Saugen; nur auf ausdrücklichen Wunsch"),
+                    "mop" to mapOf("type" to "boolean", "description" to pick("Wischen statt nur Saugen; nur auf ausdrücklichen Wunsch", "Mop instead of only vacuuming; only on explicit request")),
                 ),
                 required = listOf("action"),
             ),
@@ -153,39 +204,50 @@ class AiToolbox(
         add(
             AiTool(
                 "get_weather",
-                "Wetter jetzt, heute und die nächsten Tage. Ohne place am Ort des Tablets, mit place für einen anderen Ort.",
-                properties = mapOf("place" to mapOf("type" to "string", "description" to "Ortsname, z. B. „Stuttgart“; weglassen für hier")),
+                pick(
+                    "Wetter jetzt, heute und die nächsten Tage. Ohne place am Ort des Tablets, mit place für einen anderen Ort.",
+                    "Weather now, today and the next days. Without place at the tablet's location, with place for another location.",
+                ),
+                properties = mapOf("place" to mapOf("type" to "string", "description" to pick("Ortsname, z. B. „Stuttgart“; weglassen für hier", "Place name, e.g. \"Boston\"; omit for here"))),
             ),
         )
         add(
             AiTool(
                 ShowImage.Name,
-                "Zeigt unter der Antwort ein großes Bild, wenn es die Antwort anschaulicher macht (Tier, Bauwerk, Person, Ort, Gericht). " +
-                    "image_url: direkte https-Adresse eines Bildes; oder page_url: https-Seite (z. B. Wikipedia-Artikel), deren Vorschaubild gezeigt wird. " +
-                    "Nur Adressen, die du sicher kennst oder aus der Websuche hast; nie erfinden. Höchstens ein Bild pro Antwort.",
+                pick(
+                    "Zeigt unter der Antwort ein großes Bild, wenn es die Antwort anschaulicher macht (Tier, Bauwerk, Person, Ort, Gericht). " +
+                        "image_url: direkte https-Adresse eines Bildes; oder page_url: https-Seite (z. B. Wikipedia-Artikel), deren Vorschaubild gezeigt wird. " +
+                        "Nur Adressen, die du sicher kennst oder aus der Websuche hast; nie erfinden. Höchstens ein Bild pro Antwort.",
+                    "Shows a large picture below the answer when it makes the answer clearer (animal, building, person, place, dish). " +
+                        "image_url: direct https address of an image; or page_url: https page (e.g. a Wikipedia article) whose preview image is shown. " +
+                        "Only addresses you are sure of or got from web search; never invent them. At most one image per answer.",
+                ),
                 properties = mapOf(
-                    "image_url" to mapOf("type" to "string", "description" to "Direkte Bildadresse (https)"),
-                    "page_url" to mapOf("type" to "string", "description" to "Seite mit Vorschaubild, z. B. https://de.wikipedia.org/wiki/Eiffelturm"),
-                    "caption" to mapOf("type" to "string", "description" to "Kurz, was zu sehen ist"),
+                    "image_url" to mapOf("type" to "string", "description" to pick("Direkte Bildadresse (https)", "Direct image address (https)")),
+                    "page_url" to mapOf("type" to "string", "description" to pick("Seite mit Vorschaubild, z. B. https://de.wikipedia.org/wiki/Eiffelturm", "Page with a preview image, e.g. https://en.wikipedia.org/wiki/Eiffel_Tower")),
+                    "caption" to mapOf("type" to "string", "description" to pick("Kurz, was zu sehen ist", "Briefly, what can be seen")),
                 ),
             ),
         )
         if (music != null) add(
             AiTool(
                 "music",
-                "Musik auf dem Tablet bzw. über den verbundenen Dienst: abspielen (mit query: Titel, Interpret, Album, Playlist oder Stimmung), pausieren, fortsetzen, weiter, zurück, abfragen, was läuft, oder Lautstärke (volume) setzen.",
+                pick(
+                    "Musik auf dem Tablet bzw. über den verbundenen Dienst: abspielen (mit query: Titel, Interpret, Album, Playlist oder Stimmung), pausieren, fortsetzen, weiter, zurück, abfragen, was läuft, oder Lautstärke (volume) setzen.",
+                    "Music on the tablet or via the connected service: play (with query: title, artist, album, playlist or mood), pause, resume, next, previous, ask what is playing, or set the volume.",
+                ),
                 properties = mapOf(
                     "action" to mapOf("type" to "string", "enum" to listOf("play", "pause", "resume", "next", "previous", "status", "volume")),
-                    "query" to mapOf("type" to "string", "description" to "Suchbegriff, nur bei play"),
+                    "query" to mapOf("type" to "string", "description" to pick("Suchbegriff, nur bei play", "Search term, only for play")),
                     "percent" to mapOf("type" to "integer", "minimum" to 0, "maximum" to 100),
-                    "change" to mapOf("type" to "integer", "description" to "Relative Lautstärkeänderung in Prozentpunkten"),
+                    "change" to mapOf("type" to "integer", "description" to pick("Relative Lautstärkeänderung in Prozentpunkten", "Relative volume change in percentage points")),
                 ),
                 required = listOf("action"),
             ),
         )
         if (apps.isNotEmpty()) add(
             AiTool(
-                "open_app", "Eine App auf dem Tablet öffnen.",
+                "open_app", pick("Eine App auf dem Tablet öffnen.", "Open an app on the tablet."),
                 properties = mapOf("app" to mapOf("type" to "string", "enum" to apps.keys.sorted())),
                 required = listOf("app"),
             ),
@@ -195,20 +257,20 @@ class AiToolbox(
     /** Räume, Geräte und Szenen mit IDs, ohne Zustände; stabil sortiert, damit er im Cache bleibt. */
     fun catalog(): String = buildString {
         val rooms = home.rooms.filter { it.id != HomeAssistant.NO_ROOM }.sortedBy { it.id }
-        appendLine("Haus-Katalog. Nutze in Werkzeugen nur diese IDs.")
+        appendLine(pick("Haus-Katalog. Nutze in Werkzeugen nur diese IDs.", "House catalog. Only use these IDs in tools."))
         val here = hereRoomId()?.let { id -> rooms.firstOrNull { it.id == id } }
-        appendLine("Das Tablet hängt in: ${here?.let { "${it.name} [${it.id}]" } ?: "unbekannt"}")
+        appendLine(pick("Das Tablet hängt in: ", "The tablet is in: ") + (here?.let { "${it.name} [${it.id}]" } ?: pick("unbekannt", "unknown")))
         for (room in rooms) {
-            appendLine("Raum ${room.name} [${room.id}]${aliases(room.aliases)}")
+            appendLine("${pick("Raum", "Room")} ${room.name} [${room.id}]${aliases(room.aliases)}")
             home.devices.filter { it.roomId == room.id }.sortedBy { it.id }.forEach { appendLine("  - ${deviceLine(it)}") }
         }
         val loose = home.devices.filter { d -> rooms.none { it.id == d.roomId } }.sortedBy { it.id }
         if (loose.isNotEmpty()) {
-            appendLine("Ohne Raum:")
+            appendLine(pick("Ohne Raum:", "No room:"))
             loose.forEach { appendLine("  - ${deviceLine(it)}") }
         }
         if (home.scenes.isNotEmpty()) {
-            appendLine("Szenen:")
+            appendLine(pick("Szenen:", "Scenes:"))
             home.scenes.sortedBy { it.id }.forEach { appendLine("  - ${it.name} [${it.id}]${aliases(it.aliases)}") }
         }
         extra?.catalog()?.let { appendLine(it) }
@@ -220,16 +282,16 @@ class AiToolbox(
     private fun vacuumRooms(d: Device): String {
         val rooms = d.vacuum?.rooms.orEmpty()
         if (d.kind != DeviceKind.Vacuum || rooms.isEmpty()) return ""
-        return ", Räume des Saugers: " + rooms.joinToString(", ") { "${it.name} [${it.id}]" }
+        return pick(", Räume des Saugers: ", ", vacuum rooms: ") + rooms.joinToString(", ") { "${it.name} [${it.id}]" }
     }
 
     private fun colorLabel(d: Device) = when {
         d.kind != DeviceKind.Light -> ""
-        d.colorSupport.colors -> ", Farbe"
-        d.colorSupport.temperature -> ", Weißtöne"
+        d.colorSupport.colors -> pick(", Farbe", ", color")
+        d.colorSupport.temperature -> pick(", Weißtöne", ", white tones")
         else -> ""
     }
-    private fun aliases(list: List<String>) = if (list.isEmpty()) "" else ", auch: ${list.joinToString(", ")}"
+    private fun aliases(list: List<String>) = if (list.isEmpty()) "" else pick(", auch: ", ", also: ") + list.joinToString(", ")
 
     /** Führt einen Aufruf aus; [run] ist der Dispatcher des laufenden Gesprächs (mit eigener Anfrage-ID). */
     suspend fun execute(call: AiEvent.ToolCall, run: suspend (Command) -> Outcome): ToolOutcome = withApp(call, executeTool(call, run))
@@ -258,7 +320,7 @@ class AiToolbox(
         "set_lights" -> lights(call.input).then(run)
         "activate_scene" -> {
             val id = call.input.optString("scene_id")
-            if (home.scenes.none { it.id == id }) error("Unbekannte Szene „$id“. Nur IDs aus dem Katalog.")
+            if (home.scenes.none { it.id == id }) error(pick("Unbekannte Szene „$id“. Nur IDs aus dem Katalog.", "Unknown scene “$id”. Only IDs from the catalog."))
             else command(Command.ActivateScene(id), run)
         }
         "timer" -> timer(call.input).then(run)
@@ -268,22 +330,22 @@ class AiToolbox(
         ShowImage.Name -> ShowImage.execute(call.input)
         "open_app" -> {
             val app = call.input.optString("app")
-            if (app !in apps) error("Unbekannte App „$app“.")
+            if (app !in apps) error(pick("Unbekannte App „$app“.", "Unknown app “$app”."))
             else {
                 openApp(app)
-                ToolOutcome.Result("${apps.getValue(app)} ist geöffnet.", shown = "${apps.getValue(app)} geöffnet")
+                ToolOutcome.Result(pick("${apps.getValue(app)} ist geöffnet.", "${apps.getValue(app)} is open."), shown = tx(R.string.assistant_ai_app_opened, apps.getValue(app)))
             }
         }
         in shopping.names -> shopping.execute(call)
         in recipes?.names.orEmpty() -> recipes!!.execute(call)
-        else -> extra?.execute(call) ?: error("Unbekanntes Werkzeug „${call.name}“.")
+        else -> extra?.execute(call) ?: error(pick("Unbekanntes Werkzeug „${call.name}“.", "Unknown tool “${call.name}”."))
     }
 
     private fun error(text: String) = ToolOutcome.Result(text, isError = true)
 
     private suspend fun weather(place: String?): ToolOutcome {
         val report = runCatching { weather.invoke(place) }.getOrNull()
-            ?: return if (place != null) error("Kein Wetter für „$place“ gefunden.") else error("Keine Wetterdaten verfügbar.")
+            ?: return if (place != null) error(pick("Kein Wetter für „$place“ gefunden.", "No weather found for “$place”.")) else error(pick("Keine Wetterdaten verfügbar.", "No weather data available."))
         return ToolOutcome.Result(weatherText(report))
     }
 
@@ -303,10 +365,10 @@ class AiToolbox(
 
     private suspend fun command(command: Command, run: suspend (Command) -> Outcome): ToolOutcome = when (val outcome = run(command)) {
         is Outcome.Done -> ToolOutcome.Result(if (outcome.answer) outcome.text else "Erledigt: ${outcome.text}", shown = outcome.text.takeUnless { outcome.answer })
-        is Outcome.Failed -> ToolOutcome.Result("Nicht ausgeführt: ${outcome.text}", isError = true)
+        is Outcome.Failed -> ToolOutcome.Result(pick("Nicht ausgeführt: ${outcome.text}", "Not executed: ${outcome.text}"), isError = true)
         is Outcome.Confirm -> ToolOutcome.Ask(outcome.question, listOf(Interpretation.Option("Ja", outcome.command)))
         is Outcome.Choose -> ToolOutcome.Ask(outcome.question, outcome.options)
-        Outcome.Duplicate -> ToolOutcome.Result("Wurde bereits ausgeführt.")
+        Outcome.Duplicate -> ToolOutcome.Result(pick("Wurde bereits ausgeführt.", "Was already executed."))
     }
 
     private fun lights(input: JSONObject): Parsed {
@@ -329,7 +391,7 @@ class AiToolbox(
         val targets = ids.toList()
         if (input.has("color") || input.has("kelvin")) return color(input, targets)
         val actions = listOf("on", "brightness", "change").filter(input::has)
-        if (actions.size != 1) return Parsed.Bad("Genau eine Aktion angeben: on, brightness, change, color oder kelvin.")
+        if (actions.size != 1) return Parsed.Bad(pick("Genau eine Aktion angeben: on, brightness, change, color oder kelvin.", "Give exactly one action: on, brightness, change, color or kelvin."))
         return when (actions.single()) {
             "on" -> Parsed.Ok(Command.SetPower(targets, input.optBoolean("on")))
             "brightness" -> {
@@ -346,9 +408,9 @@ class AiToolbox(
 
     /** Farbe oder Weißton für [targets]; Lichter, die das nicht können, bleiben unverändert und werden genannt. */
     private fun color(input: JSONObject, targets: List<String>): Parsed {
-        if (input.has("color") && input.has("kelvin")) return Parsed.Bad("Entweder color oder kelvin, nicht beides.")
+        if (input.has("color") && input.has("kelvin")) return Parsed.Bad(pick("Entweder color oder kelvin, nicht beides.", "Either color or kelvin, not both."))
         if (input.has("change")) return Parsed.Bad("change lässt sich nicht mit color oder kelvin verbinden; brightness geht.")
-        if (input.has("on") && !input.optBoolean("on")) return Parsed.Bad("Ausschalten und Farbe zugleich geht nicht.")
+        if (input.has("on") && !input.optBoolean("on")) return Parsed.Bad(pick("Ausschalten und Farbe zugleich geht nicht.", "Turning off and setting a color at the same time is not possible."))
         val color = if (input.has("kelvin")) {
             val kelvin = input.optInt("kelvin", -1)
             if (kelvin !in 2000..6500) return Parsed.Bad("kelvin muss zwischen 2000 und 6500 liegen.")
@@ -373,40 +435,40 @@ class AiToolbox(
     private suspend fun controlHome(input: JSONObject, kind: DeviceKind): ToolOutcome {
         val ids = input.optJSONArray("device_ids")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
         val rooms = input.optJSONArray("room_ids")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
-        if (ids.any { home.device(it)?.kind != kind }) return error("Unbekanntes Gerät oder falscher Gerätetyp")
-        if (rooms.any { id -> home.rooms.none { it.id == id } }) return error("Unbekannter Raum")
+        if (ids.any { home.device(it)?.kind != kind }) return error(pick("Unbekanntes Gerät oder falscher Gerätetyp", "Unknown device or wrong device type"))
+        if (rooms.any { id -> home.rooms.none { it.id == id } }) return error(pick("Unbekannter Raum", "Unknown room"))
         val targets = when {
             ids.isNotEmpty() -> ids
             rooms.isNotEmpty() -> home.devices.filter { it.kind == kind && it.roomId in rooms }.map { it.id }
             else -> home.devices.filter { it.kind == kind && it.roomId == hereRoomId() }.map { it.id }
         }.distinct()
-        if (targets.isEmpty()) return error("Kein passendes Gerät gefunden. Bitte Raum oder Gerät nennen.")
-        if (home.remote != null && targets.any { !EntityAccess.isAllowed(it) }) return error("Für dieses Tablet nicht freigegeben")
+        if (targets.isEmpty()) return error(pick("Kein passendes Gerät gefunden. Bitte Raum oder Gerät nennen.", "No matching device found. Please name a room or device."))
+        if (home.remote != null && targets.any { !EntityAccess.isAllowed(it) }) return error(pick("Für dieses Tablet nicht freigegeben", "Not approved for this tablet"))
         return try {
             if (kind == DeviceKind.Climate) {
                 val temperature = if (input.has("temperature")) input.optDouble("temperature", Double.NaN).toFloat() else null
                 val mode = input.optString("mode").ifBlank { null }
-                if (temperature == null && mode == null) return error("Temperatur oder Heizmodus fehlt")
-                if (temperature != null && (!temperature.isFinite() || temperature !in 5f..30f)) return error("Temperatur muss zwischen 5 und 30 Grad liegen")
-                if (mode != null && mode !in setOf("off", "heat", "cool", "auto", "heat_cool", "dry", "fan_only")) return error("Unbekannter Heizmodus")
+                if (temperature == null && mode == null) return error(pick("Temperatur oder Heizmodus fehlt", "Temperature or heating mode missing"))
+                if (temperature != null && (!temperature.isFinite() || temperature !in 5f..30f)) return error(pick("Temperatur muss zwischen 5 und 30 Grad liegen", "Temperature must be between 5 and 30 degrees"))
+                if (mode != null && mode !in setOf("off", "heat", "cool", "auto", "heat_cool", "dry", "fan_only")) return error(pick("Unbekannter Heizmodus", "Unknown heating mode"))
                 home.controlClimate(targets, temperature, mode)
             } else {
                 val action = input.optString("action")
                 val position = if (input.has("position")) input.optInt("position", -1) else null
-                if (action !in setOf("open", "close", "stop", "position")) return error("Unbekannte Rollladenaktion")
-                if (action == "position" && (position == null || position !in 0..100)) return error("Öffnungsgrad muss zwischen 0 und 100 liegen")
+                if (action !in setOf("open", "close", "stop", "position")) return error(pick("Unbekannte Rollladenaktion", "Unknown shutter action"))
+                if (action == "position" && (position == null || position !in 0..100)) return error(pick("Öffnungsgrad muss zwischen 0 und 100 liegen", "Opening position must be between 0 and 100"))
                 // Türen und Tore nie per KI, auch nicht mit Rückfrage: Öffnen geht nur am Tablet ([SecureActions]).
                 if (targets.any { home.device(it)?.gate == true }) {
-                    return error(if (action == "open" || action == "position") "Nicht ausgeführt: ${de.heimdash.data.SecureActions.voiceRefusal()}" else "Türen und Tore sind per Sprache nicht freigegeben")
+                    return error(if (action == "open" || action == "position") pick("Nicht ausgeführt: ${de.heimdash.data.SecureActions.voiceRefusal()}", "Not executed: ${de.heimdash.data.SecureActions.voiceRefusal()}") else pick("Türen und Tore sind per Sprache nicht freigegeben", "Doors and gates are not approved for voice control"))
                 }
                 home.controlCovers(targets, action, position)
             }
             val shown = targets.mapNotNull(home::device).joinToString(" · ") {
-                "${home.roomName(it.roomId)} ${it.name}: " + if (kind == DeviceKind.Blinds && input.optString("action") == "stop") "gestoppt" else it.statusText()
+                "${home.roomName(it.roomId)} ${it.name}: " + if (kind == DeviceKind.Blinds && input.optString("action") == "stop") tx(R.string.assistant_d_stopped) else it.statusText()
             }
-            ToolOutcome.Result("Ausgeführt: $shown", shown = shown)
+            ToolOutcome.Result(pick("Ausgeführt: $shown", "Executed: $shown"), shown = shown)
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { error("Home Assistant hat die Aktion abgelehnt oder nicht bestätigt. Möglicherweise wurde ein Teil bereits ausgeführt; Zustand erneut abfragen.") }
+        catch (_: Exception) { error(pick("Home Assistant hat die Aktion abgelehnt oder nicht bestätigt. Möglicherweise wurde ein Teil bereits ausgeführt; Zustand erneut abfragen.", "Home Assistant rejected the action or did not confirm it. Part of it may already have been executed; query the state again.")) }
     }
 
     /** Saugroboter prüfen und in einen Befehl übersetzen; Wischen fragt der [ActionDispatcher] selbst nach. */
@@ -448,45 +510,45 @@ class AiToolbox(
     }
 
     private suspend fun music(input: JSONObject): ToolOutcome {
-        val music = music ?: return error("Musik ist nicht verfügbar.")
-        if (!music.available) return error("Kein Musikdienst verbunden. Einrichten unter Einstellungen → Musik.")
+        val music = music ?: return error(pick("Musik ist nicht verfügbar.", "Music is not available."))
+        if (!music.available) return error(pick("Kein Musikdienst verbunden. Einrichten unter Einstellungen → Musik.", "No music service connected. Set it up under Settings → Music."))
         val status = music.status
         return when (input.optString("action")) {
             "play" -> {
                 val query = input.optString("query").trim()
                 when {
                     query.isNotEmpty() -> music.play(query)
-                        ?.let { ToolOutcome.Result("Läuft jetzt: $it", shown = it) }
-                        ?: error("Nichts gefunden für „$query“.")
-                    status != null -> { music.resume(); ToolOutcome.Result("Wiedergabe läuft.", shown = "Musik läuft") }
-                    else -> error("Es ist nichts geladen; query angeben.")
+                        ?.let { ToolOutcome.Result(pick("Läuft jetzt: $it", "Now playing: $it"), shown = it) }
+                        ?: error(pick("Nichts gefunden für „$query“.", "Nothing found for “$query”."))
+                    status != null -> { music.resume(); ToolOutcome.Result(pick("Wiedergabe läuft.", "Playback is running."), shown = tx(R.string.assistant_d_music_playing)) }
+                    else -> error(pick("Es ist nichts geladen; query angeben.", "Nothing is loaded; give a query."))
                 }
             }
-            "pause" -> if (status == null) error("Es läuft keine Musik.") else { music.pause(); ToolOutcome.Result("Pausiert.", shown = "Musik pausiert") }
-            "resume" -> if (status == null) error("Es ist nichts geladen; mit play und query starten.") else { music.resume(); ToolOutcome.Result("Wiedergabe läuft.", shown = "Musik läuft") }
-            "next" -> if (status == null) error("Es läuft keine Musik.") else { music.next(); ToolOutcome.Result("Nächster Titel.", shown = "Nächster Titel") }
-            "previous" -> if (status == null) error("Es läuft keine Musik.") else { music.previous(); ToolOutcome.Result("Vorheriger Titel.", shown = "Vorheriger Titel") }
+            "pause" -> if (status == null) error(pick("Es läuft keine Musik.", "No music is playing.")) else { music.pause(); ToolOutcome.Result(pick("Pausiert.", "Paused."), shown = tx(R.string.assistant_d_music_paused)) }
+            "resume" -> if (status == null) error(pick("Es ist nichts geladen; mit play und query starten.", "Nothing is loaded; start with play and a query.")) else { music.resume(); ToolOutcome.Result(pick("Wiedergabe läuft.", "Playback is running."), shown = tx(R.string.assistant_d_music_playing)) }
+            "next" -> if (status == null) error(pick("Es läuft keine Musik.", "No music is playing.")) else { music.next(); ToolOutcome.Result(pick("Nächster Titel.", "Next track."), shown = tx(R.string.assistant_d_next_track)) }
+            "previous" -> if (status == null) error(pick("Es läuft keine Musik.", "No music is playing.")) else { music.previous(); ToolOutcome.Result(pick("Vorheriger Titel.", "Previous track."), shown = tx(R.string.assistant_d_previous_track)) }
             "volume" -> {
-                if (input.has("percent") && input.has("change")) return error("Nur percent oder change angeben")
+                if (input.has("percent") && input.has("change")) return error(pick("Nur percent oder change angeben", "Give only percent or change"))
                 val percent = when {
                     input.has("percent") -> input.optInt("percent", -1)
                     input.has("change") -> {
-                        val current = music.volume ?: return error("Aktuelle Lautstärke nicht verfügbar. Absoluten Prozentwert nennen.")
+                        val current = music.volume ?: return error(pick("Aktuelle Lautstärke nicht verfügbar. Absoluten Prozentwert nennen.", "Current volume not available. Give an absolute percentage."))
                         val delta = input.optInt("change", 0)
-                        if (delta !in -100..100) return error("Änderung muss zwischen -100 und 100 liegen")
+                        if (delta !in -100..100) return error(pick("Änderung muss zwischen -100 und 100 liegen", "Change must be between -100 and 100"))
                         (current + delta).coerceIn(0, 100)
                     }
-                    else -> return ToolOutcome.Result(music.volume?.let { "Lautstärke: $it Prozent" } ?: "Lautstärke nicht verfügbar")
+                    else -> return ToolOutcome.Result(music.volume?.let { pick("Lautstärke: $it Prozent", "Volume: $it percent") } ?: pick("Lautstärke nicht verfügbar", "Volume not available"))
                 }
-                if (percent !in 0..100) return error("Lautstärke muss zwischen 0 und 100 liegen")
+                if (percent !in 0..100) return error(pick("Lautstärke muss zwischen 0 und 100 liegen", "Volume must be between 0 and 100"))
                 try {
-                    if (music.setVolume(percent)) ToolOutcome.Result("Lautstärke auf $percent Prozent gesetzt.", shown = "Lautstärke · $percent %")
-                    else error("Das aktive Ausgabegerät unterstützt keine Lautstärkesteuerung")
+                    if (music.setVolume(percent)) ToolOutcome.Result(pick("Lautstärke auf $percent Prozent gesetzt.", "Volume set to $percent percent."), shown = tx(R.string.assistant_d_volume, percent))
+                    else error(pick("Das aktive Ausgabegerät unterstützt keine Lautstärkesteuerung", "The active output device does not support volume control"))
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { error("Lautstärke konnte nicht gesetzt werden") }
+                catch (_: Exception) { error(pick("Lautstärke konnte nicht gesetzt werden", "Volume could not be set")) }
             }
-            "status" -> ToolOutcome.Result(status ?: "Es läuft keine Musik.")
-            else -> error("action muss play, pause, resume, next, previous oder status sein.")
+            "status" -> ToolOutcome.Result(status ?: pick("Es läuft keine Musik.", "No music is playing."))
+            else -> error(pick("action muss play, pause, resume, next, previous oder status sein.", "action must be play, pause, resume, next, previous or status."))
         }
     }
 
@@ -507,12 +569,20 @@ class AiToolbox(
     }.trimEnd().ifEmpty { "Keine Geräte freigegeben." }
 
     private fun weatherText(w: WeatherReport): String = buildString {
-        appendLine("Ort: ${w.location}")
-        appendLine("Jetzt: ${w.temp} °C, ${w.condition.label}, gefühlt ${w.feelsLike} °C, Wind ${w.windSpeed} km/h, Böen ${w.windGust} km/h")
-        appendLine("Heute: ${w.low} bis ${w.high} °C. ${w.summary}")
-        appendLine("Regen in den nächsten 24 Stunden: ${w.precipNext24} mm")
+        val german = AssistantLanguage.current() == Lang.De
+        appendLine("${pick("Ort", "Place")}: ${w.location}")
+        appendLine(
+            if (german) "Jetzt: ${w.temp} °C, ${w.condition.label}, gefühlt ${w.feelsLike} °C, Wind ${w.windSpeed} km/h, Böen ${w.windGust} km/h"
+            else "Now: ${w.temp} °C, ${w.condition.label}, feels like ${w.feelsLike} °C, wind ${w.windSpeed} km/h, gusts ${w.windGust} km/h",
+        )
+        appendLine(if (german) "Heute: ${w.low} bis ${w.high} °C. ${w.summary}" else "Today: ${w.low} to ${w.high} °C. ${w.summary}")
+        appendLine(if (german) "Regen in den nächsten 24 Stunden: ${w.precipNext24} mm" else "Rain in the next 24 hours: ${w.precipNext24} mm")
         w.daily.take(4).forEach {
-            appendLine("${it.date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN)}: ${it.low} bis ${it.high} °C, ${it.condition.label}, Regenrisiko ${it.precipChance} %")
+            val day = it.date.dayOfWeek.getDisplayName(TextStyle.FULL, if (german) Locale.GERMAN else Locale.US)
+            appendLine(
+                if (german) "$day: ${it.low} bis ${it.high} °C, ${it.condition.label}, Regenrisiko ${it.precipChance} %"
+                else "$day: ${it.low} to ${it.high} °C, ${it.condition.label}, chance of rain ${it.precipChance} %",
+            )
         }
     }.trimEnd()
 
@@ -525,16 +595,16 @@ class AiToolbox(
         const val MaxTimerSeconds = 24L * 3600
 
         fun kindLabel(kind: DeviceKind) = when (kind) {
-            DeviceKind.Light -> "Licht"
-            DeviceKind.Climate -> "Thermostat"
-            DeviceKind.Lock -> "Schloss"
-            DeviceKind.Blinds -> "Rollladen"
-            DeviceKind.Fan -> "Ventilator"
-            DeviceKind.Plug -> "Steckdose"
-            DeviceKind.Tv -> "Fernseher"
-            DeviceKind.Speaker -> "Lautsprecher"
-            DeviceKind.Vacuum -> "Saugroboter"
-            DeviceKind.Alarm -> "Alarmanlage"
+            DeviceKind.Light -> pick("Licht", "light")
+            DeviceKind.Climate -> pick("Thermostat", "thermostat")
+            DeviceKind.Lock -> pick("Schloss", "lock")
+            DeviceKind.Blinds -> pick("Rollladen", "shutter")
+            DeviceKind.Fan -> pick("Ventilator", "fan")
+            DeviceKind.Plug -> pick("Steckdose", "plug")
+            DeviceKind.Tv -> pick("Fernseher", "TV")
+            DeviceKind.Speaker -> pick("Lautsprecher", "speaker")
+            DeviceKind.Vacuum -> pick("Saugroboter", "robot vacuum")
+            DeviceKind.Alarm -> pick("Alarmanlage", "alarm system")
         }
     }
 }
@@ -547,11 +617,11 @@ internal object ShowImage {
         fun url(key: String) = input.optString(key).trim().takeIf { it.isNotEmpty() }
         val image = url("image_url")
         val page = url("page_url")
-        if (image == null && page == null) return ToolOutcome.Result("image_url oder page_url fehlt.", isError = true)
+        if (image == null && page == null) return ToolOutcome.Result(pick("image_url oder page_url fehlt.", "image_url or page_url missing."), isError = true)
         val bad = listOfNotNull(image, page).firstOrNull { !publicHttps(it) }
-        if (bad != null) return ToolOutcome.Result("„$bad“ ist keine öffentliche https-Adresse.", isError = true)
+        if (bad != null) return ToolOutcome.Result(pick("„$bad“ ist keine öffentliche https-Adresse.", "“$bad” is not a public https address."), isError = true)
         val caption = input.optString("caption").trim().takeIf { it.isNotEmpty() }?.take(80)
-        return ToolOutcome.Result("Bild wird unter der Antwort gezeigt. Nicht beschreiben, dass ein Bild erscheint.", card = AnswerCard.Image(image, page, caption))
+        return ToolOutcome.Result(pick("Bild wird unter der Antwort gezeigt. Nicht beschreiben, dass ein Bild erscheint.", "The image is shown below the answer. Do not mention that an image appears."), card = AnswerCard.Image(image, page, caption))
     }
 
     /** https mit Host, der nach einem öffentlichen Namen aussieht; private Ziele sperrt zusätzlich der Lader. */

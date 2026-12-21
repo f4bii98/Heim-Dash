@@ -1,14 +1,18 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+import de.heimdash.R
+import de.heimdash.tr
+
 import java.util.Locale
 
 /**
  * Bereich im Laden, in der Reihenfolge eines typischen Supermarkts. Die Einkaufsliste gruppiert danach, damit man im
  * Laden nicht hin und her läuft. [words] sind Wortteile, die in einem Eintrag vorkommen; siehe [ShoppingAisles.of].
  */
-enum class Aisle(val label: String, val words: List<String>) {
+enum class Aisle(@StringRes val labelRes: Int, val words: List<String>) {
     Produce(
-        "Obst & Gemüse",
+        R.string.aisle_produce,
         listOf(
             "apfel", "äpfel", "banane", "birne", "orange", "mandarine", "clementine", "zitrone", "limette", "traube", "beere",
             "kiwi", "mango", "ananas", "melone", "pfirsich", "nektarine", "pflaume", "kirsche", "avocado", "granatapfel",
@@ -20,9 +24,9 @@ enum class Aisle(val label: String, val words: List<String>) {
             "kräuter", "obst", "gemüse", "pastinake", "kohlrabi", "rhabarber",
         ),
     ),
-    Bakery("Brot & Backwaren", listOf("brot", "brötchen", "semmel", "toast", "baguette", "ciabatta", "croissant", "brezel", "laugen", "wrap", "tortilla", "fladenbrot", "knäcke", "kuchen")),
+    Bakery(R.string.aisle_bakery, listOf("brot", "brötchen", "semmel", "toast", "baguette", "ciabatta", "croissant", "brezel", "laugen", "wrap", "tortilla", "fladenbrot", "knäcke", "kuchen")),
     Dairy(
-        "Kühlregal",
+        R.string.aisle_dairy,
         listOf(
             "milch", "sahne", "schmand", "crème fraîche", "creme fraiche", "joghurt", "quark", "skyr", "butter", "margarine",
             "käse", "parmesan", "mozzarella", "feta", "gouda", "ricotta", "mascarpone", "frischkäse", "halloumi", "burrata",
@@ -31,7 +35,7 @@ enum class Aisle(val label: String, val words: List<String>) {
         ),
     ),
     MeatFish(
-        "Fleisch & Fisch",
+        R.string.aisle_meat,
         listOf(
             "fleisch", "hack", "rind", "schwein", "kalb", "lamm", "hähnchen", "hühnchen", "huhn", "hühner", "pute", "puten",
             "geflügel", "steak", "schnitzel", "filet", "brust", "keule", "wurst", "würstchen", "bratwurst", "schinken",
@@ -40,7 +44,7 @@ enum class Aisle(val label: String, val words: List<String>) {
         ),
     ),
     Pantry(
-        "Vorrat & Konserven",
+        R.string.aisle_pantry,
         listOf(
             "nudel", "spaghetti", "penne", "fusilli", "lasagne", "pasta", "reis", "risotto", "couscous", "bulgur", "quinoa",
             "linsen", "kichererbsen", "bohnen", "mehl", "zucker", "salz", "pfeffer", "gewürz", "paprikapulver", "curry",
@@ -52,7 +56,7 @@ enum class Aisle(val label: String, val words: List<String>) {
         ),
     ),
     Breakfast(
-        "Frühstück & Süßes",
+        R.string.aisle_breakfast,
         listOf(
             "kaffee", "espresso", "tee", "pfefferminz", "kakao", "müsli", "haferflocken", "cornflakes", "granola", "marmelade", "konfitüre",
             "nutella", "schokolade", "schoko", "keks", "kekse", "gummibärchen", "bonbon", "chips", "flips", "cracker",
@@ -60,12 +64,12 @@ enum class Aisle(val label: String, val words: List<String>) {
         ),
     ),
     Drinks(
-        "Getränke",
+        R.string.aisle_drinks,
         listOf("wasser", "sprudel", "saft", "schorle", "limo", "cola", "bier", "wein", "sekt", "prosecco", "gin", "rum", "wodka", "whisky", "tonic", "eistee", "mate", "getränk", "hafermilch", "sojamilch", "mandelmilch"),
     ),
-    Frozen("Tiefkühl", listOf("eis", "eiscreme", "speiseeis", "eiswürfel", "pizza", "pommes", "fischstäbchen", "rahmspinat", "erbsen", "beerenmix")),
+    Frozen(R.string.aisle_frozen, listOf("eis", "eiscreme", "speiseeis", "eiswürfel", "pizza", "pommes", "fischstäbchen", "rahmspinat", "erbsen", "beerenmix")),
     Household(
-        "Drogerie & Haushalt",
+        R.string.aisle_household,
         listOf(
             "klopapier", "toilettenpapier", "küchenrolle", "küchenpapier", "taschentücher", "spülmittel", "spülmaschine", "tabs",
             "waschmittel", "weichspüler", "reiniger", "putzmittel", "schwamm", "müllbeutel", "mülltüten", "alufolie",
@@ -74,7 +78,10 @@ enum class Aisle(val label: String, val words: List<String>) {
             "streu",
         ),
     ),
-    Other("Sonstiges", emptyList()),
+    Other(R.string.aisle_other, emptyList()),
+    ;
+
+    val label: String get() = tr(labelRes)
 }
 
 object ShoppingAisles {

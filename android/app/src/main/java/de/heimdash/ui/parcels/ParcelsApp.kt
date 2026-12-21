@@ -1,5 +1,7 @@
 package de.heimdash.ui.parcels
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -72,9 +74,9 @@ private val Bottom = Color(0xFF120D09)
 private val Card = Color.White.copy(alpha = 0.08f)
 private val CardSelected = Color.White.copy(alpha = 0.18f)
 private val Accent = Color(0xFFE0B07A)
-private val dayFormat = DateTimeFormatter.ofPattern("EEE, d. MMM", Locale.GERMAN)
-private val eventFormat = DateTimeFormatter.ofPattern("EEE d. MMM, HH:mm", Locale.GERMAN)
-private val shortDay = DateTimeFormatter.ofPattern("d. MMM", Locale.GERMAN)
+private val dayFormat get() = de.heimdash.ui.AppFormat.date("EEEdMMM")
+private val eventFormat get() = de.heimdash.ui.AppFormat.date("EEEdMMMHm")
+private val shortDay get() = de.heimdash.ui.AppFormat.date("dMMM")
 
 /**
  * Pakete-App im Stil der Wetter-App: warmer Verlauf, Glas-Karten. Links alle Sendungen nach Tagen gruppiert, oben
@@ -91,7 +93,7 @@ fun ParcelsApp(modifier: Modifier = Modifier) {
     val selected = list.firstOrNull { it.id == selectedId } ?: list.firstOrNull()
     Box(modifier.fillMaxSize()) {
         AppScaffold(
-            "Pakete",
+            stringResource(R.string.parcel_title),
             Modifier.background(Brush.verticalGradient(listOf(Top, Bottom))),
             background = EdgeBackground.Solid(Top),
             titleColor = Color.White,
@@ -99,8 +101,8 @@ fun ParcelsApp(modifier: Modifier = Modifier) {
             Row(Modifier.fillMaxSize().padding(padding).padding(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                 LazyColumn(Modifier.weight(0.85f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     item(key = "summary") { Summary(list, today) }
-                    if (!Parcels.hasSource) item(key = "empty") { EmptyNote(Parcels.missingSourceText("Die Paket-Sensoren sind gesperrt. Unter Einstellungen → Pakete freigeben.")) }
-                    else if (list.isEmpty()) item(key = "empty") { EmptyNote("Keine Pakete unterwegs.") }
+                    if (!Parcels.hasSource) item(key = "empty") { EmptyNote(Parcels.missingSourceText(stringResource(R.string.parcel_sensors_locked))) }
+                    else if (list.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.parcel_none)) }
                     sections(list, today).forEach { (title, parcels) ->
                         item(key = "h-$title") { SectionTitle(title) }
                         items(parcels, key = { it.id }) { p -> ListRow(p, today, p.id == selected?.id) { selectedId = p.id } }
@@ -121,19 +123,19 @@ private fun sections(list: List<Parcel>, today: LocalDate): List<Pair<String, Li
     val groups = LinkedHashMap<String, MutableList<Parcel>>()
     list.forEach { p ->
         val key = when {
-            p.delivered -> "Heute zugestellt"
-            p.outForDeliveryOn(today) -> "Heute"
-            p.plannedDay == null -> "Ohne Datum"
+            p.delivered -> AppText.get(R.string.parcel_sec_delivered_today)
+            p.outForDeliveryOn(today) -> AppText.get(R.string.parcel_sec_today)
+            p.plannedDay == null -> AppText.get(R.string.parcel_sec_no_date)
             else -> when (ChronoUnit.DAYS.between(today, p.plannedDay)) {
-                in Long.MIN_VALUE..0L -> "Heute"
-                1L -> "Morgen"
-                in 2L..6L -> "Diese Woche"
-                else -> "Später"
+                in Long.MIN_VALUE..0L -> AppText.get(R.string.parcel_sec_today)
+                1L -> AppText.get(R.string.parcel_sec_tomorrow)
+                in 2L..6L -> AppText.get(R.string.parcel_sec_this_week)
+                else -> AppText.get(R.string.parcel_sec_later)
             }
         }
         groups.getOrPut(key) { mutableListOf() } += p
     }
-    val order = listOf("Heute", "Morgen", "Diese Woche", "Später", "Ohne Datum", "Heute zugestellt")
+    val order = listOf(AppText.get(R.string.parcel_sec_today), AppText.get(R.string.parcel_sec_tomorrow), AppText.get(R.string.parcel_sec_this_week), AppText.get(R.string.parcel_sec_later), AppText.get(R.string.parcel_sec_no_date), AppText.get(R.string.parcel_sec_delivered_today))
     return order.mapNotNull { k -> groups[k]?.let { k to it } }
 }
 
@@ -144,9 +146,9 @@ private fun Summary(list: List<Parcel>, today: LocalDate) {
     val open = list.count { !it.delivered }
     val done = list.count { it.delivered }
     val parts = listOfNotNull(
-        "$todayCount ${if (todayCount == 1) "kommt" else "kommen"} heute".takeIf { todayCount > 0 },
-        "$open unterwegs".takeIf { open > 0 },
-        "$done heute zugestellt".takeIf { done > 0 },
+        AppText.plural(R.plurals.parcel_arrive_today, todayCount, todayCount).takeIf { todayCount > 0 },
+        AppText.get(R.string.parcel_n_on_the_way, open).takeIf { open > 0 },
+        AppText.get(R.string.parcel_n_delivered_today, done).takeIf { done > 0 },
     )
     if (parts.isEmpty()) return
     Text(parts.joinToString(" · "), Modifier.padding(start = 6.dp, bottom = 4.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = if (todayCount > 0) Accent else HdColors.TextSecondary)
@@ -154,7 +156,7 @@ private fun Summary(list: List<Parcel>, today: LocalDate) {
 
 @Composable
 private fun SectionTitle(title: String) {
-    Text(title.uppercase(Locale.GERMAN), Modifier.padding(start = 6.dp, top = 10.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
+    Text(title.uppercase(Locale.getDefault()), Modifier.padding(start = 6.dp, top = 10.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
 }
 
 @Composable
@@ -175,7 +177,7 @@ private fun ListRow(p: Parcel, today: LocalDate, selected: Boolean, onClick: () 
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                (if (showContents) shortContents(p.contents, max = 60) else null) ?: "Paket von ${p.carrier}",
+                (if (showContents) shortContents(p.contents, max = 60) else null) ?: AppText.get(R.string.parcel_from_carrier, p.carrier),
                 fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -184,7 +186,7 @@ private fun ListRow(p: Parcel, today: LocalDate, selected: Boolean, onClick: () 
             )
         }
         Spacer(Modifier.width(8.dp))
-        if (p.delivered) Icon(painterResource(R.drawable.ic_check), "Zugestellt", tint = HdColors.SystemGreen, modifier = Modifier.size(22.dp))
+        if (p.delivered) Icon(painterResource(R.drawable.ic_check), AppText.get(R.string.parcel_delivered), tint = HdColors.SystemGreen, modifier = Modifier.size(22.dp))
         else p.receiver?.let { ReceiverChip(receiverInitials(it), 1.3f) }
     }
 }
@@ -203,11 +205,11 @@ private fun Detail(p: Parcel, now: LocalDateTime) {
                 Column(Modifier.weight(1f)) {
                     // Woher es kommt zuerst: „Amazon-Bestellung · Versand mit DHL“.
                     Text(
-                        p.shop?.let { shop -> if (shop == p.carrier) "$shop-Bestellung" else "$shop-Bestellung · Versand mit ${p.carrier}" } ?: "Versand mit ${p.carrier}",
+                        p.shop?.let { shop -> if (shop == p.carrier) AppText.get(R.string.parcel_order_from, shop) else AppText.get(R.string.parcel_order_shipped_with, shop, p.carrier) } ?: AppText.get(R.string.parcel_shipped_with, p.carrier),
                         fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, maxLines = 1,
                     )
                     Text(
-                        (if (showContents) shortContents(p.items.firstOrNull() ?: p.contents, max = 70) else null) ?: "Paket von ${p.shop ?: p.carrier}",
+                        (if (showContents) shortContents(p.items.firstOrNull() ?: p.contents, max = 70) else null) ?: AppText.get(R.string.parcel_from_shop, p.shop ?: p.carrier),
                         fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -227,10 +229,10 @@ private fun Detail(p: Parcel, now: LocalDateTime) {
                     p.placedOn?.let { "am " + it.format(shortDay) },
                 ).joinToString(" · ")
                 val rows = listOfNotNull(
-                    p.receiver?.let { "Für" to listOfNotNull(it, p.city).joinToString(" · ") },
-                    "Lieferung" to (p.plannedDay?.format(dayFormat)?.replace("..", ".")?.let { d -> listOfNotNull(d, p.window).joinToString(" · ") } ?: if (p.delivered) "Zugestellt" else "Noch kein Termin"),
-                    ordered.takeIf { it.isNotEmpty() }?.let { "Bestellt" to it },
-                    p.trackingId?.let { "Sendung" to it },
+                    p.receiver?.let { AppText.get(R.string.parcel_for) to listOfNotNull(it, p.city).joinToString(" · ") },
+                    AppText.get(R.string.parcel_delivery) to (p.plannedDay?.format(dayFormat)?.replace("..", ".")?.let { d -> listOfNotNull(d, p.window).joinToString(" · ") } ?: if (p.delivered) AppText.get(R.string.parcel_delivered) else AppText.get(R.string.parcel_no_slot)),
+                    ordered.takeIf { it.isNotEmpty() }?.let { AppText.get(R.string.parcel_ordered) to it },
+                    p.trackingId?.let { AppText.get(R.string.parcel_shipment) to it },
                 )
                 rows.forEachIndexed { i, (label, value) ->
                     if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
@@ -247,16 +249,16 @@ private fun Detail(p: Parcel, now: LocalDateTime) {
                 ) {
                     QrCode(url, 124.dp)
                     Spacer(Modifier.height(8.dp))
-                    Text("Am Handy öffnen", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
+                    Text(stringResource(R.string.parcel_open_phone), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
                 }
             }
         }
         // Nur die letzten drei Schritte; der Rest steht bei Amazon bzw. dem Paketdienst.
-        if (p.events.isNotEmpty()) DetailCard(title = "Verlauf") {
+        if (p.events.isNotEmpty()) DetailCard(title = stringResource(R.string.parcel_history)) {
             val recent = p.events.take(3)
             recent.forEachIndexed { i, e -> EventRow(e.time, e.message, e.location, first = i == 0, last = i == recent.lastIndex) }
         }
-        if (showContents && p.items.size > 1) DetailCard(title = "Artikel · ${p.items.size}") {
+        if (showContents && p.items.size > 1) DetailCard(title = stringResource(R.string.parcel_items_n, p.items.size)) {
             p.items.forEach { Text(shortContents(it, max = 80) ?: it, fontSize = 15.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 3.dp)) }
         }
         Spacer(Modifier.height(8.dp))
@@ -265,16 +267,16 @@ private fun Detail(p: Parcel, now: LocalDateTime) {
 
 /** Große Statuszeile: „Heute · 10–14 Uhr“, „Noch 4 Stopps“, „In 2 Tagen“, „Zugestellt · 15:22“. */
 private fun headline(p: Parcel, today: LocalDate): String {
-    if (p.delivered) return "Zugestellt" + (p.deliveredAt?.let { " · %d:%02d Uhr".format(it.hour, it.minute) } ?: "")
+    if (p.delivered) return AppText.get(R.string.parcel_delivered) + (p.deliveredAt?.let { AppText.get(R.string.parcel_delivered_at, it.hour, it.minute) } ?: "")
     val day = p.plannedDay
     val head = when {
-        p.outForDeliveryOn(today) -> p.stopsAway?.let { if (it == 0) "Fahrer ist als Nächstes hier" else "Noch $it ${if (it == 1) "Stopp" else "Stopps"}" } ?: "In Zustellung"
-        day == null -> if (p.status == ParcelStatus.Registered) "Bestellt" else "Unterwegs"
+        p.outForDeliveryOn(today) -> p.stopsAway?.let { if (it == 0) AppText.get(R.string.parcel_driver_next) else AppText.plural(R.plurals.parcel_stops_away, it, it) } ?: AppText.get(R.string.parcel_out_for_delivery)
+        day == null -> if (p.status == ParcelStatus.Registered) AppText.get(R.string.parcel_ordered) else AppText.get(R.string.parcel_on_the_way)
         else -> when (val n = ChronoUnit.DAYS.between(today, day)) {
-            0L -> "Heute"
-            1L -> "Morgen"
-            in 2L..Long.MAX_VALUE -> "In $n Tagen"
-            else -> "Verspätet"
+            0L -> AppText.get(R.string.parcel_sec_today)
+            1L -> AppText.get(R.string.parcel_sec_tomorrow)
+            in 2L..Long.MAX_VALUE -> AppText.get(R.string.parcel_in_days, n)
+            else -> AppText.get(R.string.parcel_delayed)
         }
     }
     return listOfNotNull(head, p.window).joinToString(" · ")
@@ -290,7 +292,7 @@ private fun step(p: Parcel, today: LocalDate): Int = when {
 
 @Composable
 private fun Progress(current: Int) {
-    val labels = listOf("Bestellt", "Versandt", "In Zustellung", "Zugestellt")
+    val labels = listOf(AppText.get(R.string.parcel_ordered), AppText.get(R.string.parcel_shipped), AppText.get(R.string.parcel_out_for_delivery), AppText.get(R.string.parcel_delivered))
     Column {
         Row(Modifier.fillMaxWidth().height(14.dp), verticalAlignment = Alignment.CenterVertically) {
             labels.indices.forEach { i ->
@@ -312,7 +314,7 @@ private fun Progress(current: Int) {
 private fun DetailCard(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(Card).padding(horizontal = 20.dp, vertical = 14.dp)) {
         if (title != null) {
-            Text(title.uppercase(Locale.GERMAN), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
+            Text(title.uppercase(Locale.getDefault()), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
             Spacer(Modifier.height(10.dp))
         }
         content()

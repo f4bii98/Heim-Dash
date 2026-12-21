@@ -1,5 +1,7 @@
 package de.heimdash.data.recipes
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
@@ -148,7 +150,7 @@ object RecipeHub {
     /** Sucht Rezepte im Netz und zeigt die Treffer im Rezept-Browser. */
     fun searchRecipes(query: String) {
         val q = query.trim().takeIf { it.isNotEmpty() } ?: return
-        openPage("https://duckduckgo.com/?kl=de-de&q=" + java.net.URLEncoder.encode("$q Rezept", "UTF-8"))
+        openPage("https://duckduckgo.com/?kl=" + AppText.get(R.string.rec_search_region) + "&q=" + java.net.URLEncoder.encode(AppText.get(R.string.rec_search_query, q), "UTF-8"))
     }
 
     fun closePage() {
@@ -161,11 +163,11 @@ object RecipeHub {
      */
     suspend fun importPage(blocks: List<String>, url: String, text: String): Recipe {
         WebRecipe.read(blocks, url, newId())?.let { return it }
-        val reader = vision ?: throw VisionReader.Unavailable("Diese Seite hat kein lesbares Rezept")
-        if (!reader.available) throw VisionReader.Unavailable("Diese Seite hat kein lesbares Rezept. Mit einem KI-Schlüssel könnte HeimDash den Text lesen.")
+        val reader = vision ?: throw VisionReader.Unavailable(AppText.get(R.string.rec_page_no_recipe))
+        if (!reader.available) throw VisionReader.Unavailable(AppText.get(R.string.rec_page_no_recipe_key))
         return when (val parsed = AiRecipeReader.read(reader.readText(text, VisionReader.PagePrompt), newId())) {
             is RecipeParse.Ok -> parsed.recipe.copy(source = RecipeSource(SourceKind.Web, url, hostOf(url)))
-            is RecipeParse.Bad -> throw VisionReader.Unavailable("Auf dieser Seite war kein Rezept zu erkennen")
+            is RecipeParse.Bad -> throw VisionReader.Unavailable(AppText.get(R.string.rec_page_none_found))
         }
     }
 
@@ -282,7 +284,7 @@ object RecipeHub {
     fun toggleFavorite(recipe: Recipe) {
         val next = (recipe(recipe.id) ?: recipe).copy(favorite = !recipe.favorite)
         save(next)
-        notice = if (next.favorite) "Zu den Favoriten" else "Aus den Favoriten entfernt"
+        notice = if (next.favorite) AppText.get(R.string.rec_favorite) else AppText.get(R.string.rec_unfavorited)
     }
 
     /**
@@ -300,7 +302,7 @@ object RecipeHub {
 
     /** Rezept aus dem Verlauf öffnen: gespeichert, sonst die Kopie von damals. */
     fun openLog(log: CookLog) {
-        val r = recipe(log.recipeId) ?: log.recipe ?: return run { notice = "Dieses Rezept ist nicht mehr vorhanden" }
+        val r = recipe(log.recipeId) ?: log.recipe ?: return run { notice = AppText.get(R.string.rec_gone) }
         showRecipe(r, log.servings)
     }
 
@@ -414,7 +416,7 @@ object RecipeHub {
         return de.heimdash.data.LiveActivity(
             id = "heimdash_cooking",
             title = s.recipe.title,
-            subtitle = index?.let { "Schritt ${it + 1} von ${steps.size}" } ?: "Nur noch warten",
+            subtitle = index?.let { AppText.get(R.string.rec_step_of, it + 1, steps.size) } ?: AppText.get(R.string.rec_only_waiting),
             icon = "mdi:chef-hat",
             accent = 0xFFFF9F0AL,
             progress = if (steps.isEmpty()) null else s.doneCount().toFloat() / steps.size,
@@ -438,7 +440,7 @@ object RecipeHub {
 
     /** Erinnerung zum Anfangen, klingelt wie ein Timer. */
     fun remind(after: Duration, title: String) {
-        timers?.start(after, "Kochen: $title".take(40), de.heimdash.data.TimerKind.Reminder)
+        timers?.start(after, AppText.get(R.string.rec_cooking_title, title).take(40), de.heimdash.data.TimerKind.Reminder)
     }
 
     /**
@@ -576,7 +578,7 @@ object RecipeHub {
     }
 
     private fun closeOpenQa() {
-        qa.indices.filter { !qa[it].finished }.forEach { qa[it] = qa[it].copy(finished = true, failed = qa[it].answer.isEmpty(), answer = qa[it].answer.ifEmpty { "Keine Antwort" }) }
+        qa.indices.filter { !qa[it].finished }.forEach { qa[it] = qa[it].copy(finished = true, failed = qa[it].answer.isEmpty(), answer = qa[it].answer.ifEmpty { AppText.get(R.string.rec_no_answer) }) }
     }
 
     // endregion
@@ -593,10 +595,10 @@ object RecipeHub {
     data class ShoppingAdd(val added: List<String>, val already: List<String>) {
         /** Fertiger Satz für Hinweis und Sprachausgabe. */
         val message: String get() = when {
-            added.isEmpty() && already.isEmpty() -> "Es fehlt nichts."
-            added.isEmpty() -> "Steht schon alles auf der Einkaufsliste."
-            else -> "${added.size} ${if (added.size == 1) "Zutat" else "Zutaten"} auf der Einkaufsliste" +
-                if (already.isEmpty()) "." else ", ${already.size} ${if (already.size == 1) "stand" else "standen"} schon drauf."
+            added.isEmpty() && already.isEmpty() -> AppText.get(R.string.rep_nothing_missing)
+            added.isEmpty() -> AppText.get(R.string.rec_all_on_list)
+            else -> AppText.plural(R.plurals.rec_added_to_list, added.size, added.size) +
+                if (already.isEmpty()) "." else ", " + AppText.plural(R.plurals.rec_already_on_list, already.size, already.size) + "."
         }
     }
 
@@ -628,9 +630,9 @@ object RecipeHub {
     }
 
     suspend fun readRecipePhoto(photo: Bitmap): RecipeParse {
-        val reader = vision ?: throw VisionReader.Unavailable("Fotos lesen ist nicht eingerichtet")
+        val reader = vision ?: throw VisionReader.Unavailable(AppText.get(R.string.rec_photos_unavailable))
         val parsed = AiRecipeReader.read(reader.read(photo, VisionReader.RecipePrompt), newId())
-        return if (parsed is RecipeParse.Ok) parsed.copy(recipe = parsed.recipe.copy(source = RecipeSource(SourceKind.Own, name = "Vom Foto"))) else parsed
+        return if (parsed is RecipeParse.Ok) parsed.copy(recipe = parsed.recipe.copy(source = RecipeSource(SourceKind.Own, name = AppText.get(R.string.rec_from_photo)))) else parsed
     }
 
     // endregion
@@ -714,7 +716,7 @@ object RecipeHub {
         }
     }
 
-    private val DateFormat = DateTimeFormatter.ofPattern("d.M.")
+    private val DateFormat get() = de.heimdash.ui.AppFormat.date("dM")
     private val HaveLifetime: Duration = Duration.ofHours(2)
     val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 }

@@ -65,6 +65,7 @@
     </queries>
 
     <application
+        android:name=".HeimDashApplication"
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher"

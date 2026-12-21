@@ -1,5 +1,7 @@
 package de.heimdash.ui.music
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import de.heimdash.data.MusicAssistant
 import de.heimdash.data.MusicService
 import de.heimdash.data.spotify.Spotify
@@ -72,20 +74,20 @@ internal sealed interface MusicSource {
         override val hasNext get() = DirectMusic.hasNext
         override val upNext get() = DirectMusic.queue.withIndex().drop(DirectMusic.index + 1).map { (i, e) -> i to e }
         override val discover = listOf(
-            MusicRoute("Zuletzt gespielt", "FEmusic_history"),
-            MusicRoute("Für dich", "FEmusic_home"),
-            MusicRoute("Mixe für dich", "FEmusic_mixed_for_you", optional = true),
-            MusicRoute("Neuerscheinungen", "FEmusic_new_releases_albums", optional = true),
-            MusicRoute("Charts", "FEmusic_charts", optional = true),
-            MusicRoute("Deine Playlists", "FEmusic_liked_playlists"),
-            MusicRoute("Lieblingstitel", "VLLM", optional = true),
-            MusicRoute("Podcasts", "FEmusic_non_music_audio", optional = true),
+            MusicRoute(AppText.get(R.string.music_sec_recently_played), "FEmusic_history"),
+            MusicRoute(AppText.get(R.string.music_sec_for_you), "FEmusic_home"),
+            MusicRoute(AppText.get(R.string.music_sec_mixes), "FEmusic_mixed_for_you", optional = true),
+            MusicRoute(AppText.get(R.string.music_sec_new_releases), "FEmusic_new_releases_albums", optional = true),
+            MusicRoute(AppText.get(R.string.music_sec_charts), "FEmusic_charts", optional = true),
+            MusicRoute(AppText.get(R.string.music_sec_your_playlists), "FEmusic_liked_playlists"),
+            MusicRoute(AppText.get(R.string.music_sec_liked_tracks), "VLLM", optional = true),
+            MusicRoute(AppText.get(R.string.music_sec_podcasts), "FEmusic_non_music_audio", optional = true),
         )
         override val library = listOf(
-            MusicRoute("Playlists", "FEmusic_liked_playlists"),
-            MusicRoute("Alben", "FEmusic_liked_albums"),
-            MusicRoute("Lieblingstitel", "VLLM"),
-            MusicRoute("Übersicht", "FEmusic_library_landing"),
+            MusicRoute(AppText.get(R.string.music_sec_playlists), "FEmusic_liked_playlists"),
+            MusicRoute(AppText.get(R.string.music_sec_albums), "FEmusic_liked_albums"),
+            MusicRoute(AppText.get(R.string.music_sec_liked_tracks), "VLLM"),
+            MusicRoute(AppText.get(R.string.music_sec_overview), "FEmusic_library_landing"),
         )
         override fun toggle() = DirectMusic.toggle()
         override fun next() = DirectMusic.next()
@@ -121,18 +123,18 @@ internal sealed interface MusicSource {
         // Die Spotify-API kann die Warteschlange nur zeigen, nicht anspringen.
         override val upNext get() = Spotify.queue.map { null to it }
         override val discover = listOf(
-            MusicRoute("Zuletzt gehört", SpotifyClient.RECENT),
-            MusicRoute("Deine Playlists", SpotifyClient.PLAYLISTS),
-            MusicRoute("Neuerscheinungen", SpotifyClient.NEW_RELEASES, optional = true),
-            MusicRoute("Lieblingssongs", SpotifyClient.LIKED, optional = true),
-            MusicRoute("Deine Alben", SpotifyClient.ALBUMS),
-            MusicRoute("Deine Podcasts", SpotifyClient.SHOWS, optional = true),
+            MusicRoute(AppText.get(R.string.music_sec_recently_heard), SpotifyClient.RECENT),
+            MusicRoute(AppText.get(R.string.music_sec_your_playlists), SpotifyClient.PLAYLISTS),
+            MusicRoute(AppText.get(R.string.music_sec_new_releases), SpotifyClient.NEW_RELEASES, optional = true),
+            MusicRoute(AppText.get(R.string.music_sec_liked_songs), SpotifyClient.LIKED, optional = true),
+            MusicRoute(AppText.get(R.string.music_sec_your_albums), SpotifyClient.ALBUMS),
+            MusicRoute(AppText.get(R.string.music_sec_your_podcasts), SpotifyClient.SHOWS, optional = true),
         )
         override val library = listOf(
-            MusicRoute("Playlists", SpotifyClient.PLAYLISTS),
-            MusicRoute("Alben", SpotifyClient.ALBUMS),
-            MusicRoute("Lieblingssongs", SpotifyClient.LIKED),
-            MusicRoute("Zuletzt gehört", SpotifyClient.RECENT),
+            MusicRoute(AppText.get(R.string.music_sec_playlists), SpotifyClient.PLAYLISTS),
+            MusicRoute(AppText.get(R.string.music_sec_albums), SpotifyClient.ALBUMS),
+            MusicRoute(AppText.get(R.string.music_sec_liked_songs), SpotifyClient.LIKED),
+            MusicRoute(AppText.get(R.string.music_sec_recently_heard), SpotifyClient.RECENT),
         )
         override fun toggle() = Spotify.toggle()
         override fun next() = Spotify.next()
@@ -180,7 +182,7 @@ internal sealed interface MusicSource {
         override val upNext get() = listOfNotNull(MusicAssistant.next).map { null to it }
         // Bis die Bereiche geladen sind, zeigt die Wurzel sie als Kacheln zum Öffnen.
         override val discover get() = MusicAssistant.sections.map { MusicRoute(sectionTitle(it.title), it.id, it.type) }
-            .ifEmpty { listOf(MusicRoute("Übersicht", "")) }
+            .ifEmpty { listOf(MusicRoute(AppText.get(R.string.music_sec_overview), "")) }
         override val library get() = discover
         override fun toggle() = MusicAssistant.toggle()
         override fun next() = MusicAssistant.next()
@@ -192,11 +194,11 @@ internal sealed interface MusicSource {
         override fun refreshQueue() = MusicAssistant.loadQueue()
         /** Music Assistant benennt seine Bereiche englisch. */
         private fun sectionTitle(title: String) = when (title.lowercase()) {
-            "artists" -> "Interpreten"
-            "albums" -> "Alben"
-            "tracks" -> "Titel"
-            "radio", "radios" -> "Radio"
-            "audiobooks" -> "Hörbücher"
+            "artists" -> AppText.get(R.string.music_sec_artists)
+            "albums" -> AppText.get(R.string.music_sec_albums)
+            "tracks" -> AppText.get(R.string.music_sec_tracks)
+            "radio", "radios" -> AppText.get(R.string.music_sec_radio)
+            "audiobooks" -> AppText.get(R.string.music_sec_audiobooks)
             else -> title
         }
         override suspend fun load(route: MusicRoute, continuation: String?): MusicPage =

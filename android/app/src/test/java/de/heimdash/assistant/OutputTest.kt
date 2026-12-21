@@ -1,5 +1,6 @@
 package de.heimdash.assistant
 
+import org.junit.Rule
 import de.heimdash.data.HomeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -11,6 +12,8 @@ import org.junit.Test
 import kotlin.math.abs
 
 class OutputTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     @Test fun reactionPerMode() {
         assertEquals(Reaction(Earcon.Done, false), Reaction.of(FeedbackMode.Auto, Cue.Done))
         assertEquals(Reaction(null, true), Reaction.of(FeedbackMode.Auto, Cue.Answer))

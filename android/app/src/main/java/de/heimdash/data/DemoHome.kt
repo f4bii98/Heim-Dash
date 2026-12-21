@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import de.heimdash.AppLanguage
+
+import de.heimdash.tr
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -65,20 +68,20 @@ data class Device(
 data class Scene(val id: String, val name: String, @DrawableRes val icon: Int, val aliases: List<String> = emptyList())
 
 fun Device.statusText(): String = when (kind) {
-    DeviceKind.Light -> if (isOn) "$level %" else "Aus"
+    DeviceKind.Light -> if (isOn) "$level %" else tr(R.string.dh_off)
     DeviceKind.Blinds -> when {
-        !isOn -> "Geschlossen"
-        level >= 100 -> "Offen"
-        else -> "$level % offen"
+        !isOn -> tr(R.string.dh_closed)
+        level >= 100 -> tr(R.string.dh_open)
+        else -> tr(R.string.dh_pct_open, level)
     }
-    DeviceKind.Climate -> if (isOn) "Heizen auf ${formatTemp(target)}" else "Aus · ${reading ?: ""}"
-    DeviceKind.Lock -> if (isOn) "Verriegelt" else "Entriegelt"
-    DeviceKind.Vacuum -> vacuum?.summary ?: if (isOn) "Reinigt" else "Bereit"
-    DeviceKind.Alarm -> alarm?.label ?: if (isOn) "Scharf" else "Aus"
-    else -> if (isOn) "Ein" else "Aus"
+    DeviceKind.Climate -> if (isOn) tr(R.string.dh_heating_to, formatTemp(target)) else tr(R.string.dh_off_reading, reading ?: "")
+    DeviceKind.Lock -> if (isOn) tr(R.string.dh_locked) else tr(R.string.dh_unlocked)
+    DeviceKind.Vacuum -> vacuum?.summary ?: if (isOn) tr(R.string.dh_cleaning) else tr(R.string.dh_ready)
+    DeviceKind.Alarm -> alarm?.label ?: if (isOn) tr(R.string.dh_armed) else tr(R.string.dh_off)
+    else -> if (isOn) tr(R.string.dh_on) else tr(R.string.dh_off)
 }
 
-fun formatTemp(value: Float): String = if (value % 1f == 0f) "${value.toInt()}°" else "%.1f°".format(java.util.Locale.GERMAN, value)
+fun formatTemp(value: Float): String = if (value % 1f == 0f) "${value.toInt()}°" else "%.1f°".format(AppLanguage.locale, value)
 
 /**
  * Gegenstelle für Befehle, sobald ein echtes Zuhause verbunden ist (siehe [HomeAssistant]).
@@ -151,7 +154,7 @@ private val DemoVacuum = VacuumInfo(
         VacuumFeature.FanSpeed or VacuumFeature.Locate,
     fanSpeed = "standard", fanSpeeds = listOf("silent", "standard", "strong", "turbo"),
     roomMode = VacuumRoomMode.Segments,
-    rooms = listOf(VacuumRoom("1", "Wohnzimmer"), VacuumRoom("2", "Küche"), VacuumRoom("3", "Schlafzimmer"), VacuumRoom("4", "Flur")),
+    rooms = listOf(VacuumRoom("1", tr(R.string.dh_r_living)), VacuumRoom("2", tr(R.string.dh_r_kitchen)), VacuumRoom("3", tr(R.string.dh_r_bedroom)), VacuumRoom("4", tr(R.string.dh_r_hall))),
     cleaningMode = "sweeping",
     cleaningModes = listOf("sweeping", "mopping", "sweeping_and_mopping", "mopping_after_sweeping"),
     modeSelect = "select.demo_cleaning_mode",
@@ -171,49 +174,49 @@ internal object HaConfigured {
 /** Das Zuhause der Oberfläche: Demo-Daten ohne Zugang, sonst der Stand aus [HomeAssistant]. */
 class HomeState {
     val rooms = mutableStateListOf(
-        Room("living", "Wohnzimmer"),
-        Room("kitchen", "Küche"),
-        Room("bedroom", "Schlafzimmer"),
-        Room("office", "Büro"),
-        Room("hall", "Flur"),
-        Room("outside", "Außen"),
+        Room("living", tr(R.string.dh_r_living)),
+        Room("kitchen", tr(R.string.dh_r_kitchen)),
+        Room("bedroom", tr(R.string.dh_r_bedroom)),
+        Room("office", tr(R.string.dh_r_office)),
+        Room("hall", tr(R.string.dh_r_hall)),
+        Room("outside", tr(R.string.dh_r_outside)),
     )
 
     val scenes = mutableStateListOf(
-        Scene("morning", "Guten Morgen", R.drawable.ic_wb_sunny),
-        Scene("cooking", "Kochen", R.drawable.ic_restaurant),
-        Scene("movie", "Film", R.drawable.ic_tv),
-        Scene("night", "Gute Nacht", R.drawable.ic_lock),
+        Scene("morning", tr(R.string.dh_s_morning), R.drawable.ic_wb_sunny),
+        Scene("cooking", tr(R.string.dh_s_cooking), R.drawable.ic_restaurant),
+        Scene("movie", tr(R.string.dh_s_movie), R.drawable.ic_tv),
+        Scene("night", tr(R.string.dh_s_night), R.drawable.ic_lock),
     )
 
     val devices = mutableStateListOf(
-        Device("l1", "Deckenlicht", "living", DeviceKind.Light, isOn = true, level = 80, favorite = true),
-        Device("l2", "Stehlampe", "living", DeviceKind.Light, isOn = false, level = 40),
-        Device("c1", "Heizung", "living", DeviceKind.Climate, isOn = true, reading = "20,4°", target = 21.5f, favorite = true, current = 20.4f),
-        Device("b1", "Rollladen", "living", DeviceKind.Blinds, isOn = true, level = 100, favorite = true),
-        Device("t1", "Fernseher", "living", DeviceKind.Tv, isOn = false),
-        Device("s1", "Lautsprecher", "living", DeviceKind.Speaker, isOn = true, favorite = true),
-        Device("l3", "Arbeitsplatte", "kitchen", DeviceKind.Light, isOn = true, level = 100, favorite = true),
-        Device("l4", "Esstisch", "kitchen", DeviceKind.Light, isOn = false, level = 70),
-        Device("p1", "Kaffeemaschine", "kitchen", DeviceKind.Plug, isOn = false, favorite = true),
-        Device("f1", "Dunstabzug", "kitchen", DeviceKind.Fan, isOn = false, favorite = true),
-        Device("l5", "Nachttisch", "bedroom", DeviceKind.Light, isOn = false, level = 30, favorite = true),
-        Device("c2", "Heizung", "bedroom", DeviceKind.Climate, isOn = false, reading = "19,0°", target = 19f, current = 19f),
-        Device("b2", "Rollladen", "bedroom", DeviceKind.Blinds, isOn = false, level = 0),
-        Device("l6", "Schreibtisch", "office", DeviceKind.Light, isOn = false, level = 100),
-        Device("p2", "Monitor", "office", DeviceKind.Plug, isOn = false),
-        Device("k1", "Haustür", "hall", DeviceKind.Lock, isOn = true, favorite = true),
-        Device("l7", "Flurlicht", "hall", DeviceKind.Light, isOn = false, level = 60, favorite = true),
-        Device("v1", "Saugroboter", "hall", DeviceKind.Vacuum, isOn = false, vacuum = DemoVacuum),
-        Device("a1", "Alarmanlage", "hall", DeviceKind.Alarm, isOn = false, alarm = DemoAlarm),
-        Device("l8", "Außenlicht", "outside", DeviceKind.Light, isOn = false, level = 100),
-        Device("l9", "Gartenlicht", "outside", DeviceKind.Light, isOn = false, level = 70),
+        Device("l1", tr(R.string.dh_d_ceiling), "living", DeviceKind.Light, isOn = true, level = 80, favorite = true),
+        Device("l2", tr(R.string.dh_d_floor), "living", DeviceKind.Light, isOn = false, level = 40),
+        Device("c1", tr(R.string.dh_d_heating), "living", DeviceKind.Climate, isOn = true, reading = "20,4°", target = 21.5f, favorite = true, current = 20.4f),
+        Device("b1", tr(R.string.dh_d_blinds), "living", DeviceKind.Blinds, isOn = true, level = 100, favorite = true),
+        Device("t1", tr(R.string.dh_d_tv), "living", DeviceKind.Tv, isOn = false),
+        Device("s1", tr(R.string.dh_d_speaker), "living", DeviceKind.Speaker, isOn = true, favorite = true),
+        Device("l3", tr(R.string.dh_d_counter), "kitchen", DeviceKind.Light, isOn = true, level = 100, favorite = true),
+        Device("l4", tr(R.string.dh_d_dining), "kitchen", DeviceKind.Light, isOn = false, level = 70),
+        Device("p1", tr(R.string.dh_d_coffee), "kitchen", DeviceKind.Plug, isOn = false, favorite = true),
+        Device("f1", tr(R.string.dh_d_hood), "kitchen", DeviceKind.Fan, isOn = false, favorite = true),
+        Device("l5", tr(R.string.dh_d_nightstand), "bedroom", DeviceKind.Light, isOn = false, level = 30, favorite = true),
+        Device("c2", tr(R.string.dh_d_heating), "bedroom", DeviceKind.Climate, isOn = false, reading = "19,0°", target = 19f, current = 19f),
+        Device("b2", tr(R.string.dh_d_blinds), "bedroom", DeviceKind.Blinds, isOn = false, level = 0),
+        Device("l6", tr(R.string.dh_d_desk), "office", DeviceKind.Light, isOn = false, level = 100),
+        Device("p2", tr(R.string.dh_d_monitor), "office", DeviceKind.Plug, isOn = false),
+        Device("k1", tr(R.string.dh_d_front_door), "hall", DeviceKind.Lock, isOn = true, favorite = true),
+        Device("l7", tr(R.string.dh_d_hall_light), "hall", DeviceKind.Light, isOn = false, level = 60, favorite = true),
+        Device("v1", tr(R.string.dh_d_vacuum), "hall", DeviceKind.Vacuum, isOn = false, vacuum = DemoVacuum),
+        Device("a1", tr(R.string.dh_d_alarm), "hall", DeviceKind.Alarm, isOn = false, alarm = DemoAlarm),
+        Device("l8", tr(R.string.dh_d_outdoor), "outside", DeviceKind.Light, isOn = false, level = 100),
+        Device("l9", tr(R.string.dh_d_garden), "outside", DeviceKind.Light, isOn = false, level = 70),
     )
 
     /** Temperatursensoren für die Raumklima-Kacheln (siehe [ClimateSensor]). */
     val climateSensors = mutableStateListOf(
-        ClimateSensor("sensor.wohnzimmer_temperatur", "Wohnzimmer Temperatur", "living", 22.4f, 48f),
-        ClimateSensor("sensor.schlafzimmer_temperatur", "Schlafzimmer Temperatur", "bedroom", 19.6f, 55f),
+        ClimateSensor("sensor.wohnzimmer_temperatur", tr(R.string.dh_s_living_temp), "living", 22.4f, 48f),
+        ClimateSensor("sensor.schlafzimmer_temperatur", tr(R.string.dh_s_bedroom_temp), "bedroom", 19.6f, 55f),
     )
 
     private val demoRooms = rooms.toList()

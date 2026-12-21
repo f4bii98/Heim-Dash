@@ -1,5 +1,8 @@
 package de.heimdash.ui.components
 
+import de.heimdash.tr
+import androidx.annotation.StringRes
+import de.heimdash.R
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.BlurMaskFilter
@@ -45,8 +48,11 @@ import kotlin.math.roundToInt
  * Hintergründe. Geometrie und Farben portiert aus HouseView (MIT, © 2026 dandoingdev),
  * siehe THIRD_PARTY_NOTICES.md.
  */
-enum class WallpaperKind(val label: String) {
-    Glass("Foto"), Teal("Petrol"), Dusk("Abend"), Slate("Schiefer"), Sage("Salbei"), Silver("Silber"), Champagne("Champagner"), Blush("Rosé"),
+enum class WallpaperKind(@StringRes val labelRes: Int) {
+    Glass(R.string.bd_photo), Teal(R.string.bd_teal), Dusk(R.string.bd_dusk), Slate(R.string.bd_slate), Sage(R.string.bd_sage), Silver(R.string.bd_silver), Champagne(R.string.bd_champagne), Blush(R.string.bd_blush),;
+
+    val label: String get() = tr(labelRes)
+
 }
 
 private class RibbonColors(val ground: IntArray, val dark: Int, val mid: Int, val light: Int)
@@ -333,7 +339,10 @@ class Backdrop(kind: WallpaperKind) {
 data class WallpaperPick(val kind: WallpaperKind, val photo: String? = null)
 
 /** Erscheinungsbild wie bei Apple: fest hell, fest dunkel oder automatisch nach Sonnenauf- und -untergang. */
-enum class Appearance(val label: String) { Auto("Automatisch"), Light("Hell"), Dark("Dunkel") }
+enum class Appearance(@StringRes val labelRes: Int) { Auto(R.string.appearance_auto), Light(R.string.appearance_light), Dark(R.string.appearance_dark);
+
+    val label: String get() = tr(labelRes)
+ }
 
 /**
  * Erscheinungsbild und Hintergründe, unter Einstellungen → Hintergrund. Bleibt über Neustarts erhalten. Hell zeigt

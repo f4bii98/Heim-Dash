@@ -1,5 +1,7 @@
 package de.heimdash.ui.panels
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -72,7 +74,7 @@ fun DoorbellView(home: HomeState, onClose: () -> Unit, modifier: Modifier = Modi
             Box(
                 Modifier
                     .fillMaxSize()
-                    .semantics { contentDescription = "Es klingelt: ${camera.name}. Antippen öffnet die Live-Ansicht." }
+                    .semantics { contentDescription = tr(R.string.bell_ringing, camera.name) }
                     .clickable(remember { MutableInteractionSource() }, indication = null) { live = true },
             ) {
                 // Randlos über allem; erst die Live-Ansicht zeigt das ganze Bild mit Rändern.

@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.R
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
@@ -65,7 +67,7 @@ internal fun TileSettingsSheet(target: TileSettingsTarget, onDismiss: () -> Unit
                 is TileSettingsTarget.Calendar -> CalendarTileSettings(target)
             }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                SheetChip("Fertig", true, onDismiss)
+                SheetChip(stringResource(R.string.face_done), true, onDismiss)
             }
         }
     }
@@ -75,20 +77,20 @@ internal fun TileSettingsSheet(target: TileSettingsTarget, onDismiss: () -> Unit
 @Composable
 private fun ParcelTileSettings() {
     val rule = Parcels.rule
-    SheetTitle("Pakete")
+    SheetTitle(stringResource(R.string.face_parcels))
     val hidden = Parcels.hiddenSources
     if (hidden.isNotEmpty()) {
-        SheetText("Die Paket-Sensoren aus Home Assistant sind für dieses Tablet gesperrt. Freigeben, damit die Kachel Sendungen zeigt.")
-        SheetChip("Paket-Sensoren freigeben", true) {
+        SheetText(stringResource(R.string.face_parcel_blocked))
+        SheetChip(stringResource(R.string.face_parcel_allow), true) {
             val rules = EntityAccess.rules.value
             EntityAccess.update(rules.copy(entities = rules.entities + hidden))
         }
     }
     val seen = parcelReceivers(Parcels.all)
     val names = (seen + rule.receivers.filter { r -> seen.none { normalizeName(it) == normalizeName(r) } }).sortedBy(::normalizeName)
-    SheetLabel("Für")
+    SheetLabel(stringResource(R.string.face_for))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SheetChip("Alle", rule.receivers.isEmpty()) { Parcels.update(rule.copy(receivers = emptySet())) }
+        SheetChip(stringResource(R.string.face_pf_all), rule.receivers.isEmpty()) { Parcels.update(rule.copy(receivers = emptySet())) }
         names.forEach { name ->
             val on = rule.receivers.any { normalizeName(it) == normalizeName(name) }
             SheetChip(name, on) {
@@ -96,25 +98,25 @@ private fun ParcelTileSettings() {
             }
         }
     }
-    if (names.isEmpty()) SheetText("Namen erscheinen, sobald Sendungen da sind.")
-    SheetLabel("Artikel")
+    if (names.isEmpty()) SheetText(stringResource(R.string.face_names_appear))
+    SheetLabel(stringResource(R.string.face_items))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SheetChip("Anzeigen", rule.showContents) { Parcels.update(rule.copy(showContents = true)) }
-        SheetChip("Ausblenden", !rule.showContents) { Parcels.update(rule.copy(showContents = false)) }
+        SheetChip(stringResource(R.string.face_show), rule.showContents) { Parcels.update(rule.copy(showContents = true)) }
+        SheetChip(stringResource(R.string.face_hide), !rule.showContents) { Parcels.update(rule.copy(showContents = false)) }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CalendarTileSettings(target: TileSettingsTarget.Calendar) {
-    SheetTitle("Kalender")
-    SheetLabel("Ohne erkanntes Gesicht")
+    SheetTitle(stringResource(R.string.face_calendar))
+    SheetLabel(stringResource(R.string.face_no_face))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         CalendarPrivacy.entries.forEach { p -> SheetChip(p.label, target.privacy == p) { target.onChange(p) } }
     }
     SheetText(
-        "Termine erscheinen erst, wenn die Kamera eine Person erkennt. " +
-            if (target.privacy == CalendarPrivacy.Count) "Bis dahin steht dort nur, wie viele Termine heute anstehen." else "Bis dahin zeigt die Kachel nur ein Schloss.",
+        stringResource(R.string.face_calendar_hint2) +
+            if (target.privacy == CalendarPrivacy.Count) stringResource(R.string.face_calendar_count) else stringResource(R.string.face_calendar_lock),
     )
 }
 

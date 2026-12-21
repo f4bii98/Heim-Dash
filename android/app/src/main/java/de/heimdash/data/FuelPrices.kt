@@ -1,5 +1,10 @@
 package de.heimdash.data
 
+import de.heimdash.ui.AppText
+import de.heimdash.AppLanguage
+
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -99,10 +104,10 @@ fun defaultFuel(engineCode: String?): FuelType {
 }
 
 /** „1,729“ */
-fun fuelPrice(price: Double): String = "%.3f".format(Locale.GERMAN, price)
+fun fuelPrice(price: Double): String = "%.3f".format(AppLanguage.locale, price)
 
 /** „2,1 km“, unter 1 km „650 m“. */
-fun fuelDistance(km: Double?): String? = km?.let { if (it < 1.0) "${(it * 100).toInt() * 10} m" else "%.1f km".format(Locale.GERMAN, it) }
+fun fuelDistance(km: Double?): String? = km?.let { if (it < 1.0) "${(it * 100).toInt() * 10} m" else "%.1f km".format(AppLanguage.locale, it) }
 
 /** Spritpreise aus Home Assistant für Kachel, Auto-Face und Auto-App. */
 object FuelPrices {
@@ -173,18 +178,18 @@ object FuelPrices {
 
     /** Hinweis, solange keine Preise da sind. */
     fun missingText(locked: String): String = when {
-        HomeAssistant.status != HaStatus.Connected -> "Warte auf Home Assistant …"
+        HomeAssistant.status != HaStatus.Connected -> tr(R.string.fuel_wait_ha)
         hiddenSources.isNotEmpty() -> locked
-        else -> "In Home Assistant die Integration „Tankerkönig“ einrichten (kostenloser API-Schlüssel)"
+        else -> tr(R.string.fuel_setup)
     }
 }
 
 /** Erfundene Tankstellen für die Demo ohne Home Assistant, ohne Standort. */
 private val DemoStations = listOf(
-    FuelStation("demo-1", "Beispiel-Tankstelle Nord", "Beispiel", "Musterstraße 1, Beispielstadt", null, null,
+    FuelStation("demo-1", AppText.get(R.string.carapp_demo_station, AppText.get(R.string.carapp_demo_dir_1)), "Beispiel", AppText.get(R.string.carapp_demo_addr_1), null, null,
         mapOf(FuelType.E5 to 1.789, FuelType.E10 to 1.729, FuelType.Diesel to 1.639)),
-    FuelStation("demo-2", "Beispiel-Tankstelle Mitte", "Muster-Energie", "Hauptstraße 12, Beispielstadt", null, null,
+    FuelStation("demo-2", AppText.get(R.string.carapp_demo_station, AppText.get(R.string.carapp_demo_dir_2)), "Muster-Energie", AppText.get(R.string.carapp_demo_addr_2), null, null,
         mapOf(FuelType.E5 to 1.809, FuelType.E10 to 1.749, FuelType.Diesel to 1.659)),
-    FuelStation("demo-3", "Beispiel-Tankstelle Süd", "Demo-Oil", "Bahnhofstraße 5, Beispielstadt", null, null,
+    FuelStation("demo-3", AppText.get(R.string.carapp_demo_station, AppText.get(R.string.carapp_demo_dir_3)), "Demo-Oil", AppText.get(R.string.carapp_demo_addr_3), null, null,
         mapOf(FuelType.E5 to 1.819, FuelType.E10 to 1.759, FuelType.Diesel to 1.679)),
 )

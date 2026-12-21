@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import androidx.annotation.StringRes
+import de.heimdash.R
 import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -30,10 +33,13 @@ import kotlinx.coroutines.withContext
 data class NativeApp(val packageName: String, val label: String, val icon: ImageBitmap, val fullBleed: Boolean)
 
 /** Wie eine Android-App geöffnet wird. Fenster und Geteilt gehen nur, wenn das Tablet Mehrfenster kann. */
-enum class LaunchMode(val label: String) {
-    Fullscreen("Vollbild"),
-    Split("Neben HeimDash"),
-    Window("Fenster"),
+enum class LaunchMode(@StringRes val labelRes: Int) {
+    Fullscreen(R.string.lm_fullscreen),
+    Split(R.string.lm_split),
+    Window(R.string.lm_window),;
+
+    val label: String get() = tr(labelRes)
+
 }
 
 /**

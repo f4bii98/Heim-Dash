@@ -1,5 +1,8 @@
 package de.heimdash.assistant.intent
 
+import androidx.annotation.StringRes
+import de.heimdash.R
+import de.heimdash.assistant.tx
 import de.heimdash.data.LightColor
 import de.heimdash.data.VacuumCommand
 import java.time.Duration
@@ -85,13 +88,14 @@ sealed interface Interpretation {
 /** Vom erkannten Text zum Befehl: [Normalizer] → [IntentParser] → [EntityResolver]. */
 object VoiceCommands {
     fun interpret(transcript: String, catalog: Catalog): Interpretation {
-        if (QuickParser.dismissal(Normalizer.name(transcript)) != null) return Interpretation.Run(Command.Dismiss)
-        val words = Normalizer.command(transcript)
+        val rules = CommandLanguages.current()
+        if (rules.dismissal(rules.name(transcript)) != null) return Interpretation.Run(Command.Dismiss)
+        val words = rules.command(transcript)
         // Genau ein Szenenname („Gemütlich“, „Guten Morgen“) ist die Szene, auch wenn er nach einem Befehl klingt.
         catalog.scenes.firstOrNull { scene ->
-            (listOf(scene.name) + scene.aliases).any { name -> Normalizer.command(name).let { it.isNotEmpty() && it == words } }
+            (listOf(scene.name) + scene.aliases).any { name -> rules.command(name).let { it.isNotEmpty() && it == words } }
         }?.let { return Interpretation.Run(Command.ActivateScene(it.id)) }
-        val intent = IntentParser.parse(words)?.let { spelled(it, transcript) }
+        val intent = rules.parse(words)?.let { spelled(it, transcript) }
             ?: return Interpretation.NotUnderstood(transcript)
         return EntityResolver.resolve(intent, catalog) ?: Interpretation.NotUnderstood(transcript)
     }
@@ -102,15 +106,11 @@ object VoiceCommands {
      * ausführen oder das Falsche. Einfache Farben („blau“, „warmweiß“) kann er selbst. Wörter, die in Namen aus dem [catalog] vorkommen („Essen und Trinken“), zählen nicht.
      */
     fun needsAi(transcript: String, catalog: Catalog): Boolean {
+        val rules = CommandLanguages.current()
         val names = (catalog.rooms.flatMap { listOf(it.name) + it.aliases } + catalog.devices.flatMap { listOf(it.name) + it.aliases } +
-            catalog.scenes.flatMap { listOf(it.name) + it.aliases }).flatMap(Normalizer::name).toSet()
-        return Normalizer.name(transcript).any { it in Complex && it !in names }
+            catalog.scenes.flatMap { listOf(it.name) + it.aliases }).flatMap(rules::name).toSet()
+        return rules.name(transcript).any { it in rules.complexWords && it !in names }
     }
-
-    private val Complex = setOf(
-        "und", "sowie", "sowohl", "beide", "beiden", "beides", "ausser", "ausserdem", "dann", "danach", "anschliessend",
-        "farben", "bunt",
-    )
 
     /** Timernamen so schreiben, wie sie gesagt wurden: `broetchen` → „Brötchen“. */
     private fun spelled(intent: Intent, transcript: String): Intent = when (intent) {
@@ -140,6 +140,8 @@ object VoiceCommands {
  */
 object EntityResolver {
 
+    private val rules get() = CommandLanguages.current()
+
     fun resolve(intent: Intent, catalog: Catalog): Interpretation? = when (intent) {
         is Intent.TimerStart -> Interpretation.Run(Command.StartTimer(intent.duration, intent.name))
         is Intent.TimerQuery -> Interpretation.Run(Command.QueryTimer(intent.name))
@@ -149,7 +151,7 @@ object EntityResolver {
         is Intent.Home -> home(intent, catalog)
         is Intent.Vacuum -> vacuum(intent.action, intent.words, catalog, intent.mop)
         is Intent.Weather -> Interpretation.Run(Command.QueryWeather(intent.day))
-        is Intent.Cover -> devices(Catalog.Kind.Cover, intent.words, catalog, "Rollläden", QuickParser::isCoverWord) { ids ->
+        is Intent.Cover -> devices(Catalog.Kind.Cover, intent.words, catalog, R.string.assistant_what_covers, rules::isCoverWord) { ids ->
             when (val a = intent.action) {
                 CoverAction.Open -> Command.Cover(ids, "open")
                 CoverAction.Close -> Command.Cover(ids, "close")
@@ -161,7 +163,7 @@ object EntityResolver {
                 }
             }
         }
-        is Intent.Climate -> devices(Catalog.Kind.Climate, intent.words, catalog, "Heizungen", { false }) { ids ->
+        is Intent.Climate -> devices(Catalog.Kind.Climate, intent.words, catalog, R.string.assistant_what_heaters, { false }) { ids ->
             when (val a = intent.action) {
                 is ClimateAction.Set -> Command.Climate(ids, temperature = a.celsius)
                 is ClimateAction.Step -> Command.Climate(ids, delta = a.delta)
@@ -180,10 +182,10 @@ object EntityResolver {
         val words = intent.words.filter { it !in Ignored }
         val room = matchRoom(words, catalog)
         if (room != null && room.second.isNotEmpty() || room == null && words.isNotEmpty()) {
-            return Interpretation.Refused("Keinen Raum „${words.joinToString(" ")}“ gefunden", unmatched = true)
+            return Interpretation.Refused(tx(R.string.assistant_no_room_found, words.joinToString(" ")), unmatched = true)
         }
         val roomId = room?.first?.id ?: catalog.hereRoomId
-            ?: return Interpretation.Refused("In welchem Raum?", unmatched = true)
+            ?: return Interpretation.Refused(tx(R.string.assistant_which_room), unmatched = true)
         return Interpretation.Run(Command.QueryClimate(roomId, intent.humidity))
     }
 
@@ -196,44 +198,45 @@ object EntityResolver {
         kind: Catalog.Kind,
         said: List<String>,
         catalog: Catalog,
-        what: String,
+        @StringRes whatRes: Int,
         typeWord: (String) -> Boolean,
         build: (List<String>) -> Command,
     ): Interpretation {
         val ofKind = catalog.devices.filter { it.kind == kind }
-        if (ofKind.isEmpty()) return Interpretation.Refused("Keine $what freigegeben", unmatched = true)
+        val what = tx(whatRes)
+        if (ofKind.isEmpty()) return Interpretation.Refused(tx(R.string.assistant_none_enabled, what), unmatched = true)
         // „Markise“ ist eine eigene Art Beschattung: dann nur Geräte, die so heißen.
-        val all = if (said.any { it.startsWith("markise") }) {
-            ofKind.filter { d -> (listOf(d.name) + d.aliases).any { Normalizer.fold(it.lowercase()).contains("markise") } }.ifEmpty { ofKind }
+        val all = if (said.any { it.startsWith(rules.awningStem) }) {
+            ofKind.filter { d -> (listOf(d.name) + d.aliases).any { Normalizer.fold(it.lowercase()).contains(rules.awningStem) } }.ifEmpty { ofKind }
         } else ofKind
         val words = said.filter { it !in Ignored && !(typeWord(it) && it in TypeWords) }
         val everywhere = said.any { it in Everywhere }
         val room = matchRoom(words, catalog)
-        val roomId = room?.first?.id ?: if ("hier" in said) catalog.hereRoomId else null
+        val roomId = room?.first?.id ?: if (rules.hereWord in said) catalog.hereRoomId else null
         val rest = room?.second ?: words
         fun run(list: List<Catalog.Device>) = Interpretation.Run(build(list.map { it.id }))
         if (rest.isEmpty()) {
             val here = catalog.hereRoomId
             return when {
-                roomId != null -> all.filter { it.roomId == roomId }.ifEmpty { return Interpretation.Refused("Keine $what in ${catalog.roomName(roomId)}") }.let(::run)
+                roomId != null -> all.filter { it.roomId == roomId }.ifEmpty { return Interpretation.Refused(tx(R.string.assistant_none_in_room, what, catalog.roomName(roomId))) }.let(::run)
                 everywhere || all.size == 1 -> run(all)
                 here != null && all.any { it.roomId == here } -> run(all.filter { it.roomId == here })
                 else -> Interpretation.Clarify(
-                    "In welchem Raum?",
+                    tx(R.string.assistant_which_room),
                     all.groupBy { it.roomId }.map { (r, list) -> Interpretation.Option(r?.let { catalog.roomName(it) } ?: list.first().name, build(list.map { it.id })) },
                 )
             }
         }
         val pool = if (roomId != null) all.filter { it.roomId == roomId } else all
         val ranked = rank(rest, pool) { d ->
-            (listOf(d.name) + d.aliases).map { n -> Normalizer.name(n).filterNot { typeWord(it) && it in TypeWords }.joinToString(" ") }.filter { it.isNotBlank() }
+            (listOf(d.name) + d.aliases).map { n -> rules.name(n).filterNot { typeWord(it) && it in TypeWords }.joinToString(" ") }.filter { it.isNotBlank() }
                 .ifEmpty { listOf(d.name) }
         }
         val top = ranked.firstOrNull()?.takeIf { it.score >= Threshold }
-            ?: return Interpretation.Refused("Kein Gerät „${rest.joinToString(" ")}“ gefunden", unmatched = true)
+            ?: return Interpretation.Refused(tx(R.string.assistant_no_device_found, rest.joinToString(" ")), unmatched = true)
         val close = ranked.filter { it.score >= Threshold && top.score - it.score < Margin }.map { it.item }
         if (close.size == 1) return run(close)
-        return Interpretation.Clarify("Welches Gerät?", close.map { d -> Interpretation.Option(label(d, catalog), build(listOf(d.id))) })
+        return Interpretation.Clarify(tx(R.string.assistant_which_device), close.map { d -> Interpretation.Option(label(d, catalog), build(listOf(d.id))) })
     }
 
     /**
@@ -241,25 +244,25 @@ object EntityResolver {
      * suchen, auch über die Aliasse der gleichnamigen Räume aus Home Assistant. Ohne Raum reinigt er alles.
      */
     private fun vacuum(action: VacuumAction, said: List<String>, catalog: Catalog, mop: Boolean = false): Interpretation {
-        if (catalog.vacuums.isEmpty()) return Interpretation.Refused("Kein Saugroboter freigegeben", unmatched = true)
-        val words = said.filter { it !in Ignored && it != "licht" }
+        if (catalog.vacuums.isEmpty()) return Interpretation.Refused(tx(R.string.assistant_no_vacuum), unmatched = true)
+        val words = said.filter { it !in Ignored && it != rules.lightWord }
         val named = catalog.vacuums.filter { v -> nameWords(v).isNotEmpty() && nameWords(v).all { n -> words.any { similarity(n, it) >= Threshold } } }
         val candidates = named.ifEmpty { catalog.vacuums }
         fun forVacuum(v: Catalog.Vacuum): Interpretation {
             // Spitznamen wie „Robi“ gehören zum Sauger, nicht zu den Räumen.
-            val rest = words.filter { w -> nameWords(v).none { similarity(it, w) >= Threshold } && w !in IntentParser.VacuumNicknames }
+            val rest = words.filter { w -> nameWords(v).none { similarity(it, w) >= Threshold } && w !in rules.vacuumNicknames }
             return when (action) {
                 VacuumAction.Pause -> Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Pause))
                 VacuumAction.Return -> Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Return))
                 VacuumAction.Clean -> {
                     if (rest.isEmpty()) return Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Start, mop = mop))
-                    if (v.rooms.isEmpty()) return Interpretation.Refused("${v.name} kann keine einzelnen Räume reinigen")
+                    if (v.rooms.isEmpty()) return Interpretation.Refused(tx(R.string.assistant_vacuum_no_rooms, v.name))
                     val (rooms, unknown) = vacuumRooms(rest, v, catalog)
                     when {
                         // „Sauge die ganze Wohnung“: alles.
                         rooms.isEmpty() && unknown.all { it in WholeHome } -> Interpretation.Run(Command.Vacuum(v.id, VacuumCommand.Start, mop = mop))
                         unknown.any { it !in WholeHome } ->
-                            Interpretation.Refused("${v.name} kennt keinen Raum „${unknown.filter { it !in WholeHome }.joinToString(" ")}“", unmatched = true)
+                            Interpretation.Refused(tx(R.string.assistant_vacuum_unknown_room, v.name, unknown.filter { it !in WholeHome }.joinToString(" ")), unmatched = true)
                         else -> Interpretation.Run(Command.CleanRooms(v.id, rooms.map { it.id }, mop = mop))
                     }
                 }
@@ -271,12 +274,12 @@ object EntityResolver {
             0 -> forVacuum(candidates.first())
             // Nur einer kennt den Raum: der ist gemeint.
             1 -> Interpretation.Run(options.single().command)
-            else -> Interpretation.Clarify("Welcher Saugroboter?", options)
+            else -> Interpretation.Clarify(tx(R.string.assistant_which_vacuum), options)
         }
     }
 
     private fun nameWords(v: Catalog.Vacuum) =
-        (listOf(v.name) + v.aliases).flatMap(Normalizer::name).filter { it !in Ignored && it !in VacuumNameWords }.distinct()
+        (listOf(v.name) + v.aliases).flatMap(rules::name).filter { it !in Ignored && it !in VacuumNameWords }.distinct()
 
     /** Räume des Saugers in [words], in gesagter Reihenfolge, und die Wörter, die keinem Raum gehören. */
     private fun vacuumRooms(words: List<String>, vacuum: Catalog.Vacuum, catalog: Catalog): Pair<List<Catalog.Room>, List<String>> {
@@ -286,7 +289,7 @@ object EntityResolver {
             val all = (listOf(r.name) + r.aliases + house.flatMap { listOf(it.name) + it.aliases })
             val keys = all.map(::key).filter { it.isNotEmpty() }
             // „Vickys Klo“ heißt auch nur „Klo“; dazu gängige Gleichnamige („Bad“ ↔ „Badezimmer“).
-            val last = all.mapNotNull { n -> Normalizer.name(n).filter { it !in Ignored }.takeIf { it.size > 1 }?.last() }.filter { it.length >= 3 }
+            val last = all.mapNotNull { n -> rules.name(n).filter { it !in Ignored }.takeIf { it.size > 1 }?.last() }.filter { it.length >= 3 }
             (keys + last + (keys + last).flatMap { RoomSynonyms[it].orEmpty() }).distinct()
         }
         val rest = words.toMutableList()
@@ -309,12 +312,12 @@ object EntityResolver {
         return found.sortedBy { it.first }.map { it.second } to rest
     }
 
-    private fun key(name: String) = Normalizer.name(name).filter { it !in Ignored }.joinToString("")
+    private fun key(name: String) = rules.name(name).filter { it !in Ignored }.joinToString("")
 
     private fun home(intent: Intent.Home, catalog: Catalog): Interpretation? {
         val words = intent.words.filter { it !in Ignored }
         val everywhere = intent.words.any { it in Everywhere }
-        val here = "hier" in intent.words
+        val here = rules.hereWord in intent.words
 
         // „Robbi starten“, „Robbi aus“: ein Saugroboter beim Namen genannt.
         val vacuumAction = when (intent.action) {
@@ -330,11 +333,11 @@ object EntityResolver {
         // Szenen zuerst: „Filmabend“, „Gute Nacht an“, „Szene Kochen“
         if (intent.action in SceneActions) {
             val scene = best(words, catalog.scenes) { listOf(it.name) + it.aliases }
-            if (scene != null && scene.score >= Threshold && "licht" !in words) {
+            if (scene != null && scene.score >= Threshold && rules.lightWord !in words) {
                 return Interpretation.Run(Command.ActivateScene(scene.item.id))
             }
             if (intent.action == HomeAction.Activate) {
-                return Interpretation.Refused("Keine Szene „${words.joinToString(" ")}“ gefunden", unmatched = true)
+                return Interpretation.Refused(tx(R.string.assistant_no_scene_found, words.joinToString(" ")), unmatched = true)
             }
             if (intent.action == HomeAction.None) return null
         }
@@ -342,7 +345,7 @@ object EntityResolver {
         // Raum herauslösen, Rest ist der Gerätename.
         val room = matchRoom(words, catalog)
         val roomId = room?.first?.id ?: if (here) catalog.hereRoomId else null
-        val rest = (room?.second ?: words).filter { it != "licht" }
+        val rest = (room?.second ?: words).filter { it != rules.lightWord }
 
         if (rest.isEmpty()) {
             return when {
@@ -350,7 +353,7 @@ object EntityResolver {
                 everywhere -> house(catalog, intent.action)
                 catalog.hereRoomId != null -> lightsIn(catalog.hereRoomId, catalog, intent.action)
                 else -> Interpretation.Clarify(
-                    "In welchem Raum?",
+                    tx(R.string.assistant_which_room),
                     catalog.rooms.filter { r -> catalog.devices.any { it.isLight && it.roomId == r.id } }
                         .mapNotNull { r -> command(catalog.devices.filter { it.isLight && it.roomId == r.id }, intent.action)?.let { Interpretation.Option(r.name, it) } },
                 )
@@ -361,8 +364,8 @@ object EntityResolver {
         val ranked = rank(rest, pool) { listOf(it.name) + it.aliases }
         val top = ranked.firstOrNull()?.takeIf { it.score >= Threshold }
             ?: return Interpretation.Refused(
-                if (roomId != null) "Kein „${rest.joinToString(" ")}“ in ${catalog.roomName(roomId)} gefunden"
-                else "Kein Gerät „${rest.joinToString(" ")}“ gefunden",
+                if (roomId != null) tx(R.string.assistant_no_item_in_room, rest.joinToString(" "), catalog.roomName(roomId))
+                else tx(R.string.assistant_no_device_found, rest.joinToString(" ")),
                 unmatched = roomId == null,
             )
         val close = ranked.filter { it.score >= Threshold && top.score - it.score < Margin }.map { it.item }
@@ -372,7 +375,7 @@ object EntityResolver {
             catalog.hereRoomId != null && close.count { it.roomId == catalog.hereRoomId } == 1 -> close.filter { it.roomId == catalog.hereRoomId }
             else -> {
                 val options = close.mapNotNull { d -> command(listOf(d), intent.action)?.let { Interpretation.Option(label(d, catalog), it) } }
-                return Interpretation.Clarify("Welches Gerät?", options)
+                return Interpretation.Clarify(tx(R.string.assistant_which_device), options)
             }
         }
         val device = chosen.single()
@@ -381,29 +384,29 @@ object EntityResolver {
         }
         // Schlösser nie per Sprache, keine PIN per Stimme: Aufschließen geht nur am Tablet ([SecureActions]).
         if (device.kind == Catalog.Kind.Lock) return Interpretation.Refused(de.heimdash.data.SecureActions.voiceRefusal())
-        if (!device.isLight) return Interpretation.Refused("${device.name} kann ich per Sprache noch nicht steuern")
+        if (!device.isLight) return Interpretation.Refused(tx(R.string.assistant_cannot_control, device.name))
         return command(chosen, intent.action)?.let(Interpretation::Run)
     }
 
     private fun lightsIn(roomId: String, catalog: Catalog, action: HomeAction): Interpretation {
         val lights = catalog.devices.filter { it.isLight && it.roomId == roomId }
-        if (lights.isEmpty()) return Interpretation.Refused("Keine Lichter in ${catalog.roomName(roomId)}")
-        return command(lights, action)?.let(Interpretation::Run) ?: Interpretation.Refused("Das kann ich noch nicht")
+        if (lights.isEmpty()) return Interpretation.Refused(tx(R.string.assistant_no_lights_in, catalog.roomName(roomId)))
+        return command(lights, action)?.let(Interpretation::Run) ?: Interpretation.Refused(tx(R.string.assistant_cannot_yet))
     }
 
     /** Ganzes Haus: Ausschalten ist üblich, Einschalten selten gewollt, deshalb dort nachfragen. */
     private fun house(catalog: Catalog, action: HomeAction): Interpretation {
         val lights = catalog.devices.filter { it.isLight }
-        if (lights.isEmpty()) return Interpretation.Refused("Keine Lichter gefunden")
-        val command = command(lights, action) ?: return Interpretation.Refused("Das kann ich noch nicht")
+        if (lights.isEmpty()) return Interpretation.Refused(tx(R.string.assistant_no_lights))
+        val command = command(lights, action) ?: return Interpretation.Refused(tx(R.string.assistant_cannot_yet))
         if (action == HomeAction.Off) return Interpretation.Run(command)
         val options = buildList {
-            add(Interpretation.Option("Ganzes Haus", command))
+            add(Interpretation.Option(tx(R.string.assistant_whole_house), command))
             catalog.hereRoomId?.let { here ->
-                command(lights.filter { it.roomId == here }, action)?.let { add(Interpretation.Option("Nur ${catalog.roomName(here)}", it)) }
+                command(lights.filter { it.roomId == here }, action)?.let { add(Interpretation.Option(tx(R.string.assistant_only_room, catalog.roomName(here)), it)) }
             }
         }
-        return Interpretation.Clarify("Wirklich alle Lichter?", options)
+        return Interpretation.Clarify(tx(R.string.assistant_all_lights_question), options)
     }
 
     private fun command(devices: List<Catalog.Device>, action: HomeAction): Command? {
@@ -423,7 +426,7 @@ object EntityResolver {
         var best: Triple<Catalog.Room, Double, IntRange>? = null
         for (room in catalog.rooms) {
             for (name in listOf(room.name) + room.aliases) {
-                val joined = Normalizer.name(name).filter { it !in Ignored }.joinToString("")
+                val joined = rules.name(name).filter { it !in Ignored }.joinToString("")
                 if (joined.isEmpty()) continue
                 // Auch über mehrere gesagte Wörter, falls die Erkennung trennt: „Kinder Zimmer“.
                 for (start in words.indices) {
@@ -449,8 +452,8 @@ object EntityResolver {
         if (words.isEmpty()) return emptyList()
         return items.map { item ->
             val score = names(item).maxOf { name ->
-                val tokens = Normalizer.name(name).filter { it !in Ignored && it != "licht" }
-                val spoken = words.filter { it != "licht" }
+                val tokens = rules.name(name).filter { it !in Ignored && it != rules.lightWord }
+                val spoken = words.filter { it != rules.lightWord }
                 if (tokens.isEmpty() || spoken.isEmpty()) 0.0 else {
                     val nameCovered = tokens.map { t -> spoken.maxOf { similarity(t, it) } }.average()
                     val spokenCovered = spoken.map { s -> tokens.maxOf { similarity(s, it) } }.average()
@@ -502,36 +505,17 @@ object EntityResolver {
     private const val Margin = 0.04
 
     private val SceneActions = setOf(HomeAction.Activate, HomeAction.On, HomeAction.None)
-    private val Everywhere = setOf("alle", "allen", "alles", "ueberall", "saemtliche", "haus", "wohnung")
+    private val Everywhere get() = rules.everywhere
     /** Wörter ohne Bedeutung für die Zielsuche. */
-    private val Ignored = setOf(
-        "im", "in", "ins", "auf", "am", "von", "vom", "zu", "zum", "zur", "fuer", "bei", "beim", "mit",
-        "ein", "eine", "einen", "einer", "einem", "alle", "allen", "alles", "saemtliche", "ueberall", "hier",
-        "ganz", "ganze", "ganzen", "ganzes", "etwas", "bisschen", "wenig", "noch", "wieder", "komplett", "haus", "wohnung",
-        "helligkeit", "dimmen", "prozent", "es", "farbe",
-    )
+    private val Ignored get() = rules.ignored
     /** Gattungswörter in Rollladennamen („Rollladen Terrasse“), die beim Namensvergleich nicht zählen. */
-    private val TypeWords = setOf(
-        "rollladen", "rolladen", "rolllaeden", "rollaeden", "rollo", "rollos", "jalousie", "jalousien", "markise", "markisen",
-        "beschattung", "raffstore",
-    )
+    private val TypeWords get() = rules.coverTypeWords
     /** Gattungswörter in Saugernamen („Saugroboter Robbi“), die kein Erkennungsmerkmal sind. */
-    private val VacuumNameWords = setOf("saugroboter", "staubsauger", "sauger", "roboter", "robot", "vacuum")
+    private val VacuumNameWords get() = rules.vacuumNameWords
 
     /** „Die ganze Wohnung“, „überall“: kein einzelner Raum. */
-    private val WholeHome = setOf("ganze", "ganzen", "wohnung", "haus", "ueberall", "alles", "alle", "raeume", "komplett", "einmal", "durch")
+    private val WholeHome get() = rules.wholeHome
 
     /** Gleichnamige Räume, in beide Richtungen; Schlüssel wie aus [key] (ohne Umlaute, zusammengeschrieben). */
-    private val RoomSynonyms: Map<String, List<String>> = listOf(
-        listOf("bad", "badezimmer", "badzimmer"),
-        listOf("klo", "toilette", "wc", "gaesteklo", "gaeste wc"),
-        listOf("waschkammer", "waschraum", "waschkueche", "hauswirtschaftsraum"),
-        listOf("buero", "arbeitszimmer"),
-        listOf("wohnzimmer", "stube"),
-        listOf("flur", "diele", "gang"),
-        listOf("eingang", "eingangsbereich", "windfang"),
-        listOf("esszimmer", "essbereich"),
-        listOf("schlafzimmer", "schlafraum"),
-        listOf("kinderzimmer", "kinder zimmer"),
-    ).flatMap { group -> group.map { it.replace(" ", "") }.let { g -> g.map { k -> k to (g - k) } } }.toMap()
+    private val RoomSynonyms get() = rules.roomSynonyms
 }

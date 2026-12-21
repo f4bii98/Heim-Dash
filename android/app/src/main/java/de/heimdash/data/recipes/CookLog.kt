@@ -1,5 +1,7 @@
 package de.heimdash.data.recipes
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -46,14 +48,14 @@ fun historyGroups(logs: List<CookLog>, today: LocalDate = LocalDate.now()): List
     logs.sortedByDescending { it.date }.groupBy { log ->
         val days = ChronoUnit.DAYS.between(log.date, today)
         when {
-            days <= 0L -> "Heute"
-            days == 1L -> "Gestern"
-            days < 7L -> "Diese Woche"
-            days < 14L -> "Letzte Woche"
-            else -> log.date.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.GERMAN) + " " + log.date.year
+            days <= 0L -> AppText.get(R.string.rec_today)
+            days == 1L -> AppText.get(R.string.rec_yesterday)
+            days < 7L -> AppText.get(R.string.rec_this_week)
+            days < 14L -> AppText.get(R.string.rec_last_week)
+            else -> log.date.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, java.util.Locale.getDefault()) + " " + log.date.year
         }
     }.toList()
 
 /** „Mo, 2.11.“ */
 fun shortDate(date: LocalDate): String =
-    date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.GERMAN).removeSuffix(".") + ", ${date.dayOfMonth}.${date.monthValue}."
+    date.format(de.heimdash.ui.AppFormat.date("EEEdM"))

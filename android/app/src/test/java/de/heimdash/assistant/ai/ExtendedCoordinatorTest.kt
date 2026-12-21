@@ -1,5 +1,7 @@
 package de.heimdash.assistant.ai
 
+import org.junit.Rule
+import de.heimdash.assistant.AssistantLanguageRule
 import androidx.compose.ui.graphics.Color
 import de.heimdash.assistant.*
 import de.heimdash.data.*
@@ -12,6 +14,8 @@ import org.junit.Test
 import java.time.*
 
 class ExtendedCoordinatorTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     private class Calendar : AssistantCalendar {
         override val access = AiCalendarAccess.AlwaysAsk
         val source = CalendarSource("Familie", Color.White, "android:1")

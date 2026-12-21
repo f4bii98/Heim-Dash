@@ -28,6 +28,7 @@ Built for [Home Assistant](https://www.home-assistant.io/).
 - **Native, not a web page.** Jetpack Compose, glass-style UI, smooth on a wall-mounted tablet.
 - **Home Assistant stays the brain.** Your devices and automations live in HA; HeimDash is the front end. If the tablet goes off, your home keeps running.
 - **Voice built in.** Wakeword on the device, answers from Claude, OpenAI or Ollama.
+- **English and German.** The whole app, including voice control, speaks both. It follows the system language or can be switched in the settings.
 - **No Home Assistant yet?** HeimDash starts with a demo home so you can try everything.
 
 <br>
@@ -106,6 +107,7 @@ Commute home, trash pickup, washing machine: what's happening right now sits as 
 - **Replies are spoken while they're still being written.**
 - Control the home, set timers, add calendar events, search the web, manage the shopping list, cook with recipes and a cooking mode.
 - **Recognizes who's talking** by face and voice, all local.
+- **Speaks English and German.** Speech recognition, spoken replies, commands and the AI assistant follow the app language.
 - Works offline (Kroko speech recognition, Piper voice) or as a Home Assistant satellite.
 
 → [Voice control](docs/ASSISTANT-CONTROLS.md) · [Voice modes](docs/VOICE-MODES.md) · [Satellite](docs/SATELLITE.md) · [Face identity](docs/FACE-IDENTITY.md) · [Recipes](docs/RECIPES.md)
@@ -158,7 +160,7 @@ After a while without touch, HeimDash returns to the faces and dims the display.
 **Requires:** an Android tablet running Android 12 or newer.
 
 1. **Download the APK** by opening [this link](https://github.com/f4bii98/Heim-Dash/releases/latest/download/HeimDash.apk) on the tablet and tapping the file. Android will ask once to allow installs from your browser.
-2. **Run the setup.** It walks you through language, Home Assistant, room and permissions. Everything can be skipped and done later.
+2. **Run the setup.** It walks you through language (English or German), Home Assistant, room and permissions. Everything can be skipped and done later.
 3. **Connect Home Assistant.** The server is found automatically on your network. Sign in, pick devices, done.
 
 HeimDash finds updates itself; your settings are kept.

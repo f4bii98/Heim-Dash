@@ -1,5 +1,6 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -214,7 +215,7 @@ internal fun PickerRow(
                         Spacer(Modifier.width(12.dp))
                     }
                     Text(label, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                    if (i == selected) Icon(painterResource(R.drawable.ic_check), contentDescription = "Ausgewählt", tint = Color.White, modifier = Modifier.size(22.dp))
+                    if (i == selected) Icon(painterResource(R.drawable.ic_check), contentDescription = tr(R.string.cmn_selected), tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
         }
@@ -265,7 +266,7 @@ internal fun LinkRow(title: String, value: String? = null, subtitle: String? = n
 @Composable
 internal fun ChoiceRow(title: String, subtitle: String? = null, selected: Boolean, icon: RowIcon? = null, leading: (@Composable () -> Unit)? = icon?.let { { RowIconTile(it) } }, onClick: () -> Unit) =
     DetailRow(title, subtitle, onClick, leading = leading) {
-        if (selected) Icon(painterResource(R.drawable.ic_check), contentDescription = "Ausgewählt", tint = Color.White, modifier = Modifier.size(26.dp))
+        if (selected) Icon(painterResource(R.drawable.ic_check), contentDescription = tr(R.string.cmn_selected), tint = Color.White, modifier = Modifier.size(26.dp))
         else Spacer(Modifier.size(22.dp))
     }
 

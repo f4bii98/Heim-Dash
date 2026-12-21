@@ -1,5 +1,7 @@
 package de.heimdash.data.recipes
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -8,11 +10,13 @@ import kotlin.math.roundToInt
 enum class Attention { Active, Passive }
 
 /** Gerät, das ein Schritt belegt. [capacity]: so viele Schritte passen gleichzeitig hinein. */
-enum class Resource(val key: String, val label: String, val capacity: Int) {
-    Stove("stove", "Herd", 4),
-    Oven("oven", "Ofen", 2),
-    Fridge("fridge", "Kühlschrank", 99),
+enum class Resource(val key: String, @androidx.annotation.StringRes val labelRes: Int, val capacity: Int) {
+    Stove("stove", R.string.rec_stove, 4),
+    Oven("oven", R.string.rec_oven, 2),
+    Fridge("fridge", R.string.rec_fridge, 99),
     ;
+
+    val label: String get() = de.heimdash.ui.AppText.get(labelRes)
 
     companion object {
         fun of(key: String?): Resource? = entries.firstOrNull { it.key == key?.trim()?.lowercase() }
@@ -67,9 +71,9 @@ enum class SourceKind { Own, Web, Ai }
 data class RecipeSource(val kind: SourceKind, val url: String? = null, val name: String? = null) {
     /** Für die Karte: „chefkoch.de“, „Idee von HeimDash“, „Eigenes Rezept“. */
     val label: String get() = when (kind) {
-        SourceKind.Own -> name ?: "Eigenes Rezept"
-        SourceKind.Ai -> "Idee von HeimDash"
-        SourceKind.Web -> name ?: url?.let(::hostOf) ?: "Aus dem Netz"
+        SourceKind.Own -> name ?: AppText.get(R.string.rec_src_own)
+        SourceKind.Ai -> AppText.get(R.string.rec_src_ai)
+        SourceKind.Web -> name ?: url?.let(::hostOf) ?: AppText.get(R.string.rec_src_web)
     }
 }
 
@@ -136,7 +140,7 @@ data class Recipe(
  */
 fun formatAmount(value: Double, unit: String?): String {
     if (value <= 0.0) return "0"
-    val u = unit?.trim()?.lowercase(Locale.GERMAN).orEmpty()
+    val u = unit?.trim()?.lowercase(Locale.getDefault()).orEmpty()
     val metric = u in setOf("g", "gramm", "ml", "milliliter")
     if (metric) {
         val step = when {
@@ -161,23 +165,23 @@ fun formatAmount(value: Double, unit: String?): String {
 
 private fun decimal(value: Double): String {
     val rounded = (value * 10).roundToInt() / 10.0
-    return if (rounded % 1.0 == 0.0) rounded.roundToInt().toString() else rounded.toString().replace('.', ',')
+    return if (rounded % 1.0 == 0.0) rounded.roundToInt().toString() else java.text.DecimalFormatSymbols.getInstance(java.util.Locale.getDefault()).decimalSeparator.let { rounded.toString().replace('.', it) }
 }
 
 internal fun hostOf(url: String): String? = runCatching { java.net.URI(url).host?.removePrefix("www.") }.getOrNull()
 
 /** „35 min“, „1 h 10 min“ */
 fun minutesLabel(minutes: Int): String = when {
-    minutes < 60 -> "$minutes min"
-    minutes % 60 == 0 -> "${minutes / 60} h"
-    else -> "${minutes / 60} h ${minutes % 60} min"
+    minutes < 60 -> AppText.get(R.string.rec_min, minutes)
+    minutes % 60 == 0 -> AppText.get(R.string.rec_h, minutes / 60)
+    else -> AppText.get(R.string.rec_h_min, minutes / 60, minutes % 60)
 }
 
 /** „35 Minuten“, „eine Stunde und 10 Minuten“ zum Vorlesen. */
 fun minutesSpoken(minutes: Int): String {
     val h = minutes / 60
     val m = minutes % 60
-    val hours = when (h) { 0 -> null; 1 -> "eine Stunde"; else -> "$h Stunden" }
-    val mins = when (m) { 0 -> null; 1 -> "eine Minute"; else -> "$m Minuten" }
-    return listOfNotNull(hours, mins).joinToString(" und ").ifEmpty { "weniger als eine Minute" }
+    val hours = when (h) { 0 -> null; 1 -> AppText.get(R.string.rec_one_hour); else -> AppText.get(R.string.rec_n_hours, h) }
+    val mins = when (m) { 0 -> null; 1 -> AppText.get(R.string.rec_one_minute); else -> AppText.get(R.string.rec_n_minutes, m) }
+    return listOfNotNull(hours, mins).joinToString(AppText.get(R.string.rec_and)).ifEmpty { AppText.get(R.string.rec_under_minute) }
 }

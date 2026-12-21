@@ -1,5 +1,6 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
 import de.heimdash.ui.components.SegmentedControl
 import de.heimdash.ui.components.WallpaperPick
 import androidx.compose.runtime.setValue
@@ -85,14 +86,14 @@ internal fun WallpaperSettings() {
     }
 
     RowSection(
-        "Erscheinungsbild",
+        tr(R.string.set_page_appearance),
         footnote = when (WallpaperChoice.appearance) {
-            Appearance.Auto -> "Wechselt mit Sonnenauf- und -untergang."
+            Appearance.Auto -> tr(R.string.wall_auto_note)
             else -> null
         },
     ) {
         SegmentedRow(
-            "Darstellung",
+            tr(R.string.wall_display),
             Appearance.entries.map { it.label },
             WallpaperChoice.appearance.ordinal,
             onSelect = { WallpaperChoice.setAppearance(context, Appearance.entries[it]) },
@@ -116,14 +117,14 @@ internal fun WallpaperSettings() {
     fun preview(p: WallpaperPick): ImageBitmap? = p.photo?.let { thumbs[it] } ?: previews[p.kind]
 
     RowSection(
-        "Hintergrund",
-        footnote = "„+“ holt ein Bild aus der Mediathek. Ohne eigenes dunkles Bild wird das helle abgedunkelt.",
+        tr(R.string.wall_background),
+        footnote = tr(R.string.wall_plus_note),
     ) {
         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             for (dark in listOf(false, true)) {
                 val p = if (dark) WallpaperChoice.nightPick ?: WallpaperChoice.day else WallpaperChoice.day
                 SlotTile(
-                    label = if (dark) "Dunkel" else "Hell",
+                    label = if (dark) tr(R.string.wall_dark) else tr(R.string.wall_light),
                     preview = preview(p),
                     dimmed = dark && WallpaperChoice.nightPick == null,
                     editing = editDark == dark,
@@ -141,7 +142,7 @@ internal fun WallpaperSettings() {
     }
 
     val slot: WallpaperPick? = if (editDark) WallpaperChoice.nightPick else WallpaperChoice.day
-    RowSection(if (editDark) "Vorgefertigt für dunkel" else "Vorgefertigt für hell") {
+    RowSection(if (editDark) tr(R.string.wall_preset_dark) else tr(R.string.wall_preset_light)) {
         // Für dunkel gibt es vorne zusätzlich „Abgedunkelt“: der helle Hintergrund, nur dunkler.
         val items: List<WallpaperKind?> = (if (editDark) listOf<WallpaperKind?>(null) else emptyList()) + WallpaperKind.entries
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -149,7 +150,7 @@ internal fun WallpaperSettings() {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     row.forEach { kind ->
                         if (kind == null) {
-                            WallpaperTile("Abgedunkelt", preview(WallpaperChoice.day), slot == null, Modifier.weight(1f), dimmed = true) {
+                            WallpaperTile(tr(R.string.wall_dimmed), preview(WallpaperChoice.day), slot == null, Modifier.weight(1f), dimmed = true) {
                                 WallpaperChoice.clearNight(context)
                             }
                         } else {
@@ -167,8 +168,8 @@ internal fun WallpaperSettings() {
 
     if (files.isNotEmpty()) {
         RowSection(
-            "Eigene Bilder",
-            footnote = "Aus der Mediathek oder über „Fotos senden“. „Foto“ wechselt durch alle.",
+            tr(R.string.wall_own_images),
+            footnote = tr(R.string.wall_own_note),
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 files.map { it.name }.chunked(4).forEach { row ->
@@ -228,12 +229,12 @@ private fun SlotTile(
                     .pressable(pressedScale = 0.88f, onClick = onAdd),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_add), contentDescription = "Aus Mediathek wählen", tint = Color.White, modifier = Modifier.size(30.dp))
+                Icon(painterResource(R.drawable.ic_add), contentDescription = tr(R.string.wall_pick_library), tint = Color.White, modifier = Modifier.size(30.dp))
             }
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            if (showing) "$label · gerade zu sehen" else label,
+            if (showing) tr(R.string.wall_showing_now, label) else label,
             fontSize = 16.sp,
             fontWeight = if (editing) FontWeight.SemiBold else FontWeight.Medium,
             color = if (editing) Color.White else HdColors.TextSecondary,
@@ -259,7 +260,7 @@ private fun WallpaperTile(label: String, preview: ImageBitmap?, selected: Boolea
                     Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).background(HdColors.SystemBlue),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(R.drawable.ic_check), contentDescription = "Gewählt", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(painterResource(R.drawable.ic_check), contentDescription = tr(R.string.wall_chosen), tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -285,14 +286,14 @@ private fun OwnWallpaperTile(preview: ImageBitmap?, selected: Boolean, modifier:
                 .pressable(pressedScale = 0.85f, onClick = onDelete),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_close), contentDescription = "Löschen", tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(painterResource(R.drawable.ic_close), contentDescription = tr(R.string.cmn_delete), tint = Color.White, modifier = Modifier.size(18.dp))
         }
         if (selected) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).background(HdColors.SystemBlue),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_check), contentDescription = "Gewählt", tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(painterResource(R.drawable.ic_check), contentDescription = tr(R.string.wall_chosen), tint = Color.White, modifier = Modifier.size(18.dp))
             }
         }
     }

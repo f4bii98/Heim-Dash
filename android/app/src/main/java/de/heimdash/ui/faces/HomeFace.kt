@@ -1,5 +1,8 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import de.heimdash.ui.components.liquidPressScale
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.IntSize
@@ -149,7 +152,7 @@ import de.heimdash.ui.theme.Inter
 private val LocalRoomCameras = compositionLocalOf { true }
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
-private val longDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+private val longDate get() = de.heimdash.ui.AppFormat.date("EEEEdMMMM")
 
 // ---------------------------------------------------------------- Home-Mosaik
 
@@ -338,7 +341,7 @@ private fun slotName(key: String, home: HomeState, cameras: Map<String, Camera>)
     SlotKeys.tile(key) != null -> SlotKeys.tile(key)!!.label
     key.startsWith(SlotKeys.CameraPrefix) -> cameras[key]?.name ?: "Kamera"
     key.startsWith(RoomEntryPrefix) -> "Raum: " + home.roomName(key.removePrefix(RoomEntryPrefix))
-    else -> home.device(key)?.name ?: home.climate(key)?.let { "Klima: " + home.roomName(it.roomId) } ?: home.scenes.firstOrNull { it.id == key }?.name ?: key
+    else -> home.device(key)?.name ?: home.climate(key)?.let { AppText.get(R.string.face_climate_colon) + home.roomName(it.roomId) } ?: home.scenes.firstOrNull { it.id == key }?.name ?: key
 }
 
 /**
@@ -349,8 +352,8 @@ private fun slotName(key: String, home: HomeState, cameras: Map<String, Camera>)
 private fun OverflowBadge(names: List<String>, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
     val count = names.size
-    val text = if (open) "Passt nicht: ${names.joinToString(", ")} · Face lange drücken, Anpassen, Anordnen"
-    else "$count ${if (count == 1) "weitere Kachel" else "weitere Kacheln"}"
+    val text = if (open) stringResource(R.string.face_overflow_open, names.joinToString(", "))
+    else pluralStringResource(R.plurals.face_more_tiles, count, count)
     Text(
         text,
         modifier
@@ -375,12 +378,12 @@ private fun OverflowBanner(names: List<String>, onShrink: () -> Unit, modifier: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            "${names.size} ${if (names.size == 1) "Kachel passt" else "Kacheln passen"} nicht: ${names.joinToString(", ")}",
+            pluralStringResource(R.plurals.face_tiles_dont_fit, names.size, names.size, names.joinToString(", ")),
             Modifier.weight(1f, fill = false), fontSize = 18.sp, color = Color(0xFFFFE08A), maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(14.dp))
         Text(
-            "Alle verkleinern",
+            stringResource(R.string.face_shrink_all),
             Modifier.pressable(pressedScale = 0.93f, onClick = onShrink).clip(CircleShape).background(Color.White).padding(horizontal = 18.dp, vertical = 10.dp),
             fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF1D1D21),
         )
@@ -492,7 +495,7 @@ private fun ArrangeGrid(
                 if (!grabbed) {
                     RoundBadge(
                         Modifier.align(Alignment.TopStart).offset(x = (-12).dp, y = (-12).dp),
-                        Color(0xFFFF453A), "Entfernen", onClick = { arrange.onRemove(s.key) },
+                        Color(0xFFFF453A), stringResource(R.string.face_remove_tile), onClick = { arrange.onRemove(s.key) },
                     ) { Box(Modifier.size(width = 20.dp, height = 4.dp).clip(CircleShape).background(Color.White)) }
                     if (type != null && type.sizes.size > 1) {
                         if (menuOpen) {
@@ -506,7 +509,7 @@ private fun ArrangeGrid(
                         } else {
                             RoundBadge(
                                 Modifier.align(Alignment.BottomEnd).offset(x = 12.dp, y = 12.dp),
-                                Color(0xFF3A3A3F), "Größe ändern, jetzt ${s.size.label}",
+                                Color(0xFF3A3A3F), stringResource(R.string.face_resize_now, s.size.label),
                                 onClick = { sizeMenu = s.key },
                             ) { SizeGlyph(s.size, type.sizes, selected = true, Modifier.size(width = 30.dp, height = 24.dp)) }
                         }
@@ -536,7 +539,7 @@ private fun SizeMenu(sizes: List<GridSize>, current: GridSize, modifier: Modifie
             Column(
                 Modifier
                     .pressable(pressedScale = 0.88f) { onPick(size) }
-                    .semantics { contentDescription = "Größe ${size.label}" }
+                    .semantics { contentDescription = AppText.get(R.string.face_size_label, size.label) }
                     .clip(SquircleShape(18.dp))
                     .background(if (selected) Color.White.copy(alpha = 0.2f) else Color.Transparent)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -596,7 +599,7 @@ private fun FaceHeader(width: Dp, height: Dp, onOpenApp: (AppId) -> Unit) {
     Row(Modifier.width(width).height(height).padding(horizontal = 6.dp), verticalAlignment = Alignment.Top) {
         Box(Modifier.weight(1f)) {
             Text(
-                now.format(longDate).uppercase(Locale.GERMAN),
+                now.format(longDate).uppercase(Locale.getDefault()),
                 Modifier.pressable(pressedScale = 0.97f) { onOpenApp(AppId.Calendar) }.padding(top = 6.dp),
                 fontSize = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.08.em,
                 color = Color.White.copy(alpha = 0.9f),
@@ -688,7 +691,7 @@ private fun FaceItemTile(
         is FaceItem.SceneItem -> {
             val scene by remember(home, item.id) { derivedStateOf { home.scenes.firstOrNull { it.id == item.id } } }
             val s = scene ?: return
-            if (wide) WideTile(s.name, "Szene", on = false, level = null, accent = Color.White, onClick = { home.activate(s) }, onLongClick = {}, modifier = modifier) { tint, size ->
+            if (wide) WideTile(s.name, AppText.get(R.string.face_scene), on = false, level = null, accent = Color.White, onClick = { home.activate(s) }, onLongClick = {}, modifier = modifier) { tint, size ->
                 Icon(painterResource(s.icon), contentDescription = null, tint = tint, modifier = Modifier.size(size))
             }
             else SceneTile(s.name, s.icon, modifier) { home.activate(s) }
@@ -768,7 +771,7 @@ private fun RoomCameraTile(name: String, icon: Int, summary: RoomLightSummary, t
 /** Raumtemperatur klein in der Ecke der Raum-Kachel, mit Thermometer; Ziffern gleich breit, damit nichts springt. */
 @Composable
 private fun RoomTempLabel(text: String, color: Color, unit: Float, modifier: Modifier) {
-    Row(modifier.semantics { contentDescription = "Raumtemperatur $text" }, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.semantics { contentDescription = AppText.get(R.string.face_room_temp, text) }, verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_device_thermostat), contentDescription = null, tint = color, modifier = Modifier.size((15 * unit).dp))
         Text(
             text, color = color, fontSize = (15 * unit).sp, lineHeight = (18 * unit).sp, fontWeight = FontWeight.Medium, maxLines = 1,
@@ -780,7 +783,7 @@ private fun RoomTempLabel(text: String, color: Color, unit: Float, modifier: Mod
 /** Raumsymbol (Bad, Küche, Flur …) mit kleiner Glühbirne unten rechts: der Schalter gilt den Lichtern dieses Raums. */
 @Composable
 private fun RoomGlyph(icon: Int, tint: Color, size: Dp) {
-    Icon(painterResource(icon), contentDescription = "Raum", tint = tint, modifier = Modifier.size(size))
+    Icon(painterResource(icon), contentDescription = AppText.get(R.string.face_room), tint = tint, modifier = Modifier.size(size))
 }
 
 /** Etikett in der Ecke der Raum-Kachel, gebaut wie „Offline“ bei den Kameras: Lampe in Lichtfarbe und die Zahl der Lichter, die an sind. */
@@ -789,7 +792,7 @@ private fun LightBadge(text: String, unit: Float, modifier: Modifier) {
     Row(
         modifier.clip(RoundedCornerShape((12 * unit).dp)).background(Color.Black.copy(alpha = 0.08f))
             .padding(start = (6 * unit).dp, end = (9 * unit).dp, top = (3 * unit).dp, bottom = (3 * unit).dp)
-            .semantics { contentDescription = "$text Lichter an" },
+            .semantics { contentDescription = AppText.get(R.string.face_lights_on_desc, text) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_lightbulb), contentDescription = null, tint = DeviceKind.Light.color, modifier = Modifier.size((15 * unit).dp))
@@ -897,7 +900,7 @@ private fun RoomClimateTile(id: String, home: HomeState, wide: Boolean, modifier
 private fun HumidityLabel(humidity: Float?, unit: Float, modifier: Modifier) {
     val h = humidity ?: return
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_water_drop), contentDescription = "Luftfeuchtigkeit", tint = HdColors.TextSecondary, modifier = Modifier.size((15 * unit).dp))
+        Icon(painterResource(R.drawable.ic_water_drop), contentDescription = AppText.get(R.string.face_air_humidity), tint = HdColors.TextSecondary, modifier = Modifier.size((15 * unit).dp))
         Spacer(Modifier.width((3 * unit).dp))
         Text(formatHumidity(h), fontSize = (15 * unit).sp, lineHeight = (18 * unit).sp, color = HdColors.TextSecondary, maxLines = 1)
     }
@@ -917,7 +920,7 @@ private fun SceneTile(name: String, icon: Int, modifier: Modifier, onClick: () -
             Icon(painterResource(icon), contentDescription = null, tint = Color.White, modifier = Modifier.size((44 * unit).dp))
             Spacer(Modifier.height((12 * unit).dp))
             Text(name, fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            Text("Szene", fontSize = (15 * unit).sp, color = HdColors.TextSecondary, maxLines = 1)
+            Text(AppText.get(R.string.face_scene), fontSize = (15 * unit).sp, color = HdColors.TextSecondary, maxLines = 1)
         }
     }
 }
@@ -941,7 +944,7 @@ private fun ClockTile(modifier: Modifier, onClick: () -> Unit) {
                         style = androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
                     )
                     Text(
-                        now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN) + ", ${now.dayOfMonth}.",
+                        now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()) + ", ${de.heimdash.ui.AppFormat.dayOfMonth(now.dayOfMonth)}",
                         fontSize = (h * 0.1f).sp, color = HdColors.SystemRed, fontWeight = FontWeight.Bold, maxLines = 1,
                     )
                 }
@@ -951,7 +954,7 @@ private fun ClockTile(modifier: Modifier, onClick: () -> Unit) {
         // Wochentag und Tag als Komplikation im oberen Teil des Zifferblatts: Dort kreuzen die Zeiger seltener als unten
         // in der Mitte, und das hellere Systemrot hebt sich besser vom dunklen Glas ab.
         Text(
-            now.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN).removeSuffix(".").uppercase(Locale.GERMAN) + " ${now.dayOfMonth}",
+            now.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).removeSuffix(".").uppercase(Locale.getDefault()) + " ${now.dayOfMonth}",
             Modifier.align(Alignment.TopCenter).padding(top = maxHeight * 0.27f),
             fontSize = (maxWidth.value * 0.08f).sp, fontWeight = FontWeight.Bold, color = HdColors.SystemRed, maxLines = 1,
         )
@@ -999,7 +1002,7 @@ private fun FaceParcelTile(modifier: Modifier, onLongClick: (() -> Unit)?, onCli
         modifier.pressable(pressedScale = liquidPressScale(0.95f), onLongClick = onLongClick, onClick = if (locked && onLongClick != null) onLongClick else onClick)
             .liquidGlass(LocalDimens.current.tileRadius),
     ) {
-        ParcelListTile(maxHeight.value, maxWidth.value, lockedHint = "Paket-Sensoren gesperrt: antippen zum Freigeben")
+        ParcelListTile(maxHeight.value, maxWidth.value, lockedHint = AppText.get(R.string.face_parcel_locked_tap))
     }
 }
 
@@ -1012,9 +1015,9 @@ private fun DateTile(modifier: Modifier, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row {
-            Text(now.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN).removeSuffix("."), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(now.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).removeSuffix("."), fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(6.dp))
-            Text(now.month.getDisplayName(TextStyle.SHORT, Locale.GERMAN).removeSuffix("."), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = HdColors.TextSecondary)
+            Text(now.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()).removeSuffix("."), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = HdColors.TextSecondary)
         }
         Text("${now.dayOfMonth}", fontFamily = InterDisplay, fontWeight = FontWeight.Bold, fontSize = 64.sp)
     }

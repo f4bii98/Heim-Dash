@@ -1,5 +1,7 @@
 package de.heimdash.intercom
 
+import de.heimdash.tr
+import de.heimdash.R
 import de.heimdash.data.Device
 import de.heimdash.data.DeviceKind
 import de.heimdash.data.HaMusicPlayer
@@ -20,7 +22,7 @@ sealed interface IntercomTarget {
     val label: String
 
     data object Everywhere : IntercomTarget {
-        override val label = "An alle"
+        override val label = tr(R.string.ict_all)
     }
     data class Room(val id: String, val name: String) : IntercomTarget {
         override val label get() = name

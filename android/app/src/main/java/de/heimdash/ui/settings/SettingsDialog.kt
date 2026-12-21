@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -79,7 +81,7 @@ internal fun SettingsDialog(
     onDismiss: () -> Unit,
     text: String? = null,
     confirmLabel: String = "OK",
-    dismissLabel: String? = "Abbrechen",
+    dismissLabel: String? = tr(R.string.cmn_cancel),
     destructive: Boolean = false,
 ) {
     val host = LocalSettingsDialogHost.current

@@ -1,5 +1,6 @@
 package de.heimdash.data.ytmusic
 
+import de.heimdash.ui.AppText
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -76,7 +77,7 @@ class DirectMusicService : MediaSessionService() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "YouTube Music", NotificationManager.IMPORTANCE_LOW))
         // Meet the startForegroundService deadline while YouTube resolves the first stream.
         startForeground(NOTIFICATION, Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_music_note)
-            .setContentTitle("YouTube Music").setContentText("Musik wird geladen …").setContentIntent(open).build())
+            .setContentTitle("YouTube Music").setContentText(AppText.get(R.string.music_notif_loading)).setContentIntent(open).build())
         DirectMusic.service = this
         scope.launch {
             while (isActive) {
@@ -135,7 +136,7 @@ class DirectMusicService : MediaSessionService() {
     private fun fail() {
         player.stop()
         DirectMusic.loading = false
-        DirectMusic.error = "Dieser Titel konnte nicht geladen werden. Prüfe die Verbindung oder melde dich erneut an."
+        DirectMusic.error = AppText.get(R.string.music_err_track_failed)
         // No orphan foreground notification after failed initial extraction.
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()

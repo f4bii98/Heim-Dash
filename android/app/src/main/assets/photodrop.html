@@ -6,7 +6,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="HeimDash Fotos">
 <meta name="theme-color" content="#0e1116">
-<title>Fotos an HeimDash</title>
+<title data-i18n="title">Fotos an HeimDash</title>
 <!--
   Upload-Seite von „Fotos senden“ (data/PhotoDrop.kt). Liegt in der App und wird vom Tablet ausgeliefert.
   Der Schlüssel steht in der Adresse (?k=…) und geht bei jeder Anfrage mit.
@@ -97,46 +97,92 @@
 <main id="app">
   <header>
     <div class="logo glass"><svg viewBox="0 0 24 24" fill="#fff"><path d="M22 16V4c0-1.1-.9-2-2-2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2zM11 12l2.03 2.71L16 11l4 5H8l3-4zM2 6v14c0 1.1.9 2 2 2h14v-2H4V6H2z"/></svg></div>
-    <div><h1>Fotos an HeimDash</h1><p class="sub">Mehrere Fotos werden zur Diashow</p></div>
+    <div><h1 data-i18n="title">Fotos an HeimDash</h1><p class="sub" data-i18n="sub">Mehrere Fotos werden zur Diashow</p></div>
   </header>
 
-  <p class="section">Ziel</p>
+  <p class="section" data-i18n="target">Ziel</p>
   <div class="targets" id="targets"></div>
 
   <div class="seg glass" id="mode">
-    <button data-mode="add" class="on">Hinzufügen</button>
-    <button data-mode="replace">Ersetzen</button>
+    <button data-mode="add" class="on" data-i18n="add">Hinzufügen</button>
+    <button data-mode="replace" data-i18n="replace">Ersetzen</button>
   </div>
   <p class="hint" id="modeHint">Die neuen Fotos kommen zur Diashow dazu.</p>
 
   <input id="files" type="file" accept="image/*" multiple hidden>
-  <button class="send" id="pick"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>Fotos auswählen</button>
+  <button class="send" id="pick"><svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg><span data-i18n="pick">Fotos auswählen</span></button>
   <div id="progress"><div class="bar"><i id="barFill"></i></div></div>
   <div id="status"></div>
 
   <div class="card glass">
     <div class="row">
       <p class="section" id="currentTitle">Auf dem Tablet</p>
-      <button class="link" id="clearAll">Alle löschen</button>
+      <button class="link" id="clearAll" data-i18n="clearAll">Alle löschen</button>
     </div>
     <div class="grid" id="grid"></div>
   </div>
 
   <details class="card glass">
-    <summary>Aus dem Teilen-Menü senden (iPhone)</summary>
-    <p>Mit einem Kurzbefehl geht es direkt aus der Fotos-App, ähnlich wie AirDrop:</p>
+    <summary data-i18n="shareTitle">Aus dem Teilen-Menü senden (iPhone)</summary>
+    <p data-i18n="shareIntro">Mit einem Kurzbefehl geht es direkt aus der Fotos-App, ähnlich wie AirDrop:</p>
     <ol>
-      <li>Kurzbefehle → neuer Kurzbefehl → in den Details „Im Share-Sheet anzeigen“ einschalten, Eingabe: Bilder.</li>
-      <li>Aktion „Wiederholen mit jedem Objekt“ in der Kurzbefehl-Eingabe.</li>
-      <li>Darin „Bild konvertieren“ zu JPEG, dann „Inhalte von URL abrufen“ mit dieser Adresse, Methode <b>POST</b>, Hauptteil <b>Datei</b> = konvertiertes Bild:
+      <li data-i18n="shareStep1">Kurzbefehle → neuer Kurzbefehl → in den Details „Im Share-Sheet anzeigen“ einschalten, Eingabe: Bilder.</li>
+      <li data-i18n="shareStep2">Aktion „Wiederholen mit jedem Objekt“ in der Kurzbefehl-Eingabe.</li>
+      <li><span data-i18n-html="shareStep3">Darin „Bild konvertieren“ zu JPEG, dann „Inhalte von URL abrufen“ mit dieser Adresse, Methode <b>POST</b>, Hauptteil <b>Datei</b> = konvertiertes Bild:</span>
         <br><code id="shortcutUrl"></code></li>
     </ol>
-    <p>Statt <code>t=raum</code> geht auch <code>t=face</code> (Foto-Face) oder <code>t=hintergrund</code>.</p>
+    <p data-i18n-html="shareOther">Statt <code>t=raum</code> geht auch <code>t=face</code> (Foto-Face) oder <code>t=hintergrund</code>.</p>
   </details>
 </main>
 
 <script>
 (function () {
+  var LANG = (new URLSearchParams(location.search).get('l') || navigator.language || 'de').toLowerCase().indexOf('de') === 0 ? 'de' : 'en';
+  var TEXT = {
+    de: {
+      title: 'Fotos an HeimDash', sub: 'Mehrere Fotos werden zur Diashow', target: 'Ziel', add: 'Hinzufügen', replace: 'Ersetzen',
+      pick: 'Fotos auswählen', clearAll: 'Alle löschen', shareTitle: 'Aus dem Teilen-Menü senden (iPhone)',
+      shareIntro: 'Mit einem Kurzbefehl geht es direkt aus der Fotos-App, ähnlich wie AirDrop:',
+      shareStep1: 'Kurzbefehle → neuer Kurzbefehl → in den Details „Im Share-Sheet anzeigen“ einschalten, Eingabe: Bilder.',
+      shareStep2: 'Aktion „Wiederholen mit jedem Objekt“ in der Kurzbefehl-Eingabe.',
+      shareStep3: 'Darin „Bild konvertieren“ zu JPEG, dann „Inhalte von URL abrufen“ mit dieser Adresse, Methode <b>POST</b>, Hauptteil <b>Datei</b> = konvertiertes Bild:',
+      shareOther: 'Statt <code>t=raum</code> geht auch <code>t=face</code> (Foto-Face) oder <code>t=hintergrund</code>.',
+      lockedHint: 'Bitte auf dem Tablet unter Einstellungen → Fotos senden den QR-Code scannen. Diese Adresse ist nicht (mehr) gültig.',
+      onTablet: 'Auf dem Tablet', onTabletFor: 'Auf dem Tablet · {0}', delete: 'Löschen',
+      addHint: 'Die neuen Fotos kommen zur Diashow dazu.', replaceHint: 'Die bisherigen {0}-Fotos werden vorher gelöscht.',
+      onePhoto: '1 Foto', nPhotos: '{0} Fotos', sending: 'Sende {0} …', sentOf: 'Gesendet {0} von {1} …', error: 'Fehler {0}',
+      failed: '{0} gesendet, {1} fehlgeschlagen: {2}', nowOn: '{0} sind jetzt auf dem Tablet ({1}).',
+      confirmClear: 'Alle {0} Fotos für {1} löschen?', unreachable: 'Tablet nicht erreichbar.'
+    },
+    en: {
+      title: 'Photos to HeimDash', sub: 'Several photos become a slideshow', target: 'Destination', add: 'Add', replace: 'Replace',
+      pick: 'Choose photos', clearAll: 'Delete all', shareTitle: 'Send from the share menu (iPhone)',
+      shareIntro: 'With a shortcut you can send straight from the Photos app, much like AirDrop:',
+      shareStep1: 'Shortcuts → new shortcut → in the details turn on “Show in Share Sheet”, input: Images.',
+      shareStep2: 'Add the action “Repeat with Each” for the shortcut input.',
+      shareStep3: 'Inside it, “Convert Image” to JPEG, then “Get Contents of URL” with this address, method <b>POST</b>, request body <b>File</b> = converted image:',
+      shareOther: 'Instead of <code>t=raum</code> you can also use <code>t=face</code> (photo face) or <code>t=hintergrund</code>.',
+      lockedHint: 'Please scan the QR code on the tablet under Settings → Send photos. This address is not (or no longer) valid.',
+      onTablet: 'On the tablet', onTabletFor: 'On the tablet · {0}', delete: 'Delete',
+      addHint: 'The new photos are added to the slideshow.', replaceHint: 'The existing {0} photos are deleted first.',
+      onePhoto: '1 photo', nPhotos: '{0} photos', sending: 'Sending {0} …', sentOf: 'Sent {0} of {1} …', error: 'Error {0}',
+      failed: '{0} sent, {1} failed: {2}', nowOn: '{0} are now on the tablet ({1}).',
+      confirmClear: 'Delete all {0} photos for {1}?', unreachable: 'Tablet not reachable.'
+    }
+  };
+  function tx(k) {
+    var s = (TEXT[LANG][k] !== undefined ? TEXT[LANG][k] : TEXT.de[k]);
+    for (var i = 1; i < arguments.length; i++) s = s.replace('{' + (i - 1) + '}', arguments[i]);
+    return s;
+  }
+  function photos(n) { return n === 1 ? tx('onePhoto') : tx('nPhotos', n); }
+  if (LANG !== 'de') {
+    document.documentElement.lang = LANG;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (el) { el.textContent = tx(el.getAttribute('data-i18n')); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-html]'), function (el) { el.innerHTML = tx(el.getAttribute('data-i18n-html')); });
+    document.getElementById('currentTitle').textContent = tx('onTablet');
+    document.getElementById('modeHint').textContent = tx('addHint');
+  }
   var key = new URLSearchParams(location.search).get('k') || '';
   var state = { targets: [] };
   var target = localStorage.getItem('hd-target') || 'raum';
@@ -161,8 +207,7 @@
     });
   }
   function locked() {
-    $('app').innerHTML = '<div class="locked glass"><h1>Fotos an HeimDash</h1><p class="sub">Bitte auf dem Tablet unter ' +
-      'Einstellungen → Fotos senden den QR-Code scannen. Diese Adresse ist nicht (mehr) gültig.</p></div>';
+    $('app').innerHTML = '<div class="locked glass"><h1>' + tx('title') + '</h1><p class="sub">' + tx('lockedHint') + '</p></div>';
   }
   function setStatus(text, kind) {
     var el = $('status');
@@ -190,7 +235,7 @@
       var n = t.photos.length;
       return '<div class="target glass' + (t.id === target ? ' on' : '') + '" data-id="' + esc(t.id) + '" title="' + esc(t.hint) + '">' +
         '<svg viewBox="0 0 24 24"><path d="' + (icons[t.id] || icons.face) + '"/></svg>' +
-        '<b>' + esc(t.label) + '</b><small>' + (n === 1 ? '1 Foto' : n + ' Fotos') + '</small></div>';
+        '<b>' + esc(t.label) + '</b><small>' + photos(n) + '</small></div>';
     }).join('');
     // Derselbe Hintergrund wie auf dem Tablet; neu laden, wenn ein neues eigenes Bild dazukommt.
     var walls = (state.targets.filter(function (x) { return x.id === 'hintergrund'; })[0] || { photos: [] }).photos;
@@ -203,17 +248,17 @@
       img.src = src;
     }
     var t = current();
-    $('currentTitle').textContent = 'Auf dem Tablet · ' + t.label;
+    $('currentTitle').textContent = tx('onTabletFor', t.label);
     $('clearAll').style.display = t.photos.length ? '' : 'none';
     $('grid').innerHTML = t.photos.length ? t.photos.slice().reverse().map(function (n) {
       return '<div class="tile"><img loading="lazy" src="' + esc(api('/photo', { t: t.id, n: n })) + '" alt="">' +
-        '<button data-name="' + esc(n) + '" aria-label="Löschen">×</button></div>';
+        '<button data-name="' + esc(n) + '" aria-label="' + tx('delete') + '">×</button></div>';
     }).join('') : '<p class="empty">Noch keine Fotos.</p>';
     var base = location.origin + '/upload?k=' + encodeURIComponent(key) + '&t=raum';
     $('shortcutUrl').textContent = base;
     $('modeHint').textContent = mode === 'add'
-      ? 'Die neuen Fotos kommen zur Diashow dazu.'
-      : 'Die bisherigen ' + t.label + '-Fotos werden vorher gelöscht.';
+      ? tx('addHint')
+      : tx('replaceHint', t.label);
   }
 
   /** Verkleinert große Fotos vor dem Senden; das spart Zeit im WLAN und Speicher auf dem Tablet. */
@@ -243,18 +288,18 @@
     var done = 0, failed = 0, lastError = '';
     function bar() { $('barFill').style.width = Math.round(100 * (done + failed) / files.length) + '%'; }
     bar();
-    setStatus('Sende ' + files.length + (files.length === 1 ? ' Foto' : ' Fotos') + ' …');
+    setStatus(tx('sending', photos(files.length)));
     var chain = mode === 'replace' ? fetch(api('/clear', { t: t.id }), { method: 'POST' }) : Promise.resolve();
     files.forEach(function (file) {
       chain = chain.then(function () { return shrink(file); }).then(function (body) {
         return fetch(api('/upload', { t: t.id }), { method: 'POST', body: body });
       }).then(function (r) {
         return r.json().then(function (j) {
-          if (r.ok && j.ok) done++; else { failed++; lastError = j.error || ('Fehler ' + r.status); }
+          if (r.ok && j.ok) done++; else { failed++; lastError = j.error || (tx('error', r.status)); }
         });
       }).catch(function (e) { failed++; lastError = e.message; }).then(function () {
         bar();
-        setStatus('Gesendet ' + done + ' von ' + files.length + ' …');
+        setStatus(tx('sentOf', done, files.length));
       });
     });
     chain.then(function () {
@@ -262,8 +307,8 @@
       $('pick').disabled = false;
       $('files').value = '';
       setTimeout(function () { $('progress').style.display = 'none'; }, 800);
-      if (failed) setStatus(done + ' gesendet, ' + failed + ' fehlgeschlagen: ' + lastError, 'err');
-      else setStatus((done === 1 ? '1 Foto' : done + ' Fotos') + ' sind jetzt auf dem Tablet (' + t.label + ').', 'ok');
+      if (failed) setStatus(tx('failed', done, failed, lastError), 'err');
+      else setStatus(tx('nowOn', photos(done), t.label), 'ok');
       mode = 'add';
       Array.prototype.forEach.call(document.querySelectorAll('#mode button'), function (b) {
         b.classList.toggle('on', b.getAttribute('data-mode') === 'add');
@@ -301,11 +346,11 @@
   });
   $('clearAll').addEventListener('click', function () {
     var t = current();
-    if (busy || !confirm('Alle ' + t.photos.length + ' Fotos für ' + t.label + ' löschen?')) return;
+    if (busy || !confirm(tx('confirmClear', t.photos.length, t.label))) return;
     fetch(api('/clear', { t: t.id }), { method: 'POST' }).then(load);
   });
 
-  load().catch(function (e) { if (e.message !== 'locked') setStatus('Tablet nicht erreichbar.', 'err'); });
+  load().catch(function (e) { if (e.message !== 'locked') setStatus(tx('unreachable'), 'err'); });
 })();
 </script>
 </body>

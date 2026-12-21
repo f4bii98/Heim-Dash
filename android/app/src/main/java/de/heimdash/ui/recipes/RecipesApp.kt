@@ -1,5 +1,8 @@
 package de.heimdash.ui.recipes
 
+import androidx.compose.ui.res.pluralStringResource
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -147,20 +150,20 @@ private fun HomeTabs(onSettings: () -> Unit) {
     val hub = RecipeHub
     AppScaffold(
         // Mit „Weiterkochen“ wird es oben eng; die Reiter sagen dann genug.
-        if (hub.session == null) "Rezepte" else null,
+        if (hub.session == null) stringResource(R.string.rec_title) else null,
         leading = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SelectionChip("Kochen", hub.screen == RecipeScreen.Library, R.drawable.ic_restaurant) { hub.screen = RecipeScreen.Library }
+                SelectionChip(stringResource(R.string.rec_cook), hub.screen == RecipeScreen.Library, R.drawable.ic_restaurant) { hub.screen = RecipeScreen.Library }
                 val open = de.heimdash.data.ShoppingList.openCount
-                SelectionChip(if (open > 0) "Einkaufsliste · $open" else "Einkaufsliste", hub.screen == RecipeScreen.Shopping, R.drawable.ic_shopping_cart) { hub.screen = RecipeScreen.Shopping }
+                SelectionChip(if (open > 0) stringResource(R.string.rec_shopping_open, open) else stringResource(R.string.rec_shopping), hub.screen == RecipeScreen.Shopping, R.drawable.ic_shopping_cart) { hub.screen = RecipeScreen.Shopping }
             }
         },
         actions = {
             hub.session?.let { s ->
-                PillButton("Weiterkochen", icon = R.drawable.ic_restaurant, color = CookGreen) { hub.screen = RecipeScreen.Cooking }
+                PillButton(stringResource(R.string.rec_keep_cooking), icon = R.drawable.ic_restaurant, color = CookGreen) { hub.screen = RecipeScreen.Cooking }
                 Spacer(Modifier.width(10.dp))
             }
-            RoundIcon(R.drawable.ic_settings, "Einstellungen", onClick = onSettings)
+            RoundIcon(R.drawable.ic_settings, stringResource(R.string.rec_settings), onClick = onSettings)
             Spacer(Modifier.width(8.dp))
         },
     ) { padding ->
@@ -210,22 +213,22 @@ private fun LibraryPage(padding: PaddingValues) {
         }
         item(span = { GridItemSpan(maxLineSpan) }, key = "library") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Meine Rezepte", Modifier.padding(top = 10.dp), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(stringResource(R.string.rec_my_recipes), Modifier.padding(top = 10.dp), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SearchField(query, { query = it }, Modifier.width(320.dp))
                     SegmentedControl(
                         LibrarySection.entries.map { sct ->
                             when (sct) {
-                                LibrarySection.All -> "Alle · ${hub.saved.size}"
-                                LibrarySection.Favorites -> "Favoriten"
-                                LibrarySection.History -> "Gekocht"
+                                LibrarySection.All -> stringResource(R.string.rec_all_count, hub.saved.size)
+                                LibrarySection.Favorites -> stringResource(R.string.rec_favorites)
+                                LibrarySection.History -> stringResource(R.string.rec_cooked)
                             }
                         },
                         selected = section.ordinal,
                         onSelect = { section = LibrarySection.entries[it] },
                     )
                     Spacer(Modifier.weight(1f))
-                    PillButton(if (reading) "Wird gelesen …" else "Vom Foto", icon = R.drawable.ic_photo_camera, filled = false, color = Color.White, enabled = !reading) { camera = true }
+                    PillButton(if (reading) stringResource(R.string.rec_reading) else stringResource(R.string.rec_from_photo), icon = R.drawable.ic_photo_camera, filled = false, color = Color.White, enabled = !reading) { camera = true }
                 }
                 if (section != LibrarySection.History && tags.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     tags.forEach { t -> SelectionChip(t.replaceFirstChar { it.uppercase() }, tag == t) { tag = if (tag == t) null else t } }
@@ -234,7 +237,7 @@ private fun LibraryPage(padding: PaddingValues) {
         }
         if (section == LibrarySection.History) {
             if (logs.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Noch nichts gekocht. Nach dem Kochen steht hier, was es wann gab.", Modifier.padding(top = 60.dp), fontSize = 20.sp, color = SoftWhite)
+                Text(stringResource(R.string.rec_none_cooked), Modifier.padding(top = 60.dp), fontSize = 20.sp, color = SoftWhite)
             }
             historyGroups(logs).forEach { (label, group) ->
                 item(span = { GridItemSpan(maxLineSpan) }, key = "h_$label") {
@@ -246,9 +249,9 @@ private fun LibraryPage(padding: PaddingValues) {
             if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
                     when {
-                        hub.saved.isEmpty() -> "Noch keine Rezepte. Frag HeimDash nach Ideen oder sag: „Speichere mein Rezept …“ und erzähl es in einem Stück."
-                        section == LibrarySection.Favorites -> "Noch keine Favoriten. Tipp auf das Herz eines Rezepts."
-                        else -> "Nichts gefunden"
+                        hub.saved.isEmpty() -> stringResource(R.string.rec_none_saved)
+                        section == LibrarySection.Favorites -> stringResource(R.string.rec_none_fav)
+                        else -> stringResource(R.string.rec_nothing_found)
                     },
                     Modifier.padding(top = 60.dp), fontSize = 20.sp, color = SoftWhite,
                 )
@@ -257,7 +260,7 @@ private fun LibraryPage(padding: PaddingValues) {
         }
     }
     if (camera) CameraCapture(
-        "Rezept fotografieren", "Kochbuchseite oder Zettel gut lesbar ins Bild halten",
+        stringResource(R.string.rec_photo_title), stringResource(R.string.rec_photo_hint),
         onPhoto = { photo ->
             camera = false
             reading = true
@@ -267,9 +270,9 @@ private fun LibraryPage(padding: PaddingValues) {
                 result.onSuccess { parsed ->
                     when (parsed) {
                         is RecipeParse.Ok -> hub.showRecipe(parsed.recipe)
-                        is RecipeParse.Bad -> hub.notice = "Auf dem Foto war kein vollständiges Rezept zu erkennen"
+                        is RecipeParse.Bad -> hub.notice = AppText.get(R.string.rec_photo_bad)
                     }
-                }.onFailure { hub.notice = (it as? VisionReader.Unavailable)?.message ?: userMessage(it, "Das Foto ließ sich nicht lesen") }
+                }.onFailure { hub.notice = (it as? VisionReader.Unavailable)?.message ?: userMessage(it, AppText.get(R.string.rec_photo_failed)) }
             }
         },
         onCancel = { camera = false },
@@ -299,12 +302,12 @@ private fun HistoryTile(log: CookLog, modifier: Modifier, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(log.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            Fact(R.drawable.ic_history, "${shortDate(log.date)} · ${log.servings} ${if (log.servings == 1) "Portion" else "Portionen"}")
+            Fact(R.drawable.ic_history, shortDate(log.date) + " · " + pluralStringResource(R.plurals.rec_n_servings, log.servings, log.servings))
             log.rating?.let {
                 Spacer(Modifier.height(4.dp))
                 StarLine(it)
             }
-            if (recipe == null) Text("nicht mehr gespeichert", fontSize = 13.sp, color = SoftWhite)
+            if (recipe == null) Text(stringResource(R.string.rec_no_longer_saved), fontSize = 13.sp, color = SoftWhite)
         }
     }
 }
@@ -315,7 +318,7 @@ private fun SearchField(value: String, onChange: (String) -> Unit, modifier: Mod
         Icon(painterResource(R.drawable.ic_search), null, tint = SoftWhite, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f)) {
-            if (value.isEmpty()) Text("Suchen: Titel, Zutat …", fontSize = 17.sp, color = Color.White.copy(alpha = 0.45f))
+            if (value.isEmpty()) Text(stringResource(R.string.rec_search_hint), fontSize = 17.sp, color = Color.White.copy(alpha = 0.45f))
             BasicTextField(value, onChange, singleLine = true, textStyle = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxWidth())
         }
     }
@@ -342,7 +345,7 @@ private fun RecipeTile(r: Recipe, modifier: Modifier, onClick: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 r.rating?.let { StarLine(it, 14.dp) }
                 val cooked = r.lastCooked
-                if (cooked != null) Fact(R.drawable.ic_history, "${r.cookedCount}× · zuletzt ${shortDate(cooked)}", SoftWhite, 14)
+                if (cooked != null) Fact(R.drawable.ic_history, stringResource(R.string.rec_cooked_count_last, r.cookedCount, shortDate(cooked)), SoftWhite, 14)
                 else if (r.rating == null) Text(r.source.label, fontSize = 14.sp, color = SoftWhite, maxLines = 1)
             }
         }
@@ -353,12 +356,12 @@ private fun RecipeTile(r: Recipe, modifier: Modifier, onClick: () -> Unit) {
 
 // region Start und Vorschläge
 
-private val Refine = listOf(
-    "Schneller" to "Andere Ideen, aber schneller.",
-    "Weniger Aufwand" to "Andere Ideen mit weniger Aufwand und weniger Zutaten.",
-    "Vegetarisch" to "Andere Ideen, vegetarisch.",
-    "Aus meinen Rezepten" to "Schlag mir etwas aus meinen gespeicherten Rezepten vor, am liebsten was ich länger nicht gekocht habe.",
-    "Ganz andere" to "Zeig mir ganz andere Ideen.",
+private val Refine get() = listOf(
+    AppText.get(R.string.rec_ref_faster) to AppText.get(R.string.rec_ref_faster_ask),
+    AppText.get(R.string.rec_ref_easier) to AppText.get(R.string.rec_ref_easier_ask),
+    AppText.get(R.string.rec_ref_veg) to AppText.get(R.string.rec_ref_veg_ask),
+    AppText.get(R.string.rec_ref_mine) to AppText.get(R.string.rec_ref_mine_ask),
+    AppText.get(R.string.rec_ref_other) to AppText.get(R.string.rec_ref_other_ask),
 )
 
 /** „Heute: Ofen-Lachs“: das vorgemerkte Rezept mit Kochen, Rezept ansehen und Verwerfen. */
@@ -371,16 +374,16 @@ private fun TodayCard(plan: de.heimdash.data.recipes.TodayPlan, modifier: Modifi
         FoodPicture(ImageRequest(r.title, r.imageFile, r.imageUrl, r.source.url), Modifier.size(132.dp, 100.dp).clip(SquircleShape(20.dp)))
         Spacer(Modifier.width(18.dp))
         Column(Modifier.weight(1f)) {
-            Text("HEUTE", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CookGreen, letterSpacing = 1.sp)
+            Text(stringResource(R.string.rec_today_caps), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = CookGreen, letterSpacing = 1.sp)
             Text(r.title, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${minutesLabel(r.totalMinutes)} · fertig um $ready, wenn du jetzt anfängst · ${plan.servings} Portionen", fontSize = 15.sp, color = SoftWhite, maxLines = 1)
+            Text(stringResource(R.string.rec_today_info, minutesLabel(r.totalMinutes), ready, plan.servings), fontSize = 15.sp, color = SoftWhite, maxLines = 1)
         }
         Spacer(Modifier.width(12.dp))
-        PillButton("Rezept", filled = false, color = Color.White) { hub.showRecipe(r, plan.servings) }
+        PillButton(stringResource(R.string.rec_recipe), filled = false, color = Color.White) { hub.showRecipe(r, plan.servings) }
         Spacer(Modifier.width(10.dp))
-        PillButton("Kochen", icon = R.drawable.ic_restaurant, color = CookGreen, big = true) { hub.startCooking(r, plan.servings) }
+        PillButton(stringResource(R.string.rec_cook), icon = R.drawable.ic_restaurant, color = CookGreen, big = true) { hub.startCooking(r, plan.servings) }
         Spacer(Modifier.width(10.dp))
-        RoundIcon(R.drawable.ic_close, "Plan für heute entfernen", size = 40.dp) { hub.clearToday() }
+        RoundIcon(R.drawable.ic_close, stringResource(R.string.rec_remove_plan), size = 40.dp) { hub.clearToday() }
     }
 }
 
@@ -397,7 +400,7 @@ private fun AskBlock() {
         val items = text.split(',', '\n').flatMap { it.split(Regex("\\bund\\b")) }.map { it.trim() }.filter { it.isNotEmpty() }
         if (items.isEmpty()) return
         hub.setHave(items)
-        hub.ask("Ich hab noch da: ${items.joinToString(", ")}. Was kann ich damit kochen? Bevorzuge Gerichte, für die kaum etwas fehlt.")
+        hub.ask(AppText.get(R.string.rec_ask_have, items.joinToString(", ")))
         withHave = false
     }
     var search by rememberSaveable { mutableStateOf("") }
@@ -408,29 +411,29 @@ private fun AskBlock() {
     }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
-            Text("Was koche ich?", Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            rememberWakePhrase()?.let { Text("Oder sag: „$it, was koche ich heute?“", fontSize = 15.sp, color = SoftWhite, maxLines = 1) }
+            Text(stringResource(R.string.rec_what_to_cook), Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            rememberWakePhrase()?.let { Text(stringResource(R.string.rec_or_say_cook, it), fontSize = 15.sp, color = SoftWhite, maxLines = 1) }
         }
         // Weiß man schon, was es geben soll: echte Rezepte im Netz suchen, die Seite öffnen und als Rezept übernehmen.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FieldBox(search, { search = it }, "Rezept im Netz suchen, z. B. Lasagne, Linsencurry", Modifier.weight(1f), size = 19, onDone = ::find)
-            PillButton("Suchen", icon = R.drawable.ic_search, enabled = search.isNotBlank(), onClick = ::find)
+            FieldBox(search, { search = it }, stringResource(R.string.rec_web_search_hint), Modifier.weight(1f), size = 19, onDone = ::find)
+            PillButton(stringResource(R.string.rec_search), icon = R.drawable.ic_search, enabled = search.isNotBlank(), onClick = ::find)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            WayTile("Mit dem, was da ist", "Sag oder tipp, was weg soll", R.drawable.ic_eco, withHave, Modifier.weight(1f)) { withHave = !withHave }
-            WayTile("Ich kauf noch ein", "Vorschläge, das Fehlende kommt auf die Liste", R.drawable.ic_shopping_cart, false, Modifier.weight(1f)) {
+            WayTile(stringResource(R.string.rec_way_have), stringResource(R.string.rec_way_have_sub), R.drawable.ic_eco, withHave, Modifier.weight(1f)) { withHave = !withHave }
+            WayTile(stringResource(R.string.rec_way_shop), stringResource(R.string.rec_way_shop_sub), R.drawable.ic_shopping_cart, false, Modifier.weight(1f)) {
                 hub.setHave(emptyList())
-                hub.ask("Was koche ich heute? Ich gehe noch einkaufen, was da ist, ist egal. Zeig mir passende Ideen.")
+                hub.ask(AppText.get(R.string.rec_ask_shop))
             }
         }
         if (withHave) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            FieldBox(text, { text = it }, "z. B. Zucchini, Feta, Reis", Modifier.weight(1f), size = 19, onDone = ::submit)
-            PillButton("Vorschläge", icon = R.drawable.ic_sparkle, enabled = text.isNotBlank(), onClick = ::submit)
+            FieldBox(text, { text = it }, stringResource(R.string.rec_have_hint_example), Modifier.weight(1f), size = 19, onDone = ::submit)
+            PillButton(stringResource(R.string.rec_suggestions), icon = R.drawable.ic_sparkle, enabled = text.isNotBlank(), onClick = ::submit)
         }
         val have = hub.activeHave()
         if (have.isNotEmpty() && !withHave) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Da: ${have.joinToString(", ")}", Modifier.weight(1f, fill = false), fontSize = 16.sp, color = SoftWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            PillButton("Vergessen", filled = false, color = Color.White) { hub.setHave(emptyList()) }
+            Text(stringResource(R.string.rec_have_list, have.joinToString(", ")), Modifier.weight(1f, fill = false), fontSize = 16.sp, color = SoftWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            PillButton(stringResource(R.string.rec_forget), filled = false, color = Color.White) { hub.setHave(emptyList()) }
         }
     }
 }
@@ -459,8 +462,8 @@ private fun IdeasHeader() {
     val hub = RecipeHub
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Vorschläge", Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            PillButton("Ausblenden", filled = false, color = Color.White) { hub.showIdeas(emptyList(), null) }
+            Text(stringResource(R.string.rec_suggestions), Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            PillButton(stringResource(R.string.rec_hide), filled = false, color = Color.White) { hub.showIdeas(emptyList(), null) }
         }
         hub.ideaQuestion?.let { q ->
             Row(
@@ -498,19 +501,19 @@ private fun IdeaTile(card: IdeaCard, modifier: Modifier) {
                 "$number", Modifier.align(Alignment.TopStart).padding(12.dp).size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)).padding(top = 5.dp),
                 fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            RoundIcon(R.drawable.ic_close, "Vorschlag verwerfen", Modifier.align(Alignment.TopEnd).padding(6.dp), size = 42.dp, color = Color.Black.copy(alpha = 0.45f)) { hub.dismiss(card) }
+            RoundIcon(R.drawable.ic_close, stringResource(R.string.rec_dismiss_idea), Modifier.align(Alignment.TopEnd).padding(6.dp), size = 42.dp, color = Color.Black.copy(alpha = 0.45f)) { hub.dismiss(card) }
             if (missing != null) Text(
                 when {
-                    missing.isEmpty() -> "Alles da"
-                    missing.size <= 2 -> "Fehlt: ${missing.joinToString(", ")}"
-                    else -> "Fehlen ${missing.size}"
+                    missing.isEmpty() -> stringResource(R.string.rec_all_there)
+                    missing.size <= 2 -> stringResource(R.string.rec_missing_list, missing.joinToString(", "))
+                    else -> stringResource(R.string.rec_missing_count, missing.size)
                 },
                 Modifier.align(Alignment.BottomStart).padding(12.dp).clip(CircleShape)
                     .background(if (missing.isEmpty()) CookGreen else Color.Black.copy(alpha = 0.6f)).padding(horizontal = 14.dp, vertical = 6.dp),
                 fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (missing.isEmpty()) Color(0xFF0B2A12) else OvenOrange, maxLines = 1,
             )
             if (loading) Box(Modifier.fillMaxSize().clip(SquircleShape(28.dp, 28.dp, 0.dp, 0.dp)).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
-                Text("Rezept wird geschrieben …", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.rec_writing), fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
             }
         }
         Column(Modifier.padding(16.dp)) {
@@ -523,7 +526,7 @@ private fun IdeaTile(card: IdeaCard, modifier: Modifier) {
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                card.minutes?.let { Fact(R.drawable.ic_schedule, minutesLabel(it) + (card.activeMinutes?.let { a -> " · $a aktiv" } ?: "")) }
+                card.minutes?.let { Fact(R.drawable.ic_schedule, minutesLabel(it) + (card.activeMinutes?.let { a -> AppText.get(R.string.rec_active_minutes, a) } ?: "")) }
                 Difficulty(card.difficulty)
             }
         }

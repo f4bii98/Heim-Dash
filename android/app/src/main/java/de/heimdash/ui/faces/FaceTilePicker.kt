@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,32 +78,32 @@ fun FaceTilePicker(home: HomeState, current: String?, onPick: (String?) -> Unit,
         buildList {
             add(
                 PickSection(
-                    "Sonstiges",
+                    AppText.get(R.string.face_other),
                     listOf(
-                        PickOption(ModularKeys.ClockNumbers, "Uhr I", null, null, clock = true),
-                        PickOption(ModularKeys.ClockTicks, "Uhr II", null, null, clock = false),
-                        PickOption(ModularKeys.Home, "Home", null, R.drawable.ic_home),
-                        PickOption(null, "Leer", "Platz frei lassen", R.drawable.ic_close),
+                        PickOption(ModularKeys.ClockNumbers, AppText.get(R.string.face_clock_1), null, null, clock = true),
+                        PickOption(ModularKeys.ClockTicks, AppText.get(R.string.face_clock_2), null, null, clock = false),
+                        PickOption(ModularKeys.Home, AppText.get(R.string.face_home_tile), null, R.drawable.ic_home),
+                        PickOption(null, AppText.get(R.string.face_empty), AppText.get(R.string.face_leave_free), R.drawable.ic_close),
                     ),
                 ),
             )
-            if (cameras.isNotEmpty()) add(PickSection("Kameras", cameras.map { PickOption(ModularKeys.camera(it.id), it.name, "Kamera", R.drawable.ic_videocam) }))
+            if (cameras.isNotEmpty()) add(PickSection(AppText.get(R.string.face_cameras), cameras.map { PickOption(ModularKeys.camera(it.id), it.name, AppText.get(R.string.face_camera), R.drawable.ic_videocam) }))
             val scenes = home.scenes.filter { allowed(it.id) }
-            if (scenes.isNotEmpty()) add(PickSection("Szenen", scenes.map { PickOption(it.id, it.name, "Szene", it.icon) }))
+            if (scenes.isNotEmpty()) add(PickSection(AppText.get(R.string.face_pf_scenes), scenes.map { PickOption(it.id, it.name, AppText.get(R.string.face_scene), it.icon) }))
             val devices = home.devices.filter { allowed(it.id) }
             home.rooms.forEach { room ->
                 val inRoom = devices.filter { it.roomId == room.id }
                 if (inRoom.isNotEmpty()) add(PickSection(room.name, inRoom.map { PickOption(it.id, it.name, room.name, it.kind.icon, color = it.kind.color) }))
             }
             val loose = devices.filter { d -> home.rooms.none { it.id == d.roomId } }
-            if (loose.isNotEmpty()) add(PickSection("Ohne Raum", loose.map { PickOption(it.id, it.name, null, it.kind.icon, color = it.kind.color) }))
+            if (loose.isNotEmpty()) add(PickSection(AppText.get(R.string.face_no_room), loose.map { PickOption(it.id, it.name, null, it.kind.icon, color = it.kind.color) }))
         }
     }
     val shown = remember(sections, query) {
-        val q = query.trim().lowercase(Locale.GERMAN)
+        val q = query.trim().lowercase(Locale.getDefault())
         if (q.isEmpty()) sections
         else sections.mapNotNull { s ->
-            val hits = s.options.filter { it.name.lowercase(Locale.GERMAN).contains(q) || it.subtitle?.lowercase(Locale.GERMAN)?.contains(q) == true }
+            val hits = s.options.filter { it.name.lowercase(Locale.getDefault()).contains(q) || it.subtitle?.lowercase(Locale.getDefault())?.contains(q) == true }
             hits.takeIf { it.isNotEmpty() }?.let { PickSection(s.title, it) }
         }
     }
@@ -113,8 +115,8 @@ fun FaceTilePicker(home: HomeState, current: String?, onPick: (String?) -> Unit,
             .padding(horizontal = 40.dp, vertical = 24.dp),
     ) {
         Box(Modifier.fillMaxWidth()) {
-            CircleIconButton(R.drawable.ic_close, "Schließen", onDismiss, Modifier.align(Alignment.CenterStart), size = 60.dp)
-            Text("Szene oder Gerät wählen", Modifier.align(Alignment.Center).padding(horizontal = 76.dp), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CircleIconButton(R.drawable.ic_close, stringResource(R.string.face_close), onDismiss, Modifier.align(Alignment.CenterStart), size = 60.dp)
+            Text(stringResource(R.string.face_pick_scene_device), Modifier.align(Alignment.Center).padding(horizontal = 76.dp), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(20.dp))
         Row(
@@ -124,7 +126,7 @@ fun FaceTilePicker(home: HomeState, current: String?, onPick: (String?) -> Unit,
             Icon(painterResource(R.drawable.ic_search), null, tint = HdColors.TextSecondary, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(12.dp))
             Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text("Szenen oder Geräte", fontSize = 20.sp, color = HdColors.TextSecondary)
+                if (query.isEmpty()) Text(stringResource(R.string.face_scenes_or_devices), fontSize = 20.sp, color = HdColors.TextSecondary)
                 BasicTextField(
                     query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     textStyle = TextStyle(color = Color.White, fontSize = 20.sp), cursorBrush = SolidColor(Color.White),
@@ -149,9 +151,9 @@ fun FaceTilePicker(home: HomeState, current: String?, onPick: (String?) -> Unit,
             if (shown.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyState(
                     R.drawable.ic_search,
-                    "Nichts gefunden",
+                    stringResource(R.string.face_nothing_found),
                     Modifier.fillMaxWidth().padding(top = 24.dp),
-                    hint = if (query.isBlank()) null else "Anderen Suchbegriff versuchen",
+                    hint = if (query.isBlank()) null else stringResource(R.string.face_try_other),
                 )
             }
         }

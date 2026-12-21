@@ -1,5 +1,6 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
 import android.Manifest
 import android.content.Intent
 import android.provider.CalendarContract
@@ -63,30 +64,30 @@ private fun AccountsSection() {
     val context = LocalContext.current
     val requestCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { Calendars.refresh() }
     if (!Calendars.granted) {
-        RowSection("Google und andere Konten", footnote = "Alle Kalender, die Android synchronisiert.") {
-            ValueRow("Kalenderzugriff", "Nicht erlaubt", error = true, icon = Sym.Calendar) {
-                PillButton(null, "Erlauben", highlighted = true, onClick = { requestCalendar.launch(Manifest.permission.READ_CALENDAR) })
+        RowSection(tr(R.string.cal_accounts), footnote = tr(R.string.cal_accounts_note)) {
+            ValueRow(tr(R.string.cal_access), tr(R.string.cmn_not_allowed), error = true, icon = Sym.Calendar) {
+                PillButton(null, tr(R.string.cmn_allow), highlighted = true, onClick = { requestCalendar.launch(Manifest.permission.READ_CALENDAR) })
             }
         }
         return
     }
     if (Calendars.accounts.isEmpty()) {
-        RowSection("Google und andere Konten") { EmptyRow("Noch kein Konto mit Kalendern auf diesem Tablet") }
+        RowSection(tr(R.string.cal_accounts)) { EmptyRow(tr(R.string.cal_no_account)) }
     }
     Calendars.accounts.forEach { account ->
-        RowSection(if (account.isGoogle) "${account.name} · Google" else account.name.ifBlank { "Auf diesem Tablet" }) {
+        RowSection(if (account.isGoogle) tr(R.string.cal_account_google, account.name) else account.name.ifBlank { tr(R.string.cal_on_this_tablet) }) {
             CalendarRows(account.calendars)
         }
     }
     RowSection(null) {
-        LinkRow("Konto hinzufügen", icon = Sym.Google, onClick = {
+        LinkRow(tr(R.string.cal_add_account), icon = Sym.Google, onClick = {
             // Android zeigt nur Kontotypen, die Kalender synchronisieren können, z. B. Google.
             val intent = Intent(Settings.ACTION_ADD_ACCOUNT).putExtra(Settings.EXTRA_AUTHORITIES, arrayOf(CalendarContract.AUTHORITY))
             runCatching { context.startActivity(intent) }
         })
         if (Calendars.accounts.isNotEmpty()) {
             RowDivider()
-            ActionRow("Jetzt synchronisieren", icon = Sym.Sync, onClick = Calendars::syncNow)
+            ActionRow(tr(R.string.cal_sync_now), icon = Sym.Sync, onClick = Calendars::syncNow)
         }
     }
 }
@@ -105,14 +106,14 @@ private fun AppleSection() {
         message = null
         scope.launch {
             runCatching { Calendars.subscribe(link) }
-                .onSuccess { link = ""; failed = false; message = "„${it.name}“ hinzugefügt" }
-                .onFailure { failed = true; message = userMessage(it, "Kalender nicht erreichbar") }
+                .onSuccess { link = ""; failed = false; message = tr(R.string.cal_added, it.name) }
+                .onFailure { failed = true; message = userMessage(it, tr(R.string.cal_unreachable)) }
             busy = false
         }
     }
     RowSection(
-        "Apple-Kalender",
-        footnote = "In der Kalender-App beim Kalender „Öffentlicher Kalender“ einschalten und den Link hier einfügen. Nur lesbar.",
+        tr(R.string.cal_apple),
+        footnote = tr(R.string.cal_apple_note),
     ) {
         if (Calendars.subscriptions.isNotEmpty()) {
             CalendarRows(Calendars.subscribedCalendars) { source ->
@@ -122,11 +123,11 @@ private fun AppleSection() {
         }
         InputRow {
             Field(link, { link = it }, "webcal://…", KeyboardType.Uri, onDone = ::add)
-            ButtonRow { PillButton(null, if (busy) "Lädt …" else "Hinzufügen", onClick = ::add, highlighted = link.isNotBlank()) }
+            ButtonRow { PillButton(null, if (busy) tr(R.string.cmn_loading_short) else tr(R.string.cmn_add), onClick = ::add, highlighted = link.isNotBlank()) }
         }
         message?.let {
             RowDivider()
-            ValueRow("Link", it, error = failed, icon = Sym.Link)
+            ValueRow(tr(R.string.cal_link), it, error = failed, icon = Sym.Link)
         }
     }
 }
@@ -137,12 +138,12 @@ private fun HomeAssistantSection() {
     RowSection(
         "Home Assistant",
         footnote = if (HomeAssistant.configured && HomeAssistant.status == HaStatus.Connected && calendars.isEmpty())
-            "In Home Assistant z. B. Google Kalender, CalDAV oder Local Calendar einrichten." else null,
+            tr(R.string.cal_ha_note) else null,
     ) {
         when {
-            !HomeAssistant.configured -> ValueRow("Home Assistant", "Nicht verbunden", icon = Sym.HomeAssistant)
+            !HomeAssistant.configured -> ValueRow("Home Assistant", tr(R.string.cmn_not_connected), icon = Sym.HomeAssistant)
             calendars.isEmpty() && HomeAssistant.status != HaStatus.Connected -> ValueRow("Home Assistant", HomeAssistant.status.label, error = true, icon = Sym.HomeAssistant)
-            calendars.isEmpty() -> EmptyRow("Keine Kalender gefunden")
+            calendars.isEmpty() -> EmptyRow(tr(R.string.cal_none_found))
             else -> CalendarRows(calendars)
         }
     }
@@ -153,20 +154,20 @@ private fun AiSection() {
     val context = LocalContext.current
     var writable by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) == PackageManager.PERMISSION_GRANTED) }
     val requestWrite = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { writable = it }
-    RowSection("Sprachassistent liest Termine") {
+    RowSection(tr(R.string.cal_voice_reads)) {
         AiCalendarAccess.entries.forEachIndexed { i, access ->
             if (i > 0) RowDivider()
             ChoiceRow(access.label, access.description, selected = access == Calendars.aiAccess, onClick = { Calendars.selectAiAccess(access) })
         }
         if (Calendars.aiAccess == AiCalendarAccess.AskOnChange) {
             RowDivider()
-            ActionRow("Bestätigte Termine vergessen", icon = Sym.Restart, onClick = Calendars::resetAiApprovals)
+            ActionRow(tr(R.string.cal_forget_approved), icon = Sym.Restart, onClick = Calendars::resetAiApprovals)
         }
     }
-    RowSection(null, footnote = "Neue Termine zeigt der Assistent vor dem Speichern zur Bestätigung.") {
-        ValueRow("Termine eintragen", if (writable) null else "Nicht erlaubt", icon = Sym.Calendar) {
+    RowSection(null, footnote = tr(R.string.cal_new_note)) {
+        ValueRow(tr(R.string.cal_add_events), if (writable) null else tr(R.string.cmn_not_allowed), icon = Sym.Calendar) {
             if (writable) CheckBadge(size = 24.dp)
-            else PillButton(null, "Erlauben", onClick = { requestWrite.launch(Manifest.permission.WRITE_CALENDAR) })
+            else PillButton(null, tr(R.string.cmn_allow), onClick = { requestWrite.launch(Manifest.permission.WRITE_CALENDAR) })
         }
     }
 }
@@ -183,7 +184,7 @@ private fun CalendarRows(calendars: List<CalendarSource>, onRemove: ((CalendarSo
             // Farbpunkt in der Breite eines Zeilensymbols, damit die Namen bündig mit den übrigen Zeilen stehen.
             leading = { Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(14.dp).clip(CircleShape).background(source.color)) } },
         ) {
-            if (onRemove != null) PillButton(null, "Entfernen", onClick = { onRemove(source) })
+            if (onRemove != null) PillButton(null, tr(R.string.set_remove), onClick = { onRemove(source) })
             if (shown) CheckBadge(size = 26.dp) else Box(Modifier.size(26.dp).border(2.dp, Color.White.copy(alpha = 0.3f), CircleShape))
         }
     }

@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -121,7 +123,7 @@ class HaAuth(private val http: OkHttpClient) {
                 .put("redirect_uri", REDIRECT_URI)
                 .json(),
         )
-        val flowId = flow.optString("flow_id").ifEmpty { return@io HaLoginStep.Failed("Home Assistant bietet keine Anmeldung mit Passwort an.") }
+        val flowId = flow.optString("flow_id").ifEmpty { return@io HaLoginStep.Failed(tr(R.string.haauth_no_password)) }
         step(url, flowId, JSONObject().put("username", username).put("password", password))
     }
 
@@ -169,15 +171,15 @@ class HaAuth(private val http: OkHttpClient) {
             "form" -> {
                 val error = result.optJSONObject("errors")?.optString("base").orEmpty()
                 when {
-                    error == "invalid_auth" -> HaLoginStep.Failed("Benutzername oder Passwort stimmt nicht.")
-                    error == "invalid_code" -> HaLoginStep.Failed("Der Code stimmt nicht.")
-                    error.isNotEmpty() -> HaLoginStep.Failed("Anmeldung fehlgeschlagen ($error).")
+                    error == "invalid_auth" -> HaLoginStep.Failed(tr(R.string.haauth_bad_credentials))
+                    error == "invalid_code" -> HaLoginStep.Failed(tr(R.string.haauth_bad_code))
+                    error.isNotEmpty() -> HaLoginStep.Failed(tr(R.string.haauth_failed, error))
                     result.optString("step_id") == "mfa" -> HaLoginStep.NeedsCode(flowId)
-                    else -> HaLoginStep.Failed("Home Assistant verlangt einen unbekannten Anmeldeschritt.")
+                    else -> HaLoginStep.Failed(tr(R.string.haauth_unknown_step))
                 }
             }
-            "abort" -> HaLoginStep.Failed("Anmeldung abgebrochen (${result.optString("reason")}).")
-            else -> HaLoginStep.Failed("Unerwartete Antwort von Home Assistant.")
+            "abort" -> HaLoginStep.Failed(tr(R.string.haauth_aborted, result.optString("reason")))
+            else -> HaLoginStep.Failed(tr(R.string.haauth_unexpected))
         }
     }
 

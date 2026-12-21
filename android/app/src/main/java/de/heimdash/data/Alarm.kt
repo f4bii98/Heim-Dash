@@ -1,15 +1,22 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+import de.heimdash.tr
+import de.heimdash.R
+
 /**
  * Scharfschalt-Modi einer Alarmanlage (`alarm_control_panel` in Home Assistant). [feature] ist das Bit in
  * `supported_features`, [state] der Zustand, den Home Assistant danach meldet, [service] der Dienst dafür.
  */
-enum class AlarmMode(val state: String, val service: String, val label: String, val feature: Int) {
-    Home("armed_home", "alarm_arm_home", "Zuhause", 1),
-    Away("armed_away", "alarm_arm_away", "Abwesend", 2),
-    Night("armed_night", "alarm_arm_night", "Nacht", 4),
-    Vacation("armed_vacation", "alarm_arm_vacation", "Urlaub", 32),
-    Custom("armed_custom_bypass", "alarm_arm_custom_bypass", "Benutzerdefiniert", 16),
+enum class AlarmMode(val state: String, val service: String, @StringRes val labelRes: Int, val feature: Int) {
+    Home("armed_home", "alarm_arm_home", R.string.alm_home, 1),
+    Away("armed_away", "alarm_arm_away", R.string.alm_away, 2),
+    Night("armed_night", "alarm_arm_night", R.string.alm_night, 4),
+    Vacation("armed_vacation", "alarm_arm_vacation", R.string.alm_vacation, 32),
+    Custom("armed_custom_bypass", "alarm_arm_custom_bypass", R.string.alm_custom, 16),
+    ;
+
+    val label: String get() = tr(labelRes)
 }
 
 /** Grobe Lage für die Farbe des Vollbilds: aus, scharf, im Übergang, ausgelöst. */
@@ -38,12 +45,12 @@ data class AlarmInfo(
 
     /** Zustand in einem Wort, groß im Vollbild und als Status auf der Kachel. */
     val label: String get() = mode?.label ?: when (state) {
-        "disarmed" -> "Aus"
-        "arming" -> "Wird aktiviert"
-        "pending" -> "Verzögerung"
-        "disarming" -> "Wird deaktiviert"
-        "triggered" -> "Ausgelöst"
-        else -> "Nicht erreichbar"
+        "disarmed" -> tr(R.string.alm_off)
+        "arming" -> tr(R.string.alm_arming)
+        "pending" -> tr(R.string.alm_pending)
+        "disarming" -> tr(R.string.alm_disarming)
+        "triggered" -> tr(R.string.alm_triggered)
+        else -> tr(R.string.alm_unreachable)
     }
 
     val armed: Boolean get() = tone == AlarmTone.Armed || tone == AlarmTone.Triggered

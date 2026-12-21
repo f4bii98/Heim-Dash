@@ -1,5 +1,6 @@
 package de.heimdash.assistant
 
+import org.junit.Rule
 import de.heimdash.assistant.ai.AiAssistant
 import de.heimdash.assistant.ai.AiEvent
 import de.heimdash.assistant.ai.AiProvider
@@ -27,6 +28,8 @@ import org.junit.Test
 
 /** Ausblenden der Sprachblase und Rückfragen mit erneutem Zuhören. */
 class ConversationTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     // --- Ausblende-Zeit ---
 
     @Test fun lingerGrowsWithTextLengthBetweenFourAndTwelveSeconds() {

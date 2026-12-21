@@ -1,15 +1,22 @@
 package de.heimdash.assistant.wake
 
+import androidx.annotation.StringRes
+import de.heimdash.R
+import de.heimdash.assistant.tx
+
 /**
  * Wie leicht das Wort auslöst. Die Werte je Stufe stehen in [MicroWakeWord.tuning]: „Normal“ ist der Wert aus dem
  * Manifest des Modells, strengere Stufen verlangen mehr Sicherheit über ein längeres Fenster.
  */
-enum class WakeSensitivity(val label: String) {
+enum class WakeSensitivity(@StringRes private val labelRes: Int) {
     /** Für Räume mit laufendem Fernseher. */
-    Strict("Streng"),
-    Reserved("Zurückhaltend"),
-    Normal("Normal"),
-    Sensitive("Empfindlich"),
+    Strict(R.string.assistant_wake_strict),
+    Reserved(R.string.assistant_wake_reserved),
+    Normal(R.string.assistant_wake_normal),
+    Sensitive(R.string.assistant_wake_sensitive),
+    ;
+
+    val label: String get() = tx(labelRes)
 }
 
 /**

@@ -1,5 +1,7 @@
 package de.heimdash.ui.components
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
@@ -56,7 +58,7 @@ fun GlassDialog(
     modifier: Modifier = Modifier,
     text: String? = null,
     confirmLabel: String = "OK",
-    dismissLabel: String? = "Abbrechen",
+    dismissLabel: String? = tr(R.string.cmn_cancel),
     destructive: Boolean = false,
     @DrawableRes icon: Int? = null,
 ) {

@@ -1,5 +1,9 @@
 package de.heimdash.identity
 
+import de.heimdash.R
+
+import de.heimdash.tr
+
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -67,9 +71,9 @@ class FaceModelStore(context: Context) {
         val hash = digest.digest().joinToString("") { "%02x".format(it) }
         if (hash != FaceModelFile.Sha256 || part.length() != FaceModelFile.Bytes) {
             part.delete()
-            throw IOException("Prüfsumme des Gesichtsmodells stimmt nicht")
+            throw IOException(tr(R.string.id_face_checksum))
         }
-        if (!part.renameTo(file)) throw IOException("Gesichtsmodell ließ sich nicht speichern")
+        if (!part.renameTo(file)) throw IOException(tr(R.string.id_face_save))
     }
 
     private companion object {

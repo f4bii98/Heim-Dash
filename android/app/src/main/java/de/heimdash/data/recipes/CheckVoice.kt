@@ -19,6 +19,7 @@ object CheckVoice {
      * „Für vier Personen“, „Fang an zu kochen“. Alles andere ist `null` und geht weiter an Schnellpfad oder KI.
      */
     fun interpret(text: String): CheckCommand? {
+        if (de.heimdash.assistant.AssistantLanguage.current() == de.heimdash.assistant.Lang.En) return EnCheckVoice.interpret(text)
         val s = Normalizer.fold(text.lowercase()).replace(Regex("[^a-z0-9 ,]"), " ").replace(Regex("\\s+"), " ").trim()
             .removePrefix("hey jarvis ").removePrefix("okay ").removePrefix("ok ").trim().trimEnd(',')
         if (s.isEmpty()) return null

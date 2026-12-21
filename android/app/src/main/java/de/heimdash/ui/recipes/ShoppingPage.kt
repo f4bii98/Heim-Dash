@@ -1,5 +1,7 @@
 package de.heimdash.ui.recipes
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,18 +72,18 @@ fun ShoppingPage(padding: PaddingValues) {
         entries.filter { !it.done }
             .groupBy { ShoppingAisles.of(it.summary) }
             .toSortedMap(compareBy { it.ordinal })
-            .map { (aisle, items) -> aisle to items.sortedBy { ShoppingList.plain(it.summary).lowercase(Locale.GERMAN) } }
+            .map { (aisle, items) -> aisle to items.sortedBy { ShoppingList.plain(it.summary).lowercase(Locale.getDefault()) } }
     }
     val done = entries.filter { it.done }
     fun submit() {
         val items = adding.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
-            .map { it.replaceFirstChar { c -> c.titlecase(Locale.GERMAN) } }
+            .map { it.replaceFirstChar { c -> c.titlecase(Locale.getDefault()) } }
         if (items.isEmpty()) return
         adding = ""
         scope.launch {
             runCatching { ShoppingList.add(items) }.onFailure {
                 RecipeHub.notice = (it as? de.heimdash.data.ShoppingUnavailable)?.message
-                    ?: de.heimdash.ui.components.userMessage(it, "Die Einkaufsliste hat nicht geantwortet.")
+                    ?: de.heimdash.ui.components.userMessage(it, AppText.get(R.string.rec_list_no_answer))
             }
         }
     }
@@ -96,19 +98,19 @@ fun ShoppingPage(padding: PaddingValues) {
         item(span = StaggeredGridItemSpan.FullLine, key = "top") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FieldBox(adding, { adding = it }, "Hinzufügen, z. B. Milch, 2 Zitronen", Modifier.width(420.dp), size = 18, onDone = ::submit)
-                    PillButton("Hinzufügen", icon = R.drawable.ic_add, enabled = adding.isNotBlank(), onClick = ::submit)
+                    FieldBox(adding, { adding = it }, stringResource(R.string.rec_add_hint), Modifier.width(420.dp), size = 18, onDone = ::submit)
+                    PillButton(stringResource(R.string.rec_add), icon = R.drawable.ic_add, enabled = adding.isNotBlank(), onClick = ::submit)
                     Spacer(Modifier.weight(1f))
-                    ShoppingList.shownName?.let { Text("Liste „$it“", fontSize = 15.sp, color = SoftWhite, maxLines = 1) }
-                    RoundIcon(R.drawable.ic_sync, "Einkaufsliste aktualisieren") { scope.launch { ShoppingList.refresh() } }
+                    ShoppingList.shownName?.let { Text(stringResource(R.string.rec_list_named, it), fontSize = 15.sp, color = SoftWhite, maxLines = 1) }
+                    RoundIcon(R.drawable.ic_sync, stringResource(R.string.rec_list_refresh)) { scope.launch { ShoppingList.refresh() } }
                 }
-                rememberWakePhrase()?.let { Text("Oder sag: „$it, setz Butter auf die Einkaufsliste.“", fontSize = 15.sp, color = SoftWhite) }
+                rememberWakePhrase()?.let { Text(stringResource(R.string.rec_or_say_butter, it), fontSize = 15.sp, color = SoftWhite) }
                 ShoppingList.problem?.let { ProblemBox(it) }
             }
         }
         if (groups.isEmpty() && ShoppingList.problem == null) item(span = StaggeredGridItemSpan.FullLine, key = "empty") {
             Text(
-                if (ShoppingList.loading && ShoppingList.shownName == null) "Wird geladen …" else "Nichts mehr offen. Alles eingekauft.",
+                if (ShoppingList.loading && ShoppingList.shownName == null) stringResource(R.string.rec_loading) else stringResource(R.string.rec_all_bought),
                 Modifier.padding(top = 50.dp), fontSize = 22.sp, color = SoftWhite,
             )
         }
@@ -119,15 +121,15 @@ fun ShoppingPage(padding: PaddingValues) {
             Column(Modifier.fillMaxWidth().animateItem()) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     PillButton(
-                        "Erledigt · ${done.size}", icon = if (showDone) R.drawable.ic_expand_less else R.drawable.ic_expand_more,
+                        stringResource(R.string.rec_done_count, done.size), icon = if (showDone) R.drawable.ic_expand_less else R.drawable.ic_expand_more,
                         filled = false, color = Color.White,
                     ) { showDone = !showDone }
-                    PillButton("Erledigte löschen", icon = R.drawable.ic_delete, filled = false, color = Color.White) { scope.launch { ShoppingList.clearDone() } }
+                    PillButton(stringResource(R.string.rec_clear_done), icon = R.drawable.ic_delete, filled = false, color = Color.White) { scope.launch { ShoppingList.clearDone() } }
                 }
                 if (showDone) {
                     Spacer(Modifier.size(12.dp))
                     Column(Modifier.fillMaxWidth().glass(CardShape).padding(vertical = 6.dp)) {
-                        done.sortedBy { it.summary.lowercase(Locale.GERMAN) }.forEach { entry ->
+                        done.sortedBy { it.summary.lowercase(Locale.getDefault()) }.forEach { entry ->
                             EntryRow(entry) { scope.launch { ShoppingList.setDone(entry, false) } }
                         }
                     }
@@ -171,7 +173,7 @@ private fun EntryRow(entry: TodoEntry, onToggle: () -> Unit) {
                 ShoppingList.plain(entry.summary), fontSize = 20.sp, color = tint, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textDecoration = if (entry.done) TextDecoration.LineThrough else null,
             )
-            ShoppingList.note(entry.summary)?.let { Text("für $it", fontSize = 14.sp, color = SoftWhite, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            ShoppingList.note(entry.summary)?.let { Text(stringResource(R.string.rec_for, it), fontSize = 14.sp, color = SoftWhite, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
     }
 }

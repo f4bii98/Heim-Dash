@@ -1,5 +1,8 @@
 package de.heimdash.ui.recipes
 
+import androidx.compose.ui.res.pluralStringResource
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -105,19 +108,19 @@ fun RecipeDetailPage() {
                                 recipe.rating?.let { StarLine(it, 17.dp) }
                                 if (cooked.isNotEmpty()) Fact(
                                     R.drawable.ic_history,
-                                    "${cooked.size}× gekocht · zuletzt ${shortDate(cooked.first().date)}", SoftWhite, 15,
+                                    stringResource(R.string.rec_cooked_last, cooked.size, shortDate(cooked.first().date)), SoftWhite, 15,
                                 )
                             }
                             Spacer(Modifier.height(12.dp))
                         }
                         recipe.notes?.let {
-                            Text("Notiz: $it", fontSize = 16.sp, color = Color.White, modifier = Modifier.padding(bottom = 16.dp).clip(SquircleShape(16.dp)).background(Color.White.copy(alpha = 0.08f)).padding(14.dp))
+                            Text(stringResource(R.string.rec_note, it), fontSize = 16.sp, color = Color.White, modifier = Modifier.padding(bottom = 16.dp).clip(SquircleShape(16.dp)).background(Color.White.copy(alpha = 0.08f)).padding(14.dp))
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SectionHeading("Hast du alles?", Modifier.weight(1f))
+                            SectionHeading(stringResource(R.string.rec_have_everything), Modifier.weight(1f))
                             ServingsStepper(hub.shownServings, { hub.shownServings = it })
                         }
-                        Text("Antippen, was da ist. Oder sag: „Sahne fehlt“, „Hab ich alles“, „Rest auf die Liste“.", fontSize = 15.sp, color = SoftWhite)
+                        Text(stringResource(R.string.rec_have_hint), fontSize = 15.sp, color = SoftWhite)
                         Spacer(Modifier.height(10.dp))
                         IngredientChecklist(recipe, factor, Modifier.fillMaxWidth().glass(SquircleShape(24.dp)).padding(vertical = 8.dp))
                         Spacer(Modifier.height(14.dp))
@@ -126,11 +129,11 @@ fun RecipeDetailPage() {
                     Column(Modifier.weight(0.58f)) {
                         PlanAhead(recipe, plan.totalMinutes)
                         Spacer(Modifier.height(14.dp))
-                        AskPanel(listOf("Kann ich das vorbereiten?", "Was passt als Beilage?", "Geht das auch vegetarisch?", "Welcher Wein passt?"))
+                        AskPanel(listOf(stringResource(R.string.rec_q_prepare), stringResource(R.string.rec_q_side), stringResource(R.string.rec_q_veg), stringResource(R.string.rec_q_wine)))
                         Spacer(Modifier.height(22.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SectionHeading("Schritte", Modifier.weight(1f))
-                            IconAction(R.drawable.ic_schedule, "Zeitplan", active = timeline) { timeline = !timeline }
+                            SectionHeading(stringResource(R.string.rec_steps), Modifier.weight(1f))
+                            IconAction(R.drawable.ic_schedule, stringResource(R.string.rec_schedule), active = timeline) { timeline = !timeline }
                         }
                         if (timeline) {
                             Timeline(recipe, plan, nowMinute = null, progress = emptyMap(), Modifier.fillMaxWidth().glass(SquircleShape(24.dp)).padding(16.dp))
@@ -150,7 +153,7 @@ fun RecipeDetailPage() {
                         }
                         if (cooked.size > 1) {
                             Spacer(Modifier.height(18.dp))
-                            SectionHeading("Gekocht")
+                            SectionHeading(stringResource(R.string.rec_cooked))
                             Text(cooked.take(8).joinToString("  ·  ") { shortDate(it.date) + (it.rating?.let { r -> " " + "★".repeat(r) } ?: "") }, fontSize = 15.sp, color = SoftWhite)
                         }
                     }
@@ -161,24 +164,24 @@ fun RecipeDetailPage() {
             null,
             leading = {
                 PillButton(
-                    if (hub.ideas.isNotEmpty() && !recipe.saved) "Ideen" else "Rezepte",
+                    if (hub.ideas.isNotEmpty() && !recipe.saved) stringResource(R.string.rec_ideas) else stringResource(R.string.rec_title),
                     icon = R.drawable.ic_chevron_left, filled = false, color = Color.White,
                 ) { hub.closeDetail() }
             },
             actions = {
                 HeartButton(recipe.favorite, color = Color.Black.copy(alpha = 0.35f)) { hub.toggleFavorite(recipe) }
                 Spacer(Modifier.width(8.dp))
-                IconAction(R.drawable.ic_bookmark, if (recipe.saved) "Gespeichert" else "Speichern", active = recipe.saved) {
+                IconAction(R.drawable.ic_bookmark, if (recipe.saved) stringResource(R.string.rec_saved) else stringResource(R.string.rec_save), active = recipe.saved) {
                     if (recipe.saved) {
                         hub.delete(recipe.id)
-                        hub.notice = "Aus „Meine Rezepte“ entfernt"
+                        hub.notice = AppText.get(R.string.rec_removed_from_mine)
                     } else {
                         hub.save(recipe)
-                        hub.notice = "In „Meine Rezepte“ gespeichert"
+                        hub.notice = AppText.get(R.string.rec_saved_to_mine)
                     }
                 }
                 Spacer(Modifier.width(8.dp))
-                IconAction(R.drawable.ic_edit, "Ändern") { editing = true }
+                IconAction(R.drawable.ic_edit, stringResource(R.string.rec_edit)) { editing = true }
                 Spacer(Modifier.width(8.dp))
             },
         )
@@ -202,14 +205,14 @@ private fun Hero(recipe: Recipe, totalMinutes: Int, modifier: Modifier, onIngred
             val facts = listOfNotNull(
                 recipe.source.label,
                 minutesLabel(totalMinutes),
-                "${hub.shownServings} ${if (hub.shownServings == 1) "Portion" else "Portionen"}",
+                pluralStringResource(R.plurals.rec_n_servings, hub.shownServings, hub.shownServings),
                 when (recipe.difficulty) { 1 -> "einfach"; 2 -> "mittel"; else -> "aufwendig" },
             )
             Text(facts.joinToString("  ·  "), fontSize = 19.sp, color = Color.White.copy(alpha = 0.85f))
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                PillButton("Zutaten", icon = R.drawable.ic_list, color = Color.White, filled = false, big = true, onClick = onIngredients)
-                PillButton("Kochen starten", icon = R.drawable.ic_restaurant, color = CookGreen, big = true) { hub.startCooking(recipe, hub.shownServings) }
+                PillButton(stringResource(R.string.rec_ingredients), icon = R.drawable.ic_list, color = Color.White, filled = false, big = true, onClick = onIngredients)
+                PillButton(stringResource(R.string.rec_start_cooking), icon = R.drawable.ic_restaurant, color = CookGreen, big = true) { hub.startCooking(recipe, hub.shownServings) }
             }
         }
     }
@@ -224,10 +227,10 @@ private fun PlanAhead(recipe: Recipe, total: Int) {
     Column(Modifier.fillMaxWidth().glass(SquircleShape(24.dp)).padding(20.dp)) {
         val target = eatAt
         if (target == null) {
-            Text("Fertig um ${readyNow.format(RecipeHub.TimeFormat)}", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            Text("wenn du jetzt anfängst · ${minutesLabel(total)}", fontSize = 16.sp, color = SoftWhite)
+            Text(stringResource(R.string.rec_done_at, readyNow.format(RecipeHub.TimeFormat)), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(stringResource(R.string.rec_if_start_now, minutesLabel(total)), fontSize = 16.sp, color = SoftWhite)
             Spacer(Modifier.height(12.dp))
-            PillButton("Später essen …", filled = false, color = Color.White) {
+            PillButton(stringResource(R.string.rec_eat_later), filled = false, color = Color.White) {
                 // Auf die nächste Viertelstunde nach „jetzt fertig“ runden.
                 val m = readyNow.truncatedTo(ChronoUnit.MINUTES)
                 eatAt = m.plusMinutes(((15 - m.minute % 15) % 15).toLong() + 15)
@@ -236,16 +239,16 @@ private fun PlanAhead(recipe: Recipe, total: Int) {
             val start = target.minusMinutes(total.toLong())
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Essen um ${target.format(RecipeHub.TimeFormat)}", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(stringResource(R.string.rec_eat_at, target.format(RecipeHub.TimeFormat)), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     Text(
-                        if (start.isBefore(now)) "Dafür ist es schon zu spät, ${minutesLabel(total)} brauchst du"
-                        else "Anfangen um ${start.format(RecipeHub.TimeFormat)}",
+                        if (start.isBefore(now)) stringResource(R.string.rec_too_late, minutesLabel(total))
+                        else stringResource(R.string.rec_start_at, start.format(RecipeHub.TimeFormat)),
                         fontSize = 17.sp, color = if (start.isBefore(now)) OvenOrange else SoftWhite,
                     )
                 }
-                RoundIcon(null, "15 Minuten früher", text = "−") { eatAt = target.minusMinutes(15).takeIf { !it.isBefore(readyNow.minusMinutes(1)) } ?: target }
+                RoundIcon(null, stringResource(R.string.rec_15_earlier), text = "−") { eatAt = target.minusMinutes(15).takeIf { !it.isBefore(readyNow.minusMinutes(1)) } ?: target }
                 Spacer(Modifier.width(8.dp))
-                RoundIcon(null, "15 Minuten später", text = "+") { eatAt = target.plusMinutes(15) }
+                RoundIcon(null, stringResource(R.string.rec_15_later), text = "+") { eatAt = target.plusMinutes(15) }
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -253,10 +256,10 @@ private fun PlanAhead(recipe: Recipe, total: Int) {
                     val wait = Duration.between(LocalDateTime.now(), LocalDateTime.now().with(start))
                     if (!wait.isNegative && !wait.isZero) {
                         RecipeHub.remind(wait, recipe.title)
-                        RecipeHub.notice = "Erinnerung um ${start.format(RecipeHub.TimeFormat)} gestellt"
+                        RecipeHub.notice = AppText.get(R.string.rec_reminder_set, start.format(RecipeHub.TimeFormat))
                     }
                 }
-                PillButton("Jetzt", filled = false, color = Color.White) { eatAt = null }
+                PillButton(stringResource(R.string.rec_now), filled = false, color = Color.White) { eatAt = null }
             }
         }
     }

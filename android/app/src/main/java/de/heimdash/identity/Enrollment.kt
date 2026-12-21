@@ -1,5 +1,8 @@
 package de.heimdash.identity
 
+import de.heimdash.tr
+import androidx.annotation.StringRes
+import de.heimdash.R
 import kotlin.math.abs
 
 /**
@@ -65,9 +68,12 @@ class EnrollmentSession(
     }
 }
 
-enum class EnrollStep(val hint: String) {
-    Frontal("Schau gerade in die Kamera"),
-    Side("Dreh den Kopf leicht zur Seite"),
-    OtherSide("Jetzt leicht zur anderen Seite"),
-    Done("Fertig"),
+enum class EnrollStep(@StringRes val hintRes: Int) {
+    Frontal(R.string.enr_frontal),
+    Side(R.string.enr_side),
+    OtherSide(R.string.enr_other_side),
+    Done(R.string.enr_done),;
+
+    val hint: String get() = tr(hintRes)
+
 }

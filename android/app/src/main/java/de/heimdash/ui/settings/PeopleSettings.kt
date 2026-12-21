@@ -1,5 +1,8 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.AppLanguage
+
+import de.heimdash.tr
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -105,7 +108,7 @@ private fun HouseholdList(profiles: ProfileStore, onOpen: (String) -> Unit, onAd
     val context = LocalContext.current
     val identity = remember { FaceIdentity.of(context) }
     val speaker = remember { SpeakerIdentity.of(context) }
-    PeopleGroup(null, footnote = "Nur auf diesem Tablet gespeichert.") {
+    PeopleGroup(null, footnote = tr(R.string.people_local_note)) {
         profiles.profiles.forEach { person ->
             Row(
                 Modifier.fillMaxWidth().pressable(pressedScale = 0.98f) { onOpen(person.id) }.padding(horizontal = 22.dp, vertical = 10.dp),
@@ -120,16 +123,16 @@ private fun HouseholdList(profiles: ProfileStore, onOpen: (String) -> Unit, onAd
                             Text("  ${person.nickname}", fontSize = 17.sp, color = HdColors.TextSecondary, maxLines = 1)
                         }
                     }
-                    if (person.fromDemo) Text("Name anpassen", fontSize = 14.sp, color = HdColors.Accent)
+                    if (person.fromDemo) Text(tr(R.string.people_adjust_name), fontSize = 14.sp, color = HdColors.Accent)
                 }
-                if (person.id in identity.enrolled) StatusIcon(R.drawable.ic_person, "Gesicht eingelernt")
-                if (person.id in speaker.enrolled) StatusIcon(R.drawable.ic_mic, "Stimme eingelernt")
+                if (person.id in identity.enrolled) StatusIcon(R.drawable.ic_person, tr(R.string.people_face_enrolled))
+                if (person.id in speaker.enrolled) StatusIcon(R.drawable.ic_mic, tr(R.string.people_voice_enrolled))
                 Spacer(Modifier.width(8.dp))
                 Icon(painterResource(R.drawable.ic_chevron_right), null, tint = HdColors.TextSecondary, modifier = Modifier.size(20.dp))
             }
             PeopleDivider(inset = 82.dp)
         }
-        ActionRow("Person hinzufügen", icon = Sym.Add, onClick = onAdd)
+        ActionRow(tr(R.string.people_add), icon = Sym.Add, onClick = onAdd)
     }
 }
 
@@ -225,9 +228,9 @@ private fun RecognitionSwitches(wake: WakeWordEngine) {
     }
 
     val settings = identity.settings
-    PeopleGroup("Erkennung", footnote = "Modelle: SFace (OpenCV) und 3D-Speaker, Apache 2.0") {
+    PeopleGroup(tr(R.string.people_recognition), footnote = "Modelle: SFace (OpenCV) und 3D-Speaker, Apache 2.0") {
         PeopleToggle(
-            "Gesichtserkennung", settings.enabled && camera, icon = Sym.Face,
+            tr(R.string.people_face_recognition), settings.enabled && camera, icon = Sym.Face,
             onChange = { on ->
                 when {
                     !on -> identity.update(settings.copy(enabled = false))
@@ -236,9 +239,9 @@ private fun RecognitionSwitches(wake: WakeWordEngine) {
                 }
             },
             value = when {
-                !camera -> "Braucht die Kamera"
+                !camera -> tr(R.string.people_needs_camera)
                 identity.problem != null -> identity.problem
-                identity.outdated -> "Neu einlernen"
+                identity.outdated -> tr(R.string.onb_reenroll)
                 else -> null
             },
             error = !camera || identity.problem != null || identity.outdated,
@@ -246,7 +249,7 @@ private fun RecognitionSwitches(wake: WakeWordEngine) {
         ModelRow(faceLoading, faceFailed, faceReady, needed = settings.enabled, bytes = FaceModelFile.Bytes, onLoad = { loadFace() })
         PeopleDivider()
         PeopleToggle(
-            "Stimmerkennung", speaker.enabled && mic, icon = Sym.Voice,
+            tr(R.string.people_voice_recognition), speaker.enabled && mic, icon = Sym.Voice,
             onChange = { on ->
                 when {
                     !on -> speaker.enable(false)
@@ -255,9 +258,9 @@ private fun RecognitionSwitches(wake: WakeWordEngine) {
                 }
             },
             value = when {
-                !mic -> "Braucht das Mikrofon"
-                !wake.settings.enabled -> "Braucht das Wakeword"
-                speaker.outdated -> "Neu einlernen"
+                !mic -> tr(R.string.people_needs_mic)
+                !wake.settings.enabled -> tr(R.string.people_needs_wake)
+                speaker.outdated -> tr(R.string.onb_reenroll)
                 else -> null
             },
             error = !mic || !wake.settings.enabled || speaker.outdated,
@@ -266,7 +269,7 @@ private fun RecognitionSwitches(wake: WakeWordEngine) {
         if (settings.enabled && camera) {
             PeopleDivider()
             val levels = FaceStrictness.entries
-            SegmentedRow("Genauigkeit", levels.map { it.label }, levels.indexOf(settings.strictness), onSelect = {
+            SegmentedRow(tr(R.string.people_accuracy), levels.map { it.label }, levels.indexOf(settings.strictness), onSelect = {
                 identity.update(identity.settings.copy(strictness = levels[it]))
             }, icon = Sym.Sensitivity)
         }
@@ -279,13 +282,13 @@ private fun ModelRow(progress: Float?, failed: Boolean, ready: Boolean, needed: 
     if (ready || (progress == null && !failed && !needed)) return
     PeopleDivider()
     val value = when {
-        progress != null -> "Wird geladen … ${(progress * 100).toInt()} %"
-        failed -> "Laden fehlgeschlagen"
-        else -> "Fehlt (${String.format(Locale.GERMANY, "%.1f MB", bytes / 1_000_000.0)})"
+        progress != null -> tr(R.string.onb_loading_pct, (progress * 100).toInt())
+        failed -> tr(R.string.people_load_failed)
+        else -> tr(R.string.people_missing, String.format(AppLanguage.locale, "%.1f MB", bytes / 1_000_000.0))
     }
-    PeopleLine("Modell", onClick = null) {
+    PeopleLine(tr(R.string.people_model), onClick = null) {
         Text(value, fontSize = 17.sp, color = if (progress == null) HdColors.Accent else HdColors.TextSecondary, maxLines = 1)
-        if (progress == null) PillButton(null, if (failed) "Erneut laden" else "Laden", highlighted = true, onClick = onLoad)
+        if (progress == null) PillButton(null, if (failed) tr(R.string.people_load_again) else tr(R.string.people_load), highlighted = true, onClick = onLoad)
     }
 }
 
@@ -306,50 +309,50 @@ private fun PersonDetail(person: Profile, profiles: ProfileStore, onOpen: (Onboa
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_chevron_left), null, tint = SetupBlue, modifier = Modifier.size(28.dp))
-        Text("Personen", fontSize = 18.sp, color = SetupBlue)
+        Text(tr(R.string.set_page_people), fontSize = 18.sp, color = SetupBlue)
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         ProfileAvatar(person, 120.dp, Modifier.pressable(pressedScale = 0.92f) { onOpen(OnboardingStep.Photo) })
         Text(
-            "Bild ändern", fontSize = 16.sp, color = SetupBlue,
+            tr(R.string.people_change_picture), fontSize = 16.sp, color = SetupBlue,
             modifier = Modifier.clip(CircleShape).pressable { onOpen(OnboardingStep.Photo) }.padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }
 
     PeopleGroup(null) {
-        PeopleTextRow("Name", name, "Erforderlich", onValue = { name = it.take(40); saveNames() })
+        PeopleTextRow(tr(R.string.onb_name), name, tr(R.string.people_required), onValue = { name = it.take(40); saveNames() })
         PeopleDivider()
-        PeopleTextRow("Spitzname", nickname, "Optional", onValue = { nickname = it.take(24); saveNames() })
+        PeopleTextRow(tr(R.string.onb_nickname), nickname, tr(R.string.cmn_optional), onValue = { nickname = it.take(24); saveNames() })
     }
 
     PeopleGroup(null) {
         val face = person.id in identity.enrolled
         val voice = person.id in speaker.enrolled
-        PeopleValue("Gesicht", if (face) "Eingelernt" else "Einlernen", highlight = !face, icon = Sym.Face) { onOpen(OnboardingStep.Face) }
+        PeopleValue(tr(R.string.onb_face), if (face) tr(R.string.people_enrolled) else tr(R.string.people_enroll), highlight = !face, icon = Sym.Face) { onOpen(OnboardingStep.Face) }
         PeopleDivider()
-        PeopleValue("Stimme", if (voice) "Eingelernt" else "Einlernen", highlight = !voice, icon = Sym.Voice) { onOpen(OnboardingStep.Voice) }
+        PeopleValue(tr(R.string.onb_voice), if (voice) tr(R.string.people_enrolled) else tr(R.string.people_enroll), highlight = !voice, icon = Sym.Voice) { onOpen(OnboardingStep.Voice) }
         PeopleDivider()
         val count = person.calendars.size
-        PeopleValue("Kalender", if (count == 0) "Keine" else count.toString(), icon = Sym.Calendar) { onOpen(OnboardingStep.Calendars) }
+        PeopleValue(tr(R.string.set_page_calendar), if (count == 0) tr(R.string.people_none) else count.toString(), icon = Sym.Calendar) { onOpen(OnboardingStep.Calendars) }
         PeopleDivider()
         // Eigene Musikkonten: gelten, sobald diese Person angemeldet ist.
         val music = remember(person.id, de.heimdash.data.ytmusic.DirectMusic.accountName, de.heimdash.data.spotify.Spotify.accountName) {
             listOfNotNull(
                 de.heimdash.data.ytmusic.DirectMusic.accountNameFor(person.id)?.let { "YouTube Music" },
                 de.heimdash.data.spotify.Spotify.accountNameFor(person.id)?.let { "Spotify" },
-            ).joinToString(", ").ifEmpty { "Verbinden" }
+            ).joinToString(", ").ifEmpty { tr(R.string.set_connect) }
         }
-        PeopleValue("Musik", music, highlight = music == "Verbinden", icon = Sym.Music) { onOpen(OnboardingStep.Music) }
+        PeopleValue(tr(R.string.people_music), music, highlight = music == tr(R.string.set_connect), icon = Sym.Music) { onOpen(OnboardingStep.Music) }
     }
 
     PeopleGroup(null) {
-        PeopleToggle("Hauptperson", person.admin, onChange = { if (it) profiles.makeAdmin(person.id) }, icon = Sym.Person)
+        PeopleToggle(tr(R.string.people_main_person), person.admin, onChange = { if (it) profiles.makeAdmin(person.id) }, icon = Sym.Person)
         if (profiles.profiles.size > 1) {
             val index = profiles.profiles.indexOfFirst { it.id == person.id }
             PeopleDivider()
-            PeopleLine("Reihenfolge", onClick = null) {
-                ArrowButton(R.drawable.ic_expand_less, "Nach oben", enabled = index > 0) { profiles.move(person.id, -1) }
-                ArrowButton(R.drawable.ic_expand_more, "Nach unten", enabled = index < profiles.profiles.lastIndex) { profiles.move(person.id, 1) }
+            PeopleLine(tr(R.string.people_order), onClick = null) {
+                ArrowButton(R.drawable.ic_expand_less, tr(R.string.people_move_up), enabled = index > 0) { profiles.move(person.id, -1) }
+                ArrowButton(R.drawable.ic_expand_more, tr(R.string.people_move_down), enabled = index < profiles.profiles.lastIndex) { profiles.move(person.id, 1) }
             }
         }
     }
@@ -357,14 +360,14 @@ private fun PersonDetail(person: Profile, profiles: ProfileStore, onOpen: (Onboa
     var confirm by remember(person.id) { mutableStateOf(false) }
     PeopleGroup(null) {
         if (!confirm) {
-            DangerRow("Person löschen") { confirm = true }
+            DangerRow(tr(R.string.people_delete)) { confirm = true }
         } else {
-            DangerRow("${person.displayName} endgültig löschen") {
+            DangerRow(tr(R.string.people_delete_for_good, person.displayName)) {
                 profiles.remove(person.id)
                 onBack()
             }
             PeopleDivider()
-            PeopleLine("Abbrechen", onClick = { confirm = false }) {}
+            PeopleLine(tr(R.string.cmn_cancel), onClick = { confirm = false }) {}
         }
     }
 }
@@ -460,7 +463,7 @@ internal fun EnrollmentCard(identity: FaceIdentity, state: EnrollmentState, name
         Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.09f)).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text(if (state.done) "$name ist eingelernt" else "$name einlernen", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        Text(if (state.done) tr(R.string.people_is_enrolled, name) else tr(R.string.people_enroll_name, name), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         if (!state.done) {
             Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
                 AndroidView(
@@ -478,13 +481,13 @@ internal fun EnrollmentCard(identity: FaceIdentity, state: EnrollmentState, name
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val problem = identity.problem
                     Text(problem ?: state.hint, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (problem != null) HdColors.Accent else Color.Unspecified)
-                    Text("${state.count} von ${state.target} Aufnahmen", fontSize = 15.sp, color = HdColors.TextSecondary)
+                    Text(tr(R.string.people_n_of_m_captures, state.count, state.target), fontSize = 15.sp, color = HdColors.TextSecondary)
                     val shown by animateFloatAsState(state.count / state.target.toFloat(), label = "enroll")
                     Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f))) {
                         Box(Modifier.fillMaxHeight().fillMaxWidth(shown).clip(CircleShape).background(HdColors.TileOn))
                     }
                     Text(
-                        "Die Kamera nimmt automatisch auf. Kopf langsam leicht bewegen. Etwa eine Armlänge Abstand und Licht von vorn.",
+                        tr(R.string.people_capture_hint),
                         fontSize = 13.sp, color = HdColors.TextSecondary,
                     )
                 }
@@ -493,10 +496,10 @@ internal fun EnrollmentCard(identity: FaceIdentity, state: EnrollmentState, name
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!state.done) {
                 // Von Hand auslösen, falls die Automatik keine passende Kopfhaltung findet.
-                if (identity.problem != null) PillButton(null, "Erneut versuchen", highlighted = true, onClick = { identity.startEnrollment(state.profileId) })
-                else PillButton(R.drawable.ic_videocam, "Zusätzliche Aufnahme", highlighted = true, onClick = identity::captureNow)
+                if (identity.problem != null) PillButton(null, tr(R.string.cmn_try_again), highlighted = true, onClick = { identity.startEnrollment(state.profileId) })
+                else PillButton(R.drawable.ic_videocam, tr(R.string.people_extra_capture), highlighted = true, onClick = identity::captureNow)
             }
-            PillButton(null, if (state.done) "Fertig" else "Abbrechen", highlighted = state.done, onClick = identity::cancelEnrollment)
+            PillButton(null, if (state.done) tr(R.string.cmn_done) else tr(R.string.cmn_cancel), highlighted = state.done, onClick = identity::cancelEnrollment)
         }
     }
 }

@@ -1,5 +1,6 @@
 package de.heimdash.assistant
 
+import de.heimdash.R
 import de.heimdash.assistant.intent.Catalog
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
@@ -94,31 +95,31 @@ class ActionDispatcher(
         return try {
             execute(command)
         } catch (e: TimeoutCancellationException) {
-            Outcome.Failed("Home Assistant hat nicht geantwortet")
+            Outcome.Failed(tx(R.string.assistant_d_ha_no_answer))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Outcome.Failed(
                 when {
-                    home.remote == null -> "Das hat nicht geklappt"
+                    home.remote == null -> tx(R.string.assistant_d_failed)
                     // HomeAssistant lehnt Befehle ohne Verbindung mit dieser Meldung ab (check in callAndWait).
                     e is IllegalStateException && e.message?.contains("nicht verbunden") == true ->
-                        "Home Assistant ist gerade nicht erreichbar"
-                    else -> "Home Assistant hat abgelehnt"
+                        tx(R.string.assistant_d_ha_unreachable)
+                    else -> tx(R.string.assistant_d_ha_rejected)
                 },
             )
         }
     }
 
     private suspend fun execute(command: Command): Outcome {
-        if (command.entityIds().any(::blocked)) return Outcome.Failed("Für dieses Tablet nicht freigegeben")
+        if (command.entityIds().any(::blocked)) return Outcome.Failed(tx(R.string.assistant_d_not_allowed))
         return when (command) {
             is Command.StartTimer -> startTimer(command)
             is Command.QueryTimer -> queryTimer(command)
-            is Command.PauseTimer -> controlTimer(command.name, command.id, TimerPhase.Running, "Es läuft kein Timer", "pausiert") {
+            is Command.PauseTimer -> controlTimer(command.name, command.id, TimerPhase.Running, tx(R.string.assistant_d_no_timer), tx(R.string.assistant_d_paused)) {
                 Command.PauseTimer(id = it.id)
             }
-            is Command.ResumeTimer -> controlTimer(command.name, command.id, TimerPhase.Paused, "Kein pausierter Timer", "läuft weiter") {
+            is Command.ResumeTimer -> controlTimer(command.name, command.id, TimerPhase.Paused, tx(R.string.assistant_d_no_paused_timer), tx(R.string.assistant_d_resumed)) {
                 Command.ResumeTimer(id = it.id)
             }
             is Command.CancelTimer -> cancelTimer(command)
@@ -126,7 +127,7 @@ class ActionDispatcher(
                 val (lights, others) = command.deviceIds.partition { home.device(it)?.kind == DeviceKind.Light }
                 if (lights.isNotEmpty()) home.setLights(lights, command.on)
                 if (others.isNotEmpty()) home.setSwitches(others, command.on)
-                Outcome.Done("${label(command.deviceIds)} ${if (command.on) "an" else "aus"}")
+                Outcome.Done(tx(if (command.on) R.string.assistant_d_on else R.string.assistant_d_off, label(command.deviceIds)))
             }
             is Command.SetLevel -> {
                 home.setLights(command.deviceIds, on = command.percent > 0, level = command.percent.takeIf { it > 0 })
@@ -144,7 +145,7 @@ class ActionDispatcher(
                 val single = targets.keys.singleOrNull()
                 Outcome.Done(
                     "${label(command.deviceIds)} " +
-                        if (single != null) "· $single %" else if (command.delta > 0) "heller" else "dunkler",
+                        if (single != null) "· $single %" else if (command.delta > 0) tx(R.string.assistant_d_brighter) else tx(R.string.assistant_d_dimmer),
                 )
             }
             is Command.SetColor -> setColor(command)
@@ -156,11 +157,11 @@ class ActionDispatcher(
             is Command.QueryClimate -> queryClimate(command)
             is Command.Media -> media(command.action)
             is Command.QueryTime -> Outcome.Done(clockText(now(), command.date), answer = true)
-            Command.Dismiss -> Outcome.Done("Okay")
+            Command.Dismiss -> Outcome.Done(tx(R.string.assistant_okay))
             is Command.ActivateScene -> {
-                val scene = home.scenes.firstOrNull { it.id == command.sceneId } ?: return Outcome.Failed("Szene nicht gefunden")
+                val scene = home.scenes.firstOrNull { it.id == command.sceneId } ?: return Outcome.Failed(tx(R.string.assistant_d_scene_missing))
                 home.activateAndWait(scene)
-                Outcome.Done("${scene.name} aktiviert")
+                Outcome.Done(tx(R.string.assistant_d_scene_on, scene.name))
             }
         }
     }
@@ -171,8 +172,8 @@ class ActionDispatcher(
         val devices = command.deviceIds.mapNotNull(home::device)
         val (able, unable) = devices.partition { if (white) it.colorSupport.temperature else it.colorSupport.colors }
         if (able.isEmpty() && command.percent == null) {
-            val what = if (white) "Weißtöne" else "Farben"
-            return Outcome.Failed("${label(command.deviceIds)} ${if (devices.size == 1) "kann" else "können"} keine $what")
+            val what = tx(if (white) R.string.assistant_d_white_tones else R.string.assistant_d_colors)
+            return Outcome.Failed(tx(if (devices.size == 1) R.string.assistant_d_no_color_one else R.string.assistant_d_no_color_many, label(command.deviceIds), what))
         }
         if (able.isNotEmpty()) home.setLightColor(able.map { it.id }, command.color, command.percent)
         // „Gemütlich“ für Lichter ohne Weißton: wenigstens die Helligkeit.
@@ -182,71 +183,71 @@ class ActionDispatcher(
     }
 
     private suspend fun vacuum(command: Command.Vacuum): Outcome {
-        val device = home.device(command.vacuumId) ?: return Outcome.Failed("Saugroboter nicht gefunden")
-        val info = device.vacuum ?: return Outcome.Failed("${device.name} meldet sich nicht")
+        val device = home.device(command.vacuumId) ?: return Outcome.Failed(tx(R.string.assistant_d_vacuum_missing))
+        val info = device.vacuum ?: return Outcome.Failed(tx(R.string.assistant_d_vacuum_silent, device.name))
         val name = vacuumDisplayName(device.name)
-        if (info.activity == VacuumActivity.Unavailable) return Outcome.Failed("$name ist nicht erreichbar")
+        if (info.activity == VacuumActivity.Unavailable) return Outcome.Failed(tx(R.string.assistant_d_vacuum_unreachable, name))
         val mop = command.mop && command.command == VacuumCommand.Start
         val text = when (command.command) {
             VacuumCommand.Start -> {
-                if (info.activity == VacuumActivity.Cleaning) return Outcome.Done(if (info.mopping) "$name wischt schon" else "$name saugt schon")
-                if (!info.canStart) return Outcome.Failed("$name lässt sich nicht starten")
+                if (info.activity == VacuumActivity.Cleaning) return Outcome.Done(tx(if (info.mopping) R.string.assistant_d_vacuum_mopping else R.string.assistant_d_vacuum_cleaning, name))
+                if (!info.canStart) return Outcome.Failed(tx(R.string.assistant_d_vacuum_cannot_start, name))
                 if (mop) {
-                    if (!info.canChooseMode) return Outcome.Failed("$name kann von hier aus nicht wischen")
+                    if (!info.canChooseMode) return Outcome.Failed(tx(R.string.assistant_d_vacuum_cannot_mop, name))
                     if (!command.confirmed) return Outcome.Confirm(MopQuestion, command.copy(confirmed = true))
                 }
                 when {
-                    mop -> "$name wischt die ganze Wohnung"
-                    info.activity == VacuumActivity.Paused -> "$name macht weiter"
-                    else -> "$name saugt"
+                    mop -> tx(R.string.assistant_d_vacuum_mop_all, name)
+                    info.activity == VacuumActivity.Paused -> tx(R.string.assistant_d_vacuum_continues, name)
+                    else -> tx(R.string.assistant_d_vacuum_vacuums, name)
                 }
             }
             VacuumCommand.Pause -> {
-                if (!info.canPause) return Outcome.Done("${device.name} saugt gerade nicht")
-                "${device.name} pausiert"
+                if (!info.canPause) return Outcome.Done(tx(R.string.assistant_d_vacuum_not_running, device.name))
+                tx(R.string.assistant_d_vacuum_pauses, device.name)
             }
             VacuumCommand.Return -> {
-                if (info.activity == VacuumActivity.Docked) return Outcome.Done("${device.name} ist schon an der Station")
-                if (!info.canReturn) return Outcome.Failed("${device.name} kann nicht zurückfahren")
-                "${device.name} fährt zur Station"
+                if (info.activity == VacuumActivity.Docked) return Outcome.Done(tx(R.string.assistant_d_vacuum_docked, device.name))
+                if (!info.canReturn) return Outcome.Failed(tx(R.string.assistant_d_vacuum_cannot_return, device.name))
+                tx(R.string.assistant_d_vacuum_returns, device.name)
             }
-            VacuumCommand.Locate -> "${device.name} meldet sich"
+            VacuumCommand.Locate -> tx(R.string.assistant_d_vacuum_locate, device.name)
         }
         home.vacuumCommand(device.id, command.command, mop)
         return Outcome.Done(text)
     }
 
     private suspend fun cleanRooms(command: Command.CleanRooms): Outcome {
-        val device = home.device(command.vacuumId) ?: return Outcome.Failed("Saugroboter nicht gefunden")
-        val info = device.vacuum ?: return Outcome.Failed("${device.name} meldet sich nicht")
+        val device = home.device(command.vacuumId) ?: return Outcome.Failed(tx(R.string.assistant_d_vacuum_missing))
+        val info = device.vacuum ?: return Outcome.Failed(tx(R.string.assistant_d_vacuum_silent, device.name))
         val name = vacuumDisplayName(device.name)
-        if (info.activity == VacuumActivity.Unavailable) return Outcome.Failed("$name ist nicht erreichbar")
+        if (info.activity == VacuumActivity.Unavailable) return Outcome.Failed(tx(R.string.assistant_d_vacuum_unreachable, name))
         val rooms = command.roomIds.mapNotNull { id -> info.rooms.firstOrNull { it.id == id } }
-        if (rooms.isEmpty() || rooms.size != command.roomIds.size) return Outcome.Failed("$name kennt diesen Raum nicht")
+        if (rooms.isEmpty() || rooms.size != command.roomIds.size) return Outcome.Failed(tx(R.string.assistant_d_vacuum_unknown_room, name))
         if (command.mop) {
-            if (!info.canChooseMode) return Outcome.Failed("$name kann von hier aus nicht wischen")
+            if (!info.canChooseMode) return Outcome.Failed(tx(R.string.assistant_d_vacuum_cannot_mop, name))
             if (!command.confirmed) return Outcome.Confirm(MopQuestion, command.copy(confirmed = true))
         }
         home.vacuumCleanRooms(device.id, rooms.map { it.id }, command.mop)
-        return Outcome.Done("$name ${if (command.mop) "wischt" else "saugt"} ${roomList(rooms.map { it.name })}")
+        return Outcome.Done(tx(if (command.mop) R.string.assistant_d_vacuum_mops_rooms else R.string.assistant_d_vacuum_vacuums_rooms, name, roomList(rooms.map { it.name })))
     }
 
     /** Kurze Auskunft zum Vorlesen: „Jetzt 5 °C, bewölkt. Heute 3 bis 9 °C.“ */
     private suspend fun queryWeather(day: Int): Outcome {
-        val report = weather() ?: return Outcome.Failed("Keine Wetterdaten")
-        return Outcome.Done(weatherText(report, day, today()) ?: return Outcome.Failed("Dafür gibt es noch keine Vorhersage"), answer = true)
+        val report = weather() ?: return Outcome.Failed(tx(R.string.assistant_d_no_weather))
+        return Outcome.Done(weatherText(report, day, today()) ?: return Outcome.Failed(tx(R.string.assistant_d_no_forecast)), answer = true)
     }
 
     private suspend fun cover(command: Command.Cover): Outcome {
         // Türen und Tore nie per Sprache (keine PIN per Stimme); Öffnen geht nur am Tablet ([SecureActions]).
         if (command.deviceIds.any { home.device(it)?.gate == true }) {
-            return Outcome.Failed(if (command.action == "open" || command.action == "position") SecureActions.voiceRefusal() else "Türen und Tore steuere ich nicht per Sprache")
+            return Outcome.Failed(if (command.action == "open" || command.action == "position") SecureActions.voiceRefusal() else tx(R.string.assistant_d_gates))
         }
         home.controlCovers(command.deviceIds, command.action, command.position)
         val what = when (command.action) {
-            "open" -> "auf"
-            "close" -> "zu"
-            "stop" -> "gestoppt"
+            "open" -> tx(R.string.assistant_d_cover_open)
+            "close" -> tx(R.string.assistant_d_cover_closed)
+            "stop" -> tx(R.string.assistant_d_cover_stopped)
             else -> "· ${command.position} %"
         }
         return Outcome.Done("${group(command.deviceIds)} $what")
@@ -259,10 +260,10 @@ class ActionDispatcher(
             val targets = devices.groupBy { d -> (Math.round((d.target + command.delta) * 2) / 2f).coerceIn(5f, 30f) }
             for ((t, list) in targets) home.controlClimate(list.map { it.id }, t, null)
             val single = targets.keys.singleOrNull()
-            return Outcome.Done("${group(command.deviceIds)} " + (single?.let { "· ${formatTemp(it)}C" } ?: if (command.delta > 0) "wärmer" else "kälter"))
+            return Outcome.Done("${group(command.deviceIds)} " + (single?.let { "· ${formatTemp(it)}C" } ?: if (command.delta > 0) tx(R.string.assistant_d_warmer) else tx(R.string.assistant_d_colder)))
         }
         home.controlClimate(command.deviceIds, command.temperature, command.mode)
-        val what = command.temperature?.let { "· ${formatTemp(it)}C" } ?: if (command.mode == "off") "aus" else "an"
+        val what = command.temperature?.let { "· ${formatTemp(it)}C" } ?: if (command.mode == "off") tx(R.string.assistant_d_heat_off) else tx(R.string.assistant_d_heat_on)
         return Outcome.Done("${group(command.deviceIds)} $what")
     }
 
@@ -271,30 +272,30 @@ class ActionDispatcher(
         val room = home.roomName(command.roomId)
         val sensors = home.climateSensors.filter { it.roomId == command.roomId }.sortedByDescending { it.paired }
         if (command.humidity) {
-            val h = sensors.firstNotNullOfOrNull { it.humidity } ?: return Outcome.Failed("Keine Luftfeuchtigkeit für $room")
-            return Outcome.Done("$room: ${Math.round(h)} % Luftfeuchtigkeit", answer = true)
+            val h = sensors.firstNotNullOfOrNull { it.humidity } ?: return Outcome.Failed(tx(R.string.assistant_d_no_humidity, room))
+            return Outcome.Done(tx(R.string.assistant_d_humidity, room, Math.round(h)), answer = true)
         }
         val t = sensors.firstNotNullOfOrNull { it.temperature }
             ?: home.devices.firstOrNull { it.kind == DeviceKind.Climate && it.roomId == command.roomId }?.current
-            ?: return Outcome.Failed("Keine Temperatur für $room")
-        val humidity = sensors.firstNotNullOfOrNull { it.humidity }?.let { ", ${Math.round(it)} % Luftfeuchtigkeit" } ?: ""
+            ?: return Outcome.Failed(tx(R.string.assistant_d_no_temperature, room))
+        val humidity = sensors.firstNotNullOfOrNull { it.humidity }?.let { tx(R.string.assistant_d_humidity_suffix, Math.round(it)) } ?: ""
         return Outcome.Done("$room: ${formatTemp(Math.round(t * 10) / 10f)}C$humidity", answer = true)
     }
 
     private suspend fun media(action: MediaAction): Outcome {
-        val music = music?.takeIf { it.available } ?: return Outcome.Failed("Keine Musik verbunden")
+        val music = music?.takeIf { it.available } ?: return Outcome.Failed(tx(R.string.assistant_d_no_music))
         suspend fun volume(percent: Int): Outcome {
             val target = percent.coerceIn(0, 100)
-            if (!music.setVolume(target)) return Outcome.Failed("Die Lautstärke lässt sich nicht ändern")
-            return Outcome.Done(if (target == 0) "Stumm" else "Lautstärke · $target %")
+            if (!music.setVolume(target)) return Outcome.Failed(tx(R.string.assistant_d_volume_fail))
+            return Outcome.Done(if (target == 0) tx(R.string.assistant_d_muted) else tx(R.string.assistant_d_volume, target))
         }
         return when (action) {
-            MediaAction.Pause -> { music.pause(); Outcome.Done("Musik pausiert") }
-            MediaAction.Resume -> { music.resume(); Outcome.Done("Musik läuft") }
-            MediaAction.Next -> { music.next(); Outcome.Done("Nächster Titel") }
-            MediaAction.Previous -> { music.previous(); Outcome.Done("Vorheriger Titel") }
-            MediaAction.Louder -> volume((music.volume ?: return Outcome.Failed("Lautstärke unbekannt")) + VolumeStep)
-            MediaAction.Quieter -> volume((music.volume ?: return Outcome.Failed("Lautstärke unbekannt")) - VolumeStep)
+            MediaAction.Pause -> { music.pause(); Outcome.Done(tx(R.string.assistant_d_music_paused)) }
+            MediaAction.Resume -> { music.resume(); Outcome.Done(tx(R.string.assistant_d_music_playing)) }
+            MediaAction.Next -> { music.next(); Outcome.Done(tx(R.string.assistant_d_next_track)) }
+            MediaAction.Previous -> { music.previous(); Outcome.Done(tx(R.string.assistant_d_previous_track)) }
+            MediaAction.Louder -> volume((music.volume ?: return Outcome.Failed(tx(R.string.assistant_d_volume_unknown))) + VolumeStep)
+            MediaAction.Quieter -> volume((music.volume ?: return Outcome.Failed(tx(R.string.assistant_d_volume_unknown))) - VolumeStep)
             is MediaAction.Volume -> volume(action.percent)
             MediaAction.Mute -> volume(0)
         }
@@ -310,15 +311,15 @@ class ActionDispatcher(
         ) return "${kindName(kind)} ${home.roomName(room)}"
         return when (devices.size) {
             1 -> devices.single().name
-            2 -> devices.joinToString(" und ") { it.name }
-            else -> "${devices.size} ${kindName(kind)}"
+            2 -> tx(R.string.assistant_d_and, devices[0].name, devices[1].name)
+            else -> tx(R.string.assistant_d_n_devices, devices.size, kindName(kind))
         }
     }
 
     private fun kindName(kind: DeviceKind?) = when (kind) {
-        DeviceKind.Blinds -> "Rollladen"
-        DeviceKind.Climate -> "Heizung"
-        else -> "Geräte"
+        DeviceKind.Blinds -> tx(R.string.assistant_d_kind_cover)
+        DeviceKind.Climate -> tx(R.string.assistant_d_kind_climate)
+        else -> tx(R.string.assistant_d_kind_other)
     }
 
     private val timers get() = home.timers
@@ -329,7 +330,7 @@ class ActionDispatcher(
         if (same.isNotEmpty() && !command.replace) {
             val running = same.first()
             return Outcome.Confirm(
-                "Es läuft schon ein ${running.title} (${spoken(running.remaining(Instant.now()))}). Ersetzen?",
+                tx(R.string.assistant_d_timer_running, running.title, spoken(running.remaining(Instant.now()))),
                 command.copy(replace = true),
             )
         }
@@ -346,19 +347,19 @@ class ActionDispatcher(
             else -> kitchenTimers
         }
         if (found.isEmpty()) {
-            return if (command.name != null) Outcome.Failed("Kein ${command.name}-Timer")
-            else Outcome.Done("Es läuft kein Timer", answer = true)
+            return if (command.name != null) Outcome.Failed(tx(R.string.assistant_d_no_named_timer, command.name))
+            else Outcome.Done(tx(R.string.assistant_d_no_timer), answer = true)
         }
         fun status(e: TimerEntry) = when (e.phase) {
-            TimerPhase.Running -> "noch ${spoken(e.remaining(now))}"
-            TimerPhase.Paused -> "pausiert, noch ${spoken(e.remaining(now))}"
-            TimerPhase.Ringing -> "abgelaufen"
+            TimerPhase.Running -> tx(R.string.assistant_d_remaining, spoken(e.remaining(now)))
+            TimerPhase.Paused -> tx(R.string.assistant_d_paused_remaining, spoken(e.remaining(now)))
+            TimerPhase.Ringing -> tx(R.string.assistant_d_expired)
         }
         val single = found.singleOrNull()
         val text = when {
             single != null && single.name == null -> status(single).replaceFirstChar { it.uppercaseChar() }
             single != null -> "${single.title}: ${status(single)}"
-            else -> found.joinToString(", ") { "${it.name ?: "Timer"} ${status(it)}" }.replaceFirstChar { it.uppercaseChar() }
+            else -> found.joinToString(", ") { "${it.name ?: tx(R.string.assistant_d_timer_word)} ${status(it)}" }.replaceFirstChar { it.uppercaseChar() }
         }
         return Outcome.Done(text, answer = true)
     }
@@ -376,7 +377,7 @@ class ActionDispatcher(
         choice: (TimerEntry) -> Command,
     ): Outcome {
         val candidates = candidates(name, id).filter { it.phase == phase }
-        if (candidates.isEmpty()) return Outcome.Failed(if (name != null) "Kein passender ${name}-Timer" else none)
+        if (candidates.isEmpty()) return Outcome.Failed(if (name != null) tx(R.string.assistant_d_no_matching_timer, name) else none)
         val target = candidates.singleOrNull() ?: return choose(candidates, choice)
         when (phase) {
             TimerPhase.Running -> timers.pause(target.id)
@@ -387,23 +388,23 @@ class ActionDispatcher(
 
     private fun cancelTimer(command: Command.CancelTimer): Outcome {
         if (command.all) {
-            if (kitchenTimers.isEmpty()) return Outcome.Failed("Es läuft kein Timer")
+            if (kitchenTimers.isEmpty()) return Outcome.Failed(tx(R.string.assistant_d_no_timer))
             kitchenTimers.forEach { timers.cancel(it.id) }
-            return Outcome.Done("Alle Timer beendet")
+            return Outcome.Done(tx(R.string.assistant_d_all_timers_ended))
         }
         // „Stopp“, während es klingelt: alle klingelnden Timer verstummen.
         if (command.name == null && command.id == null && timers.ringing.isNotEmpty()) {
             timers.stopRinging()
-            return Outcome.Done("Timer gestoppt")
+            return Outcome.Done(tx(R.string.assistant_d_timer_stopped))
         }
         val candidates = candidates(command.name, command.id)
         if (candidates.isEmpty()) {
-            return Outcome.Failed(if (command.name != null) "Kein ${command.name}-Timer" else "Es läuft kein Timer")
+            return Outcome.Failed(if (command.name != null) tx(R.string.assistant_d_no_named_timer, command.name) else tx(R.string.assistant_d_no_timer))
         }
         val target = candidates.singleOrNull()
             ?: return choose(candidates, { Command.CancelTimer(id = it.id) }, all = Command.CancelTimer(all = true))
         timers.cancel(target.id)
-        return Outcome.Done("${target.title} ${if (target.phase == TimerPhase.Ringing) "gestoppt" else "beendet"}")
+        return Outcome.Done("${target.title} ${tx(if (target.phase == TimerPhase.Ringing) R.string.assistant_d_stopped else R.string.assistant_d_ended)}")
     }
 
     private fun candidates(name: String?, id: Long?): List<TimerEntry> = when {
@@ -415,9 +416,9 @@ class ActionDispatcher(
     private fun choose(entries: List<TimerEntry>, choice: (TimerEntry) -> Command, all: Command? = null): Outcome {
         val now = Instant.now()
         val options = entries.map { e ->
-            Interpretation.Option("${e.name ?: "Timer"} · ${e.remaining(now).clockText()}", choice(e))
-        } + listOfNotNull(all?.let { Interpretation.Option("Alle", it) })
-        return Outcome.Choose("Welcher Timer?", options)
+            Interpretation.Option("${e.name ?: tx(R.string.assistant_d_timer_word)} · ${e.remaining(now).clockText()}", choice(e))
+        } + listOfNotNull(all?.let { Interpretation.Option(tx(R.string.assistant_d_all), it) })
+        return Outcome.Choose(tx(R.string.assistant_d_which_timer), options)
     }
 
     /** Mit Home Assistant darf nur Freigegebenes gesteuert werden; die Demo kennt keine Sperren. */
@@ -437,19 +438,19 @@ class ActionDispatcher(
     }
 
     /** „Blau“, „Warmweiß“: der nächste bekannte Name, sonst „Farbe“. */
-    private fun colorName(color: LightColor): String = NamedColor.closest(color)?.label ?: "Farbe"
+    private fun colorName(color: LightColor): String = NamedColor.closest(color)?.label ?: tx(R.string.assistant_d_color_fallback)
 
     /** „Wohnzimmer“, wenn alle Lichter eines Raums gemeint sind; „Alle Lichter“ fürs ganze Haus; sonst Gerätenamen. */
     private fun label(ids: List<String>): String {
         val lights = home.devices.filter { it.kind == DeviceKind.Light }
-        if (ids.toSet() == lights.map { it.id }.toSet() && lights.size > 1) return "Alle Lichter"
+        if (ids.toSet() == lights.map { it.id }.toSet() && lights.size > 1) return tx(R.string.assistant_d_all_lights)
         val devices = ids.mapNotNull(home::device)
         val room = devices.map { it.roomId }.distinct().singleOrNull()
         if (room != null && devices.size > 1 && devices.size == lights.count { it.roomId == room }) return home.roomName(room)
         return when (devices.size) {
             1 -> devices.single().name
-            2 -> devices.joinToString(" und ") { it.name }
-            else -> "${devices.size} Lichter"
+            2 -> tx(R.string.assistant_d_and, devices[0].name, devices[1].name)
+            else -> tx(R.string.assistant_d_n_lights, devices.size)
         }
     }
 
@@ -457,13 +458,21 @@ class ActionDispatcher(
         private const val VolumeStep = 10
 
         /** Rückfrage vor dem Wischen: Der Mopp muss danach lange trocknen. */
-        const val MopQuestion = "Wischen dauert lange, weil der Mopp trocknen muss. Wirklich wischen?"
+        val MopQuestion: String get() = tx(R.string.assistant_d_mop_question)
 
-        /** „Es ist 14:05 Uhr.“ bzw. „Heute ist Samstag, der 14. November.“ */
-        fun clockText(now: LocalDateTime, date: Boolean): String =
-            if (date) "Heute ist ${now.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN)}, der ${now.dayOfMonth}. " +
-                "${now.month.getDisplayName(TextStyle.FULL, Locale.GERMAN)}."
-            else "Es ist %d:%02d Uhr.".format(now.hour, now.minute)
+        /** „Es ist 14:05 Uhr.“ bzw. „Heute ist Samstag, der 14. November.“; englisch „It's 2:05 PM.“ bzw. „Today is Saturday, November 14.“ */
+        fun clockText(now: LocalDateTime, date: Boolean): String {
+            val german = AssistantLanguage.current() == Lang.De
+            val locale = if (german) Locale.GERMAN else Locale.US
+            val weekday = now.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+            val month = now.month.getDisplayName(TextStyle.FULL, locale)
+            return when {
+                date && german -> tx(R.string.assistant_d_date, weekday, "${now.dayOfMonth}. $month")
+                date -> tx(R.string.assistant_d_date, weekday, "$month ${now.dayOfMonth}")
+                german -> tx(R.string.assistant_d_time, "%d:%02d".format(now.hour, now.minute))
+                else -> tx(R.string.assistant_d_time, "%d:%02d %s".format((now.hour + 11) % 12 + 1, now.minute, if (now.hour < 12) "AM" else "PM"))
+            }
+        }
 
         /**
          * Wetter für [day] Tage nach [today] in einem Satz oder zwei; `null`, wenn die Vorhersage so weit nicht reicht.
@@ -471,12 +480,15 @@ class ActionDispatcher(
          */
         fun weatherText(w: WeatherReport, day: Int, today: LocalDate): String? {
             val forecast = w.daily.firstOrNull { it.date == today.plusDays(day.toLong()) }
-            fun rain(chance: Int) = if (chance >= 20) ", Regenrisiko $chance %" else ""
+            fun rain(chance: Int) = if (chance >= 20) tx(R.string.assistant_d_rain, chance) else ""
             return when (day) {
-                0 -> "Jetzt ${w.temp} °C, ${w.condition.label.lowercase()}. Heute ${w.low} bis ${w.high} °C" +
-                    (forecast?.let { rain(it.precipChance) } ?: "") + "."
+                0 -> tx(R.string.assistant_d_weather_now, w.temp, w.condition.label.lowercase(), w.low, w.high, forecast?.let { rain(it.precipChance) } ?: "")
                 else -> forecast?.let {
-                    "${if (day == 1) "Morgen" else "Übermorgen"} ${it.low} bis ${it.high} °C, ${it.condition.label.lowercase()}${rain(it.precipChance)}."
+                    tx(
+                        R.string.assistant_d_weather_day,
+                        tx(if (day == 1) R.string.assistant_d_tomorrow else R.string.assistant_d_day_after),
+                        it.low, it.high, it.condition.label.lowercase(), rain(it.precipChance),
+                    )
                 }
             }
         }
@@ -488,10 +500,10 @@ class ActionDispatcher(
             val m = total % 3600 / 60
             val s = total % 60
             return buildList {
-                if (h > 0) add(if (h == 1L) "1 Stunde" else "$h Stunden")
-                if (m > 0) add(if (m == 1L) "1 Minute" else "$m Minuten")
-                if (s > 0 && h == 0L) add(if (s == 1L) "1 Sekunde" else "$s Sekunden")
-            }.ifEmpty { listOf("0 Sekunden") }.joinToString(" ")
+                if (h > 0) add(if (h == 1L) tx(R.string.assistant_d_hour_one) else tx(R.string.assistant_d_hours, h))
+                if (m > 0) add(if (m == 1L) tx(R.string.assistant_d_minute_one) else tx(R.string.assistant_d_minutes, m))
+                if (s > 0 && h == 0L) add(if (s == 1L) tx(R.string.assistant_d_second_one) else tx(R.string.assistant_d_seconds, s))
+            }.ifEmpty { listOf(tx(R.string.assistant_d_zero_seconds)) }.joinToString(" ")
         }
     }
 }

@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.res.stringResource
 import de.heimdash.ui.components.SquircleShape
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -56,7 +57,7 @@ import java.util.Locale
 import de.heimdash.ui.theme.Inter
 
 private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
-private val longDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+private val longDate get() = de.heimdash.ui.AppFormat.date("EEEEdMMMM")
 
 // ---------------------------------------------------------------- Digitaluhr
 
@@ -78,7 +79,7 @@ fun DigitalFace(modifier: Modifier = Modifier, color: FaceColor? = null, font: F
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            now.format(longDate).uppercase(Locale.GERMAN),
+            now.format(longDate).uppercase(Locale.getDefault()),
             fontSize = 22.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.12.em,
@@ -136,7 +137,7 @@ fun AnalogFace(modifier: Modifier = Modifier, color: FaceColor? = null, style: I
         }
         val now by rememberNow()
         Text(
-            now.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN).uppercase(Locale.GERMAN).removeSuffix(".") + " ${now.dayOfMonth}",
+            now.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase(Locale.getDefault()).removeSuffix(".") + " ${now.dayOfMonth}",
             Modifier.align(Alignment.BottomStart).padding(32.dp),
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -174,12 +175,12 @@ fun WeatherFace(modifier: Modifier = Modifier) {
                 .padding(vertical = 22.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            WeatherStat(R.drawable.ic_wb_twilight, weather.sunset.format(timeFormat), "Sonnenuntergang")
-            WeatherStat(R.drawable.ic_air, "${weather.windSpeed} km/h", "Wind")
-            WeatherStat(R.drawable.ic_water_drop, "${weather.humidity} %", "Feuchte")
-            WeatherStat(R.drawable.ic_eco, "${weather.airQuality}", "Luftqualität")
+            WeatherStat(R.drawable.ic_wb_twilight, weather.sunset.format(timeFormat), stringResource(R.string.face_sunset))
+            WeatherStat(R.drawable.ic_air, "${weather.windSpeed} km/h", stringResource(R.string.face_wind))
+            WeatherStat(R.drawable.ic_water_drop, "${weather.humidity} %", stringResource(R.string.face_humidity))
+            WeatherStat(R.drawable.ic_eco, "${weather.airQuality}", stringResource(R.string.face_air_quality))
         }
-        if (WeatherService.isDemo) Text("Demo-Daten", Modifier.align(Alignment.TopStart).padding(28.dp), fontSize = 15.sp, color = Color.White.copy(alpha = 0.7f))
+        if (WeatherService.isDemo) Text(stringResource(R.string.face_demo_data), Modifier.align(Alignment.TopStart).padding(28.dp), fontSize = 15.sp, color = Color.White.copy(alpha = 0.7f))
     }
 }
 
@@ -205,7 +206,7 @@ fun CalendarFace(modifier: Modifier = Modifier) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    today.month.getDisplayName(TextStyle.FULL, Locale.GERMAN) + " ${today.year}",
+                    today.month.getDisplayName(TextStyle.FULL, Locale.getDefault()) + " ${today.year}",
                     color = red, fontSize = 34.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
                 )
                 Text(now.format(timeFormat), color = red, fontSize = 34.sp, fontWeight = FontWeight.SemiBold)

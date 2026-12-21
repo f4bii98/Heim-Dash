@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import androidx.annotation.StringRes
+import de.heimdash.R
 import android.content.Context
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.core.content.edit
@@ -110,7 +113,10 @@ object GridPacking {
 }
 
 /** Icon-Stile wie bei HomeView: Standard, Dunkel, Klar, Getönt. Umgesetzt als Farbfilter auf die vorhandenen Icons. */
-enum class IconStyle(val label: String) { Standard("Standard"), Dark("Dunkel"), Clear("Klar"), Tinted("Getönt") }
+enum class IconStyle(@StringRes val labelRes: Int) { Standard(R.string.is_standard), Dark(R.string.is_dark), Clear(R.string.is_clear), Tinted(R.string.is_tinted);
+
+    val label: String get() = tr(labelRes)
+ }
 
 /** Gewählter Icon-Stil; mit [auto] gilt er nur nachts (20–7 Uhr), tagsüber Standard. */
 data class IconLook(val style: IconStyle = IconStyle.Standard, val auto: Boolean = false) {

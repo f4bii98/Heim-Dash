@@ -1,5 +1,7 @@
 package de.heimdash.ui.music
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.graphics.Color
@@ -19,8 +21,8 @@ fun WatchMusicAssistant() {
 
 /** Zustand eines Music-Assistant-Players für die Ausgabewahl. */
 internal fun HaMusicPlayer.stateLabel() = when {
-    !available -> "Nicht erreichbar"
-    playing -> listOf("Spielt", artist).filter { it.isNotBlank() }.joinToString(" · ")
-    state == "paused" -> "Pausiert"
-    else -> "Bereit"
+    !available -> AppText.get(R.string.music_player_unreachable)
+    playing -> listOf(AppText.get(R.string.music_player_playing), artist).filter { it.isNotBlank() }.joinToString(" · ")
+    state == "paused" -> AppText.get(R.string.music_player_paused)
+    else -> AppText.get(R.string.music_player_ready)
 }

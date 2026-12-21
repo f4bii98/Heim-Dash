@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
+
 /** Präfix für Raum-Hauptschalter in der Geräteauswahl eines Faces, z. B. „room:wohnzimmer“. */
 const val RoomEntryPrefix = "room:"
 
@@ -53,10 +56,10 @@ data class RoomLightSummary(val on: Int, val ids: List<String>) {
 
     /** Zusatz auf der breiten Raum-Kachel, z. B. „2 von 5 an“ oder „5 Lichter an“. */
     val label get() = when {
-        total == 0 -> "Keine Lichter"
-        on == 0 -> "Aus"
-        on == total -> if (total == 1) "1 Licht an" else "$total Lichter an"
-        else -> "$on von $total an"
+        total == 0 -> tr(R.string.fl_no_lights)
+        on == 0 -> tr(R.string.dh_off)
+        on == total -> if (total == 1) tr(R.string.launcher_one_light) else tr(R.string.launcher_n_lights, total)
+        else -> tr(R.string.fl_n_of_m_on, on, total)
     }
 
     /** Zahl neben dem Lampensymbol oben rechts auf der kleinen Raum-Kachel („5“); null, solange alles aus ist. */

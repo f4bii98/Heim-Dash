@@ -1,5 +1,7 @@
 package de.heimdash.identity
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -123,7 +125,7 @@ class FaceIdentity private constructor(private val context: Context) {
         private set
 
     /** Wofür die Kamera gerade läuft, für den Datenschutz-Hinweis. */
-    var cameraLabel by mutableStateOf("Gesichtserkennung")
+    var cameraLabel by mutableStateOf(tr(R.string.id_face_recognition))
         private set
 
     /** Profil, das die Kamera gerade erkannt hat und das noch vor dem Tablet steht; sonst `null`. */
@@ -266,16 +268,16 @@ class FaceIdentity private constructor(private val context: Context) {
             val current = enrollment ?: return
             if (current.done || enrollFrames > 0) return
             when {
-                !cameraAllowed() -> problem = "Kamera ist nicht freigegeben"
-                !model.isReady() -> problem = "Gesichtsmodell fehlt"
-                !visible || held || lent -> problem = "Kamera ist gerade belegt"
+                !cameraAllowed() -> problem = tr(R.string.id_cam_not_allowed)
+                !model.isReady() -> problem = tr(R.string.id_model_missing)
+                !visible || held || lent -> problem = tr(R.string.id_cam_busy)
                 // Einmal neu binden, falls die Kamera beim Wechsel aus der Fotoaufnahme hängen geblieben ist.
                 !enrollRetried -> {
                     enrollRetried = true
                     bind(Mode.Enroll, force = true)
                     main.postDelayed(this, EnrollWatchdogMs)
                 }
-                else -> problem = "Die Kamera liefert kein Bild"
+                else -> problem = tr(R.string.id_cam_no_image)
             }
         }
     }
@@ -328,7 +330,7 @@ class FaceIdentity private constructor(private val context: Context) {
                 future.addListener({
                     providerRequested = false
                     provider = runCatching { future.get() }.getOrNull()
-                    if (provider == null) problem = "Kamera nicht verfügbar" else refresh()
+                    if (provider == null) problem = tr(R.string.cmn_cam_unavailable) else refresh()
                 }, ContextCompat.getMainExecutor(context))
             }
             cameraActive = false
@@ -379,7 +381,7 @@ class FaceIdentity private constructor(private val context: Context) {
             mode = wanted
             analyzer.mode = wanted
             cameraActive = true
-            cameraLabel = if (wanted == Mode.Motion) "Bewegungserkennung" else "Gesichtserkennung"
+            cameraLabel = if (wanted == Mode.Motion) tr(R.string.id_motion_detection) else tr(R.string.id_face_recognition)
             problem = null
             if (wanted == Mode.Recognize) {
                 tracker.restart(SystemClock.uptimeMillis())
@@ -389,13 +391,13 @@ class FaceIdentity private constructor(private val context: Context) {
             bound.cameraInfo.cameraState.observe(owner) { state ->
                 if (state.error != null && mode != Mode.Off) {
                     // Belegt oder entzogen: lieber neutral als eine veraltete Identität.
-                    problem = "Kamera ist belegt oder nicht verfügbar"
+                    problem = tr(R.string.id_cam_busy_or_unavailable)
                     if (mode == Mode.Recognize) apply(IdentityDecision.Household)
                 }
             }
         } catch (e: Exception) {
             Log.w(Tag, "Kamera lässt sich nicht starten", e)
-            problem = "Kamera lässt sich nicht starten"
+            problem = tr(R.string.onb_camera_failed)
         }
     }
 
@@ -489,7 +491,7 @@ class FaceIdentity private constructor(private val context: Context) {
         val current = enrollment ?: return
         if (current.profileId != session.profileId || analyzer.session !== session) return
         enrollFrames++
-        if (problem == "Die Kamera liefert kein Bild") problem = null
+        if (problem == tr(R.string.id_cam_no_image)) problem = null
         if (session.done) {
             store.put(session.profileId, session.samples())
             analyzer.session = null
@@ -501,7 +503,7 @@ class FaceIdentity private constructor(private val context: Context) {
     }
 
     private fun onModelFailed() {
-        problem = "Gesichtsmodell lässt sich nicht laden"
+        problem = tr(R.string.id_model_load_failed)
         bind(Mode.Off)
     }
 
@@ -696,15 +698,15 @@ class FaceIdentity private constructor(private val context: Context) {
         private fun enroll(faces: List<Face>, proxy: ImageProxy, rotation: Int, now: Long) {
             val active = session ?: return
             val hint = when {
-                faces.isEmpty() -> "Kein Gesicht zu sehen"
-                faces.size > 1 -> "Bitte nur eine Person vor der Kamera"
+                faces.isEmpty() -> tr(R.string.id_no_face)
+                faces.size > 1 -> tr(R.string.id_only_one)
                 else -> prepare(faces[0], proxy, rotation) ?: run {
                     val model = embedderOrNull() ?: return
                     model.embed(aligner.tensor, embedding)
                     val force = forceNext
                     val accepted = active.offer(embedding, faces[0].headEulerAngleY, now, force)
                     if (force) forceNext = false
-                    if (force && !accepted) "Bild zu ähnlich – bewege den Kopf etwas und versuche es erneut."
+                    if (force && !accepted) tr(R.string.id_too_similar)
                     else active.step.hint
                 }
             }
@@ -721,13 +723,13 @@ class FaceIdentity private constructor(private val context: Context) {
 
         /** Prüft Qualität, richtet aus und tastet ab. Gibt einen Hinweis zurück, wenn das Gesicht nicht taugt. */
         private fun prepare(face: Face, proxy: ImageProxy, rotation: Int): String? {
-            if (face.boundingBox.width() < MinFaceWidth) return "Etwas näher kommen"
+            if (face.boundingBox.width() < MinFaceWidth) return tr(R.string.id_come_closer)
             if (abs(face.headEulerAngleY) > MaxYaw || abs(face.headEulerAngleX) > MaxPitch || abs(face.headEulerAngleZ) > MaxRoll) {
-                return "Kopf gerader halten"
+                return tr(R.string.id_head_straighter)
             }
             val leftEye = face.getLandmark(FaceLandmark.LEFT_EYE)?.position
             val rightEye = face.getLandmark(FaceLandmark.RIGHT_EYE)?.position
-            if (leftEye == null || rightEye == null) return "Augen nicht zu erkennen"
+            if (leftEye == null || rightEye == null) return tr(R.string.id_eyes_not_found)
             // Nach Bildposition ordnen, nicht nach ML Kits links/rechts: so passt es auch bei gespiegelten Bildern.
             val (a, b) = if (leftEye.x <= rightEye.x) leftEye to rightEye else rightEye to leftEye
             points[0] = a.x; points[1] = a.y; points[2] = b.x; points[3] = b.y
@@ -740,13 +742,13 @@ class FaceIdentity private constructor(private val context: Context) {
                 points[6] = ml.x; points[7] = ml.y; points[8] = mr.x; points[9] = mr.y
                 5
             } else 2
-            if (!aligner.estimate(points, count)) return "Kopf gerader halten"
+            if (!aligner.estimate(points, count)) return tr(R.string.id_head_straighter)
             fill(proxy)
             aligner.warp(frame, rotation)
             val light = aligner.brightness()
-            if (light < MinBrightness) return "Zu dunkel"
-            if (light > MaxBrightness) return "Zu hell"
-            if (aligner.sharpness() < MinSharpness) return "Kurz stillhalten"
+            if (light < MinBrightness) return tr(R.string.id_too_dark)
+            if (light > MaxBrightness) return tr(R.string.id_too_bright)
+            if (aligner.sharpness() < MinSharpness) return tr(R.string.id_hold_still)
             return null
         }
 

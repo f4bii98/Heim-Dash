@@ -1,5 +1,6 @@
 package de.heimdash.ui.recipes
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -48,8 +49,8 @@ fun AskPanel(suggestions: List<String>, modifier: Modifier = Modifier, show: Int
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_question_answer), null, tint = RecipeAccent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Frage zum Rezept", Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-            PillButton("Frage stellen", icon = R.drawable.ic_mic) { hub.askByVoice() }
+            Text(stringResource(R.string.rec_recipe_question), Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            PillButton(stringResource(R.string.rec_ask_question), icon = R.drawable.ic_mic) { hub.askByVoice() }
         }
         val recent = hub.qa.takeLast(show)
         recent.forEach { qa ->
@@ -59,7 +60,7 @@ fun AskPanel(suggestions: List<String>, modifier: Modifier = Modifier, show: Int
         val wake = rememberWakePhrase()
         if (recent.isEmpty() && wake != null) {
             Spacer(Modifier.height(8.dp))
-            Text("Oder einfach sagen: „$wake, …“", fontSize = 14.sp, color = SoftWhite)
+            Text(stringResource(R.string.rec_or_just_say, wake), fontSize = 14.sp, color = SoftWhite)
         }
         if (suggestions.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
@@ -85,8 +86,8 @@ private fun QaBubble(qa: RecipeQa) {
         Text(
             when {
                 qa.answer.isNotEmpty() -> qa.answer
-                qa.finished -> "Keine Antwort"
-                else -> "HeimDash denkt nach …"
+                qa.finished -> stringResource(R.string.rec_no_answer)
+                else -> stringResource(R.string.rec_thinking)
             },
             fontSize = 16.sp, lineHeight = 22.sp,
             color = when {

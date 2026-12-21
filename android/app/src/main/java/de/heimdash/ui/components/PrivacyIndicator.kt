@@ -1,5 +1,7 @@
 package de.heimdash.ui.components
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -76,7 +78,7 @@ fun PrivacyIndicator(cameraActive: Boolean, micActive: Boolean, labels: () -> Li
             exit = fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.95f, transformOrigin = TransformOrigin(1f, 0f)),
         ) {
             Text(
-                labels().joinToString(" · ").ifEmpty { if (cameraActive) "Kamera" else "Mikrofon" },
+                labels().joinToString(" · ").ifEmpty { if (cameraActive) tr(R.string.cmn_camera) else tr(R.string.cmn_microphone) },
                 Modifier.glass(CircleShape).padding(horizontal = 16.dp, vertical = 8.dp),
                 fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color.White,
             )

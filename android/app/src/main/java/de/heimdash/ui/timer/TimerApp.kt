@@ -1,5 +1,7 @@
 package de.heimdash.ui.timer
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import de.heimdash.ui.components.AppScaffold
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.heightIn
@@ -88,7 +90,7 @@ fun TimerApp(timers: Timers, modifier: Modifier = Modifier) {
         BackHandler { expandedId = null }
         TimerFullScreen(expanded, timers, clock, onOverview = { expandedId = null }, modifier)
     } else {
-        AppScaffold("Timer", modifier) { padding ->
+        AppScaffold(stringResource(R.string.timer_title), modifier) { padding ->
             Row(Modifier.fillMaxSize().padding(horizontal = 40.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
                 TimerSetup(timers, { expandedId = it.id }, Modifier.weight(1.2f).fillMaxHeight().padding(padding))
                 TimerList(timers, clock, padding, { expandedId = it.id }, Modifier.weight(0.8f).fillMaxHeight())
@@ -121,16 +123,16 @@ private fun TimerSetup(timers: Timers, onStarted: (TimerEntry) -> Unit, modifier
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Text("Dauer", fontSize = 18.sp, color = Color.White.copy(alpha = 0.55f))
+            Text(stringResource(R.string.timer_duration), fontSize = 18.sp, color = Color.White.copy(alpha = 0.55f))
             Spacer(Modifier.height(20.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                WheelPicker(24, hours, { hours = it }, "Std", Modifier.weight(1f), rowHeight = 68.dp, visibleRows = 3)
-                WheelPicker(60, minutes, { minutes = it }, "Min", Modifier.weight(1f), rowHeight = 68.dp, visibleRows = 3)
-                WheelPicker(60, seconds, { seconds = it }, "Sek", Modifier.weight(1f), rowHeight = 68.dp, visibleRows = 3)
+                WheelPicker(24, hours, { hours = it }, stringResource(R.string.timer_unit_h), Modifier.weight(1f), rowHeight = 68.dp, visibleRows = 3)
+                WheelPicker(60, minutes, { minutes = it }, stringResource(R.string.timer_unit_min), Modifier.weight(1f), rowHeight = 68.dp, visibleRows = 3)
+                WheelPicker(60, seconds, { seconds = it }, stringResource(R.string.timer_unit_sec), Modifier.weight(1f), rowHeight = 68.dp, visibleRows = 3)
             }
             Spacer(Modifier.height(28.dp))
             Box(Modifier.width(300.dp).glass(RoundedCornerShape(22.dp)).padding(horizontal = 20.dp, vertical = 14.dp)) {
-                if (name.isEmpty()) Text("Name (optional)", fontSize = 18.sp, color = Color.White.copy(alpha = 0.45f))
+                if (name.isEmpty()) Text(stringResource(R.string.timer_name_optional), fontSize = 18.sp, color = Color.White.copy(alpha = 0.45f))
                 BasicTextField(
                     name, { name = it.take(24) }, singleLine = true,
                     textStyle = TextStyle(fontFamily = Inter, fontSize = 18.sp, color = Color.White), cursorBrush = SolidColor(TimerOrange),
@@ -145,7 +147,7 @@ private fun TimerSetup(timers: Timers, onStarted: (TimerEntry) -> Unit, modifier
                     .semantics(mergeDescendants = true) { role = Role.Button },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Start", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (length.isZero) Color.White.copy(alpha = 0.4f) else HdColors.SystemGreen)
+                Text(stringResource(R.string.timer_start), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = if (length.isZero) Color.White.copy(alpha = 0.4f) else HdColors.SystemGreen)
             }
         }
     }
@@ -166,7 +168,7 @@ private fun TimerList(timers: Timers, clock: State<Long>, padding: PaddingValues
             }
         }
         if (active.isEmpty() && timers.recents.isEmpty()) {
-            item { EmptyState(R.drawable.ic_timer, "Noch keine Timer", Modifier.fillMaxWidth().padding(top = 36.dp), hint = "Gestartete und frühere Timer erscheinen hier.") }
+            item { EmptyState(R.drawable.ic_timer, stringResource(R.string.timer_none), Modifier.fillMaxWidth().padding(top = 36.dp), hint = stringResource(R.string.timer_none_hint)) }
         }
     }
 }
@@ -193,7 +195,7 @@ private fun ActiveRow(entry: TimerEntry, timers: Timers, clock: State<Long>, mod
                 TextStyle(fontFamily = InterDisplay, fontSize = 40.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum", color = Color.White),
             )
             Text(
-                if (entry.kind == de.heimdash.data.TimerKind.Timer) entry.name?.let(de.heimdash.data.TimerEmoji::label) ?: "Timer" else entry.title,
+                if (entry.kind == de.heimdash.data.TimerKind.Timer) entry.name?.let(de.heimdash.data.TimerEmoji::label) ?: stringResource(R.string.timer_title) else entry.title,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = TimerOrange,
@@ -203,7 +205,7 @@ private fun ActiveRow(entry: TimerEntry, timers: Timers, clock: State<Long>, mod
         }
         RoundButton("+1", StopGray, label = "Eine Minute mehr", onClick = { timers.addMinute(entry.id) })
         if (entry.phase == TimerPhase.Running) {
-            RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_pause, label = "Pause") { timers.pause(entry.id) }
+            RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_pause, label = stringResource(R.string.timer_pause)) { timers.pause(entry.id) }
         } else {
             RoundButton(null, TimerOrange.copy(alpha = 0.3f), R.drawable.ic_play_arrow, label = "Fortsetzen") { timers.resume(entry.id) }
         }
@@ -226,7 +228,7 @@ private fun RecentRow(recent: RecentTimer, modifier: Modifier, onStart: () -> Un
             recent.name?.let { Text(de.heimdash.data.TimerEmoji.label(it), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Box(Modifier.size(52.dp).clip(CircleShape).background(HdColors.SystemGreen.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_play_arrow), "Timer starten", tint = HdColors.SystemGreen, modifier = Modifier.size(28.dp))
+            Icon(painterResource(R.drawable.ic_play_arrow), stringResource(R.string.timer_start_a11y), tint = HdColors.SystemGreen, modifier = Modifier.size(28.dp))
         }
     }
 }
@@ -241,16 +243,16 @@ private fun TimerFullScreen(entry: TimerEntry, timers: Timers, clock: State<Long
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (entry.phase == TimerPhase.Ringing) {
-                    PillButton("Stopp", TimerOrange) { timers.cancel(entry.id) }
-                    PillButton("+1 Min", StopGray) { timers.addMinute(entry.id) }
-                    PillButton("Wiederholen", StopGray) { timers.repeat(entry.id) }
+                    PillButton(stringResource(R.string.timer_stop), TimerOrange) { timers.cancel(entry.id) }
+                    PillButton(stringResource(R.string.timer_plus_minute), StopGray) { timers.addMinute(entry.id) }
+                    PillButton(stringResource(R.string.timer_repeat), StopGray) { timers.repeat(entry.id) }
                 } else {
-                    PillButton("Abbrechen", StopGray) { timers.cancel(entry.id) }
-                    PillButton(if (entry.phase == TimerPhase.Running) "Pause" else "Weiter", TimerOrange) {
+                    PillButton(stringResource(R.string.timer_cancel), StopGray) { timers.cancel(entry.id) }
+                    PillButton(if (entry.phase == TimerPhase.Running) stringResource(R.string.timer_pause) else stringResource(R.string.timer_resume), TimerOrange) {
                         if (entry.phase == TimerPhase.Running) timers.pause(entry.id) else timers.resume(entry.id)
                     }
                 }
-                PillButton("Übersicht", StopGray, onOverview)
+                PillButton(stringResource(R.string.timer_overview), StopGray, onOverview)
             }
         }
     }
@@ -296,10 +298,10 @@ internal fun PillButton(label: String, fill: Color, onClick: () -> Unit) {
 
 /** „10 Min“, „1 Std 30 Min“, „45 Sek“ */
 internal fun Duration.spokenShort(): String = buildList {
-    if (toHours() > 0) add("${toHours()} Std")
-    if (toMinutesPart() > 0) add("${toMinutesPart()} Min")
-    if (toSecondsPart() > 0) add("${toSecondsPart()} Sek")
-}.ifEmpty { listOf("0 Sek") }.joinToString(" ")
+    if (toHours() > 0) add(AppText.plural(R.plurals.timer_spoken_h, toHours().toInt(), toHours().toInt()))
+    if (toMinutesPart() > 0) add(AppText.plural(R.plurals.timer_spoken_min, toMinutesPart(), toMinutesPart()))
+    if (toSecondsPart() > 0) add(AppText.plural(R.plurals.timer_spoken_sec, toSecondsPart(), toSecondsPart()))
+}.ifEmpty { listOf(AppText.plural(R.plurals.timer_spoken_sec, 0, 0)) }.joinToString(" ")
 
 @Preview(name = "Timer-App", device = "spec:width=1280dp,height=800dp,dpi=320")
 @Composable

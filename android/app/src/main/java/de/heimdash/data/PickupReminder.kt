@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.AppLanguage
+import de.heimdash.R
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -36,13 +39,13 @@ data class PickupNotice(val date: LocalDate, val titles: List<String>, val due: 
 /** Wie weit das Widget vorausschaut; Müllkalender haben oft vierwöchige Abstände. */
 const val PickupLookaheadDays = 35L
 
-private val shortDate = DateTimeFormatter.ofPattern("EEE, d. MMM", Locale.GERMAN)
+private val shortDate get() = AppLanguage.formatter("EEE, d. MMM", "EEE, MMM d")
 
 /** „Heute“, „Morgen“, „Übermorgen“, sonst „Mo., 16. Nov.“ ohne doppelte Punkte. */
 fun pickupDayLabel(date: LocalDate, today: LocalDate): String = when (ChronoUnit.DAYS.between(today, date)) {
-    0L -> "Heute"
-    1L -> "Morgen"
-    2L -> "Übermorgen"
+    0L -> tr(R.string.day_today)
+    1L -> tr(R.string.day_tomorrow)
+    2L -> tr(R.string.day_after)
     else -> date.format(shortDate).replace("..", ".")
 }
 
@@ -60,7 +63,7 @@ fun pickupNotice(events: List<CalEvent>, now: LocalDateTime, rule: PickupRule): 
     val titles = events.filter { it.date == next.date }.map { it.title.trim() }.filter { it.isNotEmpty() }.distinct()
     val remindFrom = next.date.minusDays(rule.leadDays.toLong().coerceAtLeast(0)).atTime(rule.fromHour.coerceIn(0, 23), 0)
     val due = !now.isBefore(remindFrom) || next.date == today
-    return PickupNotice(next.date, titles.ifEmpty { listOf("Abholung") }, due, pickupDayLabel(next.date, today))
+    return PickupNotice(next.date, titles.ifEmpty { listOf(tr(R.string.pickup_title)) }, due, pickupDayLabel(next.date, today))
 }
 
 /** Kalender, die nach Müll klingen; die Vorgabe, solange keine gewählt sind. */

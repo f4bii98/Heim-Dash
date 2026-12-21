@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -56,7 +58,7 @@ data class Parcel(
     val sourceText: String get() = when {
         shop == null -> carrier
         shop == carrier -> shop
-        else -> "$shop · Versand mit $carrier"
+        else -> tr(R.string.par_shop_via, shop, carrier)
     }
 
     val delivered get() = status == ParcelStatus.Delivered
@@ -69,7 +71,7 @@ data class Parcel(
         if (from.toLocalDate() != to.toLocalDate()) return null
         val wholeDay = from.toLocalTime() == LocalTime.MIDNIGHT && to.toLocalTime() >= LocalTime.of(23, 59)
         if (wholeDay) return null
-        return "${clock(from.toLocalTime())}–${clock(to.toLocalTime())} Uhr"
+        return tr(R.string.par_window, clock(from.toLocalTime()), clock(to.toLocalTime()))
     }
 }
 
@@ -246,9 +248,9 @@ const val ParcelLiveId = "heimdash.parcels"
 fun parcelProgressText(open: List<Parcel>): String? {
     val nearest = open.mapNotNull { it.stopsAway }.minOrNull()
     return when {
-        nearest == 0 -> "Fahrer ist als Nächstes hier"
-        nearest != null -> "Noch $nearest ${if (nearest == 1) "Stopp" else "Stopps"}"
-        open.any { it.status == ParcelStatus.OutForDelivery } -> "In Zustellung"
+        nearest == 0 -> tr(R.string.par_driver_next)
+        nearest != null -> tr(R.string.par_stops_left, nearest, tr(if (nearest == 1) R.string.par_stop else R.string.par_stops))
+        open.any { it.status == ParcelStatus.OutForDelivery } -> tr(R.string.par_out_for_delivery)
         else -> null
     }
 }
@@ -264,9 +266,9 @@ fun parcelLiveActivity(parcels: List<Parcel>, now: LocalDateTime, zone: ZoneId, 
     if (open.isEmpty()) return null
     val single = open.singleOrNull()
     val title = when {
-        single == null -> "${open.size} Pakete kommen"
-        showContents -> shortContents(single.contents, max = 26) ?: "Paket von ${single.carrier}"
-        else -> "Paket von ${single.carrier}"
+        single == null -> tr(R.string.par_n_coming, open.size)
+        showContents -> shortContents(single.contents, max = 26) ?: tr(R.string.par_parcel_from, single.carrier)
+        else -> tr(R.string.par_parcel_from, single.carrier)
     }
     val subtitle = listOfNotNull(
         parcelProgressText(open),
@@ -279,7 +281,7 @@ fun parcelLiveActivity(parcels: List<Parcel>, now: LocalDateTime, zone: ZoneId, 
         subtitle = subtitle.ifEmpty { null },
         icon = "mdi:truck-delivery",
         accent = carrierAccent(open.first().carrier),
-        steps = listOf("Versandt", "Im Fahrzeug", "Bei dir"),
+        steps = listOf(tr(R.string.par_step_shipped), tr(R.string.par_step_vehicle), tr(R.string.par_step_you)),
         step = 1,
         priority = 6,
         details = if (single == null) open.map { p -> listOfNotNull(p.carrier, if (showContents) shortContents(p.contents) else null).joinToString(" · ") } else emptyList(),
@@ -318,14 +320,14 @@ fun receiverInitials(name: String): String {
 fun parcelWhen(p: Parcel, today: LocalDate): String {
     val day = p.plannedDay
     val head = when {
-        p.delivered -> "Zugestellt" + (p.deliveredAt?.let { " · " + "%d:%02d".format(it.hour, it.minute) + " Uhr" } ?: "")
-        p.outForDeliveryOn(today) -> parcelProgressText(listOf(p)) ?: "In Zustellung"
-        day == null -> if (p.status == ParcelStatus.Registered) "Bestellt" else "Unterwegs"
+        p.delivered -> p.deliveredAt?.let { tr(R.string.par_delivered_at, "%d:%02d".format(it.hour, it.minute)) } ?: tr(R.string.par_delivered)
+        p.outForDeliveryOn(today) -> parcelProgressText(listOf(p)) ?: tr(R.string.par_out_for_delivery)
+        day == null -> if (p.status == ParcelStatus.Registered) tr(R.string.par_ordered) else tr(R.string.par_in_transit)
         else -> when (val n = java.time.temporal.ChronoUnit.DAYS.between(today, day)) {
-            0L -> "Heute"
-            1L -> "Morgen"
-            in 2L..Long.MAX_VALUE -> "in $n T"
-            else -> "verspätet"
+            0L -> tr(R.string.cmn_today_cap)
+            1L -> tr(R.string.cmn_tomorrow_cap)
+            in 2L..Long.MAX_VALUE -> tr(R.string.par_in_days, n)
+            else -> tr(R.string.par_late)
         }
     }
     return if (p.delivered) head else listOfNotNull(head, p.window).joinToString(" · ")
@@ -405,9 +407,9 @@ object Parcels {
 
     /** Hinweis, solange keine Paket-Übersicht da ist: Verbindung fehlt, Sensoren gesperrt oder keine Integration. */
     fun missingSourceText(locked: String): String = when {
-        de.heimdash.data.HomeAssistant.status != HaStatus.Connected -> "Warte auf Home Assistant …"
+        de.heimdash.data.HomeAssistant.status != HaStatus.Connected -> tr(R.string.fuel_wait_ha)
         hiddenSources.isNotEmpty() -> locked
-        else -> "In Home Assistant die Amazon- oder DHL-Integration einrichten"
+        else -> tr(R.string.par_setup)
     }
 
     /** Was das Widget jetzt zeigt, nach Empfängern gefiltert. */

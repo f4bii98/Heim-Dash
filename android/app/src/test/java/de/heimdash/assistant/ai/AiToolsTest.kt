@@ -1,5 +1,7 @@
 package de.heimdash.assistant.ai
 
+import org.junit.Rule
+import de.heimdash.assistant.AssistantLanguageRule
 import de.heimdash.assistant.AssistantCoordinator
 import de.heimdash.assistant.AssistantState
 import de.heimdash.assistant.Hearing
@@ -24,6 +26,8 @@ import org.junit.Test
 import java.time.Duration
 
 class AiToolsTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     private class Said(val heard: String) : SpeechToText {
         override suspend fun availability() = SpeechAvailability.Ready
         override fun listen(): Flow<Hearing> = flowOf(Hearing.Final(heard))

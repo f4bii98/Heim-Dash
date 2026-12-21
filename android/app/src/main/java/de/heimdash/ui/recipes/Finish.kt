@@ -1,5 +1,7 @@
 package de.heimdash.ui.recipes
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,47 +72,47 @@ fun FinishPage() {
     var camera by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Box(Modifier.fillMaxSize()) {
-        AppHeader("Guten Appetit!")
+        AppHeader(stringResource(R.string.rec_enjoy))
         Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 96.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             Column(Modifier.weight(0.45f)) {
                 Box(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(SquircleShape(28.dp))) {
                     FoodPicture(ImageRequest(recipe.title, photo ?: recipe.imageFile, recipe.imageUrl, recipe.source.url), Modifier.fillMaxSize())
-                    PillButton(if (photo == null) "Foto vom Essen" else "Neues Foto", Modifier.align(Alignment.BottomEnd).padding(14.dp), icon = R.drawable.ic_photo_camera) { camera = true }
+                    PillButton(if (photo == null) stringResource(R.string.rec_food_photo) else stringResource(R.string.rec_new_photo), Modifier.align(Alignment.BottomEnd).padding(14.dp), icon = R.drawable.ic_photo_camera) { camera = true }
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(recipe.title, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
             Column(Modifier.weight(0.55f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                SectionHeading("Wie war’s?")
+                SectionHeading(stringResource(R.string.rec_how_was_it))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     (1..5).forEach { n ->
                         Icon(
-                            painterResource(R.drawable.ic_star), "$n Sterne", tint = if (n <= rating) Color(0xFFFFD60A) else Color.White.copy(alpha = 0.22f),
+                            painterResource(R.drawable.ic_star), stringResource(R.string.rec_stars, n), tint = if (n <= rating) Color(0xFFFFD60A) else Color.White.copy(alpha = 0.22f),
                             modifier = Modifier.size(58.dp).pressable(pressedScale = 0.85f) { rating = n },
                         )
                     }
                 }
                 Spacer(Modifier.height(22.dp))
-                SectionHeading("Notiz fürs nächste Mal")
+                SectionHeading(stringResource(R.string.rec_note_next))
                 Box(Modifier.fillMaxWidth().height(110.dp).glass(SquircleShape(20.dp)).padding(16.dp)) {
-                    if (notes.isEmpty()) Text("z. B. weniger Salz, 5 Minuten länger im Ofen", fontSize = 17.sp, color = Color.White.copy(alpha = 0.4f))
+                    if (notes.isEmpty()) Text(stringResource(R.string.rec_note_hint), fontSize = 17.sp, color = Color.White.copy(alpha = 0.4f))
                     BasicTextField(notes, { notes = it.take(300) }, textStyle = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxSize())
                 }
                 Spacer(Modifier.height(18.dp))
-                if (!known) ToggleRow("In „Meine Rezepte“ speichern", keep) { keep = it }
+                if (!known) ToggleRow(stringResource(R.string.rec_save_to_mine), keep) { keep = it }
                 Spacer(Modifier.height(22.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PillButton("Fertig", icon = R.drawable.ic_check, color = CookGreen, big = true) {
+                    PillButton(stringResource(R.string.rec_ready), icon = R.drawable.ic_check, color = CookGreen, big = true) {
                         hub.completeFinish(rating.takeIf { it > 0 }, notes, photo, keep)
-                        hub.notice = if (keep || known) "Gespeichert" else "Erledigt"
+                        hub.notice = if (keep || known) AppText.get(R.string.rec_saved) else AppText.get(R.string.rec_done)
                     }
-                    PillButton("Überspringen", filled = false, color = Color.White, big = true) {
+                    PillButton(stringResource(R.string.rec_skip), filled = false, color = Color.White, big = true) {
                         hub.completeFinish(null, null, null, keep = false)
                     }
                 }
             }
         }
-        if (camera) CameraCapture("Foto vom Essen", "Das wird das Bild des Rezepts", onPhoto = { bitmap ->
+        if (camera) CameraCapture(stringResource(R.string.rec_food_photo), stringResource(R.string.rec_photo_will_be), onPhoto = { bitmap ->
             camera = false
             scope.launch { photo = RecipeImages.savePhoto(bitmap, recipe.title) }
         }, onCancel = { camera = false })
@@ -139,20 +141,20 @@ fun RecipeSettings(onClose: () -> Unit) {
     var likes by remember { mutableStateOf(hub.prefs.likes) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pressable(pressedScale = 1f) { hub.updatePrefs(hub.prefs.copy(likes = likes)); onClose() }, contentAlignment = Alignment.Center) {
         Column(Modifier.width(640.dp).glass(SquircleShape(32.dp)).pressable(pressedScale = 1f) {}.padding(28.dp)) {
-            Text("Rezepte einstellen", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(stringResource(R.string.rec_settings_title), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(20.dp))
-            Text("Standardportionen", fontSize = 18.sp, color = SoftWhite)
+            Text(stringResource(R.string.rec_default_servings), fontSize = 18.sp, color = SoftWhite)
             Spacer(Modifier.height(8.dp))
             ServingsStepper(hub.prefs.servings, { hub.updatePrefs(hub.prefs.copy(servings = it)); hub.shownServings = it })
             Spacer(Modifier.height(20.dp))
-            Text("Vorlieben und Abneigungen für HeimDash", fontSize = 18.sp, color = SoftWhite)
+            Text(stringResource(R.string.rec_likes_title), fontSize = 18.sp, color = SoftWhite)
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(110.dp).clip(SquircleShape(20.dp)).background(Color.White.copy(alpha = 0.08f)).padding(16.dp)) {
-                if (likes.isEmpty()) Text("z. B. keine Pilze, unter der Woche vegetarisch, gern scharf", fontSize = 17.sp, color = Color.White.copy(alpha = 0.4f))
+                if (likes.isEmpty()) Text(stringResource(R.string.rec_likes_hint), fontSize = 17.sp, color = Color.White.copy(alpha = 0.4f))
                 BasicTextField(likes, { likes = it.take(300) }, textStyle = TextStyle(fontFamily = Inter, fontSize = 17.sp, color = Color.White), cursorBrush = SolidColor(RecipeAccent), modifier = Modifier.fillMaxSize())
             }
             Spacer(Modifier.height(20.dp))
-            PillButton("Fertig", Modifier.align(Alignment.End), color = CookGreen) {
+            PillButton(stringResource(R.string.rec_ready), Modifier.align(Alignment.End), color = CookGreen) {
                 hub.updatePrefs(hub.prefs.copy(likes = likes))
                 onClose()
             }

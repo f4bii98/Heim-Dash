@@ -1,5 +1,7 @@
 package de.heimdash.ui.weather
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import kotlin.math.roundToInt
 import de.heimdash.ui.components.softEdges
 import de.heimdash.ui.components.EdgeBackground
@@ -276,7 +278,7 @@ private fun WeatherCard(
                     Icon(painterResource(icon), null, tint = Secondary, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(title.uppercase(Locale.GERMAN), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.03.em, color = Secondary)
+                Text(title.uppercase(Locale.getDefault()), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.03.em, color = Secondary)
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -325,9 +327,9 @@ private fun HourlyCard(report: WeatherReport, sky: Sky) {
 private fun HourColumn(entry: HourEntry, isFirst: Boolean) {
     Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         val label = when {
-            isFirst -> "Jetzt"
+            isFirst -> stringResource(R.string.wx_now)
             entry is HourEntry.Sun -> entry.time.format(clock)
-            else -> "${entry.time.hour} Uhr"
+            else -> stringResource(R.string.wx_hour_clock, entry.time.hour)
         }
         Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         Box(Modifier.height(58.dp), contentAlignment = Alignment.Center) {
@@ -343,7 +345,7 @@ private fun HourColumn(entry: HourEntry, isFirst: Boolean) {
         }
         when (entry) {
             is HourEntry.Hour -> Text("${entry.temp}°", fontSize = 20.sp, fontWeight = FontWeight.Medium)
-            is HourEntry.Sun -> Text(if (entry.rise) "Aufgang" else "Untergang", fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, lineHeight = 26.sp)
+            is HourEntry.Sun -> Text(if (entry.rise) stringResource(R.string.wx_rise) else stringResource(R.string.wx_set), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, lineHeight = 26.sp)
         }
     }
 }
@@ -354,7 +356,7 @@ private fun DailyCard(report: WeatherReport, sky: Sky) {
     val highest = report.daily.maxOf { it.high }
     // Der Titel nennt, wie viele Tage die Quelle wirklich liefert (Home Assistant oft nur 5 bis 7).
     val count = report.daily.size
-    WeatherCard(sky, icon = R.drawable.ic_calendar_month, title = if (count > 1) "$count-Tage-Vorhersage" else "Vorhersage") {
+    WeatherCard(sky, icon = R.drawable.ic_calendar_month, title = if (count > 1) stringResource(R.string.wx_n_day_forecast, count) else stringResource(R.string.wx_forecast)) {
         report.daily.forEachIndexed { i, day ->
             Divider(sky)
             DayRow(day, lowest, highest, current = if (i == 0) report.temp else null, sky = sky)
@@ -364,7 +366,7 @@ private fun DailyCard(report: WeatherReport, sky: Sky) {
 
 @Composable
 private fun DayRow(day: DayForecast, lowest: Int, highest: Int, current: Int?, sky: Sky) {
-    val name = if (current != null) "Heute" else day.date.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.GERMAN).removeSuffix(".")
+    val name = if (current != null) stringResource(R.string.wx_today) else day.date.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()).removeSuffix(".")
     Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.width(68.dp), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -479,7 +481,7 @@ private val severity = listOf(Color(0xFF3DD16B), Color(0xFFFFD43B), Color(0xFFFF
 
 @Composable
 private fun AirQualityTile(report: WeatherReport, sky: Sky) {
-    WeatherCard(sky, Modifier.fillMaxWidth(), R.drawable.ic_eco, "Luftqualität") {
+    WeatherCard(sky, Modifier.fillMaxWidth(), R.drawable.ic_eco, stringResource(R.string.wx_air_quality)) {
         BigValue("${report.airQuality}", 34.sp)
         Text(airQualityLabel(report.airQuality), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(12.dp))
@@ -487,9 +489,9 @@ private fun AirQualityTile(report: WeatherReport, sky: Sky) {
         Spacer(Modifier.height(12.dp))
         Note(
             when {
-                report.airQuality <= 40 -> "Die Luftqualität ist gerade ideal für die meisten Menschen."
-                report.airQuality <= 60 -> "Empfindliche Menschen sollten lange Anstrengung im Freien meiden."
-                else -> "Anstrengung im Freien besser einschränken."
+                report.airQuality <= 40 -> stringResource(R.string.wx_aq_ideal)
+                report.airQuality <= 60 -> stringResource(R.string.wx_aq_sensitive)
+                else -> stringResource(R.string.wx_aq_limit)
             },
         )
     }
@@ -501,7 +503,7 @@ private fun UvTile(report: WeatherReport, missing: Boolean, sky: Sky, modifier: 
         if (missing) {
             BigValue(Missing)
             Spacer(Modifier.weight(1f))
-            Note("Die Wetterquelle liefert keinen UV-Index.")
+            Note(stringResource(R.string.wx_no_uv))
             return@WeatherCard
         }
         BigValue("${report.uvIndex}")
@@ -509,7 +511,7 @@ private fun UvTile(report: WeatherReport, missing: Boolean, sky: Sky, modifier: 
         Spacer(Modifier.height(12.dp))
         ScaleBar(report.uvIndex / 11f, severity, sky)
         Spacer(Modifier.weight(1f))
-        Note("${uvLabel(report.uvIndex)} für den Rest des Tages.")
+        Note(stringResource(R.string.wx_uv_rest, uvLabel(report.uvIndex)))
     }
 }
 
@@ -518,10 +520,10 @@ private fun UvTile(report: WeatherReport, missing: Boolean, sky: Sky, modifier: 
 private fun SunTile(report: WeatherReport, sky: Sky, now: LocalDateTime, modifier: Modifier) {
     val t = now.toLocalTime()
     val beforeSunset = t > report.sunrise && t < report.sunset
-    WeatherCard(sky, modifier, R.drawable.ic_wb_twilight, if (beforeSunset) "Sonnenuntergang" else "Sonnenaufgang") {
+    WeatherCard(sky, modifier, R.drawable.ic_wb_twilight, if (beforeSunset) stringResource(R.string.wx_sunset) else stringResource(R.string.wx_sunrise)) {
         BigValue((if (beforeSunset) report.sunset else report.sunrise).format(clock))
         SunArc(report.sunrise, report.sunset, t, Modifier.fillMaxWidth().weight(1f).padding(vertical = 8.dp))
-        Note(if (beforeSunset) "Sonnenaufgang: ${report.sunrise.format(clock)}" else "Sonnenuntergang: ${report.sunset.format(clock)}")
+        Note(if (beforeSunset) stringResource(R.string.wx_sunrise_at, report.sunrise.format(clock)) else stringResource(R.string.wx_sunset_at, report.sunset.format(clock)))
     }
 }
 
@@ -549,14 +551,14 @@ private fun SunArc(sunrise: LocalTime, sunset: LocalTime, now: LocalTime, modifi
 
 @Composable
 private fun WindTile(report: WeatherReport, gaps: Set<WeatherGap>, sky: Sky) {
-    WeatherCard(sky, Modifier.fillMaxWidth(), R.drawable.ic_air, "Wind") {
+    WeatherCard(sky, Modifier.fillMaxWidth(), R.drawable.ic_air, stringResource(R.string.wx_wind)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                WindLine("Wind", "${report.windSpeed} km/h")
+                WindLine(stringResource(R.string.wx_wind), "${report.windSpeed} km/h")
                 Divider(sky)
-                WindLine("Böen", if (WeatherGap.WindGust in gaps) Missing else "${report.windGust} km/h")
+                WindLine(stringResource(R.string.wx_gusts), if (WeatherGap.WindGust in gaps) Missing else "${report.windGust} km/h")
                 Divider(sky)
-                WindLine("Richtung", "${report.windDegrees}° ${windDirection(report.windDegrees)}")
+                WindLine(stringResource(R.string.wx_direction), "${report.windDegrees}° ${windDirection(report.windDegrees)}")
             }
             Spacer(Modifier.width(20.dp))
             Compass(report.windDegrees, report.windSpeed, sky, Modifier.size(150.dp))
@@ -606,7 +608,7 @@ private fun Compass(degrees: Int, speed: Int, sky: Sky, modifier: Modifier) {
             }
             drawCircle(lerp(sky.top, Color.Black, 0.35f), r * 0.36f, c)
         }
-        listOf("N" to Alignment.TopCenter, "O" to Alignment.CenterEnd, "S" to Alignment.BottomCenter, "W" to Alignment.CenterStart).forEach { (l, a) ->
+        listOf(stringResource(R.string.wx_compass_n) to Alignment.TopCenter, stringResource(R.string.wx_compass_e) to Alignment.CenterEnd, stringResource(R.string.wx_compass_s) to Alignment.BottomCenter, stringResource(R.string.wx_compass_w) to Alignment.CenterStart).forEach { (l, a) ->
             Text(l, Modifier.align(a).padding(15.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Secondary)
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -618,43 +620,43 @@ private fun Compass(degrees: Int, speed: Int, sky: Sky, modifier: Modifier) {
 
 @Composable
 private fun PrecipTile(report: WeatherReport, sky: Sky, modifier: Modifier) {
-    WeatherCard(sky, modifier, R.drawable.ic_umbrella, "Niederschlag") {
+    WeatherCard(sky, modifier, R.drawable.ic_umbrella, stringResource(R.string.wx_precip)) {
         BigValue("${report.precipLast24} mm")
-        Text("In den letzten 24 Std.", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.wx_last_24h), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
-        Note("${report.precipNext24} mm in den nächsten 24 Std. erwartet.")
+        Note(stringResource(R.string.wx_next_24h, report.precipNext24))
     }
 }
 
 @Composable
 private fun FeelsLikeTile(report: WeatherReport, sky: Sky, modifier: Modifier) {
-    WeatherCard(sky, modifier, R.drawable.ic_device_thermostat, "Gefühlt") {
+    WeatherCard(sky, modifier, R.drawable.ic_device_thermostat, stringResource(R.string.wx_feels_like)) {
         BigValue("${report.feelsLike}°")
         Spacer(Modifier.weight(1f))
-        Note(if (report.feelsLike < report.temp) "Durch den Wind fühlt es sich kälter an." else "Ähnlich wie die tatsächliche Temperatur.")
+        Note(if (report.feelsLike < report.temp) stringResource(R.string.wx_feels_colder) else stringResource(R.string.wx_feels_similar))
     }
 }
 
 @Composable
 private fun HumidityTile(report: WeatherReport, gaps: Set<WeatherGap>, sky: Sky, modifier: Modifier) {
-    WeatherCard(sky, modifier, R.drawable.ic_water_drop, "Luftfeuchtigkeit") {
+    WeatherCard(sky, modifier, R.drawable.ic_water_drop, stringResource(R.string.wx_humidity)) {
         BigValue(if (WeatherGap.Humidity in gaps) Missing else "${report.humidity} %")
         Spacer(Modifier.weight(1f))
-        if (WeatherGap.DewPoint !in gaps) Note("Der Taupunkt liegt gerade bei ${report.dewPoint}°.")
+        if (WeatherGap.DewPoint !in gaps) Note(stringResource(R.string.wx_dew_point, report.dewPoint))
     }
 }
 
 @Composable
 private fun VisibilityTile(report: WeatherReport, missing: Boolean, sky: Sky, modifier: Modifier) {
-    WeatherCard(sky, modifier, R.drawable.ic_visibility, "Sichtweite") {
+    WeatherCard(sky, modifier, R.drawable.ic_visibility, stringResource(R.string.wx_visibility)) {
         BigValue(if (missing) Missing else "${report.visibilityKm} km")
         Spacer(Modifier.weight(1f))
         Note(
             when {
-                missing -> "Die Wetterquelle liefert keine Sichtweite."
-                report.visibilityKm >= 20 -> "Klare Sicht."
-                report.visibilityKm >= 5 -> "Gute Sicht."
-                else -> "Eingeschränkte Sicht."
+                missing -> stringResource(R.string.wx_no_visibility)
+                report.visibilityKm >= 20 -> stringResource(R.string.wx_vis_clear)
+                report.visibilityKm >= 5 -> stringResource(R.string.wx_vis_good)
+                else -> stringResource(R.string.wx_vis_limited)
             },
         )
     }
@@ -663,7 +665,7 @@ private fun VisibilityTile(report: WeatherReport, missing: Boolean, sky: Sky, mo
 /** Luftdruck als Halbkreis-Skala von 960 bis 1060 hPa mit Zeiger, Tendenz als Pfeil. */
 @Composable
 private fun PressureTile(report: WeatherReport, missing: Boolean, sky: Sky, modifier: Modifier) {
-    WeatherCard(sky, modifier, R.drawable.ic_compress, "Luftdruck") {
+    WeatherCard(sky, modifier, R.drawable.ic_compress, stringResource(R.string.wx_pressure)) {
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize().padding(6.dp)) {
                 val r = size.minDimension / 2f
@@ -682,7 +684,7 @@ private fun PressureTile(report: WeatherReport, missing: Boolean, sky: Sky, modi
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!missing) Text(if (report.pressureRising) "↑" else "↓", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                Text(if (missing) Missing else "%,d".format(Locale.GERMAN, report.pressure), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (missing) Missing else "%,d".format(Locale.getDefault(), report.pressure), fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
                 Text("hPa", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Secondary)
             }
         }
@@ -699,19 +701,19 @@ private fun MoonTile(date: LocalDate, sky: Sky, modifier: Modifier) {
     val phase = (age / synodic).toFloat()
     val illumination = ((1 - cos(2 * PI * phase)) / 2 * 100).toInt()
     val name = when {
-        age < 1.84 -> "Neumond"
-        age < 5.53 -> "Zunehmende Sichel"
-        age < 9.22 -> "Erstes Viertel"
-        age < 12.91 -> "Zunehmender Mond"
-        age < 16.61 -> "Vollmond"
-        age < 20.30 -> "Abnehmender Mond"
-        age < 23.99 -> "Letztes Viertel"
-        age < 27.68 -> "Abnehmende Sichel"
-        else -> "Neumond"
+        age < 1.84 -> AppText.get(R.string.wx_moon_new)
+        age < 5.53 -> AppText.get(R.string.wx_moon_waxing_crescent)
+        age < 9.22 -> AppText.get(R.string.wx_moon_first_quarter)
+        age < 12.91 -> AppText.get(R.string.wx_moon_waxing_gibbous)
+        age < 16.61 -> AppText.get(R.string.wx_moon_full)
+        age < 20.30 -> AppText.get(R.string.wx_moon_waning_gibbous)
+        age < 23.99 -> AppText.get(R.string.wx_moon_last_quarter)
+        age < 27.68 -> AppText.get(R.string.wx_moon_waning_crescent)
+        else -> AppText.get(R.string.wx_moon_new)
     }
-    WeatherCard(sky, modifier, R.drawable.ic_bedtime, "Mond") {
+    WeatherCard(sky, modifier, R.drawable.ic_bedtime, stringResource(R.string.wx_moon)) {
         Text(name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        Text("Beleuchtung: $illumination %", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Secondary)
+        Text(stringResource(R.string.wx_illumination, illumination), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Secondary)
         Canvas(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) { moonPhase(phase) }
     }
 }
@@ -750,9 +752,9 @@ private fun WeatherAppPortraitPreview() {
 private fun SourceNote() {
     val uriHandler = LocalUriHandler.current
     val text = when {
-        WeatherService.isDemo -> "Demo-Daten · Wetterquelle in den Einstellungen wählen"
-        WeatherService.provider == WeatherSource.OpenMeteo -> "Wetterdaten von Open-Meteo.com (CC BY 4.0)"
-        else -> "Wetterdaten aus Home Assistant"
+        WeatherService.isDemo -> stringResource(R.string.wx_demo)
+        WeatherService.provider == WeatherSource.OpenMeteo -> stringResource(R.string.wx_data_openmeteo)
+        else -> stringResource(R.string.wx_data_ha)
     }
     Text(
         text,

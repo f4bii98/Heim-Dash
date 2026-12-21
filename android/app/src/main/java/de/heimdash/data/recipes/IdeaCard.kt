@@ -1,12 +1,15 @@
 package de.heimdash.data.recipes
 
+import de.heimdash.R
 import org.json.JSONObject
 
 /** Woher eine Idee stammt. */
-enum class IdeaOrigin(val key: String, val label: String) {
-    Saved("saved", "Meine Rezepte"),
-    Web("web", "Aus dem Netz"),
-    New("new", "Neue Idee"),
+enum class IdeaOrigin(val key: String, @androidx.annotation.StringRes val labelRes: Int) {
+    Saved("saved", R.string.rec_my_recipes),
+    Web("web", R.string.rec_src_web),
+    New("new", R.string.rec_new_idea);
+
+    val label: String get() = de.heimdash.ui.AppText.get(labelRes)
 }
 
 /**

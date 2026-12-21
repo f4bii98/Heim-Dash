@@ -1,5 +1,9 @@
 package de.heimdash.identity.voice
 
+import de.heimdash.R
+
+import de.heimdash.tr
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
@@ -218,7 +222,7 @@ class SpeakerIdentity private constructor(context: Context) {
         } else {
             enrollment = state.copy(
                 sentence = s.sentence, text = s.current, working = false,
-                message = if (accepted) null else "Zu leise oder zu kurz. Bitte den Satz noch einmal deutlich vorlesen.",
+                message = if (accepted) null else tr(R.string.id_too_quiet),
             )
         }
     }

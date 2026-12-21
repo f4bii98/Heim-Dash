@@ -35,6 +35,6 @@ class SttModelsTest {
                 assertTrue(file.bytes > 0)
             }
         }
-        assertEquals(setOf("kroko"), SherpaModel.entries.map { it.dirName }.toSet())
+        assertEquals(setOf("kroko", "krokoen"), SherpaModel.entries.map { it.dirName }.toSet())
     }
 }

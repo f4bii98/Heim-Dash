@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,9 +60,9 @@ data class LiveSnoozeState(val until: Map<String, Instant> = emptyMap()) {
 
 /** Beschriftung der Schlummer-Knöpfe: „In 30 Min.“, „In 1 Std.“, „In 2 Std.“. */
 fun snoozeLabel(minutes: Int): String = when {
-    minutes < 60 -> "In $minutes Min."
-    minutes % 60 == 0 -> "In ${minutes / 60} Std."
-    else -> "In ${minutes / 60} Std. ${minutes % 60} Min."
+    minutes < 60 -> tr(R.string.snooze_min, minutes)
+    minutes % 60 == 0 -> tr(R.string.snooze_h, minutes / 60)
+    else -> tr(R.string.snooze_h_min, minutes / 60, minutes % 60)
 }
 
 /**

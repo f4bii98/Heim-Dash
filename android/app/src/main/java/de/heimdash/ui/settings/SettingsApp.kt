@@ -1,5 +1,6 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
 import de.heimdash.satellite.HaSatellite
 import de.heimdash.ui.components.softEdges
 import androidx.compose.ui.platform.LocalDensity
@@ -10,6 +11,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -83,6 +85,7 @@ import de.heimdash.data.ytmusic.DirectMusic
 import de.heimdash.ui.music.MUSIC_ASSISTANT_SETUP
 import de.heimdash.ui.music.SpotifyConnect
 import de.heimdash.ui.music.YouTubeLogin
+import de.heimdash.AppLanguage
 import de.heimdash.R
 import de.heimdash.data.HostedWidgets
 import de.heimdash.data.Kiosk
@@ -97,24 +100,24 @@ import de.heimdash.ui.components.pressable
 import de.heimdash.ui.launcher.NativeAppImage
 import de.heimdash.ui.theme.HdColors
 
-private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, val colors: List<Color>, val tint: Color = Color.White) {
-    HomeAssistant("Home Assistant", R.drawable.ic_logo_homeassistant, haColors, HaBlue),
-    Music("Musikdienste", R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))),
-    Assistant("KI-Anbieter", R.drawable.ic_sparkle, listOf(Color(0xFFFFB86B), Color(0xFFE5733B))),
-    Calendar("Kalender", R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B))),
-    Weather("Wetter", R.drawable.ic_partly_cloudy_day, listOf(Color(0xFF6FC3FF), Color(0xFF2F7BEA))),
-    Parcels("Pakete", R.drawable.ic_local_shipping, listOf(Color(0xFFE6B57E), Color(0xFFB0753A))),
-    People("Personen", R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7))),
-    Voice("Sprache", R.drawable.ic_mic, listOf(Color(0xFFB98CFF), Color(0xFF6A3DE8))),
-    Apps("Apps", R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
-    Widgets("Widgets", R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0))),
-    Wallpaper("Erscheinungsbild", R.drawable.ic_wallpaper, listOf(Color(0xFF5FD4E0), Color(0xFF1F8FA8))),
-    Photos("Fotos senden", R.drawable.ic_photo_library, listOf(Color(0xFFFF8FB1), Color(0xFFE5407A))),
-    Screen("Bildschirm", R.drawable.ic_wb_sunny, listOf(Color(0xFF6E8BFF), Color(0xFF3A4FD8))),
-    Security("Sicherheit", R.drawable.ic_key, listOf(Color(0xFF6FD08C), Color(0xFF2E9E57))),
-    Permissions("Berechtigungen", R.drawable.ic_lock, listOf(Color(0xFFFFA25C), Color(0xFFF0532B))),
-    System("System", R.drawable.ic_settings, listOf(Color(0xFFA7ADB8), Color(0xFF636A76))),
-    Developer("Entwickler", R.drawable.ic_science, listOf(Color(0xFF5E6470), Color(0xFF2E323A))),
+private enum class SettingsPage(@StringRes val titleRes: Int, @DrawableRes val icon: Int, val colors: List<Color>, val tint: Color = Color.White) {
+    HomeAssistant(R.string.set_page_ha, R.drawable.ic_logo_homeassistant, haColors, HaBlue),
+    Music(R.string.set_page_music, R.drawable.ic_music_note, listOf(Color(0xFFFF7A8E), Color(0xFFE5294B))),
+    Assistant(R.string.set_page_ai, R.drawable.ic_sparkle, listOf(Color(0xFFFFB86B), Color(0xFFE5733B))),
+    Calendar(R.string.set_page_calendar, R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B))),
+    Weather(R.string.set_page_weather, R.drawable.ic_partly_cloudy_day, listOf(Color(0xFF6FC3FF), Color(0xFF2F7BEA))),
+    Parcels(R.string.set_page_parcels, R.drawable.ic_local_shipping, listOf(Color(0xFFE6B57E), Color(0xFFB0753A))),
+    People(R.string.set_page_people, R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7))),
+    Voice(R.string.set_page_voice, R.drawable.ic_mic, listOf(Color(0xFFB98CFF), Color(0xFF6A3DE8))),
+    Apps(R.string.set_page_apps, R.drawable.ic_add, listOf(Color(0xFF7BE07F), Color(0xFF2DAA4F))),
+    Widgets(R.string.set_page_widgets, R.drawable.ic_faces, listOf(Color(0xFFC39BFF), Color(0xFF7A4DF0))),
+    Wallpaper(R.string.set_page_appearance, R.drawable.ic_wallpaper, listOf(Color(0xFF5FD4E0), Color(0xFF1F8FA8))),
+    Photos(R.string.set_page_photos, R.drawable.ic_photo_library, listOf(Color(0xFFFF8FB1), Color(0xFFE5407A))),
+    Screen(R.string.set_page_screen, R.drawable.ic_wb_sunny, listOf(Color(0xFF6E8BFF), Color(0xFF3A4FD8))),
+    Security(R.string.set_page_security, R.drawable.ic_key, listOf(Color(0xFF6FD08C), Color(0xFF2E9E57))),
+    Permissions(R.string.set_page_permissions, R.drawable.ic_lock, listOf(Color(0xFFFFA25C), Color(0xFFF0532B))),
+    System(R.string.set_page_system, R.drawable.ic_settings, listOf(Color(0xFFA7ADB8), Color(0xFF636A76))),
+    Developer(R.string.set_page_developer, R.drawable.ic_science, listOf(Color(0xFF5E6470), Color(0xFF2E323A))),
 }
 
 /**
@@ -123,11 +126,11 @@ private enum class SettingsPage(val title: String, @DrawableRes val icon: Int, v
  * die Werkzeuge für Entwickler.
  */
 private val SettingsGroups = listOf(
-    "Konten & Dienste" to listOf(SettingsPage.HomeAssistant, SettingsPage.Music, SettingsPage.Assistant, SettingsPage.Calendar, SettingsPage.Weather, SettingsPage.Parcels),
-    "Haushalt & Sprache" to listOf(SettingsPage.People, SettingsPage.Voice),
-    "Startbildschirm" to listOf(SettingsPage.Apps, SettingsPage.Widgets, SettingsPage.Wallpaper, SettingsPage.Photos),
-    "Gerät" to listOf(SettingsPage.Screen, SettingsPage.Security, SettingsPage.Permissions, SettingsPage.System),
-    "Entwicklung" to listOf(SettingsPage.Developer),
+    R.string.set_group_accounts to listOf(SettingsPage.HomeAssistant, SettingsPage.Music, SettingsPage.Assistant, SettingsPage.Calendar, SettingsPage.Weather, SettingsPage.Parcels),
+    R.string.set_group_household to listOf(SettingsPage.People, SettingsPage.Voice),
+    R.string.set_group_home to listOf(SettingsPage.Apps, SettingsPage.Widgets, SettingsPage.Wallpaper, SettingsPage.Photos),
+    R.string.set_group_device to listOf(SettingsPage.Screen, SettingsPage.Security, SettingsPage.Permissions, SettingsPage.System),
+    R.string.set_group_development to listOf(SettingsPage.Developer),
 )
 
 /**
@@ -226,7 +229,7 @@ fun SettingsApp(
                     // Zurück nur, wo die Ebene darüber nicht links zu sehen ist: Auf breiten Bildschirmen führt
                     // die Kategorie links zur Übersicht zurück, schmal gibt es die Liste nur über den Pfeil.
                     ColumnHeader(
-                        title = if (showAccess) "Freigegebene Geräte" else selected.title,
+                        title = if (showAccess) tr(R.string.set_shared_devices) else tr(selected.titleRes),
                         onBack = when {
                             wide -> null
                             showAccess -> { { accessOpen = false } }
@@ -260,7 +263,7 @@ private fun ColumnHeader(title: String, onBack: (() -> Unit)?, modifier: Modifie
     Row(modifier.fillMaxWidth().height(SettingsHeader).padding(top = 20.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             Box(Modifier.size(48.dp).clip(CircleShape).pressable(pressedScale = 0.9f, onClick = onBack), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_chevron_left), "Zurück", tint = SetupBlue, modifier = Modifier.size(30.dp))
+                Icon(painterResource(R.drawable.ic_chevron_left), tr(R.string.set_back), tint = SetupBlue, modifier = Modifier.size(30.dp))
             }
             Spacer(Modifier.width(4.dp))
         }
@@ -291,7 +294,8 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             val context = LocalContext.current
-            SettingsGroups.forEach { (title, all) ->
+            SettingsGroups.forEach { (titleRes, all) ->
+                val title = tr(titleRes)
                 // Nur als Satellit gibt es keinen eigenen Assistenten und damit keine KI-Anbieter.
                 val group = if (HaSatellite.enabled) all - SettingsPage.Assistant else all
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -311,7 +315,7 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
                                 IconTile(page.icon, page.colors, 38.dp, tint = page.tint)
                                 Spacer(Modifier.width(14.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(page.title, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                                    Text(tr(page.titleRes), fontSize = 18.sp, fontWeight = FontWeight.Medium)
                                     sidebarStatus(page, context)?.let {
                                         Text(it, fontSize = 14.sp, color = if (active) Color.White.copy(alpha = 0.85f) else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
@@ -323,27 +327,27 @@ private fun SettingsSidebar(selected: SettingsPage?, onSelect: (SettingsPage) ->
                 }
             }
         }
-        ColumnHeader("Einstellungen", onBack = null, Modifier.padding(start = HeaderAfterClose, end = 20.dp))
+        ColumnHeader(tr(R.string.set_title), onBack = null, Modifier.padding(start = HeaderAfterClose, end = 20.dp))
     }
 }
 
 private fun sidebarStatus(page: SettingsPage, context: Context): String? = when (page) {
-    SettingsPage.HomeAssistant -> if (HomeAssistant.configured) HomeAssistant.status.label else "Nicht verbunden"
-    SettingsPage.Weather -> if (WeatherService.isDemo) "Demo-Daten" else WeatherService.provider?.label
-    SettingsPage.Calendar -> if (Calendars.live) "${Calendars.sources.size} Kalender" else "Demo-Daten"
-    SettingsPage.System -> if (AppUpdate.state is UpdateState.Available) "Update verfügbar" else null
-    SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { "Nicht verbunden" }
+    SettingsPage.HomeAssistant -> if (HomeAssistant.configured) HomeAssistant.status.label else tr(R.string.cmn_not_connected)
+    SettingsPage.Weather -> if (WeatherService.isDemo) tr(R.string.cmn_demo_data) else WeatherService.provider?.label
+    SettingsPage.Calendar -> if (Calendars.live) tr(R.string.set_n_calendars, Calendars.sources.size) else tr(R.string.cmn_demo_data)
+    SettingsPage.System -> if (AppUpdate.state is UpdateState.Available) tr(R.string.set_update_available) else null
+    SettingsPage.Music -> MusicServices.connected.joinToString(" · ") { it.label }.ifEmpty { tr(R.string.cmn_not_connected) }
     SettingsPage.Voice -> de.heimdash.assistant.VoicePrefs.mode(context).label
     SettingsPage.Assistant -> when {
-        !AiPrefs.hasKey(context) -> "Nicht verbunden"
-        AiPrefs.model(context).isLocal -> "Ollama · " + if (AiPrefs.enabled(context)) AiPrefs.ollamaModel(context).orEmpty() else "Aus"
-        !AiPrefs.enabled(context) -> "Claude · Aus"
-        else -> "Claude · ${AiPrefs.model(context).label}"
+        !AiPrefs.hasKey(context) -> tr(R.string.cmn_not_connected)
+        AiPrefs.model(context).isLocal -> "Ollama · " + if (AiPrefs.enabled(context)) AiPrefs.ollamaModel(context).orEmpty() else tr(R.string.cmn_off)
+        !AiPrefs.enabled(context) -> tr(R.string.set_claude_off)
+        else -> tr(R.string.set_claude_model, AiPrefs.model(context).label)
     }
-    SettingsPage.Photos -> if (PhotoDrop.enabled) "Empfang an" else null
-    SettingsPage.Security -> if (de.heimdash.data.LockPin.isSet) "PIN für Schlösser und Tore" else "Rückfrage ohne PIN"
+    SettingsPage.Photos -> if (PhotoDrop.enabled) tr(R.string.set_reception_on) else null
+    SettingsPage.Security -> if (de.heimdash.data.LockPin.isSet) tr(R.string.set_pin_for_locks) else tr(R.string.set_confirm_no_pin)
     SettingsPage.Wallpaper -> de.heimdash.ui.components.WallpaperChoice.appearance.label
-    SettingsPage.Screen -> if (Kiosk.available) (if (Kiosk.enabled) "Kiosk-Modus an" else "Kiosk-Modus aus") else null
+    SettingsPage.Screen -> if (Kiosk.available) (if (Kiosk.enabled) tr(R.string.set_kiosk_on) else tr(R.string.set_kiosk_off)) else null
     else -> null
 }
 
@@ -365,21 +369,21 @@ private fun MusicSettings() {
         }
         MusicService.MusicAssistant, null -> Unit
     }
-    RowSection("Dienste") {
+    RowSection(tr(R.string.set_services)) {
         MusicService.entries.forEachIndexed { i, service ->
             if (i > 0) GroupDivider(inset = 88.dp)
             // Music Assistant verbindet sich über Home Assistant: kein Anmelden und Abmelden auf dem Tablet.
             if (service == MusicService.MusicAssistant) MusicServiceRow(service, onConnect = { massHelp = true }) {
-                if (!service.connected) PillButton(null, "So geht’s", onClick = { massHelp = true })
+                if (!service.connected) PillButton(null, tr(R.string.set_how_to), onClick = { massHelp = true })
             }
             else MusicServiceRow(service, onConnect = { if (!service.connected) connecting = service }) {
                 if (service.connected) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PillButton(null, "Neu anmelden", onClick = { connecting = service })
-                        PillButton(R.drawable.ic_logout, "Abmelden", onClick = { signOut = service }, destructive = true)
+                        PillButton(null, tr(R.string.set_sign_in_again), onClick = { connecting = service })
+                        PillButton(R.drawable.ic_logout, tr(R.string.set_sign_out), onClick = { signOut = service }, destructive = true)
                     }
                 } else {
-                    PillButton(null, "Verbinden", onClick = { connecting = service }, highlighted = true)
+                    PillButton(null, tr(R.string.set_connect), onClick = { connecting = service }, highlighted = true)
                 }
             }
         }
@@ -387,23 +391,23 @@ private fun MusicSettings() {
         AppleMusicRow()
     }
     if (MusicServices.connected.size > 1) {
-        RowSection("Standard") {
+        RowSection(tr(R.string.set_default)) {
             val services = MusicService.entries
-            PickerRow("Musik spielt über", services.map { it.label }, services.indexOf(MusicServices.preferred), onSelect = { MusicServices.select(services[it]) }, icon = Sym.Music)
+            PickerRow(tr(R.string.set_music_plays_on), services.map { it.label }, services.indexOf(MusicServices.preferred), onSelect = { MusicServices.select(services[it]) }, icon = Sym.Music)
         }
     }
-    RowSection("Spotify-Entwickler-App", footnote = "Redirect URI: ${SpotifyAuth.REDIRECT_URI}") {
-        ValueRow("Client ID", Spotify.clientId.takeIf { it.isNotBlank() }?.let { it.take(6) + "…" + it.takeLast(4) } ?: "Fehlt", icon = Sym.Spotify) {
-            PillButton(null, if (Spotify.clientId.isBlank()) "Eintragen" else "Ändern", onClick = { editClientId = true; connecting = MusicService.Spotify })
+    RowSection(tr(R.string.set_spotify_dev_app), footnote = "Redirect URI: ${SpotifyAuth.REDIRECT_URI}") {
+        ValueRow("Client ID", Spotify.clientId.takeIf { it.isNotBlank() }?.let { it.take(6) + "…" + it.takeLast(4) } ?: tr(R.string.set_missing), icon = Sym.Spotify) {
+            PillButton(null, if (Spotify.clientId.isBlank()) tr(R.string.set_enter) else tr(R.string.set_change), onClick = { editClientId = true; connecting = MusicService.Spotify })
         }
     }
     SettingsDialog(massHelp, "Music Assistant", onConfirm = { massHelp = false }, onDismiss = { massHelp = false }, text = MUSIC_ASSISTANT_SETUP, dismissLabel = null)
     val leaving = signOut
     SettingsDialog(
         visible = leaving != null,
-        title = "${leaving?.label} abmelden?",
-        text = "Der gespeicherte Kontozugang wird von diesem Tablet gelöscht.",
-        confirmLabel = "Abmelden",
+        title = tr(R.string.set_sign_out_of, leaving?.label),
+        text = tr(R.string.set_account_deleted),
+        confirmLabel = tr(R.string.set_sign_out),
         destructive = true,
         onConfirm = {
             if (leaving == MusicService.YouTubeMusic) DirectMusic.logout() else Spotify.logout()
@@ -416,9 +420,9 @@ private fun MusicSettings() {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AppSettings(nativeApps: NativeApps, onAddApps: () -> Unit) {
-    RowSection("Auf dem Startbildschirm") {
+    RowSection(tr(R.string.set_on_home)) {
         if (nativeApps.pinned.isEmpty()) {
-            EmptyRow("Noch keine Android-Apps hinzugefügt")
+            EmptyRow(tr(R.string.set_no_android_apps))
         } else {
             FlowRow(
                 Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 18.dp),
@@ -429,16 +433,16 @@ private fun AppSettings(nativeApps: NativeApps, onAddApps: () -> Unit) {
             }
         }
         RowDivider()
-        ActionRow("Apps hinzufügen", icon = Sym.Apps, onClick = onAddApps)
+        ActionRow(tr(R.string.set_add_apps), icon = Sym.Apps, onClick = onAddApps)
         RowDivider()
         LinkRow("Play Store", icon = Sym.Store, onClick = nativeApps::openStore)
     }
     RowSection(
-        "Öffnen",
-        footnote = "Kann das Tablet das nicht, öffnet die App im Vollbild.",
+        tr(R.string.set_open),
+        footnote = tr(R.string.set_open_fullscreen_note),
     ) {
         SegmentedRow(
-            "Android-Apps öffnen",
+            tr(R.string.set_open_android_apps),
             LaunchMode.entries.map { it.label },
             nativeApps.launchMode.ordinal,
             onSelect = { nativeApps.updateLaunchMode(LaunchMode.entries[it]) },
@@ -449,14 +453,14 @@ private fun AppSettings(nativeApps: NativeApps, onAddApps: () -> Unit) {
 
 @Composable
 private fun WidgetSettings(widgets: HostedWidgets, onAddApps: () -> Unit) {
-    RowSection("Widgets", footnote = if (widgets.ids.isEmpty()) "Etwa Google Kalender oder Gmail." else null) {
+    RowSection("Widgets", footnote = if (widgets.ids.isEmpty()) tr(R.string.set_widgets_example) else null) {
         widgets.ids.forEach { id ->
             DetailRow(widgets.label(id), widgets.appLabel(id), leading = { RowIconTile(Sym.Widgets) }) {
-                PillButton(null, "Entfernen", onClick = { widgets.remove(id) })
+                PillButton(null, tr(R.string.set_remove), onClick = { widgets.remove(id) })
             }
             RowDivider()
         }
-        ActionRow("Widget hinzufügen", icon = Sym.Add, onClick = onAddApps)
+        ActionRow(tr(R.string.set_add_widget), icon = Sym.Add, onClick = onAddApps)
     }
 }
 
@@ -464,17 +468,17 @@ private fun WidgetSettings(widgets: HostedWidgets, onAddApps: () -> Unit) {
 @Composable
 private fun PermissionSettings(onOpenSetup: () -> Unit) {
     val steps = rememberPermissionSteps()
-    RowSection("Freigaben") {
+    RowSection(tr(R.string.set_permissions_section)) {
         steps.forEachIndexed { i, step ->
             if (i > 0) RowDivider()
             // Symbol in Zeilengröße, damit die Seite wie alle anderen aussieht.
             DetailRow(step.title, step.description, leading = { IconTile(step.icon, step.colors, 32.dp) }) {
-                if (step.done) CheckBadge(size = 26.dp) else PillButton(null, "Erlauben", onClick = step.action, highlighted = true)
+                if (step.done) CheckBadge(size = 26.dp) else PillButton(null, tr(R.string.set_allow), onClick = step.action, highlighted = true)
             }
         }
     }
     RowSection(null) {
-        LinkRow("Einrichtung erneut starten", icon = Sym.Restart, onClick = onOpenSetup)
+        LinkRow(tr(R.string.set_restart_setup), icon = Sym.Restart, onClick = onOpenSetup)
     }
 }
 
@@ -482,15 +486,16 @@ private fun PermissionSettings(onOpenSetup: () -> Unit) {
 private fun SystemSettings(nativeApps: NativeApps) {
     val activity = LocalActivity.current
     UpdateSettings()
+    LanguageSettings()
     RowSection("Android") {
-        LinkRow("Zu Android wechseln", subtitle = "Normaler Android-Startbildschirm", icon = Sym.ExitToAndroid) {
+        LinkRow(tr(R.string.set_switch_android), subtitle = tr(R.string.set_android_launcher), icon = Sym.ExitToAndroid) {
             activity?.let(Kiosk::suspend)
             nativeApps.exitToAndroid()
         }
         RowDivider()
-        LinkRow("Android-Einstellungen", subtitle = "WLAN, Bluetooth, Apps", icon = Sym.AndroidSettings, onClick = nativeApps::openAndroidSettings)
+        LinkRow(tr(R.string.set_android_settings), subtitle = tr(R.string.set_android_settings_sub), icon = Sym.AndroidSettings, onClick = nativeApps::openAndroidSettings)
         RowDivider()
-        LinkRow("Standard-Startbildschirm", subtitle = "Ob der Home-Knopf HeimDash öffnet", icon = Sym.Home, onClick = nativeApps::openHomeSettings)
+        LinkRow(tr(R.string.set_default_launcher), subtitle = tr(R.string.set_default_launcher_sub), icon = Sym.Home, onClick = nativeApps::openHomeSettings)
     }
 }
 
@@ -521,21 +526,21 @@ fun AppPicker(nativeApps: NativeApps, widgets: HostedWidgets, onDone: () -> Unit
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (showWidgets) "Widget hinzufügen" else "Apps hinzufügen", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(if (showWidgets) tr(R.string.set_add_widget) else tr(R.string.set_add_apps), fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (showWidgets) "Widgets laufen mit der Anmeldung ihrer App" else "Installierte Android-Apps erscheinen im App-Raster",
+                        if (showWidgets) tr(R.string.set_widgets_use_login) else tr(R.string.set_apps_in_grid),
                         fontSize = 16.sp, color = HdColors.TextSecondary,
                     )
                 }
                 Segmented(listOf("Apps", "Widgets"), if (showWidgets) 1 else 0, onSelect = { showWidgets = it == 1 })
                 Spacer(Modifier.width(14.dp))
-                PillButton(null, "Fertig", onDone, highlighted = true)
+                PillButton(null, tr(R.string.cmn_done), onDone, highlighted = true)
             }
             Spacer(Modifier.height(18.dp))
             if (showWidgets) {
                 LaunchedEffect(Unit) { widgets.refreshProviders() }
                 if (widgets.providers.isEmpty()) {
-                    Text("Widgets werden geladen …", fontSize = 17.sp, color = HdColors.TextSecondary)
+                    Text(tr(R.string.set_loading_widgets), fontSize = 17.sp, color = HdColors.TextSecondary)
                 }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(210.dp),
@@ -550,7 +555,7 @@ fun AppPicker(nativeApps: NativeApps, widgets: HostedWidgets, onDone: () -> Unit
                 }
             } else {
                 if (nativeApps.installed.isEmpty()) {
-                    Text("Apps werden geladen …", fontSize = 17.sp, color = HdColors.TextSecondary)
+                    Text(tr(R.string.set_loading_apps), fontSize = 17.sp, color = HdColors.TextSecondary)
                 }
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(118.dp),
@@ -641,7 +646,7 @@ private fun PickerItem(app: NativeApp, pinned: Boolean, onClick: () -> Unit) {
                         .background(HdColors.Lock),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(R.drawable.ic_check), contentDescription = "Hinzugefügt", tint = Color.White, modifier = Modifier.size(20.dp))
+                    Icon(painterResource(R.drawable.ic_check), contentDescription = tr(R.string.set_added), tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -665,7 +670,7 @@ private fun PinnedApp(app: NativeApp, onRemove: () -> Unit) {
                     .pressable(pressedScale = 0.85f, onClick = onRemove),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_close), contentDescription = "${app.label} entfernen", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(painterResource(R.drawable.ic_close), contentDescription = tr(R.string.set_remove_app, app.label), tint = Color.White, modifier = Modifier.size(16.dp))
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -679,24 +684,24 @@ private fun UpdateSettings() {
     val context = LocalContext.current
     val state = AppUpdate.state
     LaunchedEffect(Unit) { if (state is UpdateState.Idle) AppUpdate.check() }
-    RowSection("Software-Update", footnote = (state as? UpdateState.Available)?.release?.notes?.trim()?.takeIf { it.isNotBlank() }) {
+    RowSection(tr(R.string.set_software_update), footnote = (state as? UpdateState.Available)?.release?.notes?.trim()?.takeIf { it.isNotBlank() }) {
         val status = when (state) {
-            is UpdateState.Available -> "Version ${state.release.version} verfügbar"
-            is UpdateState.Downloading -> "Wird geladen … ${(state.progress * 100).toInt()} %"
-            UpdateState.Installing -> "Wird installiert …"
-            UpdateState.Checking -> "Sucht …"
-            UpdateState.UpToDate -> "Aktuell"
+            is UpdateState.Available -> tr(R.string.set_version_available, state.release.version)
+            is UpdateState.Downloading -> tr(R.string.onb_loading_pct, (state.progress * 100).toInt())
+            UpdateState.Installing -> tr(R.string.set_installing)
+            UpdateState.Checking -> tr(R.string.ai_searching)
+            UpdateState.UpToDate -> tr(R.string.set_up_to_date)
             is UpdateState.Failed -> state.message
             UpdateState.Idle -> null
         }
-        ValueRow("Version ${AppUpdate.currentVersion}", status, error = state is UpdateState.Failed, icon = Sym.Update) {
+        ValueRow(tr(R.string.set_version, AppUpdate.currentVersion), status, error = state is UpdateState.Failed, icon = Sym.Update) {
             when (state) {
                 // Fehlt noch die Freigabe, führt der erste Tipp in die Android-Einstellung, der zweite installiert.
-                is UpdateState.Available -> PillButton(null, "Installieren", highlighted = true, onClick = {
+                is UpdateState.Available -> PillButton(null, tr(R.string.set_install), highlighted = true, onClick = {
                     if (AppUpdate.canInstall()) AppUpdate.install(state.release) else AppUpdate.openInstallPermission(context)
                 })
                 is UpdateState.Downloading, UpdateState.Installing, UpdateState.Checking -> Unit
-                else -> PillButton(null, "Prüfen", onClick = { AppUpdate.check() })
+                else -> PillButton(null, tr(R.string.set_check), onClick = { AppUpdate.check() })
             }
         }
     }
@@ -718,8 +723,8 @@ internal fun Section(title: String?, content: @Composable () -> Unit) {
 private fun AccessSettingsRow(onClick: () -> Unit) {
     val rules by EntityAccess.rules.collectAsState()
     val summary = remember(rules, HomeAssistant.accessCatalog) { accessSummary() }
-    RowSection("Geräte", footnote = "Nur freigegebene Geräte erscheinen und lassen sich per Sprache steuern.") {
-        LinkRow("Freigegebene Geräte", value = summary, icon = Sym.Devices, onClick = onClick)
+    RowSection(tr(R.string.set_devices), footnote = tr(R.string.set_devices_note)) {
+        LinkRow(tr(R.string.set_shared_devices), value = summary, icon = Sym.Devices, onClick = onClick)
     }
 }
 
@@ -743,5 +748,28 @@ internal fun PillButton(@DrawableRes icon: Int?, label: String, onClick: () -> U
             Spacer(Modifier.width(8.dp))
         }
         Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = color)
+    }
+}
+
+/** Sprache der App: Automatisch, Deutsch oder English. Ein Wechsel baut die Oberfläche neu auf (siehe [AppLanguage]). */
+@Composable
+private fun LanguageSettings() {
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    var choice by remember { mutableStateOf(AppLanguage.choice(context)) }
+    RowSection(tr(R.string.set_language_title), footnote = tr(R.string.set_language_footnote)) {
+        SegmentedRow(
+            tr(R.string.set_language),
+            listOf(tr(R.string.set_language_auto), tr(R.string.set_language_de), tr(R.string.set_language_en)),
+            choice.ordinal,
+            onSelect = {
+                val next = AppLanguage.Choice.entries[it]
+                if (next != choice) {
+                    choice = next
+                    AppLanguage.setChoice(context, next)
+                    activity?.recreate()
+                }
+            },
+        )
     }
 }

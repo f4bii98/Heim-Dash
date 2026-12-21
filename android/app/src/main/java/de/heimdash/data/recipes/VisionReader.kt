@@ -1,5 +1,7 @@
 package de.heimdash.data.recipes
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import android.graphics.Bitmap
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
@@ -30,18 +32,18 @@ class VisionReader(
 
     suspend fun read(photo: Bitmap, instruction: String): JSONObject = withContext(Dispatchers.IO) {
         val jpeg = ByteArrayOutputStream().also { scaled(photo).compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
-        ask(Base64.encodeToString(jpeg, Base64.NO_WRAP), instruction, "Auf dem Foto war nichts Lesbares")
+        ask(Base64.encodeToString(jpeg, Base64.NO_WRAP), instruction, AppText.get(R.string.rec_vis_photo_empty))
     }
 
     /** Wie [read], aber für Text, etwa den Inhalt einer Rezeptseite ohne schema.org-Daten. */
     suspend fun readText(content: String, instruction: String): JSONObject = withContext(Dispatchers.IO) {
-        ask(null, instruction + "\n\n" + content.take(16_000), "Auf der Seite war kein Rezept zu erkennen")
+        ask(null, instruction + "\n\n" + content.take(16_000), AppText.get(R.string.rec_vis_page_empty))
     }
 
     private fun ask(image: String?, instruction: String, empty: String): JSONObject {
         val text = openAiKey()?.takeIf { it.isNotBlank() }?.let { openAi(it, image, instruction) }
             ?: anthropicKey()?.takeIf { it.isNotBlank() }?.let { anthropic(it, image, instruction) }
-            ?: throw Unavailable("Dafür braucht HeimDash einen OpenAI- oder Anthropic-Schlüssel")
+            ?: throw Unavailable(AppText.get(R.string.rec_vis_need_key))
         val start = text.indexOf('{')
         val end = text.lastIndexOf('}')
         if (start < 0 || end <= start) throw Unavailable(empty)
@@ -78,8 +80,8 @@ class VisionReader(
         val request = Request.Builder().url(url).apply { headers.forEach { (k, v) -> header(k, v) } }
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         return client.newCall(request).execute().use { r ->
-            if (r.code == 401 || r.code == 403) throw Unavailable("Der KI-Schlüssel wurde abgelehnt")
-            if (!r.isSuccessful) throw Unavailable("Die KI konnte das gerade nicht lesen")
+            if (r.code == 401 || r.code == 403) throw Unavailable(AppText.get(R.string.rec_vis_key_rejected))
+            if (!r.isSuccessful) throw Unavailable(AppText.get(R.string.rec_vis_failed))
             JSONObject(r.body.string())
         }
     }

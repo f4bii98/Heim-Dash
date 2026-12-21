@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -218,9 +220,9 @@ private fun ModularSlot(
             val scene by remember(home, tileKey) { derivedStateOf { home.scenes.firstOrNull { it.id == tileKey } } }
             val sc = scene
             if (sc == null) EmptySlot(editing, shape, m, s, onEdit)
-            else IconTile(sc.icon, sc.name, "Szene", tint, shape, m, s, editing, onEdit, wide) {
+            else IconTile(sc.icon, sc.name, AppText.get(R.string.face_scene), tint, shape, m, s, editing, onEdit, wide) {
                 home.activate(sc)
-                toast.value = FaceToast(sc.name, "Aktiviert", sc.icon, Color(0xFFFFD60A), on = true)
+                toast.value = FaceToast(sc.name, AppText.get(R.string.face_activated), sc.icon, Color(0xFFFFD60A), on = true)
             }
         }
     }
@@ -235,7 +237,7 @@ private fun Modifier.tileSurface(tint: ModularTint, fill: Color, shape: Shape): 
 private fun EmptySlot(editing: Boolean, shape: Shape, modifier: Modifier, s: Float, onEdit: () -> Unit) {
     if (!editing) return
     Box(modifier.pressable(pressedScale = 0.95f, onClick = onEdit).clip(shape).background(Color.White.copy(alpha = 0.06f)), contentAlignment = Alignment.Center) {
-        Icon(painterResource(R.drawable.ic_add), "Platz belegen", tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size((44 * s).dp))
+        Icon(painterResource(R.drawable.ic_add), stringResource(R.string.face_fill_slot), tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size((44 * s).dp))
     }
 }
 
@@ -311,7 +313,7 @@ private fun ClockSlot(minutes: Boolean, wide: Boolean, tint: ModularTint, shape:
                         style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
                     )
                     Text(
-                        now.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.GERMAN) + ", ${now.dayOfMonth}.",
+                        now.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()) + ", ${de.heimdash.ui.AppFormat.dayOfMonth(now.dayOfMonth)}",
                         color = tint.secondary, fontSize = (20 * s).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -334,7 +336,7 @@ internal fun Device.lightColor(): Color = when (val c = color) {
 
 /** Neuer Zustand als kurzer Text für die Pille: „An“/„Aus“ bei Schaltern, sonst wie im Gerätestatus. */
 internal fun Device.toastState(turningOn: Boolean): String = when (kind) {
-    DeviceKind.Light, DeviceKind.Plug, DeviceKind.Fan, DeviceKind.Tv, DeviceKind.Speaker, DeviceKind.Climate -> if (turningOn) "An" else "Aus"
+    DeviceKind.Light, DeviceKind.Plug, DeviceKind.Fan, DeviceKind.Tv, DeviceKind.Speaker, DeviceKind.Climate -> if (turningOn) AppText.get(R.string.face_on) else AppText.get(R.string.face_off)
     else -> copy(isOn = turningOn).statusText()
 }
 
@@ -420,7 +422,7 @@ private fun DeviceSlot(
     }
 }
 
-private fun formatTemp(value: Float) = String.format(Locale.GERMAN, "%.1f", value)
+private fun formatTemp(value: Float) = String.format(Locale.getDefault(), "%.1f", value)
 
 @Composable
 private fun TemperatureText(value: Float, size: androidx.compose.ui.unit.TextUnit, color: Color) {
@@ -440,12 +442,12 @@ private fun BigThermostat(d: Device, room: String?, home: HomeState, ink: Color,
     Column(Modifier.fillMaxSize().padding((22 * s).dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { TemperatureText(d.target, (150 * s).sp, ink) }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            StepButton(R.drawable.ic_expand_more, "Kälter", ink, s, enabled = !editing) { home.adjustTarget(d.id, -0.5f) }
+            StepButton(R.drawable.ic_expand_more, stringResource(R.string.face_colder), ink, s, enabled = !editing) { home.adjustTarget(d.id, -0.5f) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 val detail = listOfNotNull(room, d.current?.let { formatTemp(it) + "°" }).joinToString(" · ").ifEmpty { null }
                 TileTitle(d.name, detail, ink, secondary, s * 1.1f)
             }
-            StepButton(R.drawable.ic_expand_less, "Wärmer", ink, s, enabled = !editing) { home.adjustTarget(d.id, 0.5f) }
+            StepButton(R.drawable.ic_expand_less, stringResource(R.string.face_warmer), ink, s, enabled = !editing) { home.adjustTarget(d.id, 0.5f) }
         }
     }
 }
@@ -470,7 +472,7 @@ private fun InfoColumn(tint: ModularTint, modifier: Modifier, side: Dp) {
     Column(modifier.tileSurface(tint, tint.fill, shape).padding((16 * s).dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.SpaceEvenly) {
         ClockDial(Modifier.fillMaxWidth().aspectRatio(1f), tickColor = tint.ink, handColor = tint.ink)
         Text(
-            now.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, Locale.GERMAN) + "\n${now.dayOfMonth}. " + now.month.getDisplayName(java.time.format.TextStyle.FULL, Locale.GERMAN),
+            now.format(de.heimdash.ui.AppFormat.stackedDate("EEEEdMMMM")),
             color = tint.ink, fontSize = (22 * s).sp, lineHeight = (28 * s).sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
         )
         Text("${weather.temp}°", color = tint.ink, fontFamily = InterDisplay, fontSize = (64 * s).sp, fontWeight = FontWeight.Light)

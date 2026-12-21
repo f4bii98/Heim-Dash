@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import de.heimdash.ui.components.SquircleShape
 import de.heimdash.data.RoomIcon
 import de.heimdash.data.RoomIcons
@@ -80,31 +82,34 @@ import de.heimdash.ui.theme.HdColors
 import java.util.Locale
 
 internal val DeviceKind.label get() = when (this) {
-    DeviceKind.Light -> "Licht"
-    DeviceKind.Climate -> "Thermostat"
-    DeviceKind.Lock -> "Schloss"
-    DeviceKind.Blinds -> "Rollladen"
-    DeviceKind.Fan -> "Lüfter"
-    DeviceKind.Plug -> "Schalter"
-    DeviceKind.Tv -> "Fernseher"
-    DeviceKind.Speaker -> "Lautsprecher"
-    DeviceKind.Vacuum -> "Saugroboter"
-    DeviceKind.Alarm -> "Alarmanlage"
+    DeviceKind.Light -> AppText.get(R.string.face_kind_light)
+    DeviceKind.Climate -> AppText.get(R.string.face_kind_climate)
+    DeviceKind.Lock -> AppText.get(R.string.face_kind_lock)
+    DeviceKind.Blinds -> AppText.get(R.string.face_kind_blinds)
+    DeviceKind.Fan -> AppText.get(R.string.face_kind_fan)
+    DeviceKind.Plug -> AppText.get(R.string.face_kind_plug)
+    DeviceKind.Tv -> AppText.get(R.string.face_kind_tv)
+    DeviceKind.Speaker -> AppText.get(R.string.face_kind_speaker)
+    DeviceKind.Vacuum -> AppText.get(R.string.face_kind_vacuum)
+    DeviceKind.Alarm -> AppText.get(R.string.face_kind_alarm)
 }
 
 /** Filter-Chips über der Auswahl. Sensoren und Diagnose-Entitäten kennt [HomeState] nicht; sie bekommen keine Kachel. */
-internal enum class PickFilter(val label: String, val kinds: Set<DeviceKind> = emptySet()) {
-    All("Alle"),
-    Rooms("Räume"),
-    Lights("Lichter", setOf(DeviceKind.Light)),
-    Switches("Schalter & Steckdosen", setOf(DeviceKind.Plug)),
-    Blinds("Rollläden", setOf(DeviceKind.Blinds)),
-    Climate("Klima", setOf(DeviceKind.Climate, DeviceKind.Fan)),
-    Locks("Schlösser", setOf(DeviceKind.Lock)),
-    Media("Medien", setOf(DeviceKind.Tv, DeviceKind.Speaker)),
-    Vacuum("Saugroboter", setOf(DeviceKind.Vacuum)),
-    Alarm("Alarmanlagen", setOf(DeviceKind.Alarm)),
-    Scenes("Szenen"),
+internal enum class PickFilter(@androidx.annotation.StringRes val labelRes: Int, val kinds: Set<DeviceKind> = emptySet()) {
+    All(R.string.face_pf_all),
+    Rooms(R.string.face_pf_rooms),
+    Lights(R.string.face_pf_lights, setOf(DeviceKind.Light)),
+    Switches(R.string.face_pf_switches, setOf(DeviceKind.Plug)),
+    Blinds(R.string.face_pf_blinds, setOf(DeviceKind.Blinds)),
+    Climate(R.string.face_pf_climate, setOf(DeviceKind.Climate, DeviceKind.Fan)),
+    Locks(R.string.face_pf_locks, setOf(DeviceKind.Lock)),
+    Media(R.string.face_pf_media, setOf(DeviceKind.Tv, DeviceKind.Speaker)),
+    Vacuum(R.string.face_pf_vacuum, setOf(DeviceKind.Vacuum)),
+    Alarm(R.string.face_pf_alarm, setOf(DeviceKind.Alarm)),
+    Scenes(R.string.face_pf_scenes),
+    ;
+
+    val label: String get() = de.heimdash.ui.AppText.get(labelRes)
 }
 
 /** Eine wählbare Zeile: Gerät, Raum-Hauptschalter oder Szene. [entry] ist der Eintrag in [FaceConfig.devices]. */
@@ -131,19 +136,19 @@ internal fun pickerGroups(
     allowed: (String) -> Boolean = EntityAccess::isAllowed,
     climate: List<ClimateSensor> = emptyList(),
 ): List<PickGroup> {
-    val q = query.trim().lowercase(Locale.GERMAN)
-    fun matches(vararg texts: String) = q.isEmpty() || texts.any { it.lowercase(Locale.GERMAN).contains(q) }
+    val q = query.trim().lowercase(Locale.getDefault())
+    fun matches(vararg texts: String) = q.isEmpty() || texts.any { it.lowercase(Locale.getDefault()).contains(q) }
     val lit = lightRooms(rooms, devices, allowed).mapTo(HashSet()) { it.id }
     val known = rooms.mapTo(HashSet()) { it.id }
-    val roomGroups = (rooms + Room("", "Ohne Raum")).mapNotNull { room ->
+    val roomGroups = (rooms + Room("", AppText.get(R.string.face_no_room))).mapNotNull { room ->
         val inRoom = devices.filter { allowed(it.id) && if (room.id.isEmpty()) it.roomId !in known else it.roomId == room.id }
         val entries = buildList {
-            if (room.id in lit && filter in setOf(PickFilter.All, PickFilter.Rooms, PickFilter.Lights) && matches(room.name, "Lichter", "Raum")) {
+            if (room.id in lit && filter in setOf(PickFilter.All, PickFilter.Rooms, PickFilter.Lights) && matches(room.name, AppText.get(R.string.face_pf_lights), AppText.get(R.string.face_room))) {
                 val count = roomLights(devices, room.id, allowed).size
                 add(roomPick(room.id, room.name, count, RoomIcons.of(room).icon))
             }
             if (filter == PickFilter.All || filter == PickFilter.Climate) climate
-                .filter { it.roomId == room.id && allowed(it.id) && matches(it.name, room.name, "Temperatur", "Klima") }
+                .filter { it.roomId == room.id && allowed(it.id) && matches(it.name, room.name, AppText.get(R.string.face_temperature), AppText.get(R.string.face_pf_climate)) }
                 .forEach { add(climatePick(it)) }
             if (filter != PickFilter.Rooms && filter != PickFilter.Scenes) inRoom
                 .filter { filter == PickFilter.All || it.kind in filter.kinds }
@@ -153,9 +158,9 @@ internal fun pickerGroups(
         entries.takeIf { it.isNotEmpty() }?.let { PickGroup("room:${room.id}", room.name, it) }
     }
     val sceneGroup = if (filter == PickFilter.All || filter == PickFilter.Scenes) {
-        scenes.filter { allowed(it.id) && matches(it.name, "Szene") }
-            .map { PickEntry(it.id, it.name, "Szene", null, it.icon) }
-            .takeIf { it.isNotEmpty() }?.let { PickGroup("scenes", "Szenen", it) }
+        scenes.filter { allowed(it.id) && matches(it.name, AppText.get(R.string.face_scene)) }
+            .map { PickEntry(it.id, it.name, AppText.get(R.string.face_scene), null, it.icon) }
+            .takeIf { it.isNotEmpty() }?.let { PickGroup("scenes", AppText.get(R.string.face_pf_scenes), it) }
     } else null
     return roomGroups + listOfNotNull(sceneGroup)
 }
@@ -175,13 +180,13 @@ internal fun toggleAllVisible(selection: List<String>, visible: List<String>): L
 
 /** Raum-Hauptschalter wie auf der Face-Kachel: Raumsymbol, „Raum: Küche“ und „Alle 5 Lichter“. */
 internal fun roomPick(roomId: String, name: String, lights: Int, icon: Int = R.drawable.ic_home) = PickEntry(
-    roomEntry(roomId), "Raum: $name", if (lights == 1) "1 Licht" else "Alle $lights Lichter", DeviceKind.Light, icon,
+    roomEntry(roomId), AppText.get(R.string.face_room_named, name), if (lights == 1) AppText.get(R.string.face_one_light) else AppText.get(R.string.face_all_n_lights, lights), DeviceKind.Light, icon,
 )
 
 /** Raumklima-Kachel: Sensorname und aktueller Messwert. */
 internal fun climatePick(sensor: ClimateSensor) = PickEntry(
     sensor.id, sensor.name,
-    "Temperatur · " + formatRoomTemp(sensor.temperature) + (sensor.humidity?.let { " · " + formatHumidity(it) } ?: ""),
+    AppText.get(R.string.face_temperature_dot) + formatRoomTemp(sensor.temperature) + (sensor.humidity?.let { " · " + formatHumidity(it) } ?: ""),
     DeviceKind.Climate, R.drawable.ic_device_thermostat,
 )
 
@@ -190,13 +195,13 @@ private fun HomeState.describe(entry: String): PickEntry {
     if (entry.startsWith(RoomEntryPrefix)) {
         val roomId = entry.removePrefix(RoomEntryPrefix)
         val room = rooms.firstOrNull { it.id == roomId }
-            ?: return PickEntry(entry, "Raum", "Gerade nicht verfügbar", DeviceKind.Light, R.drawable.ic_home)
+            ?: return PickEntry(entry, AppText.get(R.string.face_room), AppText.get(R.string.face_unavailable), DeviceKind.Light, R.drawable.ic_home)
         return roomPick(roomId, room.name, roomLights(devices, roomId).size, RoomIcons.of(room).icon)
     }
     device(entry)?.let { return PickEntry(entry, it.name, "${roomName(it.roomId)} · ${it.kind.label}", it.kind) }
-    climate(entry)?.let { return climatePick(it).copy(title = "Klima: " + roomName(it.roomId)) }
-    scenes.firstOrNull { it.id == entry }?.let { return PickEntry(entry, it.name, "Szene", null, it.icon) }
-    return PickEntry(entry, entry, "Gerade nicht verfügbar", null)
+    climate(entry)?.let { return climatePick(it).copy(title = AppText.get(R.string.face_climate_colon) + roomName(it.roomId)) }
+    scenes.firstOrNull { it.id == entry }?.let { return PickEntry(entry, it.name, AppText.get(R.string.face_scene), null, it.icon) }
+    return PickEntry(entry, entry, AppText.get(R.string.face_unavailable), null)
 }
 
 /**
@@ -228,52 +233,52 @@ fun FaceDevicePicker(
     LazyColumn(modifier, state = state, contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         item(key = "tiles", contentType = "tiles") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                GroupTitle("Feste Kacheln")
+                GroupTitle(stringResource(R.string.face_fixed_tiles))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FaceTile.entries.forEach { t ->
                         val shown = config.shows(t)
                         Chip(t.label, shown) { onChange(config.withTile(t, show = !shown)) }
                     }
                 }
-                Hint("Ausgeblendete Kacheln machen Platz für Räume und Geräte. „Pakete“ zeigt Sendungen aus Home Assistant, am Zustelltag groß. Uhr, Wetter, Datum und Kalender öffnen beim Antippen ihre App.")
+                Hint(stringResource(R.string.face_fixed_hint))
                 Spacer(Modifier.size(6.dp))
-                GroupTitle("Kachelgröße")
-                Segmented(listOf("Groß · 3 Reihen", "Kompakt · 4 Reihen"), FaceGridRows.indexOf(config.gridRows).coerceAtLeast(0)) { i ->
+                GroupTitle(stringResource(R.string.face_tile_size))
+                Segmented(listOf(stringResource(R.string.face_size_large), stringResource(R.string.face_size_compact)), FaceGridRows.indexOf(config.gridRows).coerceAtLeast(0)) { i ->
                     onChange(config.copy(gridRows = FaceGridRows[i]))
                 }
                 Spacer(Modifier.size(6.dp))
-                GroupTitle("Kamerabild in Räumen")
-                Segmented(listOf("An", "Aus"), if (config.roomCameras) 0 else 1) { i -> onChange(config.copy(roomCameras = i == 0)) }
-                Hint("Hat ein Raum eine Kamera (in Home Assistant demselben Bereich zugeordnet), zeigt seine Kachel deren Bild abgedunkelt im Hintergrund.")
-                Hint(if (config.gridRows > FaceRows) "Kleinere Kacheln, dafür eine Reihe und mehr Spalten zusätzlich." else "Große, gut lesbare Kacheln. Kompakt passen deutlich mehr Räume und Geräte aufs Face.")
+                GroupTitle(stringResource(R.string.face_room_cameras))
+                Segmented(listOf(stringResource(R.string.face_on), stringResource(R.string.face_off)), if (config.roomCameras) 0 else 1) { i -> onChange(config.copy(roomCameras = i == 0)) }
+                Hint(stringResource(R.string.face_room_camera_hint))
+                Hint(if (config.gridRows > FaceRows) stringResource(R.string.face_size_hint_compact) else stringResource(R.string.face_size_hint_large))
                 if (config.shows(FaceTile.Calendar)) {
                     Spacer(Modifier.size(6.dp))
-                    GroupTitle("Kalender ohne erkanntes Gesicht")
+                    GroupTitle(stringResource(R.string.face_calendar_nofaces))
                     Segmented(CalendarPrivacy.entries.map { it.label }, config.calendarPrivacy.ordinal) { i ->
                         onChange(config.copy(calendarPrivacy = CalendarPrivacy.entries[i]))
                     }
                     Hint(
-                        "Termine erscheinen erst, wenn die Kamera eine Person erkennt, und dann nur deren Kalender. " +
-                            if (config.calendarPrivacy == CalendarPrivacy.Count) "Bis dahin steht dort nur, wie viele Termine heute anstehen." else "Bis dahin zeigt die Kachel nur ein Schloss.",
+                        stringResource(R.string.face_calendar_hint1) +
+                            if (config.calendarPrivacy == CalendarPrivacy.Count) stringResource(R.string.face_calendar_count) else stringResource(R.string.face_calendar_lock),
                     )
                 }
                 Spacer(Modifier.size(6.dp))
-                Segmented(listOf("Automatisch", "Eigene Auswahl"), if (custom) 1 else 0) { i -> onChange(config.copy(customDevices = i == 1)) }
+                Segmented(listOf(stringResource(R.string.face_automatic), stringResource(R.string.face_custom)), if (custom) 1 else 0) { i -> onChange(config.copy(customDevices = i == 1)) }
                 Hint(
-                    if (custom) "Genau diese Kacheln in dieser Reihenfolge. Das erste Thermostat bekommt die große Kachel; was nicht mehr passt, wird ausgeblendet."
-                    else "Zeigt je Raum einen Licht-Hauptschalter und das Favoriten-Thermostat. Langes Drücken auf einen Raum zeigt seine Lichter.",
+                    if (custom) stringResource(R.string.face_custom_hint)
+                    else stringResource(R.string.face_auto_hint),
                 )
             }
         }
         item(key = "room-icons", contentType = "room-icons") { RoomIconChooser(home, allowed) }
         if (!custom) return@LazyColumn
 
-        item(key = "chosen-title", contentType = "title") { GroupTitle("Auf dem Face · ${selection.size}") }
+        item(key = "chosen-title", contentType = "title") { GroupTitle(stringResource(R.string.face_on_face, selection.size)) }
         if (selection.isEmpty()) {
             item(key = "chosen-empty", contentType = "hint") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Hint("Noch nichts gewählt – das Face zeigt nur die festen Kacheln.")
-                    Chip("Wie Automatisch übernehmen", false) { onChange(config.copy(devices = automaticSelection(home.devices, home.rooms, allowed, home.climateSensors))) }
+                    Hint(stringResource(R.string.face_none_chosen))
+                    Chip(stringResource(R.string.face_copy_auto), false) { onChange(config.copy(devices = automaticSelection(home.devices, home.rooms, allowed, home.climateSensors))) }
                 }
             }
         }
@@ -289,8 +294,8 @@ fun FaceDevicePicker(
 
         item(key = "filters", contentType = "filters") {
             Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                GroupTitle("Hinzufügen")
-                Field(query, { query = it.take(80) }, "Suchen nach Gerät oder Raum", KeyboardType.Text, onDone = {})
+                GroupTitle(stringResource(R.string.face_add))
+                Field(query, { query = it.take(80) }, stringResource(R.string.face_search_hint), KeyboardType.Text, onDone = {})
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(filters, key = { it.name }) { f -> Chip(f.label, f == filter) { filter = f } }
                 }
@@ -298,7 +303,7 @@ fun FaceDevicePicker(
                 if (visible.isNotEmpty()) {
                     val all = visible.all { it in chosen }
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                        Chip(if (all) "Alle abwählen (${visible.size})" else "Alle auswählen (${visible.count { it !in chosen }})", false) {
+                        Chip(if (all) stringResource(R.string.face_deselect_all, visible.size) else stringResource(R.string.face_select_all, visible.count { it !in chosen }), false) {
                             onChange(config.copy(devices = toggleAllVisible(selection, visible)))
                         }
                     }
@@ -330,7 +335,7 @@ private fun RoomIconChooser(home: HomeState, allowed: (String) -> Boolean) {
     if (rooms.isEmpty()) return
     var open by remember { mutableStateOf<String?>(null) }
     Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GroupTitle("Raumsymbole")
+        GroupTitle(stringResource(R.string.face_room_icons))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             rooms.forEach { room ->
                 val icon = RoomIcons.of(room)
@@ -342,12 +347,12 @@ private fun RoomIconChooser(home: HomeState, allowed: (String) -> Boolean) {
             val chosen = RoomIcons.chosen[room.id]
             val automatic = RoomIcon.resolve(room.name, room.icon, null)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item(key = "auto") { IconChip(automatic.icon, "Automatisch", active = chosen == null) { RoomIcons.choose(room.id, null) } }
+                item(key = "auto") { IconChip(automatic.icon, stringResource(R.string.face_automatic), active = chosen == null) { RoomIcons.choose(room.id, null) } }
                 items(RoomIcon.entries, key = { it.name }) { option ->
                     IconChip(option.icon, option.label, active = chosen == option) { RoomIcons.choose(room.id, option) }
                 }
             }
-            Hint("Symbol für „${room.name}“. Automatisch nimmt das Symbol des Bereichs aus Home Assistant oder rät es aus dem Namen.")
+            Hint(stringResource(R.string.face_room_icon_hint, room.name))
         }
     }
 }
@@ -428,7 +433,7 @@ private fun OrderButton(up: Boolean, enabled: Boolean, onClick: () -> Unit) {
     ) {
         Icon(
             painterResource(R.drawable.ic_chevron_right),
-            contentDescription = if (up) "Nach vorn" else "Nach hinten",
+            contentDescription = if (up) stringResource(R.string.face_move_forward) else stringResource(R.string.face_move_back),
             tint = Color.White.copy(alpha = if (enabled) 0.9f else 0.25f),
             modifier = Modifier.size(22.dp).rotate(if (up) -90f else 90f),
         )

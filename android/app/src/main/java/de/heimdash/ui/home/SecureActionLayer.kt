@@ -1,5 +1,8 @@
 package de.heimdash.ui.home
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
+import de.heimdash.R
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -116,18 +119,18 @@ private fun PinEditorLayer() {
     var verified by remember(mode) { mutableStateOf(mode == PinEditMode.Set) }
     var title by remember { mutableStateOf("") }
     if (mode != null) title = when (mode) {
-        PinEditMode.Set -> "PIN festlegen"
-        PinEditMode.Change -> "PIN ändern"
-        PinEditMode.Remove -> "PIN entfernen"
+        PinEditMode.Set -> stringResource(R.string.home_pin_set)
+        PinEditMode.Change -> stringResource(R.string.home_pin_change)
+        PinEditMode.Remove -> stringResource(R.string.home_pin_remove)
     }
     PinCheckOverlay(
         visible = mode != null && !verified,
         title = title,
-        prompt = "Aktuelle PIN eingeben",
+        prompt = stringResource(R.string.home_pin_enter_current),
         onApproved = {
             if (mode == PinEditMode.Remove) {
                 LockPin.remove()
-                PinEditor.finish("PIN entfernt")
+                PinEditor.finish(AppText.get(R.string.home_pin_removed))
             } else {
                 verified = true
             }
@@ -140,7 +143,7 @@ private fun PinEditorLayer() {
         onChosen = { pin ->
             scope.launch {
                 val ok = runCatching { LockPin.set(pin) }.isSuccess
-                PinEditor.finish(if (ok) "PIN gespeichert" else "PIN konnte nicht gespeichert werden")
+                PinEditor.finish(if (ok) AppText.get(R.string.home_pin_saved) else AppText.get(R.string.home_pin_save_failed))
             }
         },
         onCancel = { PinEditor.finish(null) },
@@ -166,9 +169,9 @@ private fun PinChooseOverlay(visible: Boolean, title: String, onChosen: (String)
         visible = visible,
         title = title,
         hint = when {
-            first != null -> "PIN wiederholen"
-            mismatch -> "PINs stimmen nicht überein · neue PIN eingeben"
-            else -> "Neue PIN mit ${PinHash.Length} Ziffern"
+            first != null -> stringResource(R.string.home_pin_repeat)
+            mismatch -> stringResource(R.string.home_pin_mismatch)
+            else -> stringResource(R.string.home_pin_new, PinHash.Length)
         },
         hintError = mismatch && first == null,
         filled = pin.length,
@@ -204,7 +207,7 @@ private fun PinChooseOverlay(visible: Boolean, title: String, onChosen: (String)
 
 /** PIN eingeben und prüfen; nach fünf Fehlversuchen 60 s gesperrt (siehe [LockPin]). */
 @Composable
-private fun PinCheckOverlay(visible: Boolean, title: String, onApproved: () -> Unit, onCancel: () -> Unit, prompt: String = "PIN eingeben") {
+private fun PinCheckOverlay(visible: Boolean, title: String, onApproved: () -> Unit, onCancel: () -> Unit, prompt: String = stringResource(R.string.home_pin_enter)) {
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var pin by remember { mutableStateOf("") }
@@ -235,7 +238,7 @@ private fun PinCheckOverlay(visible: Boolean, title: String, onApproved: () -> U
                 is PinCheck.Wrong -> {
                     view.performHapticFeedback(HapticFeedbackConstants.REJECT)
                     shake++
-                    hint = "Falsche PIN · noch ${result.remaining} " + if (result.remaining == 1) "Versuch" else "Versuche"
+                    hint = AppText.plural(R.plurals.home_pin_wrong, result.remaining, result.remaining)
                 }
                 is PinCheck.Locked -> {
                     view.performHapticFeedback(HapticFeedbackConstants.REJECT)
@@ -249,7 +252,7 @@ private fun PinCheckOverlay(visible: Boolean, title: String, onApproved: () -> U
     PinPadOverlay(
         visible = visible,
         title = title,
-        hint = if (locked > 0) "Zu viele Versuche · noch $locked s" else hint ?: prompt,
+        hint = if (locked > 0) AppText.get(R.string.home_pin_locked, locked) else hint ?: prompt,
         hintError = locked > 0 || hint != null,
         filled = pin.length,
         shake = shake,
@@ -301,7 +304,7 @@ internal fun PinPadOverlay(
                 PinDots(filled, slots = PinHash.Length, shake = shake)
                 DigitKeypad(onDigit = onDigit, onDelete = onDelete, enabled = enabled)
                 Text(
-                    "Abbrechen",
+                    stringResource(R.string.home_cancel),
                     Modifier.heightIn(min = 48.dp).pressable(pressedScale = 0.95f, onClick = onCancel).wrapContentHeight().padding(horizontal = 20.dp),
                     fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.75f),
                 )

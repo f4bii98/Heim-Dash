@@ -1,5 +1,8 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
+import de.heimdash.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -45,17 +48,17 @@ internal fun FaceFuelTile(modifier: Modifier, onClick: () -> Unit) {
         val count = (room / rowH).toInt().coerceIn(1, 4)
         Column(Modifier.fillMaxSize().padding(horizontal = (14 * unit).dp, vertical = (12 * unit).dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Spritpreise", fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.face_fuel_prices), fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, modifier = Modifier.weight(1f))
                 Text(FuelPrices.fuel.label, fontSize = (13 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, maxLines = 1)
             }
             Spacer(Modifier.height((6 * unit).dp))
             val offers = FuelPrices.offers(count)
             when {
                 !FuelPrices.hasSource -> Text(
-                    FuelPrices.missingText("Preis-Sensoren gesperrt: in der Auto-App freigeben"),
+                    FuelPrices.missingText(AppText.get(R.string.face_price_locked)),
                     fontSize = (13 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 4,
                 )
-                offers.isEmpty() -> Text("Keine offene Tankstelle mit ${FuelPrices.fuel.label}", fontSize = (14 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 3)
+                offers.isEmpty() -> Text(stringResource(R.string.face_no_station_fuel, FuelPrices.fuel.label), fontSize = (14 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 3)
                 else -> Column(verticalArrangement = Arrangement.spacedBy((4 * unit).dp)) {
                     offers.forEachIndexed { i, o -> FuelOfferRow(o, unit, cheapest = i == 0) }
                 }

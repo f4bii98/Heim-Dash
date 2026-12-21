@@ -1,5 +1,6 @@
 package de.heimdash.ui.intercom
 
+import de.heimdash.tr
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -141,7 +142,7 @@ private fun IntercomScreen(home: HomeState, onClose: () -> Unit) {
         recorder.stop()
         val wav = recorder.wav()
         if (wav == null) {
-            problem = "Noch nichts aufgenommen"
+            problem = tr(R.string.ic_nothing_recorded)
             return
         }
         step = Step.Sending
@@ -172,7 +173,7 @@ private fun IntercomScreen(home: HomeState, onClose: () -> Unit) {
         CircleButton(
             fill = Color.White.copy(alpha = 0.22f),
             size = 52.dp,
-            label = "Schließen",
+            label = tr(R.string.cmn_close),
             modifier = Modifier.align(Alignment.TopStart),
             onClick = onClose,
         ) {
@@ -181,7 +182,7 @@ private fun IntercomScreen(home: HomeState, onClose: () -> Unit) {
 
         Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
-                if (step == Step.Recording) "Schritt 1 von 2" else "Schritt 2 von 2",
+                if (step == Step.Recording) tr(R.string.ic_step1) else tr(R.string.ic_step2),
                 fontFamily = Inter,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -202,7 +203,7 @@ private fun IntercomScreen(home: HomeState, onClose: () -> Unit) {
                 Text(target.label, fontFamily = Inter, fontSize = 38.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 if (choices.targets.size > 1) {
                     Icon(
-                        painterResource(R.drawable.ic_chevron_right), contentDescription = "Ziel wählen", tint = Color.White,
+                        painterResource(R.drawable.ic_chevron_right), contentDescription = tr(R.string.ic_choose_target), tint = Color.White,
                         modifier = Modifier.size(34.dp).rotate(90f),
                     )
                 }
@@ -218,20 +219,20 @@ private fun IntercomScreen(home: HomeState, onClose: () -> Unit) {
                 Step.Recording -> {
                     Waveform(recorder, Modifier.fillMaxWidth(0.72f).height(220.dp))
                     val text = when {
-                        !mic -> "Mikrofon nicht erlaubt"
-                        choices.speakers.isEmpty() -> "Keine Lautsprecher in Home Assistant gefunden"
+                        !mic -> tr(R.string.wake_mic_not_allowed)
+                        choices.speakers.isEmpty() -> tr(R.string.ic_no_speakers)
                         problem != null -> problem!!
                         recorder.recording -> clock(recorder.seconds)
-                        else -> "Aufnahme beendet · ${clock(recorder.seconds)}"
+                        else -> tr(R.string.ic_recorded, clock(recorder.seconds))
                     }
                     Text(text, fontFamily = Inter, fontSize = 22.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f))
                 }
-                Step.Sending -> Status("Wird gesendet …")
+                Step.Sending -> Status(tr(R.string.ic_sending))
                 Step.Sent -> {
                     CheckMark(Modifier.size(120.dp))
-                    Status("Gesendet")
+                    Status(tr(R.string.ic_sent))
                 }
-                Step.Failed -> Status(problem ?: "Senden fehlgeschlagen")
+                Step.Failed -> Status(problem ?: tr(R.string.ic_send_failed))
             }
         }
 
@@ -239,7 +240,7 @@ private fun IntercomScreen(home: HomeState, onClose: () -> Unit) {
             CircleButton(
                 fill = UndoYellow,
                 size = ButtonSize,
-                label = "Neu aufnehmen",
+                label = tr(R.string.ic_record_again),
                 modifier = Modifier.align(Alignment.BottomStart),
                 onClick = {
                     problem = null
@@ -250,7 +251,7 @@ private fun IntercomScreen(home: HomeState, onClose: () -> Unit) {
             CircleButton(
                 fill = SendRed,
                 size = ButtonSize,
-                label = "Senden",
+                label = tr(R.string.ic_send),
                 enabled = choices.speakers.isNotEmpty() && mic,
                 modifier = Modifier.align(Alignment.BottomEnd),
                 onClick = ::send,
@@ -289,7 +290,7 @@ private fun clock(seconds: Float): String {
 private fun Waveform(recorder: IntercomRecorder, modifier: Modifier) {
     androidx.compose.foundation.layout.Spacer(
         modifier
-            .semantics { contentDescription = "Pegel der Aufnahme" }
+            .semantics { contentDescription = tr(R.string.ic_level) }
             .drawWithCache {
                 val bars = IntercomRecorder.Bars
                 val slot = size.width / bars
@@ -325,8 +326,8 @@ private fun TargetMenu(targets: List<IntercomTarget>, selected: IntercomTarget, 
     ) {
         targets.forEachIndexed { i, t ->
             val header = when {
-                i == 1 && t is IntercomTarget.Room -> "Räume"
-                t is IntercomTarget.Speaker && targets.getOrNull(i - 1) !is IntercomTarget.Speaker -> "Lautsprecher"
+                i == 1 && t is IntercomTarget.Room -> tr(R.string.ic_rooms)
+                t is IntercomTarget.Speaker && targets.getOrNull(i - 1) !is IntercomTarget.Speaker -> tr(R.string.ic_speakers)
                 else -> null
             }
             if (header != null) {
@@ -339,9 +340,9 @@ private fun TargetMenu(targets: List<IntercomTarget>, selected: IntercomTarget, 
                     .padding(horizontal = 22.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val suffix = (t as? IntercomTarget.Speaker)?.speaker?.takeIf { it.tablet }?.let { " · Tablet" }.orEmpty()
+                val suffix = (t as? IntercomTarget.Speaker)?.speaker?.takeIf { it.tablet }?.let { tr(R.string.ic_tablet_suffix) }.orEmpty()
                 Text(t.label + suffix, fontFamily = Inter, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = Ink, modifier = Modifier.weight(1f))
-                if (t == selected) Icon(painterResource(R.drawable.ic_check), contentDescription = "Ausgewählt", tint = IntercomOrange, modifier = Modifier.size(22.dp))
+                if (t == selected) Icon(painterResource(R.drawable.ic_check), contentDescription = tr(R.string.cmn_selected), tint = IntercomOrange, modifier = Modifier.size(22.dp))
             }
         }
     }

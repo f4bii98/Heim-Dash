@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import de.heimdash.ui.components.squirclePath
 import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.animateColorAsState
@@ -131,7 +133,7 @@ fun WidgetsFace(
                     ) {
                         when {
                             kind != null -> FaceWidget(kind, home, accent, Modifier.fillMaxSize(), editing)
-                            editing -> Icon(painterResource(R.drawable.ic_add), "Widget hinzufügen", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(56.dp))
+                            editing -> Icon(painterResource(R.drawable.ic_add), stringResource(R.string.face_add_widget), tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(56.dp))
                         }
                     }
                 }
@@ -186,9 +188,9 @@ private fun DateWidget(accent: Color, h: Float) {
     val now by rememberNow()
     Column {
         Row {
-            Text(now.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.GERMAN).removeSuffix("."), fontSize = (h * 0.15f).sp, fontWeight = FontWeight.Bold, color = accent)
+            Text(now.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()).removeSuffix("."), fontSize = (h * 0.15f).sp, fontWeight = FontWeight.Bold, color = accent)
             Spacer(Modifier.width((h * 0.04f).dp))
-            Text(now.month.getDisplayName(DateTextStyle.SHORT, Locale.GERMAN).removeSuffix("."), fontSize = (h * 0.15f).sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f))
+            Text(now.month.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()).removeSuffix("."), fontSize = (h * 0.15f).sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.85f))
         }
         Text(
             "${now.dayOfMonth}", fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold,
@@ -247,7 +249,7 @@ private fun EventsWidget(accent: Color, h: Float) {
     val now by rememberNow()
     val events = Calendars.upcoming(now, 3)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy((h * 0.04f).dp)) {
-        Text("Termine", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
+        Text(stringResource(R.string.face_events), fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
         events.forEach { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(6.dp).height((h * 0.18f).dp).clip(SquircleShape(3.dp)).background(e.calendar.color))
@@ -255,12 +257,12 @@ private fun EventsWidget(accent: Color, h: Float) {
                 Column {
                     Text(e.title, fontSize = (h * 0.09f).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val day = when (e.date) {
-                        now.toLocalDate() -> "Heute"
-                        now.toLocalDate().plusDays(1) -> "Morgen"
-                        else -> e.date.dayOfWeek.getDisplayName(DateTextStyle.FULL, Locale.GERMAN)
+                        now.toLocalDate() -> AppText.get(R.string.face_today)
+                        now.toLocalDate().plusDays(1) -> AppText.get(R.string.face_tomorrow)
+                        else -> e.date.dayOfWeek.getDisplayName(DateTextStyle.FULL, Locale.getDefault())
                     }
                     Text(
-                        if (e.allDay) "$day · ganztägig" else "$day · ${e.start!!.format(hm)}",
+                        if (e.allDay) AppText.get(R.string.face_day_all_day, day) else "$day · ${e.start!!.format(hm)}",
                         fontSize = (h * 0.07f).sp, color = Color.White.copy(alpha = 0.7f),
                     )
                 }
@@ -275,14 +277,14 @@ private fun HomeWidget(home: HomeState, accent: Color, h: Float) {
     val lights = home.devices.count { it.kind == DeviceKind.Light && it.isOn }
     val door = home.devices.firstOrNull { it.kind == DeviceKind.Lock }
     Column(Modifier.fillMaxSize()) {
-        Text("Zuhause", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
+        Text(stringResource(R.string.face_home), fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
         if (thermostat != null) {
             Text(formatTemp(thermostat.target), fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold, fontSize = (h * 0.38f).sp, lineHeight = (h * 0.42f).sp)
-            Text("Heizung · ${home.roomName(thermostat.roomId)}", fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.75f))
+            Text(stringResource(R.string.face_heating, home.roomName(thermostat.roomId)), fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.75f))
         }
         Spacer(Modifier.weight(1f))
-        Text(if (lights == 1) "1 Licht an" else "$lights Lichter an", fontSize = (h * 0.09f).sp, fontWeight = FontWeight.SemiBold)
-        door?.let { Text(if (it.isOn) "${it.name} verriegelt" else "${it.name} offen", fontSize = (h * 0.09f).sp, fontWeight = FontWeight.SemiBold, color = if (it.isOn) Color.White else Color(0xFFFF9F0A)) }
+        Text(if (lights == 1) stringResource(R.string.face_one_light_on) else stringResource(R.string.face_n_lights_on, lights), fontSize = (h * 0.09f).sp, fontWeight = FontWeight.SemiBold)
+        door?.let { Text(if (it.isOn) stringResource(R.string.face_locked_name, it.name) else stringResource(R.string.face_open_name, it.name), fontSize = (h * 0.09f).sp, fontWeight = FontWeight.SemiBold, color = if (it.isOn) Color.White else Color(0xFFFF9F0A)) }
     }
 }
 
@@ -292,26 +294,26 @@ private fun TimerWidget(home: HomeState, accent: Color, h: Float) {
     val timer = home.timers.entries.minByOrNull { if (it.phase == TimerPhase.Ringing) Long.MIN_VALUE else it.remaining(Instant.now()).toMillis() }
     val now by rememberNow(everySecond = timer?.phase == TimerPhase.Running)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-        Text(timer?.name?.let(de.heimdash.data.TimerEmoji::label) ?: "Timer", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
+        Text(timer?.name?.let(de.heimdash.data.TimerEmoji::label) ?: stringResource(R.string.face_timer), fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
         if (timer == null) {
-            Text("Kein Timer aktiv", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f))
+            Text(stringResource(R.string.face_no_timer), fontSize = (h * 0.11f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f))
         } else {
             Text(
                 timer.remaining(now.atZone(ZoneId.systemDefault()).toInstant()).clockText(), fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold,
                 fontSize = (h * 0.36f).sp, style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"), color = Color(0xFFFF9F0A),
             )
             when (timer.phase) {
-                TimerPhase.Paused -> Text("Pausiert", fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))
-                TimerPhase.Ringing -> Text("Abgelaufen", fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))
+                TimerPhase.Paused -> Text(stringResource(R.string.face_paused), fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))
+                TimerPhase.Ringing -> Text(stringResource(R.string.face_expired), fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))
                 TimerPhase.Running -> if (home.timers.entries.size > 1) {
-                    Text("+${home.timers.entries.size - 1} weitere", fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))
+                    Text(stringResource(R.string.face_plus_more_nospace, home.timers.entries.size - 1), fontSize = (h * 0.08f).sp, color = Color.White.copy(alpha = 0.7f))
                 }
             }
         }
     }
 }
 
-private val widgetCities = listOf("New York" to "America/New_York", "London" to "Europe/London", "Tokio" to "Asia/Tokyo")
+private val widgetCities get() = listOf(AppText.get(R.string.city_new_york) to "America/New_York", AppText.get(R.string.city_london) to "Europe/London", AppText.get(R.string.city_tokyo) to "Asia/Tokyo")
 
 @Composable
 private fun WorldWidget(accent: Color, h: Float) {

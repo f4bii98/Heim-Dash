@@ -1,5 +1,7 @@
 package de.heimdash.ui.music
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -74,10 +76,10 @@ internal object ActiveMusic {
 
     /** Zweite Zeile: Fehler, Ladezustand oder Interpret, bei Spotify mit dem Connect-Gerät. */
     val status: String get() = when (service) {
-        null -> "Einen Musikdienst in der Musik-App verbinden"
-        MusicService.YouTubeMusic -> DirectMusic.error ?: if (DirectMusic.loading) "Wird geladen …" else track?.subtitle ?: "Musik in der Musik-App auswählen"
-        MusicService.Spotify -> Spotify.error ?: track?.let { listOfNotNull(it.subtitle.ifBlank { null }, Spotify.device?.name).joinToString(" · ") } ?: "Musik in der Musik-App auswählen"
-        MusicService.MusicAssistant -> MusicAssistant.error ?: track?.let { listOfNotNull(it.subtitle.ifBlank { null }, MusicAssistant.player?.name).joinToString(" · ") } ?: "Musik in der Musik-App auswählen"
+        null -> AppText.get(R.string.music_card_connect)
+        MusicService.YouTubeMusic -> DirectMusic.error ?: if (DirectMusic.loading) AppText.get(R.string.music_loading) else track?.subtitle ?: AppText.get(R.string.music_card_pick)
+        MusicService.Spotify -> Spotify.error ?: track?.let { listOfNotNull(it.subtitle.ifBlank { null }, Spotify.device?.name).joinToString(" · ") } ?: AppText.get(R.string.music_card_pick)
+        MusicService.MusicAssistant -> MusicAssistant.error ?: track?.let { listOfNotNull(it.subtitle.ifBlank { null }, MusicAssistant.player?.name).joinToString(" · ") } ?: AppText.get(R.string.music_card_pick)
     }
 
     /** Nur im Zeichnen gelesen, damit der Fortschritt nicht die Kachel neu komponiert. */
@@ -164,7 +166,7 @@ fun NowPlayingCard(modifier: Modifier = Modifier, scale: Float = 1f) {
                 .padding(start = 18.dp * scale, end = 18.dp * scale, top = 28.dp * scale, bottom = 12.dp * scale),
         ) {
             Text(
-                track?.title ?: if (service != null) "Läuft noch nichts" else "Musik",
+                track?.title ?: if (service != null) stringResource(R.string.music_card_idle) else stringResource(R.string.music_title),
                 fontSize = 20.sp * scale, lineHeight = 24.sp * scale, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -185,12 +187,12 @@ fun NowPlayingCard(modifier: Modifier = Modifier, scale: Float = 1f) {
                 )
                 Spacer(Modifier.height(6.dp * scale))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    TransportButton(R.drawable.ic_skip_previous, "Vorheriger Titel", 44.dp * scale, enabled = ActiveMusic.hasPrevious, onClick = ActiveMusic::previous)
+                    TransportButton(R.drawable.ic_skip_previous, stringResource(R.string.music_prev_track), 44.dp * scale, enabled = ActiveMusic.hasPrevious, onClick = ActiveMusic::previous)
                     TransportButton(
-                        if (ActiveMusic.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (ActiveMusic.playing) "Pause" else "Abspielen",
+                        if (ActiveMusic.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (ActiveMusic.playing) stringResource(R.string.music_pause) else stringResource(R.string.music_play),
                         52.dp * scale, filled = true, onClick = ActiveMusic::toggle,
                     )
-                    TransportButton(R.drawable.ic_skip_next, "Nächster Titel", 44.dp * scale, enabled = ActiveMusic.hasNext, onClick = ActiveMusic::next)
+                    TransportButton(R.drawable.ic_skip_next, stringResource(R.string.music_next_track), 44.dp * scale, enabled = ActiveMusic.hasNext, onClick = ActiveMusic::next)
                 }
             }
         }
@@ -257,7 +259,7 @@ fun CompactNowPlaying(modifier: Modifier = Modifier) {
             val title = @Composable { m: Modifier ->
                 Column(m) {
                     Text(
-                        track?.title ?: if (service != null) "Läuft noch nichts" else "Musik",
+                        track?.title ?: if (service != null) stringResource(R.string.music_card_idle) else stringResource(R.string.music_title),
                         fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -298,12 +300,12 @@ fun CompactNowPlaying(modifier: Modifier = Modifier) {
                     },
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                TransportButton(R.drawable.ic_skip_previous, "Vorheriger Titel", if (stacked) 46.dp else 52.dp, enabled = ActiveMusic.hasPrevious, onClick = ActiveMusic::previous)
+                TransportButton(R.drawable.ic_skip_previous, stringResource(R.string.music_prev_track), if (stacked) 46.dp else 52.dp, enabled = ActiveMusic.hasPrevious, onClick = ActiveMusic::previous)
                 TransportButton(
-                    if (ActiveMusic.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (ActiveMusic.playing) "Pause" else "Abspielen",
+                    if (ActiveMusic.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (ActiveMusic.playing) stringResource(R.string.music_pause) else stringResource(R.string.music_play),
                     if (stacked) 54.dp else 60.dp, enabled = track != null, onClick = ActiveMusic::toggle,
                 )
-                TransportButton(R.drawable.ic_skip_next, "Nächster Titel", if (stacked) 46.dp else 52.dp, enabled = ActiveMusic.hasNext, onClick = ActiveMusic::next)
+                TransportButton(R.drawable.ic_skip_next, stringResource(R.string.music_next_track), if (stacked) 46.dp else 52.dp, enabled = ActiveMusic.hasNext, onClick = ActiveMusic::next)
             }
         }
         AnimatedVisibility(choosing, Modifier.matchParentSize(), enter = fadeIn(tween(180)), exit = fadeOut(tween(160))) {

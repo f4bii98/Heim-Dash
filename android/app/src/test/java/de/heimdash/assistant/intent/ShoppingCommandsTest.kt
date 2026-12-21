@@ -1,10 +1,14 @@
 package de.heimdash.assistant.intent
 
+import org.junit.Rule
+import de.heimdash.assistant.AssistantLanguageRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ShoppingCommandsTest {
+    @get:Rule val language = AssistantLanguageRule()
+
 
     private fun items(text: String) = ShoppingCommands.parse(text)
 

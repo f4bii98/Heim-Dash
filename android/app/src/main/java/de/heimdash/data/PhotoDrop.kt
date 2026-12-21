@@ -1,7 +1,9 @@
 package de.heimdash.data
 
+import de.heimdash.tr
 import android.content.Context
 import android.util.Log
+import androidx.annotation.StringRes
 import de.heimdash.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -28,11 +30,14 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Wohin gesendete Fotos kommen. [intervals] in Sekunden, für die Diashow. */
-enum class DropTarget(val id: String, val label: String, val hint: String, val album: PhotoAlbum, val intervals: List<Int>, val defaultInterval: Int) {
-    Lock("raum", "Sperrbildschirm", "Foto mit Uhr, wenn jemand im Raum ist", AmbientPhotos, listOf(30, 60, 5 * 60, 15 * 60, 60 * 60), 60),
-    Face("face", "Foto-Face", "Diashow auf dem Foto-Face", FacePhotos, listOf(8, 12, 30, 60, 5 * 60), 12),
-    Wallpaper("hintergrund", "Hintergrund", "Hinter Startbildschirm und Glasflächen", WallpaperPhotos, listOf(15 * 60, 60 * 60, 6 * 60 * 60, 24 * 60 * 60), 60 * 60),
+enum class DropTarget(val id: String, @StringRes val labelRes: Int, @StringRes val hintRes: Int, val album: PhotoAlbum, val intervals: List<Int>, val defaultInterval: Int) {
+    Lock("raum", R.string.pd_lock, R.string.pd_lock_hint, AmbientPhotos, listOf(30, 60, 5 * 60, 15 * 60, 60 * 60), 60),
+    Face("face", R.string.pd_face, R.string.pd_face_hint, FacePhotos, listOf(8, 12, 30, 60, 5 * 60), 12),
+    Wallpaper("hintergrund", R.string.pd_wallpaper, R.string.pd_wallpaper_hint, WallpaperPhotos, listOf(15 * 60, 60 * 60, 6 * 60 * 60, 24 * 60 * 60), 60 * 60),
     ;
+
+    val label: String get() = tr(labelRes)
+    val hint: String get() = tr(hintRes)
 
     companion object {
         fun byId(id: String?) = entries.firstOrNull { it.id == id }
@@ -203,10 +208,10 @@ object PhotoDrop {
                 val request = DropHttp.readHead(input) ?: return
                 handle(request, input, out)
             } catch (_: TooLarge) {
-                runCatching { error(out, "413 Payload Too Large", "Das Foto ist zu groß (höchstens ${MaxBytes / 1024 / 1024} MB).") }
+                runCatching { error(out, "413 Payload Too Large", tr(R.string.pd_too_big, MaxBytes / 1024 / 1024)) }
             } catch (e: Exception) {
                 Log.w(Tag, "Anfrage fehlgeschlagen", e)
-                runCatching { error(out, "400 Bad Request", "Das hat nicht geklappt: ${e.message}") }
+                runCatching { error(out, "400 Bad Request", tr(R.string.pd_failed, e.message)) }
             }
         }
     }
@@ -220,7 +225,7 @@ object PhotoDrop {
             if (request.path == "/" && request.method == "GET") {
                 DropHttp.respond(out, "403 Forbidden", "text/html; charset=utf-8", page())
             } else {
-                error(out, "403 Forbidden", "Der Schlüssel fehlt oder ist alt. Bitte den QR-Code auf dem Tablet neu scannen.")
+                error(out, "403 Forbidden", tr(R.string.pd_key_old))
             }
             return
         }
@@ -234,12 +239,12 @@ object PhotoDrop {
             "POST" to "/upload", "PUT" to "/upload" -> upload(request, input, out, target ?: DropTarget.Lock)
             "POST" to "/delete" -> {
                 val file = target?.let { fileIn(it, request.query["n"]) }
-                if (target == null || file == null || !file.delete()) return error(out, "404 Not Found", "Foto nicht gefunden.")
+                if (target == null || file == null || !file.delete()) return error(out, "404 Not Found", tr(R.string.pd_not_found))
                 refresh(target)
                 ok(out)
             }
             "POST" to "/clear" -> {
-                if (target == null) return error(out, "400 Bad Request", "Ziel fehlt.")
+                if (target == null) return error(out, "400 Bad Request", tr(R.string.pd_no_target))
                 clear(target)
                 ok(out)
             }
@@ -253,7 +258,7 @@ object PhotoDrop {
     private fun upload(request: DropRequest, input: InputStream, out: OutputStream, target: DropTarget) {
         val dir = target.album.dir(app).apply { mkdirs() }
         if ((dir.listFiles()?.size ?: 0) >= MaxPhotos) {
-            return error(out, "507 Insufficient Storage", "Schon $MaxPhotos Fotos für ${target.label}. Bitte erst welche löschen.")
+            return error(out, "507 Insufficient Storage", tr(R.string.pd_full, MaxPhotos, target.label))
         }
         // Erst unter einem Namen ohne Bildendung ablegen, damit keine Diashow eine halbe Datei liest.
         val part = File(dir, ".upload-${System.nanoTime()}.part")
@@ -262,7 +267,7 @@ object PhotoDrop {
             val head = ByteArray(16)
             val read = part.inputStream().use { it.read(head) }
             val extension = DropHttp.sniffExtension(head.copyOf(maxOf(read, 0)))
-                ?: return error(out, "415 Unsupported Media Type", "Das ist kein Foto (JPEG, PNG, WebP oder HEIC).")
+                ?: return error(out, "415 Unsupported Media Type", tr(R.string.pd_not_photo))
             val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
             val name = "$stamp-${"%04d".format(counter.incrementAndGet() % 10_000)}.$extension"
             if (!part.renameTo(File(dir, name))) throw java.io.IOException("Speichern fehlgeschlagen")
@@ -287,7 +292,7 @@ object PhotoDrop {
         receivedTarget = target
         receivedAt = now
         receivedCount++
-        lastReceived = (if (receivedCount == 1) "1 Foto" else "$receivedCount Fotos") + " · ${target.label}"
+        lastReceived = (if (receivedCount == 1) tr(R.string.photo_one) else tr(R.string.photo_n, receivedCount)) + " · ${target.label}"
     }
 
     private fun fileIn(target: DropTarget, name: String?): File? {
@@ -296,7 +301,7 @@ object PhotoDrop {
     }
 
     private fun photo(out: OutputStream, target: DropTarget?, name: String?) {
-        val file = target?.let { fileIn(it, name) } ?: return error(out, "404 Not Found", "Foto nicht gefunden.")
+        val file = target?.let { fileIn(it, name) } ?: return error(out, "404 Not Found", tr(R.string.pd_not_found))
         send(out, file)
     }
 

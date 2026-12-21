@@ -15,7 +15,9 @@ import de.heimdash.assistant.ai.AiUsage
 import de.heimdash.assistant.ai.ExpectsReplyTool
 import de.heimdash.assistant.ai.ToolOutcome
 import de.heimdash.assistant.ai.SentenceChunker
+import de.heimdash.R
 import de.heimdash.assistant.intent.Catalog
+import de.heimdash.assistant.intent.CommandLanguages
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.assistant.intent.NameCorrector
@@ -119,7 +121,7 @@ class AssistantCoordinator(
     private val silenceLimit: Long = SilenceLimit,
     private val listenLimit: Long = ListenLimit,
     /** Wer spricht (Gesicht, Stimme, manuelle Wahl); einmal pro Gespräch abgefragt. */
-    private val identify: () -> ConversationIdentity = { ConversationIdentity.Uncertain("Keine Erkennung") },
+    private val identify: () -> ConversationIdentity = { ConversationIdentity.Uncertain(tx(R.string.assistant_no_recognition)) },
     /** KI für alles, was lokal nicht verstanden wird; `null`, wenn sie aus ist oder kein Schlüssel hinterlegt ist. */
     private val ai: (ConversationIdentity?) -> AiAssistant? = { null },
     private val firstAnswerLimit: Long = FirstAnswerLimit,
@@ -319,11 +321,11 @@ class AssistantCoordinator(
     }
 
     private fun HearingError.toState(): AssistantState = when (this) {
-        HearingError.NothingHeard -> AssistantState.Failed(null, "Ich habe nichts gehört")
+        HearingError.NothingHeard -> AssistantState.Failed(null, tx(R.string.assistant_nothing_heard))
         HearingError.LanguageMissing -> AssistantState.Unavailable(canDownload = false)
         HearingError.NoPermission -> AssistantState.NeedsPermission
-        HearingError.Busy -> AssistantState.Failed(null, "Das Mikrofon ist gerade belegt")
-        HearingError.Other -> AssistantState.Failed(null, "Die Spracherkennung hat nicht geklappt")
+        HearingError.Busy -> AssistantState.Failed(null, tx(R.string.assistant_mic_busy))
+        HearingError.Other -> AssistantState.Failed(null, tx(R.string.assistant_stt_failed))
     }
 
     /**
@@ -384,7 +386,7 @@ class AssistantCoordinator(
         when {
             asked is AssistantState.Choose -> when (val r = FollowUp.match(heard, asked.options)) {
                 is FollowUp.Reply.Pick -> execute(asked.transcript, r.option.command)
-                FollowUp.Reply.Decline -> state = AssistantState.Done(heard, "Okay, abgebrochen", answer = true)
+                FollowUp.Reply.Decline -> state = AssistantState.Done(heard, tx(R.string.assistant_okay_cancelled), answer = true)
                 // „Licht an“ → „In welchem Raum?“ → „in der Küche“: als ergänzter Satz neu verstehen. Ist die Antwort
                 // selbst ein vollständiger Befehl, gilt sie allein; sonst würden etwa zwei Timer-Angaben addiert.
                 FollowUp.Reply.Other -> understand(if (standsAlone(heard)) heard else "${asked.transcript} $heard")
@@ -398,7 +400,7 @@ class AssistantCoordinator(
     }
 
     private fun standsAlone(heard: String): Boolean =
-        requiresExtendedTools(heard) || ShoppingCommands.parse(heard) != null || ShoppingCommands.query(heard) != null ||
+        requiresExtendedTools(heard) || CommandLanguages.current().shoppingItems(heard) != null || CommandLanguages.current().shoppingQuery(heard) != null ||
             VoiceCommands.interpret(heard, home.voiceCatalog(hereRoomId())) is Interpretation.Run
 
     private fun track(running: Job) {
@@ -551,7 +553,7 @@ class AssistantCoordinator(
                             speechStarted = true
                             if (!recognizing) state = AssistantState.Listening(partial, (state as? AssistantState.Listening)?.level ?: 0f, prompt, hearing = true)
                         }
-                        Hearing.Recognizing -> { recognizing = true; state = AssistantState.Working(partial.ifBlank { "Sprache wird erkannt …" }) }
+                        Hearing.Recognizing -> { recognizing = true; state = AssistantState.Working(partial.ifBlank { tx(R.string.assistant_recognizing) }) }
                         else -> Unit
                     }
                 }
@@ -618,9 +620,9 @@ class AssistantCoordinator(
         }
         val catalog = home.voiceCatalog(hereRoomId())
         // „Durchsage (in der Küche)“: Gegensprechen öffnen; die Blase geht sofort zu, damit das Mikrofon frei wird.
-        IntercomCommand.parse(transcript, catalog.rooms)?.let { request ->
+        CommandLanguages.current().intercom(transcript, catalog.rooms)?.let { request ->
             output.end()
-            state = AssistantState.Closing(AssistantState.Done(transcript, "Durchsage"))
+            state = AssistantState.Closing(AssistantState.Done(transcript, tx(R.string.assistant_announcement)))
             de.heimdash.intercom.Intercom.open(request.roomId?.let { de.heimdash.intercom.Intercom.Preset.Room(it) } ?: de.heimdash.intercom.Intercom.Preset.Everywhere)
             return
         }
@@ -641,12 +643,12 @@ class AssistantCoordinator(
             return
         }
         // „Setz Milch auf die Einkaufsliste“ braucht keine KI; was der Schnellpfad nicht sicher erkennt, geht weiter.
-        ShoppingCommands.query(transcript)?.let { query -> return readShopping(transcript, query) }
-        ShoppingCommands.parse(transcript)?.let { items -> return shop(transcript, items) }
+        CommandLanguages.current().shoppingQuery(transcript)?.let { query -> return readShopping(transcript, query) }
+        CommandLanguages.current().shoppingItems(transcript)?.let { items -> return shop(transcript, items) }
         if (requiresExtendedTools(transcript)) {
             val assistant = ai(identity)
             if (assistant != null) ask(transcript, assistant)
-            else state = AssistantState.Failed(transcript, "Dafür muss der KI-Assistent mit einem API-Schlüssel eingerichtet sein")
+            else state = AssistantState.Failed(transcript, tx(R.string.assistant_needs_ai))
             return
         }
         val homeCommand = when (meaning) {
@@ -750,7 +752,7 @@ class AssistantCoordinator(
             round.reply?.let { history += AiTurn.Reply(it) }
             stop = round.stop
             if (round.stop == AiStop.Continue) {
-                if (++rounds > MaxToolRounds) { failure = "Die Suche dauert zu lange"; break }
+                if (++rounds > MaxToolRounds) { failure = tx(R.string.assistant_search_too_long); break }
                 continue
             }
             if (round.stop != AiStop.ToolUse || round.calls.isEmpty()) break
@@ -764,7 +766,7 @@ class AssistantCoordinator(
                 break
             }
             if (++rounds > MaxToolRounds) {
-                failure = "Das war mir zu verschachtelt"
+                failure = tx(R.string.assistant_too_nested)
                 break
             }
             val results = mutableListOf<AiToolResult>()
@@ -773,7 +775,7 @@ class AssistantCoordinator(
                 val completed = completedTools[call.id]
                 if (completed != null) { results += completed; continue }
                 var outcome = assistant.toolbox?.execute(call) { command -> dispatcher.run(command, nextRequest++) }
-                    ?: ToolOutcome.Result("Keine Werkzeuge verfügbar.", isError = true)
+                    ?: ToolOutcome.Result(tx(R.string.assistant_no_tools), isError = true)
                 if (outcome is ToolOutcome.Consent) {
                     val consent = outcome
                     // Bereits gesprochene Antwort beenden, bevor die Freigabe angezeigt wird.
@@ -782,7 +784,7 @@ class AssistantCoordinator(
                     state = AssistantState.Permission(transcript, consent.question)
                     val approved = try { withTimeoutOrNull(120_000) { decision.await() } == true }
                         finally { if (permission === decision) permission = null }
-                    outcome = if (approved) consent.proceed() else ToolOutcome.Result("Nicht freigegeben. Keine Kalenderdaten gelesen oder geändert.", isError = true)
+                    outcome = if (approved) consent.proceed() else ToolOutcome.Result(tx(R.string.assistant_not_approved), isError = true)
                     state = AssistantState.Working(transcript)
                 }
                 when (outcome) {
@@ -824,7 +826,7 @@ class AssistantCoordinator(
                 speaker.cancel()
                 state = AssistantState.Failed(
                     transcript,
-                    failure ?: if (stop == AiStop.Refused) "Dabei kann ich nicht helfen" else AiException.Kind.Other.text,
+                    failure ?: if (stop == AiStop.Refused) tx(R.string.assistant_cannot_help) else AiException.Kind.Other.text,
                 )
             }
             else -> {
@@ -894,7 +896,7 @@ class AssistantCoordinator(
     /** Nichts zu tun: Sprachausgabe sofort beenden und die Blase ohne Lesezeit ausblenden. */
     private fun dismiss(transcript: String) {
         output.end()
-        state = AssistantState.Closing(AssistantState.Done(transcript, "Okay"))
+        state = AssistantState.Closing(AssistantState.Done(transcript, tx(R.string.assistant_okay)))
     }
 
     private fun Command.isQuickDomain() = this is Command.Cover || this is Command.Climate || this is Command.QueryClimate ||
@@ -921,7 +923,7 @@ class AssistantCoordinator(
         } catch (e: ShoppingUnavailable) {
             AssistantState.Failed(transcript, e.message.orEmpty())
         } catch (_: Exception) {
-            AssistantState.Failed(transcript, "Die Einkaufsliste hat nicht geantwortet.")
+            AssistantState.Failed(transcript, tx(R.string.assistant_shopping_no_answer))
         }
     }
 
@@ -931,7 +933,7 @@ class AssistantCoordinator(
             is Outcome.Done -> AssistantState.Done(transcript, outcome.text, outcome.answer, app = AnswerApps.forCommand(command)).also { onExecuted(command) }
             is Outcome.Failed -> AssistantState.Failed(transcript, outcome.text)
             is Outcome.Confirm -> AssistantState.Choose(
-                transcript, outcome.question, listOf(Interpretation.Option("Ja", outcome.command)),
+                transcript, outcome.question, listOf(Interpretation.Option(tx(R.string.assistant_yes), outcome.command)),
             )
             is Outcome.Choose -> AssistantState.Choose(transcript, outcome.question, outcome.options)
             Outcome.Duplicate -> return
@@ -957,15 +959,7 @@ class AssistantCoordinator(
 internal fun liveTranscript(text: String): String = text.trimEnd().trimEnd('.', ',', '!', '?', '…').trimEnd()
 
 /** Neue Domänen dürfen nicht vom lokalen Licht-/Timerparser als ähnlicher Befehl ausgeführt werden. */
-internal fun requiresExtendedTools(text: String): Boolean =
-    de.heimdash.assistant.intent.Normalizer.name(text).any { word ->
-        word in setOf("wecker", "weck", "wecke", "wecken", "musik", "lautstaerke", "lauter", "leiser", "kalender", "termin", "termine", "heizung", "heizen", "thermostat") ||
-            word.startsWith("erinner") || word.startsWith("rolllad") || word.startsWith("rolla") || word.startsWith("jalous") ||
-            // Rezepte: „Koch was in 20 Minuten“ ist kein Timer.
-            word.startsWith("rezept") || word.startsWith("koch") || word in setOf("essen", "gericht", "gerichte", "abendessen", "mittagessen", "vorrat", "zutaten", "moodboard") ||
-            // Einkaufsliste lesen, abhaken, streichen: nicht als Licht- oder Szenenbefehl deuten.
-            word.startsWith("einkauf") || word in setOf("liste", "abhaken", "hak", "hake", "streich", "streiche")
-    }
+internal fun requiresExtendedTools(text: String): Boolean = CommandLanguages.current().needsExtendedTools(text)
 
 /** Protokoll, das in Unit-Tests ohne Android still bleibt. */
 private inline fun log(block: () -> Unit) { runCatching(block) }

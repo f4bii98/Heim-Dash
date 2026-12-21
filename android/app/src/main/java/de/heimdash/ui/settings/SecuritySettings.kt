@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -17,26 +19,26 @@ internal fun SecuritySettings() {
     remember(context) { LockPin.load(context) }
     val set = LockPin.isSet
     RowSection(
-        "Schlösser und Tore",
+        tr(R.string.sec_locks_gates),
         footnote = if (set) {
-            "Aufschließen und Tore öffnen nur mit PIN. Nach fünf falschen Eingaben ist die Eingabe eine Minute gesperrt. " +
-                "Absperren und Schließen gehen ohne PIN, per Sprache wird nichts geöffnet."
+            tr(R.string.sec_pin_note1) +
+                tr(R.string.sec_pin_note2)
         } else {
-            "Ohne PIN fragt HeimDash vor dem Aufschließen und Öffnen von Toren nur nach. Per Sprache wird nichts geöffnet."
+            tr(R.string.sec_nopin_note)
         },
     ) {
         val result = PinEditor.result
         if (!set) {
             ActionRow(
-                "PIN festlegen", value = result, icon = Sym.Key,
+                tr(R.string.sec_set_pin), value = result, icon = Sym.Key,
                 onClick = { PinEditor.start(PinEditMode.Set) },
             )
         } else {
-            ValueRow("PIN", result ?: "4 Ziffern", icon = Sym.Lock)
+            ValueRow("PIN", result ?: tr(R.string.sec_4_digits), icon = Sym.Lock)
             RowDivider()
-            ActionRow("PIN ändern", icon = Sym.Key, onClick = { PinEditor.start(PinEditMode.Change) })
+            ActionRow(tr(R.string.sec_change_pin), icon = Sym.Key, onClick = { PinEditor.start(PinEditMode.Change) })
             RowDivider()
-            ActionRow("PIN entfernen", icon = Sym.Lock, onClick = { PinEditor.start(PinEditMode.Remove) })
+            ActionRow(tr(R.string.sec_remove_pin), icon = Sym.Lock, onClick = { PinEditor.start(PinEditMode.Remove) })
         }
     }
 }

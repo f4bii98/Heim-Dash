@@ -1,5 +1,6 @@
 package de.heimdash.data
 
+import de.heimdash.tr
 import android.app.*
 import android.Manifest
 import android.content.pm.PackageManager
@@ -36,7 +37,7 @@ object TabletAudio {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var reportJob: Job? = null
     private var retryJob: Job? = null
-    private const val REPORT_FAILED = "Zustand konnte nicht an Home Assistant gemeldet werden. Neuer Versuch läuft."
+    private val REPORT_FAILED get() = tr(R.string.ta_report_failed)
 
     fun init(context: Context) {
         if (this::context.isInitialized) return
@@ -45,10 +46,10 @@ object TabletAudio {
         id = prefs.getString("id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("id", it).apply() }
     }
     fun start() {
-        if (!HomeAssistant.configured) { error = "Verbinde zuerst Home Assistant in den Einstellungen."; return }
+        if (!HomeAssistant.configured) { error = tr(R.string.ta_connect_ha_first); return }
         runCatching { ContextCompat.startForegroundService(context, Intent(context, TabletAudioService::class.java)) }
             .onSuccess { prefs.edit().putBoolean("enabled", true).apply() }
-            .onFailure { error = "Tablet-Wiedergabe konnte nicht gestartet werden." }
+            .onFailure { error = tr(R.string.ta_playback_failed) }
     }
     fun restore() { if (prefs.getBoolean("enabled", false) && !enabled && HomeAssistant.configured) start() }
     fun stop() {
@@ -60,7 +61,7 @@ object TabletAudio {
     }
     internal fun connectionError() {
         connected = false
-        error = "Tablet nicht verbunden. HeimDash Tablet Player in Home Assistant installieren und mit dieser Tablet-ID einrichten."
+        error = tr(R.string.ta_not_connected)
         // Später erneut abonnieren, etwa wenn HA die alte Verbindung erst noch abbauen musste oder die Integration
         // inzwischen eingerichtet ist. Ohne diesen Versuch bliebe der Player bis zum nächsten Neustart tot.
         if (retryJob?.isActive == true) return
@@ -141,7 +142,7 @@ class TabletAudioService : Service() {
                 override fun onSeekTo(pos: Long) = seek(pos)
             })
         }
-        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, "Tablet-Wiedergabe", NotificationManager.IMPORTANCE_LOW))
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, tr(R.string.ta_channel), NotificationManager.IMPORTANCE_LOW))
         startForeground(NOTIFICATION, notification())
         TabletAudio.service = this
         TabletAudio.enabled = true
@@ -196,7 +197,7 @@ class TabletAudioService : Service() {
         playWhenReady = true
         if (!prepared) return
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            state = "paused"; TabletAudio.error = "Ein anderer Player verwendet gerade den Ton."; publish(); return
+            state = "paused"; TabletAudio.error = tr(R.string.ta_other_player); publish(); return
         }
         player?.start()
         state = "playing"
@@ -221,7 +222,7 @@ class TabletAudioService : Service() {
     private fun releasePlayer() { player?.release(); player = null; prepared = false }
     private fun playbackError() {
         failed = true
-        TabletAudio.error = "Audiostream konnte nicht abgespielt werden. Bitte einen Titel erneut starten."
+        TabletAudio.error = tr(R.string.ta_stream_failed)
         stopAudio()
     }
     internal fun snapshot(): JSONObject = JSONObject().put("state", state).put("position", if (prepared) (player?.currentPosition ?: 0) / 1000.0 else 0.0)
@@ -242,9 +243,9 @@ class TabletAudioService : Service() {
     private fun notification(): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(this, 1, Intent(this, TabletAudioService::class.java).setAction("stop"), PendingIntent.FLAG_IMMUTABLE)
-        return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_music_note).setContentTitle(if (state == "idle") "HeimDash Tablet-Wiedergabe" else title)
-            .setContentText(if (state == "idle") "Bereit für Musik aus Home Assistant" else "Wiedergabe auf diesem Tablet")
-            .setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null, "Beenden", stop).build()).build()
+        return Notification.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_music_note).setContentTitle(if (state == "idle") tr(R.string.ta_notif_title) else title)
+            .setContentText(if (state == "idle") tr(R.string.ta_ready) else tr(R.string.ta_playing))
+            .setContentIntent(open).setOngoing(true).addAction(Notification.Action.Builder(null, tr(R.string.ta_stop), stop).build()).build()
     }
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)

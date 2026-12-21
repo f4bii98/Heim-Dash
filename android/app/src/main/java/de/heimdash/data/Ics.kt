@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
@@ -168,7 +170,7 @@ object Ics {
 
     fun parse(text: String, local: ZoneId = ZoneId.systemDefault()): IcsFeed {
         val props = unfold(text).mapNotNull(::property)
-        if (props.none { it.name == "BEGIN" && it.value.equals("VCALENDAR", true) }) error("Kein Kalender im iCalendar-Format")
+        if (props.none { it.name == "BEGIN" && it.value.equals("VCALENDAR", true) }) error(tr(R.string.ics_no_calendar))
         var name: String? = null
         var color: Int? = null
         var calendarZone = local
@@ -232,7 +234,7 @@ object Ics {
         }.toSet()
         return IcsEvent(
             uid = first("UID")?.value.orEmpty(),
-            title = first("SUMMARY")?.value?.let(::unescape)?.takeIf { it.isNotBlank() } ?: "(Ohne Titel)",
+            title = first("SUMMARY")?.value?.let(::unescape)?.takeIf { it.isNotBlank() } ?: tr(R.string.ics_untitled),
             start = start,
             allDay = allDay,
             length = length,

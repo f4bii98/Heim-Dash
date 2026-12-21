@@ -1,5 +1,6 @@
 package de.heimdash.ui.recipes
 
+import de.heimdash.R
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,11 +28,13 @@ import de.heimdash.data.recipes.StepProgress
 import java.time.LocalTime
 import de.heimdash.ui.theme.Inter
 
-private enum class Lane(val label: String, val color: Color) {
-    Hands("Du", Color(0xFFFF7A6B)),
-    Stove("Herd", Color(0xFF64D2FF)),
-    Oven("Ofen", Color(0xFFFF9F0A)),
-    Rest("Ruhen", Color(0xFFBF5AF2)),
+private enum class Lane(@androidx.annotation.StringRes val labelRes: Int, val color: Color) {
+    Hands(R.string.rec_lane_you, Color(0xFFFF7A6B)),
+    Stove(R.string.rec_stove, Color(0xFF64D2FF)),
+    Oven(R.string.rec_oven, Color(0xFFFF9F0A)),
+    Rest(R.string.rec_lane_rest, Color(0xFFBF5AF2));
+
+    val label: String get() = de.heimdash.ui.AppText.get(labelRes)
 }
 
 private data class Block(val stepId: String, val lane: Lane, val start: Int, val end: Int)
@@ -111,7 +114,7 @@ fun Timeline(
         val step = when { total <= 30 -> 5; total <= 90 -> 15; total <= 180 -> 30; else -> 60 }
         var m = 0
         while (m <= total) {
-            val label = startClock?.plusMinutes(m.toLong())?.format(de.heimdash.data.recipes.RecipeHub.TimeFormat) ?: if (m == 0) "Start" else "+$m"
+            val label = startClock?.plusMinutes(m.toLong())?.format(de.heimdash.data.recipes.RecipeHub.TimeFormat) ?: if (m == 0) de.heimdash.ui.AppText.get(R.string.rec_tl_start) else "+$m"
             drawText(measurer, label, Offset(x(m.toFloat()) - 12.dp.toPx(), axisY), TextStyle(fontFamily = Inter, fontSize = 12.sp, color = Color.White.copy(alpha = 0.5f)))
             m += step
         }

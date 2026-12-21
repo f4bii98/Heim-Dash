@@ -1,5 +1,7 @@
 package de.heimdash.ui.home
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -114,7 +116,7 @@ fun AlarmHost(home: HomeState, id: String, onClose: () -> Unit) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = userMessage(e, "Die Alarmanlage hat den Befehl nicht angenommen.")
+                error = userMessage(e, AppText.get(R.string.home_alarm_rejected))
             } finally {
                 busy = false
             }
@@ -158,7 +160,7 @@ private fun AlarmView(
     ) {
         // 16:10 quer: Zustand links, alle Modi immer sichtbar rechts daneben statt in der aufklappenden Pille.
         val wide = maxWidth > maxHeight * 1.25f && info.modes.isNotEmpty()
-        TopBar(title, ink) { RoundKey(R.drawable.ic_close, "Schließen", ink, onClose, ink.copy(alpha = 0.14f)) }
+        TopBar(title, ink) { RoundKey(R.drawable.ic_close, stringResource(R.string.home_close), ink, onClose, ink.copy(alpha = 0.14f)) }
         if (wide) {
             Column(
                 Modifier.align(Alignment.CenterEnd).fillMaxWidth(0.36f).padding(end = 48.dp, top = 80.dp),
@@ -167,7 +169,7 @@ private fun AlarmView(
             ) {
                 listOf<AlarmMode?>(null).plus(info.modes).forEach { m ->
                     val current = if (m == null) tone == AlarmTone.Off else info.mode == m
-                    ModePill(if (m == null) "Aus" else m.label, ink, selected = current, large = true, fill = true) {
+                    ModePill(if (m == null) stringResource(R.string.home_off) else m.label, ink, selected = current, large = true, fill = true) {
                         if (!current && !busy) onSelect(m)
                     }
                 }
@@ -211,7 +213,7 @@ private fun AlarmView(
                     listOf<AlarmMode?>(null).plus(info.modes).forEach { m ->
                         val current = if (m == null) tone == AlarmTone.Off else info.mode == m
                         ModePill(
-                            if (m == null) "Aus" else m.label, ink, selected = current,
+                            if (m == null) stringResource(R.string.home_off) else m.label, ink, selected = current,
                         ) {
                             menu = false
                             if (!current) onSelect(m)
@@ -219,7 +221,7 @@ private fun AlarmView(
                     }
                 }
             }
-            ModePill(if (busy) "…" else info.mode?.label ?: if (tone == AlarmTone.Off) "Aus" else info.label, ink, selected = false, large = true) {
+            ModePill(if (busy) "…" else info.mode?.label ?: if (tone == AlarmTone.Off) stringResource(R.string.home_off) else info.label, ink, selected = false, large = true) {
                 if (!busy && info.modes.isNotEmpty()) menu = !menu
             }
         }
@@ -227,7 +229,7 @@ private fun AlarmView(
         if (asking != null) {
             CodePad(
                 numeric = info.codeFormat == "number",
-                title = if (asking === Disarm) "Code zum Ausschalten" else "Code für „${(asking as AlarmMode).label}“",
+                title = if (asking === Disarm) stringResource(R.string.home_code_disarm) else stringResource(R.string.home_code_for, (asking as AlarmMode).label),
                 onDone = onCode,
                 onCancel = onCancelCode,
             )
@@ -305,7 +307,7 @@ private fun CodePad(numeric: Boolean, title: String, onDone: (String) -> Unit, o
                 )
             }
             Text(
-                "Abbrechen",
+                stringResource(R.string.home_cancel),
                 Modifier.heightIn(min = 48.dp).pressable(pressedScale = 0.95f, onClick = onCancel).wrapContentHeight().padding(horizontal = 20.dp),
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.75f),
             )

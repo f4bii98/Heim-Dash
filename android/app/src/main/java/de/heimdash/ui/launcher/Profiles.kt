@@ -1,5 +1,7 @@
 package de.heimdash.ui.launcher
 
+import de.heimdash.AppLanguage
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -93,9 +95,9 @@ fun Greeting(now: LocalDateTime, profile: Profile, modifier: Modifier = Modifier
         fontWeight = FontWeight.SemiBold, letterSpacing = 0.03.em, color = Color.White.copy(alpha = 0.9f),
     )
     Row(modifier) {
-        Text(greeting(now).uppercase(Locale.GERMAN) + ", ", style = style, maxLines = 1)
+        Text(greeting(now).uppercase(AppLanguage.locale) + ", ", style = style, maxLines = 1)
         AnimatedContent(profile, transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) }, label = "name") {
-            Text(it.displayName.uppercase(Locale.GERMAN), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(it.displayName.uppercase(AppLanguage.locale), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

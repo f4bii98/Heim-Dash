@@ -1,5 +1,6 @@
 package de.heimdash.ui
 
+import de.heimdash.tr
 import de.heimdash.ui.components.WallpaperChoice
 import de.heimdash.ui.components.SquircleShape
 import androidx.activity.compose.BackHandler
@@ -692,7 +693,7 @@ private fun HeimDashContent(homePresses: Int) {
             val w = wake.settings
             val speech = VoicePrefs.speech(appContext)
             mapOf(
-                "wakeword" to if (w.enabled) "${w.label} · ${w.sensitivity.label}" else "aus",
+                "wakeword" to if (w.enabled) "${w.label} · ${w.sensitivity.label}" else tr(R.string.cmn_off_lc),
                 "wakeListening" to wake.listening.toString(),
                 "voiceMode" to VoicePrefs.mode(appContext).name,
                 "speech" to speech.model.label,
@@ -801,7 +802,7 @@ private fun HeimDashContent(homePresses: Int) {
                 }
                 is AssistantState.Done -> hub.noteAnswer(s.transcript, s.text, finished = true, failed = false, fromAi = false)
                 is AssistantState.Failed -> hub.noteAnswer(s.transcript.orEmpty(), s.text, finished = true, failed = true, fromAi = false)
-                is AssistantState.NotUnderstood -> hub.noteAnswer(s.transcript, "Das habe ich nicht verstanden", finished = true, failed = true, fromAi = false)
+                is AssistantState.NotUnderstood -> hub.noteAnswer(s.transcript, tr(R.string.app_not_understood), finished = true, failed = true, fromAi = false)
                 else -> Unit
             }
         }
@@ -1828,11 +1829,11 @@ private fun HeimDashContent(homePresses: Int) {
         ) {
             val since = HomeAssistant.lastLiveMs
             val text = when {
-                haStatus == de.heimdash.data.HaStatus.AuthFailed -> "Home Assistant: Anmeldung abgelaufen"
-                since != null -> "Home Assistant nicht erreichbar · Stand " + chromeTime.format(
+                haStatus == de.heimdash.data.HaStatus.AuthFailed -> tr(R.string.app_ha_auth_expired)
+                since != null -> tr(R.string.app_ha_unreachable_since) + chromeTime.format(
                     java.time.Instant.ofEpochMilli(since).atZone(java.time.ZoneId.systemDefault()),
                 )
-                else -> "Home Assistant nicht erreichbar"
+                else -> tr(R.string.cmn_ha_unreachable)
             }
             de.heimdash.ui.components.StatusPill(text)
         } }
@@ -1847,11 +1848,11 @@ private fun HeimDashContent(homePresses: Int) {
         LaunchedEffect(wake.listening, wake.preparing, wake.capturing) {
             // Auch schon beim Starten des Recorders, sonst blitzt der Punkt nach jeder Antwort kurz auf.
             PrivacyState.standby("wake", (wake.listening || wake.preparing) && !wake.capturing)
-            PrivacyState.report("wake", PrivacySensor.Microphone, "Stimme wird eingelernt", wake.listening && wake.capturing)
+            PrivacyState.report("wake", PrivacySensor.Microphone, tr(R.string.app_voice_enrolling), wake.listening && wake.capturing)
         }
         LaunchedEffect(identity.cameraActive, identity.cameraLabel, identity.enrollment) {
             PrivacyState.report("face", PrivacySensor.Camera, identity.cameraLabel, identity.cameraActive)
-            PrivacyState.report("enrollment", PrivacySensor.Camera, "Gesicht wird eingelernt", identity.cameraActive && identity.enrollment?.done == false)
+            PrivacyState.report("enrollment", PrivacySensor.Camera, tr(R.string.app_face_enrolling), identity.cameraActive && identity.enrollment?.done == false)
         }
         // PIN bzw. Rückfrage vor dem Aufschließen und Öffnen von Toren, über allen Apps und Vollbildern.
         de.heimdash.ui.home.SecureActionLayer()
@@ -1927,7 +1928,7 @@ private fun NewFaceCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = Color.White, modifier = Modifier.size(64.dp))
             }
             Spacer(Modifier.height(20.dp))
-            Text("Neues Face", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text(tr(R.string.app_new_face), fontSize = 34.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

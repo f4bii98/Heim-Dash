@@ -1,5 +1,6 @@
 package de.heimdash.ui.music
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -129,8 +130,8 @@ fun DemoMusicApp(music: NowPlaying, modifier: Modifier = Modifier) {
                     if (queue) Queue(music, Modifier.fillMaxSize()) else Controls(music, Modifier.fillMaxSize())
                 }
                 Row(Modifier.align(Alignment.BottomEnd), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Pill(if (music.shuffle) "Zufall an" else "Zufall", music.shuffle) { music.shuffle = !music.shuffle }
-                    Pill(if (music.repeat) "Wiederholen an" else "Wiederholen", music.repeat) { music.repeat = !music.repeat }
+                    Pill(if (music.shuffle) stringResource(R.string.music_shuffle_on) else stringResource(R.string.music_shuffle_off), music.shuffle) { music.shuffle = !music.shuffle }
+                    Pill(if (music.repeat) stringResource(R.string.music_repeat_on) else stringResource(R.string.music_repeat), music.repeat) { music.repeat = !music.repeat }
                     QueueButton(showQueue) { showQueue = !showQueue }
                 }
             }
@@ -151,9 +152,9 @@ private fun Controls(music: NowPlaying, modifier: Modifier) {
         Seekbar(music)
         Spacer(Modifier.height(26.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            Transport(R.drawable.ic_skip_previous, "Zurück", 58.dp, music::previous)
-            Transport(if (music.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (music.playing) "Pause" else "Abspielen", 84.dp, music::toggle)
-            Transport(R.drawable.ic_skip_next, "Weiter", 58.dp, music::next)
+            Transport(R.drawable.ic_skip_previous, stringResource(R.string.music_back), 58.dp, music::previous)
+            Transport(if (music.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow, if (music.playing) stringResource(R.string.music_pause) else stringResource(R.string.music_play), 84.dp, music::toggle)
+            Transport(R.drawable.ic_skip_next, stringResource(R.string.music_next), 58.dp, music::next)
         }
         Spacer(Modifier.height(30.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -255,14 +256,14 @@ private fun QueueButton(active: Boolean, onClick: () -> Unit) {
 @Composable
 private fun Queue(music: NowPlaying, modifier: Modifier) {
     Column(modifier) {
-        Text("Warteschlange", fontSize = 32.sp, fontWeight = FontWeight.Bold)
-        Text("${music.queue.size} Titel · ${music.speaker}", fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
+        Text(stringResource(R.string.music_queue), fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.music_queue_speaker, music.queue.size, music.speaker), fontSize = 16.sp, color = Color.White.copy(alpha = 0.6f))
         Spacer(Modifier.height(16.dp))
         val order = remember(music.index) { (0 until music.queue.size).map { (music.index + it) % music.queue.size } }
         LazyColumn(Modifier.weight(1f).padding(bottom = 64.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             itemsIndexed(order, key = { _, i -> i }) { pos, i ->
                 if (pos == 1) {
-                    Text("Als Nächstes", Modifier.padding(top = 10.dp, bottom = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.6f))
+                    Text(stringResource(R.string.music_up_next), Modifier.padding(top = 10.dp, bottom = 4.dp), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.6f))
                 }
                 QueueRow(music.queue[i], current = pos == 0, playing = music.playing, Modifier.animateItem()) { music.play(i) }
             }

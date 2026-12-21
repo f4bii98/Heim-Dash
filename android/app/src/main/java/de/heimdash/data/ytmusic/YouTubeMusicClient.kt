@@ -28,7 +28,7 @@ class YouTubeMusicClient(context: Context) {
         install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }) }
         install(HttpTimeout) { requestTimeoutMillis = 25_000; connectTimeoutMillis = 12_000 }
     }
-    private val tube = InnerTube(http).apply { locale = YouTubeLocale("DE", "de") }
+    private val tube = InnerTube(http).apply { locale = YouTubeLocale("DE", de.heimdash.AppLanguage.current()) }
     private val tokens = PoTokenGenerator(context.applicationContext)
     private val tokenProvider = object : TokenProvider {
         override val capabilities = TokenProviderCapabilities(setOf(PoTokenProviderKind.WEB_BOTGUARD), usesWebView = true)

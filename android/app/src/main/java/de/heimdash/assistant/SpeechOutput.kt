@@ -8,6 +8,8 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import androidx.annotation.StringRes
+import de.heimdash.R
 import de.heimdash.assistant.tts.NaturalVoice
 import de.heimdash.assistant.tts.SpeechTempo
 import kotlinx.coroutines.CompletableDeferred
@@ -18,12 +20,15 @@ import java.util.Locale
 import kotlin.coroutines.resume
 
 /** Wie HeimDash antwortet. */
-enum class FeedbackMode(val label: String) {
+enum class FeedbackMode(@StringRes private val labelRes: Int) {
     /** Ton bei ausgeführten Befehlen, Sprache bei Antworten, Rückfragen und Problemen. */
-    Auto("Automatisch"),
-    Speech("Immer sprechen"),
-    Tone("Nur Töne"),
-    Silent("Nur Text"),
+    Auto(R.string.assistant_feedback_auto),
+    Speech(R.string.assistant_feedback_speech),
+    Tone(R.string.assistant_feedback_tone),
+    Silent(R.string.assistant_feedback_silent),
+    ;
+
+    val label: String get() = tx(labelRes)
 }
 
 /** Art der Rückmeldung; [FeedbackMode] entscheidet, ob daraus Ton, Sprache oder nichts wird. */
@@ -105,9 +110,9 @@ object SilentOutput : VoiceOutput {
 /** Anzeige-Text zum Vorlesen: „Küche · 40 %“ → „Küche, 40 Prozent“, „21 °C“ → „21 Grad“. */
 fun spokenText(text: String): String = text
     .replace(" · ", ", ")
-    .replace(Regex("(\\d)\\s*%"), "$1 Prozent")
-    .replace(Regex("(\\d)\\s*°\\s*C?"), "$1 Grad")
-    .replace("„", "").replace("“", "")
+    .replace(Regex("(\\d)\\s*%"), "$1 " + pick("Prozent", "percent"))
+    .replace(Regex("(\\d)\\s*°\\s*[CF]?"), "$1 " + pick("Grad", "degrees"))
+    .replace("„", "").replace("“", "").replace("”", "")
 
 /**
  * Sprache und synthetisierte Töne. Gesprochen wird mit der natürlichen Stimme ([natural], Piper oder OpenAI), sonst
@@ -166,10 +171,14 @@ class AndroidVoiceOutput(
      * deshalb zählt erst, ob Deutsch wirklich installiert ist, und Platzhalter nur, wenn es keine echte Stimme gibt.
      */
     private fun offlineGerman(): List<android.speech.tts.Voice> {
-        if (tts.isLanguageAvailable(Locale.GERMANY) < TextToSpeech.LANG_AVAILABLE) return emptyList()
+        val (locale, code, home) = when (AssistantLanguage.current()) {
+            Lang.En -> Triple(Locale.US, "en", "US")
+            Lang.De -> Triple(Locale.GERMANY, "de", "DE")
+        }
+        if (tts.isLanguageAvailable(locale) < TextToSpeech.LANG_AVAILABLE) return emptyList()
         val voices = tts.voices.orEmpty()
-            .filter { it.locale.language == "de" && !it.isNetworkConnectionRequired && !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
-            .sortedWith(compareBy({ if (it.locale.country == "DE") 0 else 1 }, { it.name }))
+            .filter { it.locale.language == code && !it.isNetworkConnectionRequired && !it.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+            .sortedWith(compareBy({ if (it.locale.country == home) 0 else 1 }, { it.name }))
         return voices.filterNot { it.name.endsWith("-language") }.ifEmpty { voices }
     }
 
@@ -188,7 +197,7 @@ class AndroidVoiceOutput(
     override suspend fun preview() {
         if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         try {
-            if (!say("Hallo, so klinge ich. Das Licht in der Küche ist jetzt aus, und draußen sind es 14 Grad.")) play(Earcon.Done)
+            if (!say(tx(R.string.assistant_preview_sentence))) play(Earcon.Done)
         } finally {
             end()
         }

@@ -1,5 +1,7 @@
 package de.heimdash.assistant.ai
 
+import org.junit.Rule
+import de.heimdash.assistant.AssistantLanguageRule
 import de.heimdash.data.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -10,6 +12,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HomeControlsTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     private fun call(name: String, json: String) = AiEvent.ToolCall("call", name, JSONObject(json))
     private suspend fun AiToolbox.invoke(name: String, json: String) = execute(call(name, json)) { error("No local command expected") } as ToolOutcome.Result
 

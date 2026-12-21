@@ -1,5 +1,7 @@
 package de.heimdash.assistant.ai
 
+import org.junit.Rule
+import de.heimdash.assistant.AssistantLanguageRule
 import androidx.compose.ui.graphics.Color
 import de.heimdash.data.*
 import kotlinx.coroutines.runBlocking
@@ -9,6 +11,8 @@ import org.junit.Test
 import java.time.*
 
 class AssistantExtensionsTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     private val now = ZonedDateTime.parse("2026-11-01T12:00:00+01:00[Europe/Berlin]")
     private fun call(name: String, json: String) = AiEvent.ToolCall("call", name, JSONObject(json))
     private class Calendar : AssistantCalendar {

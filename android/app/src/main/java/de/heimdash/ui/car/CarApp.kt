@@ -1,5 +1,7 @@
 package de.heimdash.ui.car
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -79,7 +81,7 @@ internal fun carLevelColor(percent: Int?): Color = when {
 
 internal fun carWarningColor(w: CarWarning): Color = if (w.severe) HdColors.SystemRed else HdColors.SystemOrange
 
-private fun km(value: Int?): String = if (value == null) "–" else "%,d".format(Locale.GERMAN, value)
+private fun km(value: Int?): String = if (value == null) "–" else "%,d".format(Locale.getDefault(), value)
 
 /**
  * Auto-App: links das Fahrzeug groß auf dunklem Verlauf mit weichem Lichtkegel, Modell, Farbe und Stand; rechts Tank
@@ -92,7 +94,7 @@ fun CarApp(modifier: Modifier = Modifier) {
     val car = Car.snapshot
     LaunchedEffect(car?.imagePath?.substringBefore('?')) { Car.loadImage() }
     AppScaffold(
-        "Auto",
+        stringResource(R.string.carapp_title),
         modifier.background(Brush.verticalGradient(listOf(Top, Bottom))),
         background = EdgeBackground.Solid(Top),
         titleColor = Color.White,
@@ -113,10 +115,10 @@ private fun Missing(modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(painterResource(R.drawable.ic_directions_car), null, tint = CarAccent, modifier = Modifier.size(72.dp))
         Spacer(Modifier.height(16.dp))
-        Text(Car.missingText("Die Sensoren des Autos sind gesperrt."), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(Car.missingText(AppText.get(R.string.carapp_sensors_locked)), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         if (Car.hiddenSources.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
-            Pill("Freigeben") {
+            Pill(stringResource(R.string.carapp_allow)) {
                 val rules: AccessRules = EntityAccess.rules.value
                 EntityAccess.update(rules.copy(entities = rules.entities + Car.hiddenSources))
             }
@@ -131,12 +133,12 @@ private fun Hero(car: CarSnapshot, age: String?, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.padding(top = 4.dp)) {
             Text(
-                listOfNotNull("BMW", car.color).joinToString(" · ").uppercase(Locale.GERMAN),
+                listOfNotNull("BMW", car.color).joinToString(" · ").uppercase(Locale.getDefault()),
                 fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.6.sp, color = CarAccent,
             )
             Text(car.model ?: car.name, fontFamily = InterDisplay, fontSize = 46.sp, lineHeight = 50.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                listOfNotNull(car.statusLine.takeIf { it.isNotEmpty() }, age?.let { "Stand $it" }).joinToString(" · "),
+                listOfNotNull(car.statusLine.takeIf { it.isNotEmpty() }, age?.let { stringResource(R.string.carapp_as_of, it) }).joinToString(" · "),
                 fontSize = 17.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 1,
             )
         }
@@ -155,8 +157,8 @@ private fun Hero(car: CarSnapshot, age: String?, modifier: Modifier) {
             if (uri != null) scope.launch(kotlinx.coroutines.Dispatchers.IO)  { Car.setCustomImage(context, uri) }
         }
         Row(Modifier.padding(bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill(if (Car.hasCustomImage) "Bild ändern" else "Eigenes Bild") { pick.launch("image/*") }
-            if (Car.hasCustomImage) Pill("Zurücksetzen") { Car.clearCustomImage() }
+            Pill(if (Car.hasCustomImage) stringResource(R.string.carapp_change_image) else stringResource(R.string.carapp_own_image)) { pick.launch("image/*") }
+            if (Car.hasCustomImage) Pill(stringResource(R.string.carapp_reset)) { Car.clearCustomImage() }
             car.lockText?.let { Chip(it, if (car.locked == true) HdColors.SystemGreen else HdColors.SystemOrange, R.drawable.ic_lock) }
             car.location?.let { Chip(it, CarAccent, R.drawable.ic_location_on) }
             car.odometerKm?.let { Chip("${km(it)} km", Color.White.copy(alpha = 0.7f), R.drawable.ic_road) }
@@ -219,7 +221,7 @@ private fun Details(car: CarSnapshot, modifier: Modifier) {
 @Composable
 private fun Section(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().clip(SquircleShape(26.dp)).background(Card).padding(20.dp)) {
-        Text(title.uppercase(Locale.GERMAN), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = HdColors.TextSecondary)
+        Text(title.uppercase(Locale.getDefault()), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.8.sp, color = HdColors.TextSecondary)
         Spacer(Modifier.height(12.dp))
         content()
     }
@@ -228,21 +230,21 @@ private fun Section(title: String, modifier: Modifier = Modifier, content: @Comp
 /** Tank und, bei Elektro und Hybrid, Akku als Ringe; daneben die Reichweite. */
 @Composable
 private fun Energy(car: CarSnapshot) {
-    Section(if (car.electric) "Akku" else if (car.chargePercent != null) "Tank und Akku" else "Tank") {
+    Section(if (car.electric) stringResource(R.string.carapp_battery) else if (car.chargePercent != null) stringResource(R.string.carapp_tank_and_battery) else stringResource(R.string.carapp_tank)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            car.fuelPercent?.let { Ring(it, "Tank", Modifier.size(132.dp)) }
+            car.fuelPercent?.let { Ring(it, stringResource(R.string.carapp_tank), Modifier.size(132.dp)) }
             if (car.fuelPercent != null && car.chargePercent != null) Spacer(Modifier.width(18.dp))
-            car.chargePercent?.let { Ring(it, if (car.charging) "Lädt" else "Akku", Modifier.size(132.dp)) }
-            if (car.fuelPercent == null && car.chargePercent == null) Text("Keine Füllstandsdaten", fontSize = 16.sp, color = HdColors.TextSecondary)
+            car.chargePercent?.let { Ring(it, if (car.charging) stringResource(R.string.carapp_charging) else stringResource(R.string.carapp_battery), Modifier.size(132.dp)) }
+            if (car.fuelPercent == null && car.chargePercent == null) Text(stringResource(R.string.carapp_no_levels), fontSize = 16.sp, color = HdColors.TextSecondary)
             Spacer(Modifier.width(24.dp))
             Column(Modifier.weight(1f)) {
-                Text("Reichweite", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary)
+                Text(stringResource(R.string.carapp_range), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary)
                 Text(
                     car.rangeKm?.let { "${km(it)} km" } ?: "–", fontFamily = InterDisplay, fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.Bold,
                     color = carLevelColor(car.level), maxLines = 1,
                 )
                 if (car.chargePercent != null && car.fuelPercent != null && car.electricRangeKm != null) {
-                    Text("davon elektrisch ${km(car.electricRangeKm)} km", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary)
+                    Text(stringResource(R.string.carapp_electric_range, km(car.electricRangeKm)), fontSize = 15.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary)
                 }
             }
         }
@@ -268,7 +270,7 @@ internal fun Ring(percent: Int, label: String, modifier: Modifier) {
 /** „Alles in Ordnung“ oder jede Meldung einzeln: Fahrzeugwarnungen, offene Türen, niedriger Reifendruck, fälliger Service. */
 @Composable
 private fun Messages(car: CarSnapshot) {
-    Section("Meldungen") {
+    Section(stringResource(R.string.carapp_messages)) {
         if (car.allClear) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(34.dp).clip(CircleShape).background(HdColors.SystemGreen.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
@@ -276,8 +278,8 @@ private fun Messages(car: CarSnapshot) {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Alles in Ordnung", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                    Text(if (car.open.isEmpty()) "Alles geschlossen" else car.open.joinToString(", ") + " offen", fontSize = 14.sp, color = HdColors.TextSecondary)
+                    Text(stringResource(R.string.carapp_all_good), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Text(if (car.open.isEmpty()) stringResource(R.string.carapp_all_closed) else stringResource(R.string.carapp_open_suffix, car.open.joinToString(", ")), fontSize = 14.sp, color = HdColors.TextSecondary)
                 }
             }
         } else {
@@ -299,18 +301,18 @@ private fun Messages(car: CarSnapshot) {
 /** Reifendruck wie von oben aufs Auto geschaut: vorn oben, hinten unten, links und rechts nebeneinander. */
 @Composable
 private fun Tyres(tyres: List<CarTyre>) {
-    Section("Reifendruck") {
-        listOf("vorne", "hinten").forEach { row ->
+    Section(stringResource(R.string.carapp_tyre_pressure)) {
+        listOf("vorne" to stringResource(R.string.carapp_front), "hinten" to stringResource(R.string.carapp_rear)).forEach { (row, rowLabel) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf("links", "rechts").forEach { side ->
+                listOf("links" to stringResource(R.string.carapp_left), "rechts" to stringResource(R.string.carapp_right)).forEach { (side, sideLabel) ->
                     val t = tyres.firstOrNull { it.position == "$row $side" }
                     Row(
                         Modifier.weight(1f).clip(SquircleShape(16.dp)).background(Color.White.copy(alpha = 0.06f)).padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("$row $side".replaceFirstChar { it.uppercase(Locale.GERMAN) }, Modifier.weight(1f), fontSize = 14.sp, color = HdColors.TextSecondary, maxLines = 1)
+                        Text("$rowLabel $sideLabel".replaceFirstChar { it.uppercase(Locale.getDefault()) }, Modifier.weight(1f), fontSize = 14.sp, color = HdColors.TextSecondary, maxLines = 1)
                         Text(
-                            t?.kPa?.let { "%.1f".format(Locale.GERMAN, it / 100.0) } ?: "–", fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
+                            t?.kPa?.let { "%.1f".format(Locale.getDefault(), it / 100.0) } ?: "–", fontSize = 19.sp, fontWeight = FontWeight.SemiBold,
                             color = if (t?.low == true) HdColors.SystemRed else Color.White,
                         )
                         Text(" bar", fontSize = 13.sp, color = HdColors.TextSecondary)
@@ -323,7 +325,7 @@ private fun Tyres(tyres: List<CarTyre>) {
 
 @Composable
 private fun Services(car: CarSnapshot) {
-    Section("Service") {
+    Section(stringResource(R.string.carapp_service)) {
         car.services.forEachIndexed { i, s ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
             Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -331,7 +333,7 @@ private fun Services(car: CarSnapshot) {
                 Spacer(Modifier.width(14.dp))
                 Text(s.title, Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    listOfNotNull(s.due?.let { "bis $it" }, s.remainingKm?.let { "${km(it)} km" }).joinToString(" · "),
+                    listOfNotNull(s.due?.let { stringResource(R.string.carapp_until, it) }, s.remainingKm?.let { "${km(it)} km" }).joinToString(" · "),
                     fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 1,
                 )
             }
@@ -342,7 +344,7 @@ private fun Services(car: CarSnapshot) {
 /** Günstigste Tankstellen in der Nähe, mit Wahl der Sorte. Die Preise kommen aus der Tankerkönig-Integration. */
 @Composable
 private fun Fuel() {
-    Section("Spritpreise in der Nähe") {
+    Section(stringResource(R.string.carapp_fuel_nearby)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FuelType.entries.forEach { t ->
                 val on = FuelPrices.fuel == t
@@ -357,16 +359,16 @@ private fun Fuel() {
         val offers = FuelPrices.offers(5)
         when {
             !FuelPrices.hasSource -> {
-                Text(FuelPrices.missingText("Die Preis-Sensoren sind gesperrt."), fontSize = 15.sp, color = HdColors.TextSecondary)
+                Text(FuelPrices.missingText(AppText.get(R.string.carapp_price_sensors_locked)), fontSize = 15.sp, color = HdColors.TextSecondary)
                 if (FuelPrices.hiddenSources.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
-                    Pill("Freigeben") {
+                    Pill(stringResource(R.string.carapp_allow)) {
                         val rules: AccessRules = EntityAccess.rules.value
                         EntityAccess.update(rules.copy(entities = rules.entities + FuelPrices.hiddenSources))
                     }
                 }
             }
-            offers.isEmpty() -> Text("Keine offene Tankstelle mit ${FuelPrices.fuel.label} im Umkreis.", fontSize = 15.sp, color = HdColors.TextSecondary)
+            offers.isEmpty() -> Text(stringResource(R.string.carapp_no_station, FuelPrices.fuel.label), fontSize = 15.sp, color = HdColors.TextSecondary)
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 offers.forEachIndexed { i, o -> FuelOfferRow(o, 1.25f, cheapest = i == 0) }
             }

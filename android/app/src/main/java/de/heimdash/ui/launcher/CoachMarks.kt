@@ -1,5 +1,7 @@
 package de.heimdash.ui.launcher
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -42,9 +44,9 @@ import de.heimdash.ui.theme.HdColors
 private class CoachMark(val gesture: String, val effect: String, val direction: Offset?)
 
 private val coachMarks = listOf(
-    CoachMark("Nach unten wischen", "Zu den Faces", Offset(0f, 1f)),
-    CoachMark("Nach rechts wischen", "Nächstes Face", Offset(1f, 0f)),
-    CoachMark("Lange tippen", "Faces anpassen", null),
+    CoachMark(tr(R.string.coach_swipe_down), tr(R.string.coach_to_faces), Offset(0f, 1f)),
+    CoachMark(tr(R.string.coach_swipe_right), tr(R.string.coach_next_face), Offset(1f, 0f)),
+    CoachMark(tr(R.string.coach_long_press), tr(R.string.coach_customize_faces), null),
 )
 
 /** Drei kurze Hinweise direkt nach der Ersteinrichtung; Tippen blättert weiter, danach kommen keine mehr. */
@@ -68,7 +70,7 @@ fun CoachMarks(onDone: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 Text(mark.effect, fontSize = 20.sp, color = HdColors.TextSecondary)
                 Spacer(Modifier.height(40.dp))
-                PrimaryButton(if (i < coachMarks.lastIndex) "Weiter" else "Los geht's", { next() })
+                PrimaryButton(if (i < coachMarks.lastIndex) tr(R.string.cmn_next) else tr(R.string.cmn_lets_go), { next() })
             }
         }
     }

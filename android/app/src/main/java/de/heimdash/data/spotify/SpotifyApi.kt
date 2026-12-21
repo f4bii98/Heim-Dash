@@ -1,5 +1,7 @@
 package de.heimdash.data.spotify
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import android.net.Uri
 import android.util.Base64
 import de.heimdash.data.ytmusic.MusicEntry
@@ -234,10 +236,10 @@ class SpotifyClient(account: SpotifyAccount, private val onRefreshed: (SpotifyAc
             return when (item.optString("type")) {
                 "track" -> MusicEntry(uri, name, listOf(artists, item.optJSONObject("album")?.optString("name").orEmpty()).filter(String::isNotBlank).joinToString(" · "),
                     image(item.optJSONObject("album")), video = item.optBoolean("is_playable", true), params = item.optLong("duration_ms").toString())
-                "album" -> MusicEntry(uri, name, listOf("Album", artists).filter(String::isNotBlank).joinToString(" · "), image(item))
-                "playlist" -> MusicEntry(uri, name, listOf("Playlist", item.optJSONObject("owner")?.optString("display_name").orEmpty()).filter { it.isNotBlank() && it != "null" }.joinToString(" · "), image(item))
-                "artist" -> MusicEntry(uri, name, "Künstler", image(item))
-                "show" -> MusicEntry(uri, name, listOf("Podcast", item.optString("publisher")).filter(String::isNotBlank).joinToString(" · "), image(item))
+                "album" -> MusicEntry(uri, name, listOf(AppText.get(R.string.music_kind_album), artists).filter(String::isNotBlank).joinToString(" · "), image(item))
+                "playlist" -> MusicEntry(uri, name, listOf(AppText.get(R.string.music_kind_playlist), item.optJSONObject("owner")?.optString("display_name").orEmpty()).filter { it.isNotBlank() && it != "null" }.joinToString(" · "), image(item))
+                "artist" -> MusicEntry(uri, name, AppText.get(R.string.music_kind_artist), image(item))
+                "show" -> MusicEntry(uri, name, listOf(AppText.get(R.string.music_kind_podcast), item.optString("publisher")).filter(String::isNotBlank).joinToString(" · "), image(item))
                 else -> null
             }
         }

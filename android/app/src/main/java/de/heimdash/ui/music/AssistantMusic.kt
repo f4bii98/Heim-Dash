@@ -1,5 +1,7 @@
 package de.heimdash.ui.music
 
+import de.heimdash.R
+import de.heimdash.ui.AppText
 import de.heimdash.assistant.ai.MusicControl
 import de.heimdash.data.MusicServices
 
@@ -38,7 +40,7 @@ object AssistantMusic : MusicControl {
             val source = source ?: return null
             val entry = source.current ?: return null
             val what = listOf(entry.title, entry.subtitle).filter { it.isNotBlank() }.joinToString(" – ")
-            return "${if (source.playing) "Läuft" else "Pausiert"}: $what (${source.service.label})"
+            return AppText.get(if (source.playing) R.string.music_status_playing else R.string.music_status_paused, what, source.service.label)
         }
 
     override fun pause() { source?.takeIf { it.playing }?.toggle() }

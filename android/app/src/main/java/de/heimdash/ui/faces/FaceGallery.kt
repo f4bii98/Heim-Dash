@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.res.stringResource
 import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.offset
@@ -245,9 +246,9 @@ fun FaceGalleryControls(
     var confirmRemove by remember(config?.id) { mutableStateOf(false) }
     BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
         AnimatedContent(config?.kind?.label ?: "Neu", Modifier.align(Alignment.TopCenter).padding(top = 22.dp), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "faceName") { name ->
-            Text(name.uppercase(Locale.GERMAN), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.em)
+            Text(name.uppercase(Locale.getDefault()), fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.1.em)
         }
-        Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 24.dp)) { GalleryPill("Fertig", onDone) }
+        Box(Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 24.dp)) { GalleryPill(stringResource(R.string.face_done), onDone) }
         if (config != null && canRemove) {
             // Minus an der linken oberen Ecke des verkleinerten Faces.
             Box(
@@ -266,10 +267,10 @@ fun FaceGalleryControls(
             when {
                 config == null -> Unit
                 confirmRemove -> {
-                    GalleryPill("Abbrechen", { confirmRemove = false })
-                    GalleryPill("Face entfernen", { confirmRemove = false; onRemove() }, danger = true)
+                    GalleryPill(stringResource(R.string.face_cancel), { confirmRemove = false })
+                    GalleryPill(stringResource(R.string.face_remove), { confirmRemove = false; onRemove() }, danger = true)
                 }
-                config.kind.customizable -> GalleryPill("Anpassen", onCustomize)
+                config.kind.customizable -> GalleryPill(stringResource(R.string.face_customize), onCustomize)
             }
         }
         // Rundes Plus unten rechts wie bei HomeView: öffnet „Neues Face hinzufügen“, eingefügt hinter dem aktuellen Face.
@@ -283,7 +284,7 @@ fun FaceGalleryControls(
                     .glass(CircleShape, HdColors.GlassFillStrong, useBackdrop = false),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_add), "Neues Face hinzufügen", tint = Color.White, modifier = Modifier.size(32.dp))
+                Icon(painterResource(R.drawable.ic_add), stringResource(R.string.face_add_new), tint = Color.White, modifier = Modifier.size(32.dp))
             }
         }
     }
@@ -356,8 +357,8 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
                     .background(Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent))
                     .padding(horizontal = 28.dp, vertical = 18.dp),
             ) {
-                CircleIconButton(R.drawable.ic_close, "Schließen", onDismiss, Modifier.align(Alignment.TopStart), size = 60.dp)
-                Text("Neues Face hinzufügen", Modifier.align(Alignment.TopCenter).padding(top = 12.dp), fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+                CircleIconButton(R.drawable.ic_close, stringResource(R.string.face_close), onDismiss, Modifier.align(Alignment.TopStart), size = 60.dp)
+                Text(stringResource(R.string.face_add_new), Modifier.align(Alignment.TopCenter).padding(top = 12.dp), fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -365,9 +366,12 @@ fun AddFaceSheet(home: HomeState, screen: DpSize, onPick: (FaceKind) -> Unit, on
 
 // ---------------------------------------------------------------- Editor
 
-private enum class EditTab(val label: String) {
-    Style("STIL"), Widgets("WIDGETS"), Color("FARBE"), Font("SCHRIFT"), Background("HINTERGRUND"),
-    Devices("GERÄTE"), Cameras("KAMERAS"), Arrange("ANORDNEN"),
+private enum class EditTab(@androidx.annotation.StringRes val labelRes: Int) {
+    Style(R.string.face_tab_style), Widgets(R.string.face_tab_widgets), Color(R.string.face_tab_color), Font(R.string.face_tab_font), Background(R.string.face_tab_background),
+    Devices(R.string.face_tab_devices), Cameras(R.string.face_tab_cameras), Arrange(R.string.face_tab_arrange),
+    ;
+
+    val label: String get() = de.heimdash.ui.AppText.get(labelRes)
 }
 
 /**
@@ -499,9 +503,9 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                                     OptionPill(b.label, draft.background == b) { draft = draft.copy(background = b) }
                                 }
                                 EditTab.Widgets -> {
-                                    Text("Platz ${slot + 1}", fontSize = 15.sp, color = HdColors.TextSecondary)
+                                    Text(stringResource(R.string.face_slot_n, slot + 1), fontSize = 15.sp, color = HdColors.TextSecondary)
                                     (listOf(null) + WidgetKind.entries).forEach { w ->
-                                        OptionPill(w?.label ?: "Leer", draft.widgets.getOrNull(slot) == w) {
+                                        OptionPill(w?.label ?: stringResource(R.string.face_empty), draft.widgets.getOrNull(slot) == w) {
                                             draft = draft.copy(widgets = List(WidgetSlots) { if (it == slot) w else draft.widgets.getOrNull(it) })
                                             // Die Widgets „Abholung“ und „Pakete“ wollen eingestellt werden: auf dem Platz bleiben.
                                             if (w != WidgetKind.Pickup && w != WidgetKind.Parcels) slot = (slot + 1) % WidgetSlots
@@ -520,7 +524,7 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
             val bottomPill = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp)
             if (tab == EditTab.Color) {
                 val auto = draft.color == ColorAuto
-                EditorPill("Automatisch", auto, bottomPill, icon = {
+                EditorPill(stringResource(R.string.face_automatic), auto, bottomPill, icon = {
                     Canvas(Modifier.size(22.dp)) {
                         drawCircle(Color.White, size.width / 2, style = androidx.compose.ui.graphics.drawscope.Stroke(size.width * 0.12f))
                         drawArc(Color.White, 90f, 180f, true)
@@ -528,13 +532,13 @@ fun FaceEditor(initial: FaceConfig, home: HomeState, onDone: (FaceConfig) -> Uni
                 }) { draft = draft.copy(color = if (auto) ColorOriginal else ColorAuto) }
             } else if (widgetsTab && modular) {
                 if (draft.tiles == null) {
-                    Text("Platz antippen, um eine Szene oder ein Gerät zu wählen", bottomPill.padding(bottom = 18.dp), fontSize = 17.sp, color = HdColors.TextSecondary)
+                    Text(stringResource(R.string.face_tap_slot), bottomPill.padding(bottom = 18.dp), fontSize = 17.sp, color = HdColors.TextSecondary)
                 } else {
-                    EditorPill("Automatisch belegen", false, bottomPill) { draft = draft.copy(tiles = null) }
+                    EditorPill(stringResource(R.string.face_fill_auto), false, bottomPill) { draft = draft.copy(tiles = null) }
                 }
             }
-            CircleIconButton(R.drawable.ic_close, "Abbrechen", onCancel, Modifier.align(Alignment.BottomStart).padding(bottom = 18.dp), size = 60.dp)
-            EditorButton(R.drawable.ic_check, "Übernehmen", HdColors.SystemBlue, Modifier.align(Alignment.BottomEnd).padding(bottom = 18.dp)) { onDone(draft) }
+            CircleIconButton(R.drawable.ic_close, stringResource(R.string.face_cancel), onCancel, Modifier.align(Alignment.BottomStart).padding(bottom = 18.dp), size = 60.dp)
+            EditorButton(R.drawable.ic_check, stringResource(R.string.face_apply), HdColors.SystemBlue, Modifier.align(Alignment.BottomEnd).padding(bottom = 18.dp)) { onDone(draft) }
         }
         picking?.let { p ->
             FaceTilePicker(
@@ -624,8 +628,8 @@ private fun FaceConfig.toCustom(home: HomeState): FaceConfig =
 private fun ArrangeHints(config: FaceConfig, onShow: (FaceTile) -> Unit, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            if (config.customDevices) "Lange drücken und ziehen zum Verschieben · Minus entfernt · Größe wählen unten rechts. Geräte und Kameras kommen über GERÄTE und KAMERAS dazu."
-            else "Automatisch angeordnet. Sobald du etwas verschiebst, entfernst oder vergrößerst, wechselt das Face zu „Eigene Auswahl“ und behält diese Anordnung.",
+            if (config.customDevices) stringResource(R.string.face_arrange_custom_hint)
+            else stringResource(R.string.face_arrange_auto_hint),
             fontSize = 15.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
         )
         val hidden = listOf(FaceTile.Clock, FaceTile.Weather, FaceTile.Date, FaceTile.Calendar, FaceTile.Parcels, FaceTile.Car, FaceTile.Fuel).filter { !config.shows(it) }

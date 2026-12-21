@@ -1,5 +1,7 @@
 package de.heimdash.assistant.stt
 
+import de.heimdash.R
+import de.heimdash.assistant.tx
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -114,7 +116,7 @@ class ModelStore<T : ModelPack>(context: Context, folder: String = "stt") {
             part.parentFile?.mkdirs()
             val digest = MessageDigest.getInstance("SHA-256")
             client.newCall(Request.Builder().url(file.url).build()).execute().use { response ->
-                if (!response.isSuccessful) throw IOException("HTTP ${response.code} für ${file.name}")
+                if (!response.isSuccessful) throw IOException(tx(R.string.assistant_dl_http, response.code, file.name))
                 response.body.byteStream().use { input ->
                     part.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -138,9 +140,9 @@ class ModelStore<T : ModelPack>(context: Context, folder: String = "stt") {
             val hash = digest.digest().joinToString("") { "%02x".format(it) }
             if (hash != file.sha256 || part.length() != file.bytes) {
                 part.delete()
-                throw IOException("Prüfsumme von ${file.name} stimmt nicht")
+                throw IOException(tx(R.string.assistant_dl_checksum, file.name))
             }
-            if (!part.renameTo(File(dir, file.name))) throw IOException("${file.name} ließ sich nicht speichern")
+            if (!part.renameTo(File(dir, file.name))) throw IOException(tx(R.string.assistant_dl_save, file.name))
         }
     }
 

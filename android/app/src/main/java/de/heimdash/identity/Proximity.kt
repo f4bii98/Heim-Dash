@@ -1,20 +1,26 @@
 package de.heimdash.identity
 
+import androidx.annotation.StringRes
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.math.roundToInt
 
 /** Wie nah jemand dem Tablet ist, grob aus der Frontkamera geschätzt. */
-enum class Nearness(val label: String) {
+enum class Nearness(@StringRes val labelRes: Int) {
     /** Seit einer Weile keine Bewegung und kein Gesicht. */
-    Away("Niemand da"),
+    Away(R.string.prox_away),
 
     /** Bewegung im Raum, aber kein Gesicht nah vor dem Tablet. */
-    Room("Im Raum"),
+    Room(R.string.prox_room),
 
     /** Ein Gesicht ist seit einem Moment nah vor dem Tablet (etwa unter 50 cm): Jemand schaut gezielt drauf. */
-    Near("Nah dran"),
+    Near(R.string.prox_near),;
+
+    val label: String get() = tr(labelRes)
+
 }
 
 /**
@@ -23,7 +29,7 @@ enum class Nearness(val label: String) {
  * Gesicht oder weiter als etwa 80 cm, 1 heißt die Schwelle zu [Nearness.Near] ist erreicht.
  */
 data class ProximityState(val nearness: Nearness = Nearness.Away, val reaching: Boolean = false, val approach: Float = 0f) {
-    val label get() = if (reaching) "Hand kommt" else nearness.label
+    val label get() = if (reaching) tr(R.string.prox_hand) else nearness.label
 }
 
 /**

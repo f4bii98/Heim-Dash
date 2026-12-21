@@ -1,5 +1,7 @@
 package de.heimdash.ui.components
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -74,7 +76,7 @@ fun DigitKeypad(
                                 },
                                 CircleShape,
                             )
-                            .semantics { role = Role.Button; if (k == "⌫") contentDescription = "Löschen" },
+                            .semantics { role = Role.Button; if (k == "⌫") contentDescription = tr(R.string.cmn_delete) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(

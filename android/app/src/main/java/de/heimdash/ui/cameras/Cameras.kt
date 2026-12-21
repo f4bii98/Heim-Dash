@@ -1,5 +1,8 @@
 package de.heimdash.ui.cameras
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -128,11 +131,11 @@ data class Camera(
     val isHomeAssistant get() = id.startsWith("camera.")
 }
 
-val DemoCameras = listOf(
-    Camera("door", "Haustür", CameraScene.Porch, "l8", Offset(0.9f, 0.2f), listOf(CameraShortcut.Device("l8"), CameraShortcut.Buzzer, CameraShortcut.Device("k1")), talk = true),
-    Camera("drive", "Einfahrt", CameraScene.Driveway, "l8", Offset(0.18f, 0.3f), listOf(CameraShortcut.Device("l8"), CameraShortcut.Device("k1"))),
-    Camera("garden", "Garten", CameraScene.Garden, "l9", Offset(0.78f, 0.36f), listOf(CameraShortcut.Device("l9"), CameraShortcut.Device("s1"))),
-    Camera("terrace", "Terrasse", CameraScene.Terrace, "l9", Offset(0.5f, 0.12f), listOf(CameraShortcut.Device("l9"), CameraShortcut.Device("b1"))),
+val DemoCameras get() = listOf(
+    Camera("door", AppText.get(R.string.cam_demo_door), CameraScene.Porch, "l8", Offset(0.9f, 0.2f), listOf(CameraShortcut.Device("l8"), CameraShortcut.Buzzer, CameraShortcut.Device("k1")), talk = true),
+    Camera("drive", AppText.get(R.string.cam_demo_driveway), CameraScene.Driveway, "l8", Offset(0.18f, 0.3f), listOf(CameraShortcut.Device("l8"), CameraShortcut.Device("k1"))),
+    Camera("garden", AppText.get(R.string.cam_demo_garden), CameraScene.Garden, "l9", Offset(0.78f, 0.36f), listOf(CameraShortcut.Device("l9"), CameraShortcut.Device("s1"))),
+    Camera("terrace", AppText.get(R.string.cam_demo_terrace), CameraScene.Terrace, "l9", Offset(0.5f, 0.12f), listOf(CameraShortcut.Device("l9"), CameraShortcut.Device("b1"))),
 )
 
 private fun haCamera(c: HaCamera) =
@@ -151,7 +154,7 @@ fun camera(id: String) = cameraList().firstOrNull { it.id == id }
     ?: DemoCameras.firstOrNull { it.id == id }
     ?: if (id.startsWith("camera.")) haCamera(HaCamera(id, id.substringAfter('.'), true)) else DemoCameras.first()
 
-private val stamp = DateTimeFormatter.ofPattern("dd.MM.yyyy  HH:mm:ss")
+private val stamp get() = de.heimdash.ui.AppFormat.date("yMMddHms")
 private val Navy = Color(0xFF0D1626)
 
 // ---------------------------------------------------------------- Bild
@@ -341,9 +344,9 @@ fun CameraGrid(home: HomeState, onOpen: (Camera) -> Unit, modifier: Modifier = M
     if (cameras.isEmpty()) {
         EmptyState(
             R.drawable.ic_videocam,
-            "Keine Kameras",
+            stringResource(R.string.cam_none),
             modifier.fillMaxSize(),
-            hint = "In Home Assistant sind keine Kameras für dieses Tablet freigegeben.",
+            hint = stringResource(R.string.cam_none_hint),
         )
         return
     }
@@ -405,10 +408,10 @@ fun CameraBrowser(home: HomeState, initial: String?, onClose: () -> Unit, modifi
                         GlassCloseButton(onClose, useBackdrop = false)
                         Spacer(Modifier.width(18.dp))
                         Column {
-                            Text("Kameras", style = HdType.LargeTitle)
+                            Text(stringResource(R.string.cam_cameras), style = HdType.LargeTitle)
                             val count = cameraList().count { !it.isVacuumMap }
-                            val noun = if (count == 1) "Kamera" else "Kameras"
-                            Text(if (HomeAssistant.configured) "$count $noun" else "$count $noun · Demo-Bilder", fontSize = 16.sp, color = HdColors.TextSecondary)
+                            val noun = pluralStringResource(R.plurals.cam_noun, count)
+                            Text(if (HomeAssistant.configured) "$count $noun" else stringResource(R.string.cam_count_demo, count, noun), fontSize = 16.sp, color = HdColors.TextSecondary)
                         }
                     }
                     Spacer(Modifier.height(18.dp))
@@ -468,11 +471,11 @@ fun CameraView(
             GlassCloseButton(onClose, Modifier.align(Alignment.CenterStart), useBackdrop = false)
             Column(Modifier.align(Alignment.Center).padding(horizontal = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(current.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (talking) Text("Gegensprechen aktiv", fontSize = 17.sp, color = Yellow)
+                if (talking) Text(stringResource(R.string.cam_talk_active), fontSize = 17.sp, color = Yellow)
                 else CameraFreshness(current, fontSize = 17.sp)
             }
             Box(Modifier.align(Alignment.CenterEnd), contentAlignment = Alignment.Center) {
-                CircleIconButton(R.drawable.ic_speaker, if (muted) "Ton an" else "Ton aus", { muted = !muted }, useBackdrop = false)
+                CircleIconButton(R.drawable.ic_speaker, if (muted) stringResource(R.string.cam_sound_on) else stringResource(R.string.cam_sound_off), { muted = !muted }, useBackdrop = false)
                 if (muted) Canvas(Modifier.size(26.dp)) {
                     drawLine(Color.White, Offset(0f, 0f), Offset(size.width, size.height), size.width * 0.1f, StrokeCap.Round)
                 }
@@ -526,7 +529,7 @@ fun CameraView(
         val shortcuts = current.shortcuts.filter { it !is CameraShortcut.Device || home.device(it.id) != null }
         Box(Modifier.fillMaxWidth().height(84.dp).padding(horizontal = 28.dp)) {
             if (onShowAll != null) {
-                RoundButton(R.drawable.ic_videocam, "Alle Kameras", Modifier.align(Alignment.CenterStart), size = 72.dp, grid = true, onClick = onShowAll)
+                RoundButton(R.drawable.ic_videocam, stringResource(R.string.cam_all), Modifier.align(Alignment.CenterStart), size = 72.dp, grid = true, onClick = onShowAll)
             }
             Row(
                 Modifier.align(Alignment.Center).padding(horizontal = 96.dp),
@@ -542,7 +545,7 @@ fun CameraView(
             }
             if (onShowEvents != null || wide) {
                 RoundButton(
-                    R.drawable.ic_list, if (listOpen && wide) "Ereignisse ausblenden" else "Ereignisse",
+                    R.drawable.ic_list, if (listOpen && wide) stringResource(R.string.cam_hide_events) else stringResource(R.string.cam_events),
                     Modifier.align(Alignment.CenterEnd), size = 72.dp, selected = listOpen && wide,
                 ) { if (wide) listOpen = !listOpen else onShowEvents?.invoke() }
             }
@@ -579,7 +582,7 @@ private val Yellow = HdColors.SystemYellow
 @Composable
 fun CameraFreshness(camera: Camera, modifier: Modifier = Modifier, fontSize: androidx.compose.ui.unit.TextUnit = 17.sp, color: Color = HdColors.TextSecondary) {
     if (!camera.isHomeAssistant) {
-        Text("Live", modifier, fontSize = fontSize, color = color)
+        Text(stringResource(R.string.cam_live), modifier, fontSize = fontSize, color = color)
         return
     }
     val available = HomeAssistant.cameras.firstOrNull { it.id == camera.id }?.available != false
@@ -591,18 +594,18 @@ fun CameraFreshness(camera: Camera, modifier: Modifier = Modifier, fontSize: and
         }
     }
     val text = when {
-        !available -> "Offline"
-        loaded == null -> "Lädt …"
-        else -> "Standbild · " + agoText(((now - loaded) / 1_000).coerceAtLeast(0))
+        !available -> stringResource(R.string.cam_offline)
+        loaded == null -> stringResource(R.string.cam_loading)
+        else -> stringResource(R.string.cam_still_dot) + agoText(((now - loaded) / 1_000).coerceAtLeast(0))
     }
     Text(text, modifier, fontSize = fontSize, color = color, maxLines = 1, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
 }
 
 /** „vor 4 s“, „vor 3 min“, „vor 2 h“. */
 internal fun agoText(seconds: Long): String = when {
-    seconds < 60 -> "vor $seconds s"
-    seconds < 3600 -> "vor ${seconds / 60} min"
-    else -> "vor ${seconds / 3600} h"
+    seconds < 60 -> AppText.get(R.string.cam_ago_s, seconds)
+    seconds < 3600 -> AppText.get(R.string.cam_ago_min, seconds / 60)
+    else -> AppText.get(R.string.cam_ago_h, seconds / 3600)
 }
 
 /**
@@ -620,7 +623,7 @@ private fun ShortcutChip(shortcut: CameraShortcut, home: HomeState) {
         is CameraShortcut.Device -> {
             val device = home.device(shortcut.id) ?: return
             val label = when (device.kind) {
-                DeviceKind.Lock -> if (device.isOn) "Tür öffnen" else "Tür verriegeln"
+                DeviceKind.Lock -> if (device.isOn) AppText.get(R.string.cam_open_door) else AppText.get(R.string.cam_lock_door)
                 else -> displayName(device.name)
             }
             // Ein Schloss „an“ heißt verriegelt; hervorgehoben wird, was gerade wirkt (Licht an, Tür offen).
@@ -644,7 +647,7 @@ private fun ShortcutChip(shortcut: CameraShortcut, home: HomeState) {
             }
             Chip(
                 label = "Summer",
-                status = if (buzzing) "Summt …" else "Tippen öffnet 3 s",
+                status = if (buzzing) AppText.get(R.string.cam_buzzing) else AppText.get(R.string.cam_tap_opens),
                 active = buzzing,
                 onClick = {
                     now = SystemClock.uptimeMillis()
@@ -705,7 +708,7 @@ private fun TalkButton(talking: Boolean, onClick: () -> Unit) {
         Modifier.size(84.dp).pressable(pressedScale = 0.9f, onClick = onClick).clip(CircleShape).background(fill),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(R.drawable.ic_mic), if (talking) "Gegensprechen beenden" else "Gegensprechen", tint = if (talking) Color.White else Color(0xFF2B2300), modifier = Modifier.size(40.dp))
+        Icon(painterResource(R.drawable.ic_mic), if (talking) stringResource(R.string.cam_talk_end) else stringResource(R.string.cam_talk), tint = if (talking) Color.White else Color(0xFF2B2300), modifier = Modifier.size(40.dp))
     }
 }
 
@@ -781,7 +784,7 @@ private fun CameraViewPreview() {
     HeimDashTheme { CameraView(DemoCameras.first(), HomeState(), onClose = {}, onShowAll = {}, onShowEvents = {}) }
 }
 
-@Preview(name = "Kameras", device = "spec:width=1280dp,height=800dp,dpi=320")
+@Preview(name = "Kamera", device = "spec:width=1280dp,height=800dp,dpi=320")
 @Composable
 private fun CameraGridPreview() {
     HeimDashTheme { Box { CamerasFace(HomeState(), onOpen = {}) } }

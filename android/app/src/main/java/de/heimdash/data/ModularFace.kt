@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import java.time.LocalDateTime
 
@@ -64,21 +67,22 @@ val ModularSlots = ModularLayout.entries.maxOf { it.cells.size }
  * Kachelfarbe: [fill] ist die Fläche, [ink] die Schrift, [secondary] der Untertitel. [glass] heißt Milchglas über dem
  * Hintergrund statt einer deckenden Fläche (Standard, kostet pro Frame keinen Blur).
  */
-data class ModularTint(val name: String, val fill: Color, val ink: Color, val secondary: Color, val glass: Boolean = false) {
+data class ModularTint(@StringRes val nameRes: Int, val fill: Color, val ink: Color, val secondary: Color, val glass: Boolean = false) {
+    val name: String get() = AppText.get(nameRes)
     val isLight get() = !glass && fill.red * 0.3f + fill.green * 0.59f + fill.blue * 0.11f > 0.5f
 }
 
 /** Dunkles Glas, die Standardfarbe ([ColorOriginal]). */
-val ModularGlass = ModularTint("Dunkles Glas", Color(0x1FFFFFFF), Color.White, Color(0xB3FFFFFF), glass = true)
+val ModularGlass = ModularTint(R.string.fdata_tint_dunkles_glas, Color(0x1FFFFFFF), Color.White, Color(0xB3FFFFFF), glass = true)
 
 /** Die Farbpunkte rechts im Reiter Farbe; Index wie [FaceConfig.color]. */
 val ModularTints = listOf(
-    ModularTint("Hell", Color(0xFFE9E9EB), Color(0xFF1C1C1E), Color(0xFF6E6E73)),
-    ModularTint("Grau", Color(0xFF8E8E93), Color.White, Color(0xD9FFFFFF)),
-    ModularTint("Rosé", Color(0xFFD9BDB8), Color(0xFF3B2523), Color(0xFF7A5D59)),
-    ModularTint("Sand", Color(0xFFE3D5BF), Color(0xFF3A2E1C), Color(0xFF7D6C52)),
-    ModularTint("Salbei", Color(0xFFC3D0C0), Color(0xFF1F2B1E), Color(0xFF5B6B58)),
-    ModularTint("Nacht", Color(0xFF1C1C1F), Color.White, Color(0xA6FFFFFF)),
+    ModularTint(R.string.fdata_tint_hell, Color(0xFFE9E9EB), Color(0xFF1C1C1E), Color(0xFF6E6E73)),
+    ModularTint(R.string.fdata_tint_grau, Color(0xFF8E8E93), Color.White, Color(0xD9FFFFFF)),
+    ModularTint(R.string.fdata_tint_rose, Color(0xFFD9BDB8), Color(0xFF3B2523), Color(0xFF7A5D59)),
+    ModularTint(R.string.fdata_tint_sand, Color(0xFFE3D5BF), Color(0xFF3A2E1C), Color(0xFF7D6C52)),
+    ModularTint(R.string.fdata_tint_salbei, Color(0xFFC3D0C0), Color(0xFF1F2B1E), Color(0xFF5B6B58)),
+    ModularTint(R.string.fdata_tint_nacht, Color(0xFF1C1C1F), Color.White, Color(0xA6FFFFFF)),
 )
 
 /** „Automatisch“: tagsüber hell, abends warm, nachts dunkles Glas, damit das Face im dunklen Raum nicht blendet. */
@@ -95,7 +99,9 @@ fun resolveModularTint(index: Int, now: LocalDateTime): ModularTint = when (inde
 }
 
 /** Hintergrund hinter dem Raster (Reiter Hintergrund). */
-enum class ModularBackground(val label: String) { Wallpaper("Hintergrundbild"), Dimmed("Abgedunkelt"), Black("Schwarz") }
+enum class ModularBackground(@StringRes val labelRes: Int) { Wallpaper(R.string.fdata_bg_hintergrundbild), Dimmed(R.string.fdata_bg_abgedunkelt), Black(R.string.fdata_bg_schwarz);
+    val label: String get() = AppText.get(labelRes)
+}
 
 /**
  * Belegung ohne eigene Auswahl: vorne das Thermostat (passt in die große Kachel des gemischten Layouts), dann das
@@ -137,11 +143,14 @@ internal fun decodeModularBackground(fields: List<String>): ModularBackground =
     fields.firstOrNull { it.startsWith("bg=") }?.removePrefix("bg=")?.let { n -> ModularBackground.entries.firstOrNull { it.name == n } } ?: ModularBackground.Wallpaper
 
 /** Rubriken in „Neues Face hinzufügen“, mit Überschrift und kurzer Beschreibung. */
-enum class FaceCategory(val title: String, val description: String) {
-    Home("Zuhause", "Geräte, Szenen und Kameras auf einen Blick und direkt vom Face aus schaltbar."),
-    Clocks("Uhren", "Digital oder analog, in deiner Farbe und Schrift."),
-    Photos("Fotos", "Zeige Menschen, Haustiere, Natur und gemeinsame Alben oder stelle eigene Fotos zusammen."),
-    Info("Info", "Wetter, Termine, Musik und Widgets für den Tag."),
+enum class FaceCategory(@StringRes val titleRes: Int, @StringRes val descriptionRes: Int) {
+    Home(R.string.fdata_cat_home_title, R.string.fdata_cat_home_desc),
+    Clocks(R.string.fdata_cat_clocks_title, R.string.fdata_cat_clocks_desc),
+    Photos(R.string.fdata_cat_photos_title, R.string.fdata_cat_photos_desc),
+    Info(R.string.fdata_cat_info_title, R.string.fdata_cat_info_desc),
+    ;
+    val title: String get() = AppText.get(titleRes)
+    val description: String get() = AppText.get(descriptionRes)
 }
 
 /** Bewusst ohne `else`: Eine neue Face-Art muss hier eine Rubrik bekommen, sonst kompiliert es nicht. */

@@ -1,5 +1,7 @@
 package de.heimdash.assistant
 
+import androidx.annotation.StringRes
+import de.heimdash.R
 import de.heimdash.assistant.intent.Command
 import org.json.JSONObject
 
@@ -8,13 +10,15 @@ import org.json.JSONObject
  * Timer bei „Timer 5 Minuten“. Schließt sich die Blase, sieht man die App; die Karte in der Blase holt sie nach vorn.
  * [key] ist der Schlüssel, unter dem die Oberfläche die App kennt.
  */
-enum class AnswerApp(val key: String, val label: String) {
-    Weather("weather", "Wetter"),
-    Calendar("calendar", "Kalender"),
-    Timer("timer", "Timer"),
-    Music("music", "Musik"),
-    Recipes("recipes", "Rezepte"),
-    Shopping("shopping", "Einkaufsliste");
+enum class AnswerApp(val key: String, @StringRes private val labelRes: Int) {
+    Weather("weather", R.string.assistant_app_weather),
+    Calendar("calendar", R.string.assistant_app_calendar),
+    Timer("timer", R.string.assistant_app_timer),
+    Music("music", R.string.assistant_app_music),
+    Recipes("recipes", R.string.assistant_app_recipes),
+    Shopping("shopping", R.string.assistant_app_shopping);
+
+    val label: String get() = tx(labelRes)
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key }

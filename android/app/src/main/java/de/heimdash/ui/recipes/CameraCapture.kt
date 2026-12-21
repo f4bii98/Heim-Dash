@@ -1,5 +1,8 @@
 package de.heimdash.ui.recipes
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -80,7 +83,7 @@ fun CameraCapture(title: String, hint: String, onPhoto: (Bitmap) -> Unit, onCanc
                 val selector = if (p.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
                 p.unbindAll()
                 p.bindToLifecycle(lifecycle, selector, preview, capture)
-            }.onFailure { problem = "Die Kamera lässt sich gerade nicht öffnen" }
+            }.onFailure { problem = AppText.get(R.string.rec_cam_unavailable) }
         }, ContextCompat.getMainExecutor(context))
         onDispose {
             runCatching { provider?.unbind(preview, capture) }
@@ -93,13 +96,13 @@ fun CameraCapture(title: String, hint: String, onPhoto: (Bitmap) -> Unit, onCanc
         Column(Modifier.align(Alignment.TopCenter).padding(top = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(6.dp))
-            Text(problem ?: if (allowed) hint else "HeimDash braucht dafür die Kamera", fontSize = 17.sp, color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center)
+            Text(problem ?: if (allowed) hint else stringResource(R.string.rec_cam_needed), fontSize = 17.sp, color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center)
         }
         Row(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 40.dp, start = 40.dp, end = 40.dp),
             horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
         ) {
-            PillButton("Abbrechen", color = Color.White, filled = false, onClick = onCancel)
+            PillButton(stringResource(R.string.rec_cancel), color = Color.White, filled = false, onClick = onCancel)
             Box(
                 Modifier.size(92.dp).clip(CircleShape).border(5.dp, Color.White, CircleShape).padding(9.dp).clip(CircleShape)
                     .background(if (busy || !allowed) Color.White.copy(alpha = 0.3f) else Color.White)
@@ -111,12 +114,12 @@ fun CameraCapture(title: String, hint: String, onPhoto: (Bitmap) -> Unit, onCanc
                                 val bitmap = runCatching { image.upright() }.getOrNull()
                                 image.close()
                                 busy = false
-                                if (bitmap != null) onPhoto(bitmap) else problem = "Das Foto hat nicht geklappt"
+                                if (bitmap != null) onPhoto(bitmap) else problem = AppText.get(R.string.rec_photo_failed2)
                             }
 
                             override fun onError(exception: ImageCaptureException) {
                                 busy = false
-                                problem = "Das Foto hat nicht geklappt"
+                                problem = AppText.get(R.string.rec_photo_failed2)
                             }
                         })
                     },
@@ -124,7 +127,7 @@ fun CameraCapture(title: String, hint: String, onPhoto: (Bitmap) -> Unit, onCanc
             Spacer(Modifier.size(120.dp, 1.dp))
         }
         if (busy) Text(
-            "Einen Moment …", Modifier.align(Alignment.Center).clip(SquircleShape(20.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(20.dp),
+            stringResource(R.string.rec_moment), Modifier.align(Alignment.Center).clip(SquircleShape(20.dp)).background(Color.Black.copy(alpha = 0.6f)).padding(20.dp),
             fontSize = 20.sp, color = Color.White,
         )
     }

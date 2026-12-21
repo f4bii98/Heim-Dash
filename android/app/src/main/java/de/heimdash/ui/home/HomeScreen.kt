@@ -1,5 +1,7 @@
 package de.heimdash.ui.home
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -95,9 +97,9 @@ fun HomeScreen(home: HomeState, modifier: Modifier = Modifier, onOpenLevel: (Str
             if (rooms.isEmpty()) {
                 EmptyState(
                     R.drawable.ic_home,
-                    "Keine Geräte",
+                    stringResource(R.string.home_no_devices),
                     Modifier.weight(1f).fillMaxHeight(),
-                    hint = "Für dieses Tablet sind keine Räume mit Geräten freigegeben.",
+                    hint = stringResource(R.string.home_no_rooms_hint),
                 )
             } else {
                 val density = LocalDensity.current
@@ -163,7 +165,7 @@ private fun HomeContent(
             label = "room",
         ) { room ->
             Column {
-                val title = rooms.firstOrNull { it.id == room }?.name ?: "Zuhause"
+                val title = rooms.firstOrNull { it.id == room }?.name ?: stringResource(R.string.home_home)
                 Text(title, style = MaterialTheme.typography.headlineLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 summary(home, room)?.let {
                     Text(it, style = MaterialTheme.typography.bodyLarge, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -250,9 +252,9 @@ private fun summary(home: HomeState, roomId: String?): String? {
     return listOfNotNull(
         when {
             lights.isEmpty() -> null
-            on == 0 -> "Alle Lichter aus"
-            on == 1 -> "1 Licht an"
-            else -> "$on Lichter an"
+            on == 0 -> AppText.get(R.string.home_all_lights_off)
+            on == 1 -> AppText.get(R.string.home_one_light_on)
+            else -> AppText.get(R.string.home_lights_on, on)
         },
         temp,
     ).joinToString(" · ").ifEmpty { null }
@@ -269,7 +271,7 @@ private fun RoomSidebar(rooms: List<Room>, selected: String?, onSelect: (String?
             .slidingHighlight(selected to bounds[selected], HdColors.GlassFillStrong, radius = 14.dp) { bounds[selected] },
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        RoomEntry("Zuhause", selected == null, Modifier.onGloballyPositioned { bounds[null] = it.boundsInParent() }) { onSelect(null) }
+        RoomEntry(stringResource(R.string.home_home), selected == null, Modifier.onGloballyPositioned { bounds[null] = it.boundsInParent() }) { onSelect(null) }
         rooms.forEach { room ->
             RoomEntry(room.name, selected == room.id, Modifier.onGloballyPositioned { bounds[room.id] = it.boundsInParent() }) { onSelect(room.id) }
         }
@@ -302,7 +304,7 @@ private fun RoomTabs(rooms: List<Room>, selected: String?, onSelect: (String?) -
             .slidingHighlight(selected to bounds[selected], HdColors.TileOn, radius = 20.dp) { bounds[selected] },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Tab("Zuhause", selected == null, Modifier.onGloballyPositioned { bounds[null] = it.boundsInParent() }) { onSelect(null) }
+        Tab(stringResource(R.string.home_home), selected == null, Modifier.onGloballyPositioned { bounds[null] = it.boundsInParent() }) { onSelect(null) }
         rooms.forEach { room ->
             Tab(room.name, selected == room.id, Modifier.onGloballyPositioned { bounds[room.id] = it.boundsInParent() }) { onSelect(room.id) }
         }

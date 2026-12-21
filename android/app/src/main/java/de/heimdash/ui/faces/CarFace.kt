@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +52,7 @@ private val Top = Color(0xFF222B3A)
 private val Bottom = Color(0xFF07090D)
 private val Card = Color.White.copy(alpha = 0.08f)
 private val clockFormat = DateTimeFormatter.ofPattern("HH:mm")
-private val dateFormat = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+private val dateFormat get() = de.heimdash.ui.AppFormat.date("EEEEdMMMM")
 
 /**
  * Face „Auto“: Uhrzeit und Datum groß oben links, das Fahrzeug im Lichtkegel in der Mitte, unten Tank bzw. Akku mit
@@ -77,7 +79,7 @@ fun CarFace(onOpen: () -> Unit) {
         }
         if (car == null) {
             Text(
-                Car.missingText("Auto-Sensoren gesperrt: Face antippen zum Freigeben"),
+                Car.missingText(AppText.get(R.string.face_car_locked)),
                 Modifier.align(Alignment.Center).padding(horizontal = 80.dp), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary,
             )
         } else {
@@ -95,13 +97,13 @@ private fun Stats(car: CarSnapshot, modifier: Modifier) {
     Row(modifier.fillMaxWidth().height(138.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Panel(Modifier.weight(1.1f)) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                car.fuelPercent?.let { Ring(it, if (car.electric) "Akku" else "Tank", Modifier.size(112.dp)) }
-                car.chargePercent?.let { c -> if (car.fuelPercent == null) Ring(c, if (car.charging) "Lädt" else "Akku", Modifier.size(112.dp)) }
+                car.fuelPercent?.let { Ring(it, if (car.electric) stringResource(R.string.face_battery) else stringResource(R.string.face_tank), Modifier.size(112.dp)) }
+                car.chargePercent?.let { c -> if (car.fuelPercent == null) Ring(c, if (car.charging) stringResource(R.string.face_charging) else stringResource(R.string.face_battery), Modifier.size(112.dp)) }
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text("Reichweite", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary)
+                    Text(stringResource(R.string.face_range), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary)
                     Text(
-                        car.rangeKm?.let { "%,d km".format(Locale.GERMAN, it) } ?: "–", fontFamily = InterDisplay, fontSize = 36.sp, lineHeight = 40.sp,
+                        car.rangeKm?.let { "%,d km".format(Locale.getDefault(), it) } ?: "–", fontFamily = InterDisplay, fontSize = 36.sp, lineHeight = 40.sp,
                         fontWeight = FontWeight.Bold, color = carLevelColor(car.level), maxLines = 1,
                     )
                 }
@@ -109,18 +111,18 @@ private fun Stats(car: CarSnapshot, modifier: Modifier) {
         }
         Panel(Modifier.weight(0.9f)) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                Status(car.locked, car.lockText ?: "Schloss unbekannt", if (car.locked == true) R.drawable.ic_lock else R.drawable.ic_lock_open, if (car.locked == true) HdColors.SystemGreen else HdColors.SystemOrange)
+                Status(car.locked, car.lockText ?: AppText.get(R.string.face_lock_unknown), if (car.locked == true) R.drawable.ic_lock else R.drawable.ic_lock_open, if (car.locked == true) HdColors.SystemGreen else HdColors.SystemOrange)
                 Spacer(Modifier.height(12.dp))
-                Status(true, car.location ?: "Standort unbekannt", if (car.atHome) R.drawable.ic_home else R.drawable.ic_location_on, if (car.atHome) HdColors.SystemBlue else Color.White)
+                Status(true, car.location ?: AppText.get(R.string.face_location_unknown), if (car.atHome) R.drawable.ic_home else R.drawable.ic_location_on, if (car.atHome) HdColors.SystemBlue else Color.White)
             }
         }
         if (!car.electric) Panel(Modifier.weight(1.25f)) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
-                Text("Spritpreise · ${FuelPrices.fuel.label}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, maxLines = 1)
+                Text(stringResource(R.string.face_fuel_prices_fuel, FuelPrices.fuel.label), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, maxLines = 1)
                 val offers = FuelPrices.offers(2)
                 if (!FuelPrices.hasSource || offers.isEmpty()) {
                     Text(
-                        if (!FuelPrices.hasSource) FuelPrices.missingText("Preis-Sensoren gesperrt: in der Auto-App freigeben") else "Keine offene Tankstelle",
+                        if (!FuelPrices.hasSource) FuelPrices.missingText(AppText.get(R.string.face_price_locked)) else AppText.get(R.string.face_no_open_station),
                         fontSize = 13.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 3,
                     )
                 } else offers.forEachIndexed { i, o -> FuelOfferRow(o, 0.82f, cheapest = i == 0) }
@@ -132,7 +134,7 @@ private fun Stats(car: CarSnapshot, modifier: Modifier) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.ic_check), null, tint = HdColors.SystemGreen, modifier = Modifier.size(26.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text("Alles in Ordnung", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(stringResource(R.string.face_all_good), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     }
                 } else {
                     car.warnings.take(3).forEach { w ->
@@ -142,7 +144,7 @@ private fun Stats(car: CarSnapshot, modifier: Modifier) {
                             Text(w.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    if (car.warnings.size > 3) Text("+ ${car.warnings.size - 3} weitere", fontSize = 14.sp, color = HdColors.TextSecondary)
+                    if (car.warnings.size > 3) Text(stringResource(R.string.face_plus_more, car.warnings.size - 3), fontSize = 14.sp, color = HdColors.TextSecondary)
                 }
             }
         }

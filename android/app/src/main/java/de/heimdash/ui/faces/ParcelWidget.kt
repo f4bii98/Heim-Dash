@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -59,14 +61,14 @@ import de.heimdash.ui.theme.InterDisplay
  * nächsten angekündigten Lieferung. Zeigt nur Sendungen an die im Editor gewählten Empfänger.
  */
 @Composable
-internal fun ParcelWidget(accent: Color, h: Float, lockedHint: String = "Paket-Sensoren freigeben: lange drücken, Anpassen, Widgets") {
+internal fun ParcelWidget(accent: Color, h: Float, lockedHint: String = AppText.get(R.string.face_parcel_locked_long)) {
     val now by rememberNow()
     val rule = Parcels.rule
     val notice = Parcels.notice(now)
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         when {
             !Parcels.hasSource -> {
-                Text("Pakete", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
+                Text(stringResource(R.string.face_parcels), fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
                 Spacer(Modifier.height((h * 0.03f).dp))
                 Text(
                     Parcels.missingSourceText(lockedHint),
@@ -75,7 +77,7 @@ internal fun ParcelWidget(accent: Color, h: Float, lockedHint: String = "Paket-S
             }
             notice.due -> DueToday(notice.open, notice.deliveredToday, rule.showContents, accent, h)
             notice.next.isNotEmpty() -> {
-                Text("Nächstes Paket", fontSize = (h * 0.1f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
+                Text(stringResource(R.string.face_next_parcel), fontSize = (h * 0.1f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
                 Text(
                     pickupDayLabel(notice.nextDay!!, now.toLocalDate()), fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold,
                     fontSize = (h * 0.17f).sp, lineHeight = (h * 0.2f).sp, maxLines = 1,
@@ -90,9 +92,9 @@ internal fun ParcelWidget(accent: Color, h: Float, lockedHint: String = "Paket-S
                 }
             }
             else -> {
-                Text("Pakete", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
+                Text(stringResource(R.string.face_parcels), fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
                 Spacer(Modifier.height((h * 0.03f).dp))
-                Text("Keine Pakete unterwegs", fontSize = (h * 0.1f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f), maxLines = 2)
+                Text(stringResource(R.string.face_no_parcels), fontSize = (h * 0.1f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f), maxLines = 2)
             }
         }
     }
@@ -106,12 +108,12 @@ private fun DueToday(open: List<Parcel>, delivered: List<Parcel>, showContents: 
             Icon(painterResource(R.drawable.ic_local_shipping), contentDescription = null, tint = Color.Black.copy(alpha = 0.75f), modifier = Modifier.size((h * 0.1f).dp))
         }
         Spacer(Modifier.width((h * 0.04f).dp))
-        Text("Heute", fontSize = (h * 0.13f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
+        Text(stringResource(R.string.face_today), fontSize = (h * 0.13f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
     }
     Spacer(Modifier.height((h * 0.03f).dp))
     val main = open.ifEmpty { delivered }
     Text(
-        if (main.size == 1) headline(main.first(), showContents) else "${main.size} Pakete",
+        if (main.size == 1) headline(main.first(), showContents) else stringResource(R.string.face_n_parcels, main.size),
         fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold,
         fontSize = (h * 0.2f).sp, lineHeight = (h * 0.22f).sp, letterSpacing = (-0.01).em,
         maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -125,7 +127,7 @@ private fun DueToday(open: List<Parcel>, delivered: List<Parcel>, showContents: 
 
 /** Große Zeile für ein einzelnes Paket: der Artikel, ohne Inhalt der Paketdienst. */
 private fun headline(p: Parcel, showContents: Boolean) =
-    (if (showContents) shortContents(p.contents) else null) ?: "Paket von ${p.carrier}"
+    (if (showContents) shortContents(p.contents) else null) ?: AppText.get(R.string.face_parcel_from, p.carrier)
 
 /** Kleine Zeile darunter: was noch kommt (Stopps, Zeitfenster, Dienst) und was schon da ist. */
 private fun detail(open: List<Parcel>, delivered: List<Parcel>, showContents: Boolean): String {
@@ -135,12 +137,12 @@ private fun detail(open: List<Parcel>, delivered: List<Parcel>, showContents: Bo
         open.firstNotNullOfOrNull { it.window }?.let { parts += it }
         if (open.size == 1 && showContents && shortContents(open.first().contents) != null) parts += open.first().carrier
         else if (open.size > 1) parts += open.map { it.carrier }.distinct().joinToString(", ")
-        if (open.any { it.pickup }) parts += "Abholstelle"
+        if (open.any { it.pickup }) parts += AppText.get(R.string.face_pickup_point)
     }
     if (delivered.isNotEmpty()) parts += if (open.isEmpty()) {
-        if (delivered.size == 1) "Zugestellt" else "Alle zugestellt"
-    } else "${delivered.size} schon zugestellt"
-    return parts.joinToString(" · ").ifEmpty { "Kommt heute" }
+        if (delivered.size == 1) AppText.get(R.string.face_delivered) else AppText.get(R.string.face_all_delivered)
+    } else AppText.get(R.string.face_n_delivered, delivered.size)
+    return parts.joinToString(" · ").ifEmpty { AppText.get(R.string.face_arrives_today) }
 }
 
 /** Kurzfassung für „Nächstes Paket“: ein Artikel oder die Zahl mit Diensten. */
@@ -148,7 +150,7 @@ private fun summary(list: List<Parcel>, showContents: Boolean): String =
     if (list.size == 1) {
         val p = list.first()
         (if (showContents) shortContents(p.contents) else null)?.let { "$it · ${p.carrier}" } ?: p.carrier
-    } else "${list.size} Pakete · ${list.map { it.carrier }.distinct().joinToString(", ")}"
+    } else AppText.get(R.string.face_n_parcels_carriers, list.size, list.map { it.carrier }.distinct().joinToString(", "))
 
 /**
  * Einstellungen des Widgets „Pakete“ im Widget-Editor: an wen (mehrere möglich, ohne Auswahl alle) und ob der
@@ -162,10 +164,10 @@ internal fun ParcelSettings() {
     if (hidden.isNotEmpty()) {
         Spacer(Modifier.height(14.dp))
         Text(
-            "Paket-Sensoren aus Home Assistant sind gesperrt", fontSize = 14.sp, color = HdColors.TextSecondary,
+            stringResource(R.string.face_parcel_sensors_blocked), fontSize = 14.sp, color = HdColors.TextSecondary,
             textAlign = TextAlign.Center, modifier = Modifier.width(190.dp),
         )
-        OptionPill("Freigeben", false) {
+        OptionPill(stringResource(R.string.face_allow), false) {
             val rules: AccessRules = EntityAccess.rules.value
             EntityAccess.update(rules.copy(entities = rules.entities + hidden))
         }
@@ -174,8 +176,8 @@ internal fun ParcelSettings() {
     val seen = parcelReceivers(Parcels.all)
     val names = (seen + rule.receivers.filter { r -> seen.none { normalizeName(it) == normalizeName(r) } }).sortedBy(::normalizeName)
     Spacer(Modifier.height(14.dp))
-    Text("Für", fontSize = 15.sp, color = HdColors.TextSecondary)
-    OptionPill("Alle", rule.receivers.isEmpty()) { set(rule.copy(receivers = emptySet())) }
+    Text(stringResource(R.string.face_for), fontSize = 15.sp, color = HdColors.TextSecondary)
+    OptionPill(stringResource(R.string.face_pf_all), rule.receivers.isEmpty()) { set(rule.copy(receivers = emptySet())) }
     names.forEach { name ->
         val on = rule.receivers.any { normalizeName(it) == normalizeName(name) }
         OptionPill(name, on) {
@@ -183,9 +185,9 @@ internal fun ParcelSettings() {
         }
     }
     Spacer(Modifier.height(14.dp))
-    Text("Artikel", fontSize = 15.sp, color = HdColors.TextSecondary)
-    OptionPill("Anzeigen", rule.showContents) { set(rule.copy(showContents = true)) }
-    OptionPill("Ausblenden", !rule.showContents) { set(rule.copy(showContents = false)) }
+    Text(stringResource(R.string.face_items), fontSize = 15.sp, color = HdColors.TextSecondary)
+    OptionPill(stringResource(R.string.face_show), rule.showContents) { set(rule.copy(showContents = true)) }
+    OptionPill(stringResource(R.string.face_hide), !rule.showContents) { set(rule.copy(showContents = false)) }
 }
 
 /**
@@ -206,7 +208,7 @@ internal fun ParcelListTile(h: Float, w: Float, lockedHint: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_local_shipping), null, tint = ParcelAccent, modifier = Modifier.size((15 * unit).dp))
             Spacer(Modifier.width((5 * unit).dp))
-            Text("Pakete", fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = ParcelAccent, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.face_parcels), fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = ParcelAccent, maxLines = 1, modifier = Modifier.weight(1f))
             if (open > 0) Text("$open", fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary, maxLines = 1)
         }
         Spacer(Modifier.height((7 * unit).dp))
@@ -216,7 +218,7 @@ internal fun ParcelListTile(h: Float, w: Float, lockedHint: String) {
                 fontSize = (14 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 4,
             )
             list.isEmpty() -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Text("Keine Pakete unterwegs", fontSize = (15 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
+                Text(stringResource(R.string.face_no_parcels), fontSize = (15 * unit).sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
             }
             else -> {
                 // Zeilen von etwa 37 dp bei 200 dp Kachelhöhe; reicht es nicht für alle, bleibt unten Platz für „+ 3“.
@@ -226,7 +228,7 @@ internal fun ParcelListTile(h: Float, w: Float, lockedHint: String) {
                 Column(verticalArrangement = Arrangement.spacedBy((5 * unit).dp)) {
                     shown.forEach { p -> ParcelRow(p, now.toLocalDate(), rule.showContents, unit) }
                     if (list.size > shown.size) Text(
-                        "+ ${list.size - shown.size} weitere", fontSize = (12 * unit).sp, lineHeight = (14 * unit).sp, fontWeight = FontWeight.Medium,
+                        stringResource(R.string.face_plus_more, list.size - shown.size), fontSize = (12 * unit).sp, lineHeight = (14 * unit).sp, fontWeight = FontWeight.Medium,
                         color = HdColors.TextSecondary, modifier = Modifier.padding(start = (42 * unit).dp),
                     )
                 }
@@ -245,7 +247,7 @@ private fun ParcelRow(p: Parcel, today: java.time.LocalDate, showContents: Boole
         Spacer(Modifier.width((8 * unit).dp))
         Column(Modifier.weight(1f)) {
             Text(
-                (if (showContents) shortContents(p.contents, max = 60) else null) ?: "Paket von ${p.carrier}",
+                (if (showContents) shortContents(p.contents, max = 60) else null) ?: AppText.get(R.string.face_parcel_from, p.carrier),
                 fontSize = (14 * unit).sp, lineHeight = (17 * unit).sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -256,7 +258,7 @@ private fun ParcelRow(p: Parcel, today: java.time.LocalDate, showContents: Boole
         }
         Spacer(Modifier.width((6 * unit).dp))
         when {
-            p.delivered -> Icon(painterResource(R.drawable.ic_check), "Zugestellt", tint = HdColors.SystemGreen, modifier = Modifier.size((17 * unit).dp))
+            p.delivered -> Icon(painterResource(R.drawable.ic_check), AppText.get(R.string.face_delivered), tint = HdColors.SystemGreen, modifier = Modifier.size((17 * unit).dp))
             else -> p.receiver?.let { ReceiverChip(receiverInitials(it), unit) }
         }
     }

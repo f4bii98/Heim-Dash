@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -37,23 +39,23 @@ internal fun DisplaySettingsPage() {
 
     val dimChoices = DisplaySettings.DimChoices
     RowSection(
-        "Ruhezustand",
-        footnote = "Schützt vor Einbrennen.",
+        tr(R.string.set_sleep),
+        footnote = tr(R.string.set_sleep_note),
     ) {
         PickerRow(
-            "Abdunkeln nach",
-            dimChoices.map { if (it == 0) "Nie" else if (it == 1) "1 Minute" else "$it Minuten" },
+            tr(R.string.set_dim_after),
+            dimChoices.map { if (it == 0) tr(R.string.cmn_never) else if (it == 1) tr(R.string.set_one_minute) else tr(R.string.set_n_minutes, it) },
             dimChoices.indexOf(settings.dimAfterMin).coerceAtLeast(0),
             onSelect = { update(settings.copy(dimAfterMin = dimChoices[it])) },
             icon = Sym.Dim,
         )
         RowDivider()
         ToggleRow(
-            "Bei Bewegung aufwecken",
+            tr(R.string.set_wake_on_motion),
             settings.motionWake && camera,
             { update(settings.copy(motionWake = it)) },
             // Zeigt live, was die Kamera an Nähe erkennt, zum Ausprobieren der Abstände.
-            value = if (!camera) "Kamera nicht freigegeben" else Proximity.state.label.takeIf { settings.motionWake },
+            value = if (!camera) tr(R.string.set_camera_not_allowed) else Proximity.state.label.takeIf { settings.motionWake },
             error = !camera,
             icon = Sym.Motion,
         )
@@ -64,13 +66,13 @@ internal fun DisplaySettingsPage() {
     val faceScenes = faces.map { f ->
         val same = faces.filter { it.kind == f.kind }
         val label = if (same.size > 1) "${f.kind.label} ${same.indexOf(f) + 1}" else f.kind.label
-        DisplayScene.Face(f.id) to "Face: $label"
+        DisplayScene.Face(f.id) to tr(R.string.set_face_scene, label)
     }
     val photos = AmbientPhotos.isNotEmpty()
     fun choices(apps: Boolean) = buildList {
-        add(DisplayScene.Photo to if (photos) "Foto mit Uhr" else "Foto mit Uhr (kein Foto)")
-        add(DisplayScene.LastFace to "Zuletzt genutztes Face")
-        if (apps) add(DisplayScene.Apps to "App-Übersicht")
+        add(DisplayScene.Photo to if (photos) tr(R.string.set_photo_clock) else tr(R.string.set_photo_clock_none))
+        add(DisplayScene.LastFace to tr(R.string.set_last_face))
+        if (apps) add(DisplayScene.Apps to tr(R.string.set_app_overview))
         addAll(faceScenes)
     }
     @Composable
@@ -81,39 +83,39 @@ internal fun DisplaySettingsPage() {
         PickerRow(title, list.map { it.second }, index, onSelect = { onSelect(list[it].first) }, icon = icon)
     }
     RowSection(
-        "Anzeige je nach Nähe",
-        footnote = "Die Frontkamera erkennt, ob jemand im Raum oder direkt davor ist. Eine offene App bleibt offen.",
+        tr(R.string.set_proximity_display),
+        footnote = tr(R.string.set_proximity_note),
     ) {
-        SceneRow("Abgedunkelt", settings.sleepScene, apps = false, icon = Sym.Sleep) { update(settings.copy(sleepScene = it)) }
+        SceneRow(tr(R.string.set_scene_dimmed), settings.sleepScene, apps = false, icon = Sym.Sleep) { update(settings.copy(sleepScene = it)) }
         RowDivider()
-        SceneRow("Bewegung im Raum", settings.roomScene, apps = true, icon = Sym.Room2) { update(settings.copy(roomScene = it)) }
+        SceneRow(tr(R.string.set_scene_room_motion), settings.roomScene, apps = true, icon = Sym.Room2) { update(settings.copy(roomScene = it)) }
         RowDivider()
-        SceneRow("Nah dran", settings.nearScene, apps = true, icon = Sym.Near) { update(settings.copy(nearScene = it)) }
+        SceneRow(tr(R.string.set_scene_near), settings.nearScene, apps = true, icon = Sym.Near) { update(settings.copy(nearScene = it)) }
     }
 
     SeasonalSection()
 
     val hours = (0 until 24).map { "%02d:00".format(it) }
     RowSection(
-        "Nachts schwarz",
-        footnote = "Ganz schwarz statt nur dunkel. Berührung oder Bewegung weckt sie.",
+        tr(R.string.set_night_black),
+        footnote = tr(R.string.set_night_black_note),
     ) {
-        ToggleRow("Zeitfenster", settings.nightBlack, { update(settings.copy(nightBlack = it)) }, icon = Sym.Night)
+        ToggleRow(tr(R.string.set_time_window), settings.nightBlack, { update(settings.copy(nightBlack = it)) }, icon = Sym.Night)
         if (settings.nightBlack) {
             RowDivider()
-            PickerRow("Von", hours, settings.nightFrom / 60, onSelect = { update(settings.copy(nightFrom = it * 60)) }, icon = Sym.From)
+            PickerRow(tr(R.string.set_from), hours, settings.nightFrom / 60, onSelect = { update(settings.copy(nightFrom = it * 60)) }, icon = Sym.From)
             RowDivider()
-            PickerRow("Bis", hours, settings.nightUntil / 60, onSelect = { update(settings.copy(nightUntil = it * 60)) }, icon = Sym.From)
+            PickerRow(tr(R.string.set_until), hours, settings.nightUntil / 60, onSelect = { update(settings.copy(nightUntil = it * 60)) }, icon = Sym.From)
         }
     }
 
     RowSection(
-        "Helligkeit",
-        footnote = "Tagsüber heller, nachts dunkler. Der Regler im Kontrollzentrum macht die Automatik nur heller oder dunkler." +
-            if (sensor) "" else " Ohne Lichtsensor misst die Frontkamera die Helligkeit. Bilder werden nicht gespeichert.",
+        tr(R.string.set_brightness),
+        footnote = tr(R.string.set_brightness_note) +
+            if (sensor) "" else tr(R.string.set_brightness_sensor_note),
     ) {
         ToggleRow(
-            "Automatische Helligkeit",
+            tr(R.string.set_auto_brightness),
             settings.autoBrightness,
             {
                 AmbientLight.resetUser()
@@ -136,21 +138,21 @@ private fun LiveActivitySection() {
     val live = LiveActivities.settings
     fun update(new: LiveActivitySettings) = LiveActivities.update(context, new)
     RowSection(
-        "Live-Aktivitäten",
+        tr(R.string.set_live_activities),
         // Einrichtung in Home Assistant (input_text.heimdash_live_<id> mit JSON, Attribut heimdash_live, Event
         // heimdash_live_activity nur als Admin) steht in docs, nicht in der Oberfläche.
-        footnote = "Laufendes aus Home Assistant, etwa die Heimfahrt. Die Müllabfuhr erscheint ab 15 Uhr am Vortag.",
+        footnote = tr(R.string.set_live_note),
     ) {
         val count = LiveActivities.fromHomeAssistant.size + LiveActivities.fromEvents.size
         ToggleRow(
-            "Live-Aktivitäten", live.enabled, { update(live.copy(enabled = it)) }, icon = Sym.Live,
-            value = if (!live.enabled) null else LiveActivities.eventChannelError ?: count.takeIf { it > 0 }?.let { "$it aus Home Assistant" },
+            tr(R.string.set_live_activities), live.enabled, { update(live.copy(enabled = it)) }, icon = Sym.Live,
+            value = if (!live.enabled) null else LiveActivities.eventChannelError ?: count.takeIf { it > 0 }?.let { tr(R.string.set_n_from_ha, it) },
             error = live.enabled && LiveActivities.eventChannelError != null,
         )
         if (live.enabled) {
             RowDivider()
             ToggleRow(
-                "Müllabfuhr", live.waste, { update(live.copy(waste = it)) }, icon = Sym.Waste,
+                tr(R.string.set_waste_collection), live.waste, { update(live.copy(waste = it)) }, icon = Sym.Waste,
                 value = LiveActivities.wasteError.takeIf { live.waste && HomeAssistant.configured },
                 error = LiveActivities.wasteError != null,
             )
@@ -159,7 +161,7 @@ private fun LiveActivitySection() {
                     .let { list -> if (list.none { it.first == live.wasteCalendar }) listOf(live.wasteCalendar to live.wasteCalendar) + list else list }
                 RowDivider()
                 PickerRow(
-                    "Müllkalender",
+                    tr(R.string.set_waste_calendar),
                     calendars.map { (id, name) -> if (name == id) id else name },
                     calendars.indexOfFirst { it.first == live.wasteCalendar }.coerceAtLeast(0),
                     onSelect = { update(live.copy(wasteCalendar = calendars[it].first)) },
@@ -187,10 +189,10 @@ private fun SeasonalSection() {
     fun update(new: SeasonalSettings) = Seasonal.update(context, new)
     val modes = OccasionMode.entries
     RowSection(
-        "Saisonale Effekte",
-        footnote = "Dekoration zu Jahreszeiten und Anlässen auf dem Sperrbildschirm und den Faces, solange jemand da ist.",
+        tr(R.string.set_seasonal),
+        footnote = tr(R.string.set_seasonal_note),
     ) {
-        ToggleRow("Saisonale Effekte", seasonal.enabled, { update(seasonal.copy(enabled = it)) }, icon = Sym.Seasonal)
+        ToggleRow(tr(R.string.set_seasonal), seasonal.enabled, { update(seasonal.copy(enabled = it)) }, icon = Sym.Seasonal)
         if (seasonal.enabled) {
             for (occasion in SeasonalOccasion.entries) {
                 RowDivider()
@@ -211,19 +213,19 @@ private fun SeasonalSection() {
 @Composable
 private fun ChristmasSection(seasonal: SeasonalSettings, update: (SeasonalSettings) -> Unit) {
     RowSection(
-        "Weihnachten",
-        footnote = "Schnee auf den Kacheln rutscht beim Wischen oder Antippen herunter. Ab und zu kommt Besuch vorbei, an " +
-            "Heiligabend öfter. Von den Adventskerzen brennt an jedem Adventssonntag eine mehr.",
+        tr(R.string.set_christmas),
+        footnote = tr(R.string.set_christmas_note1) +
+            tr(R.string.set_christmas_note2),
     ) {
-        ToggleRow("Schneefall", seasonal.snow, { update(seasonal.copy(snow = it)) }, icon = Sym.Snow)
+        ToggleRow(tr(R.string.set_snowfall), seasonal.snow, { update(seasonal.copy(snow = it)) }, icon = Sym.Snow)
         RowDivider()
-        ToggleRow("Schnee auf Kacheln", seasonal.snowOnTiles, { update(seasonal.copy(snowOnTiles = it)) }, icon = Sym.SnowTiles)
+        ToggleRow(tr(R.string.set_snow_tiles), seasonal.snowOnTiles, { update(seasonal.copy(snowOnTiles = it)) }, icon = Sym.SnowTiles)
         RowDivider()
-        ToggleRow("Besuch vom Weihnachtsmann", seasonal.visitors, { update(seasonal.copy(visitors = it)) }, icon = Sym.Visitors)
+        ToggleRow(tr(R.string.set_santa_visit), seasonal.visitors, { update(seasonal.copy(visitors = it)) }, icon = Sym.Visitors)
         RowDivider()
-        ToggleRow("Lichterkette", seasonal.lights, { update(seasonal.copy(lights = it)) }, icon = Sym.Lights)
+        ToggleRow(tr(R.string.set_string_lights), seasonal.lights, { update(seasonal.copy(lights = it)) }, icon = Sym.Lights)
         RowDivider()
-        ToggleRow("Adventskerzen", seasonal.advent, { update(seasonal.copy(advent = it)) }, icon = Sym.Advent)
+        ToggleRow(tr(R.string.set_advent_candles), seasonal.advent, { update(seasonal.copy(advent = it)) }, icon = Sym.Advent)
     }
 }
 
@@ -239,34 +241,34 @@ private fun WasteReminderSection() {
     val until = WasteReminderSettings.UntilChoices
     val intervals = WasteReminderSettings.IntervalChoices
     RowSection(
-        "Müll-Erinnerung",
-        footnote = "Liest den Müllkalender aus Home Assistant und die Kalender des Widgets „Abholung“. Erinnert nur, wenn " +
-            "jemand da ist; „Erledigt“ beendet sie für diesen Tag.",
+        tr(R.string.set_waste_reminder),
+        footnote = tr(R.string.set_waste_reminder_note1) +
+            tr(R.string.set_waste_reminder_note2),
     ) {
-        ToggleRow("Ans Rausbringen erinnern", s.enabled, { update(s.copy(enabled = it)) }, icon = Sym.Waste)
+        ToggleRow(tr(R.string.set_remind_take_out), s.enabled, { update(s.copy(enabled = it)) }, icon = Sym.Waste)
         if (s.enabled) {
             RowDivider()
-            PickerRow("Erinnern", days.map { it.label }, days.indexOf(s.day), onSelect = { update(s.copy(day = days[it])) }, icon = Sym.Calendar)
+            PickerRow(tr(R.string.set_remind), days.map { it.label }, days.indexOf(s.day), onSelect = { update(s.copy(day = days[it])) }, icon = Sym.Calendar)
             RowDivider()
             PickerRow(
-                "Ab", from.map { "%02d:00".format(it) }, from.indexOf(s.fromHour).coerceAtLeast(0),
+                tr(R.string.set_from_short), from.map { "%02d:00".format(it) }, from.indexOf(s.fromHour).coerceAtLeast(0),
                 onSelect = { update(s.copy(fromHour = from[it])) }, icon = Sym.From,
             )
             RowDivider()
             PickerRow(
-                "Bis", until.map { "%02d:00".format(it) }, until.indexOf(s.untilHour).coerceAtLeast(0),
+                tr(R.string.set_until), until.map { "%02d:00".format(it) }, until.indexOf(s.untilHour).coerceAtLeast(0),
                 onSelect = { update(s.copy(untilHour = until[it])) }, icon = Sym.From,
             )
             RowDivider()
             PickerRow(
-                "Höchstens alle", intervals.map { if (it % 60 == 0) (if (it == 60) "1 Stunde" else "${it / 60} Stunden") else "$it Minuten" },
+                tr(R.string.set_at_most_every), intervals.map { if (it % 60 == 0) (if (it == 60) tr(R.string.set_one_hour) else tr(R.string.set_n_hours, it / 60)) else tr(R.string.set_n_minutes, it) },
                 intervals.indexOf(s.intervalMin).coerceAtLeast(0),
                 onSelect = { update(s.copy(intervalMin = intervals[it])) }, icon = Sym.Interval,
             )
             RowDivider()
-            ToggleRow("Sprachausgabe", s.speak, { update(s.copy(speak = it)) }, icon = Sym.Preview)
+            ToggleRow(tr(R.string.set_speech_output), s.speak, { update(s.copy(speak = it)) }, icon = Sym.Preview)
             RowDivider()
-            ActionRow("Jetzt ausprobieren", icon = Sym.Test, onClick = { WasteReminders.test() })
+            ActionRow(tr(R.string.set_try_now), icon = Sym.Test, onClick = { WasteReminders.test() })
         }
     }
 }

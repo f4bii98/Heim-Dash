@@ -1,16 +1,20 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+import de.heimdash.tr
+import de.heimdash.R
 import java.util.Locale
 
 /** Was der Saugroboter gerade tut, nach dem Zustand von `vacuum.*` in Home Assistant. */
-enum class VacuumActivity(val label: String) {
-    Cleaning("Reinigt"),
-    Paused("Pausiert"),
-    Returning("Fährt zur Ladestation"),
-    Docked("An der Ladestation"),
-    Idle("Bereit"),
-    Error("Störung"),
-    Unavailable("Nicht erreichbar");
+enum class VacuumActivity(@StringRes val labelRes: Int) {
+    Cleaning(R.string.vc_cleaning),
+    Paused(R.string.vc_paused),
+    Returning(R.string.vc_returning),
+    Docked(R.string.vc_docked),
+    Idle(R.string.vc_idle),
+    Error(R.string.vc_error),
+    Unavailable(R.string.vc_unavailable);
+    val label: String get() = tr(labelRes)
 
     companion object {
         fun of(state: String): VacuumActivity = when (state) {
@@ -86,8 +90,8 @@ data class VacuumInfo(
     /** „Reinigt · Küche“, „An der Ladestation · 100 %“, „Störung: Bürste blockiert“. */
     val summary: String
         get() = when {
-            activity == VacuumActivity.Error && error != null -> "Störung: $error"
-            activity == VacuumActivity.Cleaning && currentRoom != null -> "Reinigt · $currentRoom"
+            activity == VacuumActivity.Error && error != null -> tr(R.string.vc_error_detail, error)
+            activity == VacuumActivity.Cleaning && currentRoom != null -> tr(R.string.vc_cleaning_room, currentRoom)
             battery != null && activity != VacuumActivity.Unavailable -> "${activity.label} · $battery %"
             else -> activity.label
         }
@@ -134,7 +138,7 @@ fun vacuumDisplayName(name: String): String =
 fun roomList(names: List<String>): String = when (names.size) {
     0 -> ""
     1 -> names.single()
-    else -> names.dropLast(1).joinToString(", ") + " und " + names.last()
+    else -> names.dropLast(1).joinToString(", ") + tr(R.string.cmn_and) + names.last()
 }
 
 /** Befehle aus Kachel und Steuerung. */
@@ -142,14 +146,14 @@ enum class VacuumCommand { Start, Pause, Return, Locate }
 
 /** Saugstufen lesbar: „silent“ → „Leise“, „turbo“ → „Turbo“; Unbekanntes mit großem Anfangsbuchstaben. */
 fun fanSpeedLabel(speed: String): String = when (speed.lowercase(Locale.ROOT)) {
-    "silent", "quiet", "gentle", "low" -> "Leise"
-    "standard", "balanced", "normal", "medium" -> "Standard"
-    "strong", "high" -> "Stark"
-    "turbo" -> "Turbo"
-    "max", "max+", "maximum" -> "Max"
-    "off" -> "Aus"
-    "auto" -> "Automatisch"
-    "mop", "mopping" -> "Wischen"
+    "silent", "quiet", "gentle", "low" -> tr(R.string.vc_quiet)
+    "standard", "balanced", "normal", "medium" -> tr(R.string.vc_standard)
+    "strong", "high" -> tr(R.string.vc_strong)
+    "turbo" -> tr(R.string.vc_turbo)
+    "max", "max+", "maximum" -> tr(R.string.vc_max)
+    "off" -> tr(R.string.dh_off)
+    "auto" -> tr(R.string.set_language_auto)
+    "mop", "mopping" -> tr(R.string.vac_mop)
     else -> speed.replace('_', ' ').replaceFirstChar { it.titlecase(Locale.GERMAN) }
 }
 

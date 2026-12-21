@@ -1,5 +1,7 @@
 package de.heimdash.ui.components
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -133,7 +135,7 @@ fun StatusPill(
 @Composable
 fun OfflinePill(
     modifier: Modifier = Modifier,
-    text: String = "Home Assistant nicht erreichbar",
+    text: String = tr(R.string.cmn_ha_unreachable),
 ) {
     StatusPill(text, modifier, dotColor = HdColors.SystemOrange, pulsing = true)
 }

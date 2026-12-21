@@ -1,5 +1,6 @@
 package de.heimdash.ui.cameras
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -147,10 +148,10 @@ fun CameraSnapshot(entityId: String, modifier: Modifier = Modifier, refreshMs: L
     ) {
         when (holder.status) {
             SnapshotStatus.Shown -> Unit
-            SnapshotStatus.Loading -> SnapshotHint("Lädt …", Modifier.align(Alignment.Center))
+            SnapshotStatus.Loading -> SnapshotHint(stringResource(R.string.cam_loading), Modifier.align(Alignment.Center))
             SnapshotStatus.Offline ->
                 if (holder.image == null) {
-                    SnapshotHint("Kamera offline", Modifier.align(Alignment.Center))
+                    SnapshotHint(stringResource(R.string.cam_offline_full), Modifier.align(Alignment.Center))
                 } else {
                     OfflineBadge(Modifier.align(Alignment.TopEnd).padding(10.dp))
                 }
@@ -204,6 +205,6 @@ private fun OfflineBadge(modifier: Modifier) {
     ) {
         Box(Modifier.size(7.dp).background(HdColors.SystemOrange, CircleShape))
         Spacer(Modifier.width(6.dp))
-        Text("Offline", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.cam_offline), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }

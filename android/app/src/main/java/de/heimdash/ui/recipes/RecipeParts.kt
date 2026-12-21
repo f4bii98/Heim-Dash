@@ -1,5 +1,7 @@
 package de.heimdash.ui.recipes
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -218,9 +220,9 @@ val MinTouch = 48.dp
 @Composable
 fun ServingsStepper(value: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.10f)).padding(2.dp), verticalAlignment = Alignment.CenterVertically) {
-        RoundIcon(null, "Eine Portion weniger", text = "−", size = 40.dp) { onChange((value - 1).coerceAtLeast(1)) }
-        Text("$value ${if (value == 1) "Portion" else "Portionen"}", Modifier.padding(horizontal = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
-        RoundIcon(null, "Eine Portion mehr", text = "+", size = 40.dp) { onChange((value + 1).coerceAtMost(20)) }
+        RoundIcon(null, stringResource(R.string.rec_one_less), text = "−", size = 40.dp) { onChange((value - 1).coerceAtLeast(1)) }
+        Text(pluralStringResource(R.plurals.rec_n_servings, value, value), Modifier.padding(horizontal = 10.dp), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+        RoundIcon(null, stringResource(R.string.rec_one_more), text = "+", size = 40.dp) { onChange((value + 1).coerceAtMost(20)) }
     }
 }
 
@@ -285,7 +287,7 @@ fun timerIcon(name: String?): Int = when (de.heimdash.data.recipes.RecipeHub.tim
 @Composable
 fun HeartButton(on: Boolean, modifier: Modifier = Modifier, size: Dp = 48.dp, color: Color = Color.Black.copy(alpha = 0.45f), onClick: () -> Unit) {
     RoundIcon(
-        R.drawable.ic_favorite, if (on) "Aus den Favoriten entfernen" else "Zu den Favoriten", modifier, size = size,
+        R.drawable.ic_favorite, if (on) stringResource(R.string.rec_unfavorite) else stringResource(R.string.rec_favorite), modifier, size = size,
         color = if (on) RecipeAccent.copy(alpha = 0.9f) else color,
         tint = if (on) Color.White else Color.White.copy(alpha = 0.8f), onClick = onClick,
     )

@@ -1,5 +1,10 @@
 package de.heimdash.data
 
+import de.heimdash.ui.AppText
+import de.heimdash.AppLanguage
+
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -74,7 +79,7 @@ data class CarSnapshot(
     /** Kurze Zeile für Kachel und Übersicht: „Verriegelt · Zuhause“. */
     val statusLine: String
         get() = listOfNotNull(
-            if (driving) "Unterwegs" else lockText,
+            if (driving) tr(R.string.car_driving) else lockText,
             location.takeIf { !driving },
         ).joinToString(" · ")
 }
@@ -103,7 +108,7 @@ fun parseCar(states: Collection<JSONObject>, now: Instant = Instant.now()): CarS
     val vin = carVins(states).firstOrNull { v -> states.any { it.entityId().startsWith("sensor.${v}_") } } ?: return null
     val mine = states.filter { it.entityId().substringAfter('.').startsWith(vin) }
     val tracker = mine.first { it.entityId() == "device_tracker.$vin" }
-    val name = tracker.attrs().text("friendly_name") ?: "Auto"
+    val name = tracker.attrs().text("friendly_name") ?: AppText.get(R.string.carapp_default_name)
     val byDescriptor = HashMap<String, JSONObject>()
     mine.forEach { s -> s.attrs().text("descriptor")?.let { byDescriptor.putIfAbsent(it, s) } }
 
@@ -128,10 +133,10 @@ fun parseCar(states: Collection<JSONObject>, now: Instant = Instant.now()): CarS
 
     val lockRaw = suffix("_status_der_turen")?.value()
     val (locked, lockText) = when (lockRaw) {
-        "secured" -> true to "Verriegelt"
-        "locked" -> true to "Verschlossen"
-        "selective-locked" -> false to "Teilweise verriegelt"
-        "unlocked" -> false to "Nicht abgeschlossen"
+        "secured" -> true to tr(R.string.car_locked_secured)
+        "locked" -> true to tr(R.string.car_locked)
+        "selective-locked" -> false to tr(R.string.car_partly_locked)
+        "unlocked" -> false to tr(R.string.car_unlocked)
         else -> null to null
     }
 
@@ -139,8 +144,8 @@ fun parseCar(states: Collection<JSONObject>, now: Instant = Instant.now()): CarS
     val atHome = trackerState == "home"
     val location = when (trackerState) {
         null -> null
-        "home" -> "Zuhause"
-        "not_home" -> "Unterwegs"
+        "home" -> tr(R.string.cmn_home)
+        "not_home" -> tr(R.string.car_away)
         else -> trackerState.replaceFirstChar { it.uppercase(Locale.GERMAN) }
     }
 
@@ -149,15 +154,15 @@ fun parseCar(states: Collection<JSONObject>, now: Instant = Instant.now()): CarS
     val services = services(suffix("_condition_based_service"))
     val warnings = buildList {
         checkControl(suffix("_check_control_meldungen")).forEach { add(it) }
-        if (open.isNotEmpty() && !driving) add(CarWarning(open.joinToString(", ") + " offen"))
-        if (locked == false && !driving) add(CarWarning(lockText ?: "Nicht abgeschlossen"))
+        if (open.isNotEmpty() && !driving) add(CarWarning(tr(R.string.car_open_suffix, open.joinToString(", "))))
+        if (locked == false && !driving) add(CarWarning(lockText ?: tr(R.string.car_unlocked)))
         tyres.filter { it.low }.forEach { t ->
-            add(CarWarning("Reifendruck ${t.position} niedrig", "${bar(t.kPa)} bar, Soll ${bar(t.targetKPa)} bar", severe = true))
+            add(CarWarning(tr(R.string.car_tyre_low, tyreLabel(t.position)), tr(R.string.car_tyre_detail, bar(t.kPa), bar(t.targetKPa)), severe = true))
         }
-        services.filterNot { it.ok }.forEach { s -> add(CarWarning("Service fällig: ${s.title}", s.due?.let { "bis $it" })) }
-        if (fuel != null && fuel <= 15) add(CarWarning("Tank fast leer", "$fuel %" + (range?.let { " · $it km" } ?: ""), severe = true))
-        if (charge != null && charge <= 15 && !charging) add(CarWarning("Akku fast leer", "$charge %", severe = true))
-        if ((suffix("_notwendigkeit_einer_batterienachladung")?.number() ?: 0.0) > 0) add(CarWarning("Batterie nachladen", "Das Auto bräuchte eine längere Fahrt oder ein Ladegerät"))
+        services.filterNot { it.ok }.forEach { s -> add(CarWarning(tr(R.string.car_service_due, s.title), s.due?.let { tr(R.string.car_until, it) })) }
+        if (fuel != null && fuel <= 15) add(CarWarning(tr(R.string.car_fuel_low), "$fuel %" + (range?.let { tr(R.string.car_range_km, it) } ?: ""), severe = true))
+        if (charge != null && charge <= 15 && !charging) add(CarWarning(tr(R.string.car_battery_low), "$charge %", severe = true))
+        if ((suffix("_notwendigkeit_einer_batterienachladung")?.number() ?: 0.0) > 0) add(CarWarning(tr(R.string.car_charge_battery), tr(R.string.car_charge_hint)))
     }
     val info = byDescriptor["vehicle_image"] ?: mine.firstOrNull { it.entityId() == "image.$vin" }
     val basic = info?.attrs()?.optJSONObject("vehicle_basic_data")
@@ -184,7 +189,7 @@ fun parseCar(states: Collection<JSONObject>, now: Instant = Instant.now()): CarS
 private fun carColorName(raw: String): String =
     raw.lowercase(Locale.GERMAN).split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercase(Locale.GERMAN) } }
 
-private fun bar(kPa: Int?): String = if (kPa == null) "–" else "%.1f".format(Locale.GERMAN, kPa / 100.0)
+private fun bar(kPa: Int?): String = if (kPa == null) "–" else "%.1f".format(AppLanguage.locale, kPa / 100.0)
 
 /** Türen, Fenster, Klappen und Schiebedach, die nicht zu sind; Namen wie bei BMW („Status der Tür Fahrerseite vorn“). */
 private fun openParts(mine: List<JSONObject>, deviceName: String): List<String> {
@@ -210,13 +215,16 @@ private val SidePart = Regex("^(Tür|Fenster) (Fahrerseite|Beifahrerseite) (vorn
 private fun openLabel(core: String): String {
     SidePart.matchEntire(core)?.let { m ->
         val (kind, side, row) = m.destructured
-        val who = if (side == "Fahrerseite") "Fahrer" else "Beifahrer"
-        val base = if (kind == "Tür") "${who}tür" else "${who}fenster"
-        return if (row == "hinten") "$base hinten" else base
+        val driver = side == "Fahrerseite"
+        val base = AppText.get(when {
+            kind == "Tür" -> if (driver) R.string.carapp_part_driver_door else R.string.carapp_part_passenger_door
+            else -> if (driver) R.string.carapp_part_driver_window else R.string.carapp_part_passenger_window
+        })
+        return if (row == "hinten") AppText.get(R.string.carapp_part_rear_suffix, base) else base
     }
     return when {
-        core.startsWith("Kofferraum") -> "Kofferraum"
-        core == "Schiebedachs" || core.startsWith("Schiebedach") -> "Schiebedach"
+        core.startsWith("Kofferraum") -> AppText.get(R.string.carapp_part_trunk)
+        core == "Schiebedachs" || core.startsWith("Schiebedach") -> AppText.get(R.string.carapp_part_sunroof)
         else -> core
     }
 }
@@ -233,19 +241,19 @@ private fun tyres(mine: List<JSONObject>): List<CarTyre> {
     }
 }
 
-private val ServiceNames = mapOf(
-    "brake fluid" to "Bremsflüssigkeit",
-    "statutory vehicle inspection" to "Hauptuntersuchung",
-    "engine oil" to "Motoröl",
-    "vehicle check" to "Fahrzeugcheck",
-    "brake pads front" to "Bremsbeläge vorn",
-    "brake pads rear" to "Bremsbeläge hinten",
-    "front brake pad" to "Bremsbeläge vorn",
-    "rear brake pad" to "Bremsbeläge hinten",
-    "emission test" to "Abgasuntersuchung",
-    "tire inspection" to "Reifenprüfung",
-    "microfilter" to "Innenraumfilter",
-    "coolant" to "Kühlmittel",
+private val ServiceNames: Map<String, Int> = mapOf(
+    "brake fluid" to R.string.carapp_svc_brake_fluid,
+    "statutory vehicle inspection" to R.string.carapp_svc_inspection,
+    "engine oil" to R.string.carapp_svc_oil,
+    "vehicle check" to R.string.carapp_svc_check,
+    "brake pads front" to R.string.carapp_svc_pads_front,
+    "brake pads rear" to R.string.carapp_svc_pads_rear,
+    "front brake pad" to R.string.carapp_svc_pads_front,
+    "rear brake pad" to R.string.carapp_svc_pads_rear,
+    "emission test" to R.string.carapp_svc_emission,
+    "tire inspection" to R.string.carapp_svc_tires,
+    "microfilter" to R.string.carapp_svc_microfilter,
+    "coolant" to R.string.carapp_svc_coolant,
 )
 
 private fun services(sensor: JSONObject?): List<CarService> {
@@ -254,7 +262,7 @@ private fun services(sensor: JSONObject?): List<CarService> {
         val o = items.optJSONObject(i) ?: return@mapNotNull null
         val raw = o.text("title") ?: return@mapNotNull null
         CarService(
-            title = ServiceNames[raw.lowercase(Locale.ROOT)] ?: raw,
+            title = ServiceNames[raw.lowercase(Locale.ROOT)]?.let { AppText.get(it) } ?: raw,
             due = o.text("date")?.let { d -> d.split('-').takeIf { it.size >= 2 }?.let { "${it[1]}/${it[0]}" } ?: d },
             remainingKm = o.text("unitOfLengthRemaining")?.toIntOrNull(),
             ok = o.optString("status").equals("OK", ignoreCase = true),
@@ -273,7 +281,7 @@ private fun checkControl(sensor: JSONObject?): List<CarWarning> {
     }
     if (list.isNotEmpty()) return list
     val count = sensor.number()?.toInt() ?: 0
-    return if (count > 0) listOf(CarWarning(if (count == 1) "Eine Fahrzeugmeldung" else "$count Fahrzeugmeldungen", "Details im Auto", severe = true)) else emptyList()
+    return if (count > 0) listOf(CarWarning(if (count == 1) tr(R.string.car_one_message) else tr(R.string.car_messages, count), tr(R.string.car_details_in_car), severe = true)) else emptyList()
 }
 
 /** „vor 12 Min“, „vor 3 Std“, „vor 2 Tagen“. */
@@ -281,11 +289,11 @@ fun carAge(updated: Instant?, now: Instant): String? {
     updated ?: return null
     val d = Duration.between(updated, now).coerceAtLeast(Duration.ZERO)
     return when {
-        d.toMinutes() < 1 -> "gerade eben"
-        d.toMinutes() < 60 -> "vor ${d.toMinutes()} Min"
-        d.toHours() < 24 -> "vor ${d.toHours()} Std"
-        d.toDays() == 1L -> "vor 1 Tag"
-        else -> "vor ${d.toDays()} Tagen"
+        d.toMinutes() < 1 -> tr(R.string.cmn_just_now)
+        d.toMinutes() < 60 -> tr(R.string.cmn_min_ago, d.toMinutes())
+        d.toHours() < 24 -> tr(R.string.cmn_h_ago, d.toHours())
+        d.toDays() == 1L -> tr(R.string.cmn_one_day_ago)
+        else -> tr(R.string.cmn_days_ago, d.toDays())
     }
 }
 
@@ -306,8 +314,8 @@ fun carLiveActivity(car: CarSnapshot?, offers: List<FuelOffer>, now: Instant): L
     }
     if (!low) return null
     val percent = fuel ?: charge ?: return null
-    val title = if (fuel != null) "Bald tanken" else "Bald laden"
-    val subtitle = listOfNotNull("${car.name.substringBefore(' ')} bei $percent %", car.rangeKm?.let { "$it km Reichweite" }).joinToString(" · ")
+    val title = if (fuel != null) tr(R.string.car_refuel_soon) else tr(R.string.car_charge_soon)
+    val subtitle = listOfNotNull(tr(R.string.car_at_percent, car.name.substringBefore(' '), percent), car.rangeKm?.let { tr(R.string.car_km_range, it) }).joinToString(" · ")
     return LiveActivity(
         id = CarLiveId,
         title = title,
@@ -410,9 +418,9 @@ object Car {
 
     /** Hinweis, solange kein Auto da ist: Verbindung fehlt, Sensoren gesperrt oder keine Integration. */
     fun missingText(locked: String): String = when {
-        HomeAssistant.status != HaStatus.Connected -> "Warte auf Home Assistant …"
+        HomeAssistant.status != HaStatus.Connected -> tr(R.string.fuel_wait_ha)
         hiddenSources.isNotEmpty() -> locked
-        else -> "In Home Assistant die BMW-CarData-Integration einrichten"
+        else -> tr(R.string.car_setup)
     }
 
     /** Lädt das Fahrzeugbild, wenn es sich geändert hat (der Pfad trägt einen wechselnden Zugriffsschlüssel, das Bild bleibt). */
@@ -430,24 +438,32 @@ object Car {
 /** Erfundenes Auto für die Demo ohne Home Assistant: zu Hause, alles in Ordnung, ohne Standort. */
 private fun demoCar() = CarSnapshot(
     vin = "DEMO0000000000000",
-    name = "Familienauto",
+    name = AppText.get(R.string.carapp_demo_name),
     model = "iX5 Hydrogen",
-    color = "Weiß",
+    color = AppText.get(R.string.carapp_demo_color),
     fuelPercent = 68,
     chargePercent = 85,
     rangeKm = 640,
     electricRangeKm = 52,
     odometerKm = 23480,
     locked = true,
-    lockText = "Verriegelt",
+    lockText = AppText.get(R.string.carapp_demo_locked),
     atHome = true,
-    location = "Zuhause",
+    location = AppText.get(R.string.carapp_demo_home),
     tyres = TyrePositions.map { CarTyre(it, 240, 250) },
     services = listOf(
-        CarService("Motoröl", "11/2027", 18200, true),
-        CarService("Bremsflüssigkeit", "03/2028", 31000, true),
-        CarService("Hauptuntersuchung", "04/2028", null, true),
+        CarService(AppText.get(R.string.carapp_svc_oil), "11/2027", 18200, true),
+        CarService(AppText.get(R.string.carapp_svc_brake_fluid), "03/2028", 31000, true),
+        CarService(AppText.get(R.string.carapp_svc_inspection), "04/2028", null, true),
     ),
     updated = Instant.now(),
 )
 
+
+/** Anzeigename einer Reifenposition; der Schlüssel (`vorne links` …) bleibt unverändert. */
+fun tyreLabel(position: String): String = AppText.get(when (position) {
+    "vorne links" -> R.string.carapp_tyre_fl
+    "vorne rechts" -> R.string.carapp_tyre_fr
+    "hinten links" -> R.string.carapp_tyre_rl
+    else -> R.string.carapp_tyre_rr
+})

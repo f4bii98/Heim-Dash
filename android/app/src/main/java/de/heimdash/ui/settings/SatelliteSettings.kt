@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
@@ -17,18 +19,18 @@ internal fun SatelliteSettings(home: HomeState, checks: Int) {
     val address = remember(checks) { HaSatellite.localAddress() }
     val connected = HaSatellite.status == SatelliteStatus.Connected
     RowSection(
-        "Verbindung",
-        footnote = if (connected) "Pipeline, Stimme und Raum stellst du in Home Assistant beim Gerät ein."
-        else "Taucht das Tablet in Home Assistant nicht auf: „ESPHome“ hinzufügen, Host " +
-            "${address ?: "(IP des Tablets)"}, Port ${HaSatellite.Port}.",
+        tr(R.string.sat_connection),
+        footnote = if (connected) tr(R.string.sat_pipeline_note)
+        else tr(R.string.sat_not_appearing) +
+            tr(R.string.sat_host_port, address ?: tr(R.string.sat_ip_placeholder), HaSatellite.Port),
     ) {
         val (text, error) = when {
             HaSatellite.lastProblem != null -> HaSatellite.lastProblem!! to true
-            connected -> "Verbunden mit ${HaSatellite.peer ?: "Home Assistant"}" to false
-            HaSatellite.status == SatelliteStatus.Waiting -> "Wartet auf Home Assistant" to true
-            else -> "Aus" to true
+            connected -> tr(R.string.sat_connected_to, HaSatellite.peer ?: "Home Assistant") to false
+            HaSatellite.status == SatelliteStatus.Waiting -> tr(R.string.sat_waiting) to true
+            else -> tr(R.string.cmn_off) to true
         }
-        ValueRow("Status", text, error = error, icon = Sym.HomeAssistant) {
+        ValueRow(tr(R.string.sat_status), text, error = error, icon = Sym.HomeAssistant) {
             if (connected) CheckBadge(size = 24.dp)
         }
         RowDivider()
@@ -37,8 +39,8 @@ internal fun SatelliteSettings(home: HomeState, checks: Int) {
         // die Home Assistant beim Gerät unter „Ausgabe“ anbietet.
         val candidates = speakerCandidates(home)
         PickerRow(
-            "Antworten über",
-            listOf("Tablet") + candidates.map { it.name },
+            tr(R.string.sat_answer_via),
+            listOf(tr(R.string.sat_tablet)) + candidates.map { it.name },
             selected = candidates.indexOfFirst { it.entityId == HaSatellite.output } + 1,
             onSelect = { i ->
                 val speaker = candidates.getOrNull(i - 1)
@@ -53,8 +55,8 @@ internal fun SatelliteSettings(home: HomeState, checks: Int) {
             RowDivider()
             val levels = listOf(0) + (10..100 step 10)
             PickerRow(
-                "Lautstärke",
-                levels.map { if (it == 0) "Wie eingestellt" else "$it %" },
+                tr(R.string.sat_volume),
+                levels.map { if (it == 0) tr(R.string.sat_as_set) else "$it %" },
                 levels.indexOf(HaSatellite.volume).coerceAtLeast(0),
                 onSelect = { HaSatellite.changeVolume(levels[it]) },
                 icon = Sym.Speaker,
@@ -80,9 +82,9 @@ private fun speakerCandidates(home: HomeState): List<SatelliteSpeaker> {
 private fun SpeakerList(rows: List<SatelliteSpeaker>) {
     val chosen = HaSatellite.speakers
     RowSection(
-        "Auch in Home Assistant wählbar",
-        footnote = "Diese Lautsprecher bietet Home Assistant beim Gerät unter „Ausgabe“ an. Braucht dort „Aktionen ausführen " +
-            "erlauben“. Bei Sonos den Player der Sonos-Integration nehmen, der von Music Assistant ist langsamer.",
+        tr(R.string.sat_also_ha),
+        footnote = tr(R.string.sat_speakers_note1) +
+            tr(R.string.sat_speakers_note2),
     ) {
         rows.forEachIndexed { i, speaker ->
             if (i > 0) RowDivider()

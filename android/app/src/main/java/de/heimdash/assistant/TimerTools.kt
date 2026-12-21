@@ -11,33 +11,33 @@ data class ToolSpec(val name: String, val description: String, val schema: Strin
  * dieselben [Command]s wie beim lokalen Schnellpfad, also auch mit denselben Rückfragen im [ActionDispatcher].
  */
 object TimerTools {
-    private const val NameProp = """"name": {"type": "string", "description": "Name des Timers, z. B. Pizza. Weglassen, wenn keiner genannt wurde."}"""
+    private val NameProp get() = """"name": {"type": "string", "description": "${pick("Name des Timers, z. B. Pizza. Weglassen, wenn keiner genannt wurde.", "Name of the timer, e.g. pizza. Omit if none was given.")}"}"""
 
-    val specs = listOf(
+    val specs get() = listOf(
         ToolSpec(
             "timer_start",
-            "Startet einen Timer. Mehrere Timer können gleichzeitig laufen; ein Name unterscheidet sie.",
-            """{"type": "object", "properties": {"duration_seconds": {"type": "integer", "minimum": 1, "maximum": 86400, "description": "Dauer in Sekunden"}, $NameProp}, "required": ["duration_seconds"]}""",
+            pick("Startet einen Timer. Mehrere Timer können gleichzeitig laufen; ein Name unterscheidet sie.", "Starts a timer. Several timers can run at the same time; a name tells them apart."),
+            """{"type": "object", "properties": {"duration_seconds": {"type": "integer", "minimum": 1, "maximum": 86400, "description": "${pick("Dauer in Sekunden", "Duration in seconds")}"}, $NameProp}, "required": ["duration_seconds"]}""",
         ),
         ToolSpec(
             "timer_query",
-            "Sagt, wie lange ein Timer (oder alle Timer) noch läuft.",
+            pick("Sagt, wie lange ein Timer (oder alle Timer) noch läuft.", "Says how much time is left on a timer (or all timers)."),
             """{"type": "object", "properties": {$NameProp}}""",
         ),
         ToolSpec(
             "timer_pause",
-            "Hält einen laufenden Timer an.",
+            pick("Hält einen laufenden Timer an.", "Pauses a running timer."),
             """{"type": "object", "properties": {$NameProp}}""",
         ),
         ToolSpec(
             "timer_resume",
-            "Setzt einen pausierten Timer fort.",
+            pick("Setzt einen pausierten Timer fort.", "Resumes a paused timer."),
             """{"type": "object", "properties": {$NameProp}}""",
         ),
         ToolSpec(
             "timer_cancel",
-            "Bricht einen Timer ab oder stoppt einen klingelnden Timer.",
-            """{"type": "object", "properties": {$NameProp, "all": {"type": "boolean", "description": "Alle Timer beenden"}}}""",
+            pick("Bricht einen Timer ab oder stoppt einen klingelnden Timer.", "Cancels a timer or stops a ringing timer."),
+            """{"type": "object", "properties": {$NameProp, "all": {"type": "boolean", "description": "${pick("Alle Timer beenden", "End all timers")}"}}}""",
         ),
     )
 

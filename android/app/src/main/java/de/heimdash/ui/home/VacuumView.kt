@@ -1,5 +1,7 @@
 package de.heimdash.ui.home
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -142,7 +144,7 @@ fun VacuumHost(home: HomeState, id: String, onClose: () -> Unit) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = userMessage(e, "Der Sauger hat den Befehl nicht angenommen.")
+                error = userMessage(e, AppText.get(R.string.home_vac_rejected))
             } finally {
                 busy = false
             }
@@ -168,11 +170,11 @@ fun VacuumHost(home: HomeState, id: String, onClose: () -> Unit) {
     // Rückfrage vor dem Wischen, mit demselben Satz wie der Sprachassistent.
     GlassDialog(
         visible = askMop,
-        title = "Wirklich wischen?",
+        title = stringResource(R.string.home_vac_mop_confirm),
         onConfirm = { askMop = false; clean(mop = true) },
         onDismiss = { askMop = false },
         text = ActionDispatcher.MopQuestion.substringBefore(" Wirklich"),
-        confirmLabel = "Wischen",
+        confirmLabel = stringResource(R.string.home_vac_mop),
         icon = R.drawable.ic_water_drop,
     )
 }
@@ -250,7 +252,7 @@ private fun VacuumView(
                         }
                         if (info.supports(VacuumFeature.FanSpeed) && info.fanSpeeds.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SectionTitle("Saugstufe")
+                                SectionTitle(stringResource(R.string.home_vac_suction))
                                 SegmentedControl(
                                     info.fanSpeeds.map(::fanSpeedLabel),
                                     info.fanSpeeds.indexOf(info.fanSpeed),
@@ -302,7 +304,7 @@ private fun VacuumMap(entityId: String, live: Boolean, modifier: Modifier) {
             if (bitmap != null) {
                 // Ganz sichtbar (Fit) mit Rand, damit die abgerundeten Ecken nichts abschneiden; dunkel eingefärbt.
                 Image(
-                    bitmap, contentDescription = "Karte des Saugroboters", contentScale = ContentScale.Fit,
+                    bitmap, contentDescription = stringResource(R.string.home_vac_map), contentScale = ContentScale.Fit,
                     colorFilter = DarkMap,
                     modifier = Modifier.fillMaxSize().padding(28.dp),
                 )
@@ -310,7 +312,7 @@ private fun VacuumMap(entityId: String, live: Boolean, modifier: Modifier) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(painterResource(R.drawable.ic_robot_vacuum), null, tint = Soft, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(10.dp))
-                    Text(if (failed) "Karte nicht verfügbar" else "Karte lädt …", fontSize = 16.sp, color = Soft)
+                    Text(if (failed) stringResource(R.string.home_vac_map_unavailable) else stringResource(R.string.home_vac_map_loading), fontSize = 16.sp, color = Soft)
                 }
             }
         }
@@ -381,8 +383,8 @@ private fun StatusHero(info: VacuumInfo, modifier: Modifier, large: Boolean) {
 @Composable
 private fun StatusTexts(info: VacuumInfo, size: androidx.compose.ui.unit.TextUnit, center: Boolean = false) {
     val label = when {
-        info.activity == VacuumActivity.Cleaning && info.mopping -> "Wischt"
-        info.activity == VacuumActivity.Cleaning -> "Saugt"
+        info.activity == VacuumActivity.Cleaning && info.mopping -> stringResource(R.string.home_vac_mopping)
+        info.activity == VacuumActivity.Cleaning -> stringResource(R.string.home_vac_vacuuming)
         else -> info.activity.label
     }
     AnimatedContent(label, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "vacuumLabel") { text ->
@@ -396,11 +398,11 @@ private fun StatusTexts(info: VacuumInfo, size: androidx.compose.ui.unit.TextUni
         when {
             info.activity == VacuumActivity.Error && info.error != null -> add(info.error)
             // „Raum: Bad“ statt nur „Bad“, das sich wie das englische „bad“ liest.
-            info.currentRoom != null -> add("Raum: ${info.currentRoom}")
+            info.currentRoom != null -> add(stringResource(R.string.home_vac_room, info.currentRoom))
             active.isNotEmpty() -> add(de.heimdash.data.roomList(active))
         }
         if (info.busy || info.activity == VacuumActivity.Paused) {
-            info.cleaningMinutes?.takeIf { it > 0 }?.let { add("$it Min") }
+            info.cleaningMinutes?.takeIf { it > 0 }?.let { add(AppText.get(R.string.home_vac_minutes, it)) }
             info.cleanedArea?.takeIf { it > 0 }?.let { add("$it m²") }
         }
     }
@@ -447,12 +449,12 @@ private fun Controls(info: VacuumInfo, busy: Boolean, onCommand: (VacuumCommand)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
             info.activity == VacuumActivity.Paused ->
-                Pill(R.drawable.ic_play_arrow, "Fortsetzen", info.canStart && !busy, fill = Accent) { onCommand(VacuumCommand.Start) }
+                Pill(R.drawable.ic_play_arrow, stringResource(R.string.home_vac_resume), info.canStart && !busy, fill = Accent) { onCommand(VacuumCommand.Start) }
             info.busy ->
-                Pill(R.drawable.ic_pause, "Pause", info.canPause && !busy, fill = Color.White, ink = Color.Black) { onCommand(VacuumCommand.Pause) }
+                Pill(R.drawable.ic_pause, stringResource(R.string.home_vac_pause), info.canPause && !busy, fill = Color.White, ink = Color.Black) { onCommand(VacuumCommand.Pause) }
         }
-        Pill(R.drawable.ic_home, "Zur Station", info.canReturn && !busy) { onCommand(VacuumCommand.Return) }
-        if (info.canLocate) Pill(R.drawable.ic_search, "Suchen", !busy) { onCommand(VacuumCommand.Locate) }
+        Pill(R.drawable.ic_home, stringResource(R.string.home_vac_dock), info.canReturn && !busy) { onCommand(VacuumCommand.Return) }
+        if (info.canLocate) Pill(R.drawable.ic_search, stringResource(R.string.home_vac_find), !busy) { onCommand(VacuumCommand.Locate) }
     }
 }
 
@@ -465,19 +467,19 @@ private fun CleanBar(info: VacuumInfo, rooms: List<VacuumRoom>, selected: List<S
     val idle = info.activity != VacuumActivity.Cleaning && info.activity != VacuumActivity.Unavailable
     if (!idle || !info.canStart && selected.isEmpty()) return
     val target = when {
-        selected.isEmpty() -> "ganze Wohnung"
-        selected.size == 1 -> rooms.firstOrNull { it.id == selected.single() }?.name ?: "1 Raum"
-        else -> "${selected.size} Räume"
+        selected.isEmpty() -> stringResource(R.string.home_vac_whole_lc)
+        selected.size == 1 -> rooms.firstOrNull { it.id == selected.single() }?.name ?: stringResource(R.string.home_vac_one_room)
+        else -> stringResource(R.string.home_vac_n_rooms, selected.size)
     }
     Column(modifier) {
         Text(
-            if (selected.isEmpty()) "Ganze Wohnung" else "Auswahl: $target",
+            if (selected.isEmpty()) stringResource(R.string.home_vac_whole) else stringResource(R.string.home_vac_selection, target),
             fontSize = 15.sp, color = Soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Pill(R.drawable.ic_robot_vacuum, "Saugen", !busy, fill = Accent, large = true, modifier = Modifier.weight(1.4f), onClick = onSweep)
+            Pill(R.drawable.ic_robot_vacuum, stringResource(R.string.home_vac_vacuum), !busy, fill = Accent, large = true, modifier = Modifier.weight(1.4f), onClick = onSweep)
             if (info.canChooseMode) {
-                Pill(R.drawable.ic_water_drop, "Wischen", !busy, large = true, modifier = Modifier.weight(1f), onClick = onMop)
+                Pill(R.drawable.ic_water_drop, stringResource(R.string.home_vac_mop), !busy, large = true, modifier = Modifier.weight(1f), onClick = onMop)
             }
         }
     }
@@ -490,10 +492,10 @@ private fun CleanBar(info: VacuumInfo, rooms: List<VacuumRoom>, selected: List<S
 @Composable
 private fun RoomsHeader(hasSelection: Boolean, onClear: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        SectionTitle("Räume", Modifier.weight(1f))
+        SectionTitle(stringResource(R.string.home_vac_rooms), Modifier.weight(1f))
         AnimatedVisibility(hasSelection, enter = fadeIn(), exit = fadeOut()) {
             Text(
-                "Auswahl aufheben", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Accent,
+                stringResource(R.string.home_vac_clear), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Accent,
                 maxLines = 1,
                 modifier = Modifier.heightIn(min = 48.dp).pressable(pressedScale = 0.94f, onClick = onClear).wrapContentHeight().padding(horizontal = 4.dp),
             )
@@ -572,7 +574,7 @@ private fun BatteryChip(level: Int, charging: Boolean) {
         else -> Color.White
     }
     Row(
-        Modifier.semantics { contentDescription = "Akku $level Prozent" + if (charging) ", lädt" else "" }
+        Modifier.semantics { contentDescription = AppText.get(R.string.home_vac_battery, level) + if (charging) AppText.get(R.string.home_vac_charging) else "" }
             .clip(CircleShape).background(Tile).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

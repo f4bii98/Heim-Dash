@@ -1,5 +1,9 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Matrix
@@ -47,10 +51,12 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
 /** Eine der beiden Kameras des Tablets. */
-enum class TabletLens(val id: String, val label: String, val selector: CameraSelector) {
-    Front("front", "Frontkamera", CameraSelector.DEFAULT_FRONT_CAMERA),
-    Back("back", "Rückkamera", CameraSelector.DEFAULT_BACK_CAMERA),
+enum class TabletLens(val id: String, @StringRes val labelRes: Int, val selector: CameraSelector) {
+    Front("front", R.string.tcl_front, CameraSelector.DEFAULT_FRONT_CAMERA),
+    Back("back", R.string.tcl_back, CameraSelector.DEFAULT_BACK_CAMERA),
     ;
+
+    val label: String get() = tr(labelRes)
 
     companion object {
         fun byId(id: String) = entries.firstOrNull { it.id == id }
@@ -362,7 +368,7 @@ object TabletCamera {
                 val future = ProcessCameraProvider.getInstance(app)
                 future.addListener({
                     provider = runCatching { future.get() }.getOrNull()
-                    if (provider == null) problem = "Kamera nicht verfügbar"
+                    if (provider == null) problem = tr(R.string.cmn_cam_unavailable)
                     else wanted?.takeIf { users > 0 }?.let(::bind)
                 }, ContextCompat.getMainExecutor(app))
                 return
@@ -371,11 +377,11 @@ object TabletCamera {
             val faces = FaceIdentity.of(app)
             if (faces.cameraHeld) {
                 // Profilfoto oder Rezeptkamera hat die Kamera gerade; nicht dazwischenfunken.
-                problem = "Kamera ist gerade belegt"
+                problem = tr(R.string.id_cam_busy)
                 return
             }
             if (!camera.hasCamera(target.selector)) {
-                problem = "${target.label} gibt es auf diesem Gerät nicht"
+                problem = tr(R.string.tc_not_here, target.label)
                 return
             }
             // Gesichtserkennung gibt die Frontkamera ab; auch für die Rückkamera, denn viele Tablets können nicht beide.
@@ -401,11 +407,11 @@ object TabletCamera {
                 boundAt = SystemClock.uptimeMillis()
                 problem = null
                 activeLens = target
-                PrivacyState.report(PrivacyKey, PrivacySensor.Camera, "Home Assistant: ${target.label}", true)
+                PrivacyState.report(PrivacyKey, PrivacySensor.Camera, tr(R.string.tc_privacy, target.label), true)
                 Log.i(Tag, "${target.label} an")
             } catch (e: Exception) {
                 Log.w(Tag, "${target.label} lässt sich nicht starten", e)
-                problem = "${target.label} lässt sich nicht starten"
+                problem = tr(R.string.tc_cant_start, target.label)
                 faces.lendCamera(false)
             }
         }

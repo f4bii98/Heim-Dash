@@ -1,5 +1,7 @@
 package de.heimdash.data.spotify
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import de.heimdash.data.ProfileAccounts
 import de.heimdash.data.ProfileStore
 import de.heimdash.data.slots
@@ -280,7 +282,7 @@ object Spotify {
     val appInstalled get() = context.packageManager.getLaunchIntentForPackage(PACKAGE) != null
 
     private fun command(block: suspend (SpotifyClient) -> Unit) {
-        val c = client ?: run { error = "Verbinde zuerst dein Spotify-Konto."; return }
+        val c = client ?: run { error = AppText.get(R.string.music_err_sp_connect_first); return }
         val expected = generation
         busy = true; error = null
         scope.launch {
@@ -294,12 +296,12 @@ object Spotify {
     private fun handle(e: Exception, quiet: Boolean) {
         val api = e as? SpotifyException
         val message = when {
-            api?.status == 401 -> "Die Spotify-Sitzung ist abgelaufen. Bitte melde dich erneut an."
-            api?.reason == "PREMIUM_REQUIRED" || (api?.status == 403 && !quiet) -> "Spotify erlaubt die Steuerung nur mit Premium."
-            api?.reason == "NO_ACTIVE_DEVICE" || api?.status == 404 -> "Kein Spotify-Gerät aktiv. Wähle einen Lautsprecher oder öffne Spotify auf dem Tablet."
-            api?.status == 429 -> "Spotify bremst gerade die Anfragen. Versuche es gleich noch einmal."
+            api?.status == 401 -> AppText.get(R.string.music_err_sp_expired)
+            api?.reason == "PREMIUM_REQUIRED" || (api?.status == 403 && !quiet) -> AppText.get(R.string.music_err_sp_premium)
+            api?.reason == "NO_ACTIVE_DEVICE" || api?.status == 404 -> AppText.get(R.string.music_err_sp_no_device)
+            api?.status == 429 -> AppText.get(R.string.music_err_sp_rate)
             quiet -> return
-            else -> "Spotify ist gerade nicht erreichbar. Prüfe die Internetverbindung."
+            else -> AppText.get(R.string.music_err_sp_unreachable)
         }
         // Quiet background refreshes only report a lost session.
         if (!quiet || api?.status == 401) error = message

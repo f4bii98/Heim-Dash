@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -73,9 +75,9 @@ object ShoppingList {
 
     /** Die Zielliste oder [ShoppingUnavailable] mit einem Satz, der sagt, was fehlt. */
     fun target(): TodoList {
-        if (HomeAssistant.status != HaStatus.Connected) throw ShoppingUnavailable("Home Assistant ist gerade nicht verbunden.")
+        if (HomeAssistant.status != HaStatus.Connected) throw ShoppingUnavailable(tr(R.string.shl_ha_offline))
         val list = pick(HomeAssistant.allTodoLists(), selectedId)
-            ?: throw ShoppingUnavailable("Ich finde keine Einkaufsliste in Home Assistant. In den Einstellungen unter Home Assistant lässt sie sich wählen.")
+            ?: throw ShoppingUnavailable(tr(R.string.shl_no_list))
         if (autoAllow(list, selectedId, prefs?.getBoolean(KEY_AUTO_ALLOWED, false) ?: true)) {
             val rules = EntityAccess.rules.value
             EntityAccess.update(rules.copy(entities = rules.entities + list.id))
@@ -87,7 +89,7 @@ object ShoppingList {
     }
 
     fun notAllowed(list: TodoList) =
-        "Die Liste „${list.name}“ ist für das Tablet nicht freigegeben. Unter Einstellungen › Home Assistant › Einkaufsliste lässt sie sich freigeben."
+        tr(R.string.shl_not_shared, list.name)
 
     suspend fun add(items: List<String>): TodoList = target().also {
         HomeAssistant.addTodoItems(it.id, items)
@@ -139,7 +141,7 @@ object ShoppingList {
         } catch (e: ShoppingUnavailable) {
             problem = e.message
         } catch (_: Exception) {
-            problem = "Die Einkaufsliste hat nicht geantwortet."
+            problem = tr(R.string.shl_no_reply)
         } finally {
             loading = false
         }
@@ -162,7 +164,7 @@ object ShoppingList {
             throw e
         } catch (_: Exception) {
             refreshQuietly()
-            problem = problem ?: "„${entry.summary}“ ließ sich nicht ändern."
+            problem = problem ?: tr(R.string.shl_change_failed, entry.summary)
         }
     }
 
@@ -178,7 +180,7 @@ object ShoppingList {
             throw e
         } catch (_: Exception) {
             refreshQuietly()
-            problem = problem ?: "Die erledigten Einträge ließen sich nicht löschen."
+            problem = problem ?: tr(R.string.shl_clear_failed)
         }
     }
 

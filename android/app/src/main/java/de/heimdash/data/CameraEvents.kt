@@ -1,5 +1,11 @@
 package de.heimdash.data
 
+import de.heimdash.AppLanguage
+
+import androidx.annotation.StringRes
+
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -22,13 +28,16 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 /** Was eine Kamera gesehen hat; bestimmt Text und Symbol in der Ereignisliste. Höhere [priority] gewinnt beim Zusammenfassen. */
-enum class CameraEventKind(val priority: Int, val label: String) {
-    Doorbell(4, "Es hat geklingelt"),
-    Person(3, "Person erkannt"),
-    Vehicle(2, "Fahrzeug erkannt"),
-    Animal(2, "Tier erkannt"),
-    Motion(1, "Bewegung erkannt"),
-    Sound(0, "Geräusch erkannt"),
+enum class CameraEventKind(val priority: Int, @StringRes val labelRes: Int) {
+    Doorbell(4, R.string.ce_doorbell),
+    Person(3, R.string.ce_person),
+    Vehicle(2, R.string.ce_vehicle),
+    Animal(2, R.string.ce_animal),
+    Motion(1, R.string.ce_motion),
+    Sound(0, R.string.ce_sound),
+    ;
+
+    val label: String get() = tr(labelRes)
 }
 
 /**
@@ -128,7 +137,7 @@ object CameraEvents {
         return out.asReversed().toList()
     }
 
-    private val DayFormat = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+    private val DayFormat: DateTimeFormatter get() = AppLanguage.formatter("EEEE, d. MMMM", "EEEE, MMMM d")
 
     /** Nach Tagen gruppiert, neueste zuerst. */
     fun byDay(events: List<CameraEvent>, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): List<CameraEventDay> =
@@ -136,8 +145,8 @@ object CameraEvents {
             .toSortedMap(compareByDescending { it })
             .map { (day, list) ->
                 val title = when (day) {
-                    today -> "Heute"
-                    today.minusDays(1) -> "Gestern"
+                    today -> tr(R.string.day_today)
+                    today.minusDays(1) -> tr(R.string.ce_yesterday)
                     else -> DayFormat.format(day)
                 }
                 CameraEventDay(title, list.sortedByDescending { it.start })
@@ -145,11 +154,11 @@ object CameraEvents {
 
     /** „31 Sek.“, „2 Min.“, „1 Std. 5 Min.“; null läuft noch. */
     fun durationText(seconds: Long?): String = when {
-        seconds == null -> "läuft"
+        seconds == null -> tr(R.string.ce_running)
         seconds < 1 -> "kurz"
-        seconds < 60 -> "$seconds Sek."
-        seconds < 3600 -> "${seconds / 60} Min."
-        else -> "${seconds / 3600} Std." + (seconds % 3600 / 60).takeIf { it > 0 }?.let { " $it Min." }.orEmpty()
+        seconds < 60 -> tr(R.string.ce_sec, seconds)
+        seconds < 3600 -> tr(R.string.ce_min, seconds / 60)
+        else -> tr(R.string.ce_h, seconds / 3600) + (seconds % 3600 / 60).takeIf { it > 0 }?.let { tr(R.string.ce_min_part, it) }.orEmpty()
     }
 
     /** Ein paar Ereignisse für die Demo-Kameras, damit die Liste ohne Home Assistant etwas zeigt. */

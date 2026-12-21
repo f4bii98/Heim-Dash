@@ -1,5 +1,7 @@
 package de.heimdash.ui.components
 
+import de.heimdash.tr
+import de.heimdash.R
 import de.heimdash.data.HaHttpException
 import de.heimdash.data.spotify.SpotifyException
 import io.ktor.client.plugins.ResponseException
@@ -31,9 +33,9 @@ fun userMessage(e: Throwable?, fallback: String): String {
     return fallback
 }
 
-private const val Timeout = "Zeitüberschreitung – bitte später erneut versuchen"
-private const val Offline = "Keine Verbindung"
-private const val AuthExpired = "Anmeldung abgelaufen"
+private val Timeout get() = tr(R.string.msg_timeout)
+private val Offline get() = tr(R.string.msg_offline)
+private val AuthExpired get() = tr(R.string.msg_auth_expired)
 private val AuthCodes = setOf(401, 403)
 private val HttpPattern = Regex("""\bHTTP\s*(\d{3})\b""")
 

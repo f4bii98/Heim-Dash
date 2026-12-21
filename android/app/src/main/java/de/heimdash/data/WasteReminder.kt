@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,9 +13,12 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** Wann erinnert wird: am Abend vor der Abholung (Tonne rausstellen) oder am Abholtag selbst. */
-enum class WasteReminderDay(val label: String) {
-    Eve("Am Vorabend"),
-    PickupDay("Am Abholtag"),
+enum class WasteReminderDay(@StringRes val labelRes: Int) {
+    Eve(R.string.wr_eve),
+    PickupDay(R.string.wr_pickup_day),;
+
+    val label: String get() = tr(labelRes)
+
 }
 
 /**
@@ -64,21 +70,21 @@ fun wasteReminderDue(due: WasteDue?, now: LocalDateTime, settings: WasteReminder
 
 /** „Gelber Sack“, „Gelber Sack und Papier“, „Bio, Papier und Restmüll“. */
 fun joinKinds(items: List<String>): String =
-    if (items.size <= 1) items.joinToString() else items.dropLast(1).joinToString(", ") + " und " + items.last()
+    if (items.size <= 1) items.joinToString() else items.dropLast(1).joinToString(", ") + tr(R.string.cmn_and) + items.last()
 
 /** Ein paar abwechselnde, freundlich-witzige Sätze. [variant] wählt einen aus. */
 fun wasteReminderSpeech(due: WasteDue, eve: Boolean, variant: Int): String {
     val what = due.title
     val lines = if (eve) listOf(
-        "Kleine Erinnerung: Morgen kommt die Müllabfuhr. $what muss heute noch raus.",
-        "Psst! Die Tonne möchte heute noch Gassi gehen. $what bitte rausbringen.",
-        "Der Müll bringt sich leider nicht von alleine raus. Morgen wird $what abgeholt.",
-        "Achtung, Müll-Alarm! Morgen früh kommt die Abfuhr. Wer bringt $what raus?",
-        "Ich will ja nicht drängeln, aber: $what. Heute Abend. Raus damit.",
+        tr(R.string.wr_t1, what),
+        tr(R.string.wr_t2, what),
+        tr(R.string.wr_t3, what),
+        tr(R.string.wr_t4, what),
+        tr(R.string.wr_t5, what),
     ) else listOf(
-        "Heute ist Abholtag: $what muss raus, falls noch nicht geschehen.",
-        "Psst! Heute wird $what abgeholt. Steht die Tonne schon draußen?",
-        "Müll-Alarm! Heute kommt die Abfuhr für $what.",
+        tr(R.string.wr_t6, what),
+        tr(R.string.wr_t7, what),
+        tr(R.string.wr_t8, what),
     )
     return lines[Math.floorMod(variant, lines.size)]
 }

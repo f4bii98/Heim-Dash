@@ -1,5 +1,6 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
 import android.Manifest
 import android.app.role.RoleManager
 import android.appwidget.AppWidgetHost
@@ -152,7 +153,7 @@ internal class SetupStep(
     val description: String,
     val done: Boolean,
     val action: () -> Unit,
-    val actionLabel: String = "Erlauben",
+    val actionLabel: String = tr(R.string.cmn_allow),
     /** Dauerhaft abgelehnt: Android zeigt keinen Dialog mehr, der Knopf führt in die App-Einstellungen. */
     val blocked: Boolean = false,
 )
@@ -202,32 +203,32 @@ internal fun rememberPermissionSteps(): List<SetupStep> {
         val isHome = roles.isRoleHeld(RoleManager.ROLE_HOME)
         listOf(
             SetupStep(
-                R.drawable.ic_home, listOf(Color(0xFF6AB8FF), Color(0xFF1F6FEB)), "Startbildschirm",
-                "Der Home-Knopf führt immer zurück zu HeimDash, Widgets anderer Apps erscheinen ohne Rückfrage.",
+                R.drawable.ic_home, listOf(Color(0xFF6AB8FF), Color(0xFF1F6FEB)), tr(R.string.setup_home),
+                tr(R.string.setup_home_text),
                 done = isHome && widgetProbe.allowed(),
                 action = {
                     if (isHome) requestWidgetsIfNeeded()
                     else requestHome.launch(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))
                 },
-                actionLabel = if (isHome) "Widgets erlauben" else "Als Startbildschirm festlegen",
+                actionLabel = if (isHome) tr(R.string.setup_allow_widgets) else tr(R.string.setup_set_home),
             ),
             SetupStep(
-                R.drawable.ic_calendar_month, listOf(Color(0xFFFFA25C), Color(0xFFF0532B)), "Kalender",
-                "Deine Termine auf einen Blick. HeimDash liest nur und ändert nichts.",
+                R.drawable.ic_calendar_month, listOf(Color(0xFFFFA25C), Color(0xFFF0532B)), tr(R.string.set_page_calendar),
+                tr(R.string.setup_calendar_text),
                 done = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED,
                 action = { requestCalendar.launch(Manifest.permission.READ_CALENDAR) },
-                actionLabel = "Kalender erlauben",
+                actionLabel = tr(R.string.setup_allow_calendar),
             ),
             SetupStep(
-                R.drawable.ic_partly_cloudy_day, listOf(Color(0xFF6FC3FF), Color(0xFF2F7BEA)), "Standort",
-                "Für das Wetter an deinem Ort.",
+                R.drawable.ic_partly_cloudy_day, listOf(Color(0xFF6FC3FF), Color(0xFF2F7BEA)), tr(R.string.setup_location),
+                tr(R.string.setup_location_text),
                 done = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
                 action = { requestLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION) },
-                actionLabel = "Standort erlauben",
+                actionLabel = tr(R.string.setup_allow_location),
             ),
             SetupStep(
-                R.drawable.ic_mic, listOf(Color(0xFFFF8A80), Color(0xFFE53935)), "Mikrofon",
-                "Für Sprachbefehle und Gegensprechen. Ist das Aktivierungswort an, wartet HeimDash darauf – erkannt wird es nur auf dem Tablet, gespeichert wird nichts. Erst danach oder im Sprachfenster wird verarbeitet, was du sagst.",
+                R.drawable.ic_mic, listOf(Color(0xFFFF8A80), Color(0xFFE53935)), tr(R.string.setup_microphone),
+                tr(R.string.setup_microphone_text),
                 done = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
                 action = {
                     if (micBlocked) {
@@ -239,7 +240,7 @@ internal fun rememberPermissionSteps(): List<SetupStep> {
                         requestMic.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 },
-                actionLabel = if (micBlocked) "In Einstellungen erlauben" else "Mikrofon erlauben",
+                actionLabel = if (micBlocked) tr(R.string.setup_allow_in_settings) else tr(R.string.setup_allow_microphone),
                 blocked = micBlocked,
             ),
         )
@@ -368,7 +369,7 @@ fun SetupScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(painterResource(R.drawable.ic_chevron_left), null, tint = SetupBlue, modifier = Modifier.size(30.dp))
-                        Text("Zurück", fontSize = 19.sp, color = SetupBlue)
+                        Text(tr(R.string.set_back), fontSize = 19.sp, color = SetupBlue)
                     }
                 }
             }
@@ -383,15 +384,15 @@ fun SetupScreen(
                     val name = when (page) {
                         is SetupPage.Permission -> permissions[page.index].title
                         SetupPage.HomeAssistant -> "Home Assistant"
-                        SetupPage.Room -> "Raum"
-                        else -> "Personen"
+                        SetupPage.Room -> tr(R.string.setup_room)
+                        else -> tr(R.string.set_page_people)
                     }
                     val label = when {
                         // Verbunden, aber noch nichts abgehakt: Mit „Weiter“ gilt der Vorschlag „Empfohlen“.
-                        page == SetupPage.HomeAssistant && HomeAssistant.configured -> "Weiter"
-                        skippable && !done -> "$name später"
-                        pages[index + 1] == SetupPage.Finish -> "Abschließen"
-                        else -> "Weiter"
+                        page == SetupPage.HomeAssistant && HomeAssistant.configured -> tr(R.string.cmn_next)
+                        skippable && !done -> tr(R.string.setup_name_later, name)
+                        pages[index + 1] == SetupPage.Finish -> tr(R.string.setup_finish)
+                        else -> tr(R.string.cmn_next)
                     }
                     Row(
                         Modifier.clip(CircleShape).pressable(onClick = { goTo(index + 1) }).padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
@@ -419,9 +420,9 @@ fun SetupScreen(
                 SetupPage.Welcome -> WelcomePage(onStart = next)
                 SetupPage.Language -> SetupPageLayout(
                     icon = { Image(painterResource(R.drawable.app_worldclock), contentDescription = null, modifier = Modifier.size(104.dp).clip(RoundedCornerShape(28.dp))) },
-                    title = "Sprache",
-                    description = "In welcher Sprache soll HeimDash mit dir sprechen?",
-                    primary = "Weiter",
+                    title = tr(R.string.set_language_title),
+                    description = tr(R.string.setup_language_question),
+                    primary = tr(R.string.cmn_next),
                     onPrimary = next,
                 ) { LanguageList() }
                 is SetupPage.Permission -> {
@@ -430,7 +431,7 @@ fun SetupScreen(
                         icon = { IconTile(step.icon, step.colors, 104.dp, done = step.done) },
                         title = step.title,
                         description = step.description,
-                        primary = if (!step.done) step.actionLabel else if (pages[shown + 1] == SetupPage.Finish) "Abschließen" else "Weiter",
+                        primary = if (!step.done) step.actionLabel else if (pages[shown + 1] == SetupPage.Finish) tr(R.string.setup_finish) else tr(R.string.cmn_next),
                         onPrimary = if (step.done) next else step.action,
                     ) { PermissionStatus(step) }
                 }
@@ -441,9 +442,9 @@ fun SetupScreen(
                 }, onNext = next)
                 SetupPage.People -> SetupPageLayout(
                     icon = { IconTile(R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7)), 104.dp, done = people.profiles.isNotEmpty()) },
-                    title = "Wer wohnt hier?",
-                    description = "Jede Person richtet Bild, Gesicht, Stimme, Kalender und Musik selbst ein.",
-                    primary = if (people.profiles.isEmpty()) "Erste Person anlegen" else "Weiter",
+                    title = tr(R.string.setup_who_lives),
+                    description = tr(R.string.setup_who_lives_text),
+                    primary = if (people.profiles.isEmpty()) tr(R.string.setup_add_first_person) else tr(R.string.cmn_next),
                     onPrimary = { if (people.profiles.isEmpty()) onboarding = OnboardingRequest(null) else next() },
                 ) {
                     if (people.profiles.isNotEmpty()) {
@@ -456,12 +457,12 @@ fun SetupScreen(
                                         Spacer(Modifier.width(16.dp))
                                         Text(person.displayName, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                         if (person.fromDemo) {
-                                            PillButton(null, "Anpassen", onClick = { onboarding = OnboardingRequest(person.id) })
+                                            PillButton(null, tr(R.string.setup_customize), onClick = { onboarding = OnboardingRequest(person.id) })
                                         }
                                     }
                                 }
                             }
-                            PillButton(R.drawable.ic_add, "Weitere Person", onClick = { onboarding = OnboardingRequest(null) })
+                            PillButton(R.drawable.ic_add, tr(R.string.setup_another_person), onClick = { onboarding = OnboardingRequest(null) })
                         }
                     }
                 }
@@ -490,7 +491,7 @@ private fun HomeAssistantPage() {
         SetupPageLayout(
             icon = { icon(104.dp) },
             title = "Home Assistant",
-            description = "Lichter, Heizung, Rollläden und Szenen aus deinem Zuhause.",
+            description = tr(R.string.setup_ha_text),
             primary = null,
             onPrimary = {},
         ) {
@@ -502,7 +503,7 @@ private fun HomeAssistantPage() {
     LaunchedEffect(catalog) {
         if (catalog != null && !EntityAccess.configured) EntityAccess.update(catalog.recommended())
     }
-    val description = "Nur was du abhakst, erscheint auf dem Tablet."
+    val description = tr(R.string.setup_ha_note)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         if (maxWidth >= 900.dp) {
             Row(Modifier.fillMaxSize().padding(start = 64.dp, end = 64.dp)) {
@@ -547,14 +548,14 @@ private fun RoomPage(home: HomeState?, selected: String?, onSelect: (String) -> 
     val rooms = home?.rooms?.filter { it.id != HomeAssistant.NO_ROOM }.orEmpty()
     SetupPageLayout(
         icon = { IconTile(R.drawable.ic_home, listOf(Color(0xFFFFB35C), Color(0xFFF07B1F)), 104.dp, done = selected != null) },
-        title = "Wo hängt das Tablet?",
-        description = "„Mach das Licht aus“ ohne Raum meint dann diesen Raum.",
-        primary = if (selected != null) "Weiter" else null,
+        title = tr(R.string.setup_where_tablet),
+        description = tr(R.string.setup_where_text),
+        primary = if (selected != null) tr(R.string.cmn_next) else null,
         onPrimary = onNext,
     ) {
         if (rooms.isEmpty()) {
             Text(
-                "Noch keine Räume. Verbinde zuerst Home Assistant oder wähle den Raum später unter Einstellungen → Sprache.",
+                tr(R.string.setup_no_rooms),
                 fontSize = 17.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
             )
             return@SetupPageLayout
@@ -567,7 +568,7 @@ private fun RoomPage(home: HomeState?, selected: String?, onSelect: (String) -> 
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(room.name, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    if (room.id == selected) Icon(painterResource(R.drawable.ic_check), "Ausgewählt", tint = SetupBlue, modifier = Modifier.size(26.dp))
+                    if (room.id == selected) Icon(painterResource(R.drawable.ic_check), tr(R.string.cmn_selected), tint = SetupBlue, modifier = Modifier.size(26.dp))
                 }
             }
         }
@@ -770,10 +771,10 @@ private val homeNodes = listOf(
 )
 
 private val finishSteps = listOf(
-    0f to "Verbinde mit deinem Zuhause …",
-    0.3f to "Richte Räume und Geräte ein …",
-    0.6f to "Bereite deinen Startbildschirm vor …",
-    0.88f to "Alles bereit",
+    0f to tr(R.string.setup_connecting),
+    0.3f to tr(R.string.setup_rooms_devices),
+    0.6f to tr(R.string.setup_preparing_home),
+    0.88f to tr(R.string.setup_all_ready),
 )
 
 /**
@@ -879,7 +880,7 @@ private fun FinishPage(onComplete: () -> Unit) {
         }
         Spacer(Modifier.height(20.dp))
         AnimatedContent(finishSteps.last { p >= it.first }.second, transitionSpec = { (fadeIn(tween(500)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(250)) }, label = "status") { text ->
-            Text(text, fontSize = if (text == "Alles bereit") 40.sp else 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(text, fontSize = if (text == tr(R.string.setup_all_ready)) 40.sp else 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         }
         Spacer(Modifier.height(22.dp))
         Box(Modifier.width(320.dp).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))) {
@@ -909,7 +910,7 @@ internal fun MusicServiceRow(service: MusicService, onConnect: () -> Unit, trail
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(service.label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                 Box(
-                    Modifier.padding(start = 2.dp).size(48.dp).clip(CircleShape).pressable(onClick = { info = true }).semantics { contentDescription = "Info zu ${service.label}"; role = Role.Button },
+                    Modifier.padding(start = 2.dp).size(48.dp).clip(CircleShape).pressable(onClick = { info = true }).semantics { contentDescription = tr(R.string.setup_info_about, service.label); role = Role.Button },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(Modifier.size(22.dp).border(1.5.dp, SetupBlue, CircleShape), contentAlignment = Alignment.Center) {
@@ -921,7 +922,7 @@ internal fun MusicServiceRow(service: MusicService, onConnect: () -> Unit, trail
             if (account != null) Text(account, fontSize = 15.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (trailing != null) trailing()
-        else if (account == null) Text("Verbinden", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = SetupBlue)
+        else if (account == null) Text(tr(R.string.set_connect), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = SetupBlue)
         else ConnectedStatus()
     }
 }
@@ -936,18 +937,18 @@ private fun ConnectedStatus() {
         }
         Spacer(Modifier.width(8.dp))
         AnimatedVisibility(shown, enter = fadeIn(tween(300, delayMillis = 150)) + slideInHorizontally(tween(300, delayMillis = 150)) { -it / 3 }) {
-            Text("Verbunden", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = HdColors.Lock)
+            Text(tr(R.string.setup_connected), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = HdColors.Lock)
         }
     }
 }
 
 private val MusicService.info get() = when (this) {
-    MusicService.YouTubeMusic -> "Melde dich mit deinem Google-Konto an. Die Musik spielt direkt auf dem Tablet oder einem verbundenen Bluetooth-Lautsprecher. " +
-        "Es ist ein inoffizieller Client; Google kann gelegentlich eine erneute Anmeldung verlangen."
-    MusicService.Spotify -> "Spotify spielt per Spotify Connect auf dem Tablet, einem Echo oder einem anderen Lautsprecher und braucht Premium. " +
-        "Einmalig ist eine kostenlose Spotify-Entwickler-App nötig; die Anleitung erscheint beim Verbinden."
-    MusicService.MusicAssistant -> "Music Assistant läuft in Home Assistant und spielt auf dessen Lautsprechern. Apple Music, Tidal und andere " +
-        "Dienste meldest du dort an; HeimDash zeigt Bibliothek, Suche und Steuerung. Die Player müssen für das Tablet freigegeben sein."
+    MusicService.YouTubeMusic -> tr(R.string.setup_ytm_text1) +
+        tr(R.string.setup_ytm_text2)
+    MusicService.Spotify -> tr(R.string.setup_spotify_text1) +
+        tr(R.string.setup_spotify_text2)
+    MusicService.MusicAssistant -> tr(R.string.setup_mass_text1) +
+        tr(R.string.setup_mass_text2)
 }
 
 /** Rechte Spalte einer Freigabe: aktueller Stand und was als Nächstes passiert. */
@@ -959,13 +960,13 @@ private fun PermissionStatus(step: SetupStep) {
             Spacer(Modifier.width(18.dp))
             Text(step.title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (step.done) CheckBadge(size = 30.dp)
-            else Text("Noch nicht erlaubt", fontSize = 16.sp, color = HdColors.TextSecondary)
+            else Text(tr(R.string.setup_not_allowed_yet), fontSize = 16.sp, color = HdColors.TextSecondary)
         }
         GroupDivider(inset = 86.dp)
         Text(
-            if (step.done) "Erledigt. Du kannst das jederzeit unter Einstellungen → Freigaben ändern."
-            else if (step.blocked) "Android fragt nicht mehr nach. Erlaube es unter Berechtigungen in den App-Einstellungen, danach geht es hier weiter."
-            else "Android fragt gleich in einem eigenen Fenster nach. Danach geht es hier automatisch weiter.",
+            if (step.done) tr(R.string.setup_done_note)
+            else if (step.blocked) tr(R.string.setup_blocked_note)
+            else tr(R.string.setup_asking_note),
             fontSize = 16.sp, color = HdColors.TextSecondary,
             modifier = Modifier.padding(start = 86.dp, end = 20.dp, top = 14.dp, bottom = 18.dp),
         )
@@ -984,8 +985,8 @@ private fun LanguageList() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(language.language, fontSize = 19.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                if (language.available) Icon(painterResource(R.drawable.ic_check), "Ausgewählt", tint = SetupBlue, modifier = Modifier.size(26.dp))
-                else Text("Noch nicht verfügbar", fontSize = 16.sp, color = HdColors.TextSecondary)
+                if (language.available) Icon(painterResource(R.drawable.ic_check), tr(R.string.cmn_selected), tint = SetupBlue, modifier = Modifier.size(26.dp))
+                else Text(tr(R.string.setup_not_available_yet), fontSize = 16.sp, color = HdColors.TextSecondary)
             }
         }
     }
@@ -1004,7 +1005,7 @@ internal fun AppleMusicRow() {
         ) { Icon(painterResource(R.drawable.ic_logo_applemusic), "Apple Music", tint = Color.White, modifier = Modifier.size(30.dp)) }
         Spacer(Modifier.width(18.dp))
         Text("Apple Music", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text("Noch nicht verfügbar", fontSize = 16.sp, color = HdColors.TextSecondary)
+        Text(tr(R.string.setup_not_available_yet), fontSize = 16.sp, color = HdColors.TextSecondary)
     }
 }
 
@@ -1054,7 +1055,7 @@ internal fun CheckBadge(modifier: Modifier = Modifier, size: Dp) {
         modifier.size(size).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF5EDB7E), HdColors.Lock))),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(R.drawable.ic_check), contentDescription = "Erledigt", tint = Color.White, modifier = Modifier.size(size * 0.62f))
+        Icon(painterResource(R.drawable.ic_check), contentDescription = tr(R.string.cmn_done_short), tint = Color.White, modifier = Modifier.size(size * 0.62f))
     }
 }
 

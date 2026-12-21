@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.AppLanguage
+import de.heimdash.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
@@ -323,7 +326,7 @@ object WasteSchedule {
     val showFrom: LocalTime = LocalTime.of(15, 0)
     val showUntil: LocalTime = LocalTime.of(10, 0)
 
-    private val dayFormat = DateTimeFormatter.ofPattern("EEE d. MMM", Locale.GERMAN)
+    private val dayFormat get() = AppLanguage.formatter("EEE d. MMM", "EEE, MMM d")
 
     /** Der Abholtag, dessen Fenster [now] enthält, oder null. */
     fun activeDay(pickups: List<WastePickup>, now: LocalDateTime): LocalDate? {
@@ -349,12 +352,12 @@ object WasteSchedule {
             }
         return LiveActivity(
             id = Id,
-            title = (if (today) "Heute: " else "Morgen: ") + joinGerman(kinds),
-            subtitle = if (today) "${dayLabel(day)} · wird heute abgeholt" else "${dayLabel(day)} · heute Abend rausstellen",
+            title = (if (today) tr(R.string.wl_today) else tr(R.string.wl_tomorrow)) + joinGerman(kinds),
+            subtitle = if (today) tr(R.string.wl_picked_up_today, dayLabel(day)) else tr(R.string.wl_put_out_tonight, dayLabel(day)),
             icon = "mdi:trash-can",
             accent = accentFor(kinds),
             priority = 5,
-            details = if (upcoming.isEmpty()) listOf("Keine weiteren Termine in den nächsten Wochen") else listOf("Nächste Abholungen:") + upcoming,
+            details = if (upcoming.isEmpty()) listOf(tr(R.string.wl_no_more)) else listOf(tr(R.string.wl_next_pickups)) + upcoming,
             expires = day.atTime(showUntil).atZone(zone).toInstant(),
             updated = day.minusDays(1).atTime(showFrom).atZone(zone).toInstant(),
         )
@@ -367,19 +370,19 @@ object WasteSchedule {
             val start = row.optString("start").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val date = if (start.length == 10) runCatching { LocalDate.parse(start) }.getOrNull()
             else LiveActivityContract.parseTime(start, zone)?.atZone(zone)?.toLocalDate()
-            date?.let { WastePickup(row.optString("summary", "Müll").ifBlank { "Müll" }, it) }
+            date?.let { WastePickup(row.optString("summary", tr(R.string.wl_waste)).ifBlank { tr(R.string.wl_waste) }, it) }
         }
 
     /** „morgen“, „übermorgen“, „in 5 Tagen“. */
     fun inDays(today: LocalDate, date: LocalDate): String = when (val d = java.time.temporal.ChronoUnit.DAYS.between(today, date)) {
-        0L -> "heute"
-        1L -> "morgen"
-        2L -> "übermorgen"
-        else -> "in $d Tagen"
+        0L -> tr(R.string.day_today_lc)
+        1L -> tr(R.string.day_tomorrow_lc)
+        2L -> tr(R.string.wl_day_after)
+        else -> tr(R.string.wl_in_days, d)
     }
 
     private fun joinGerman(items: List<String>): String =
-        if (items.size <= 1) items.joinToString() else items.dropLast(1).joinToString(", ") + " und " + items.last()
+        if (items.size <= 1) items.joinToString() else items.dropLast(1).joinToString(", ") + tr(R.string.cmn_and) + items.last()
 
     /** Farbe nach der Tonne; bei mehreren Abfuhren die erste erkannte. */
     fun accentFor(kinds: List<String>): Long {

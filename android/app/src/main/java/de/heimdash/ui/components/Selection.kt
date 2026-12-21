@@ -1,5 +1,6 @@
 package de.heimdash.ui.components
 
+import de.heimdash.tr
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,7 +47,7 @@ fun SelectionCheck(checked: Boolean, size: Dp = 28.dp) {
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) Icon(painterResource(R.drawable.ic_check), contentDescription = "Ausgewählt", tint = Color.White, modifier = Modifier.size(size * 0.68f))
+        if (checked) Icon(painterResource(R.drawable.ic_check), contentDescription = tr(R.string.cmn_selected), tint = Color.White, modifier = Modifier.size(size * 0.68f))
     }
 }
 

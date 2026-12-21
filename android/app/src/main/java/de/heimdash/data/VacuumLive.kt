@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
+
 /**
  * Live-Aktivität für den Saugroboter: Solange er reinigt, pausiert oder zur Station fährt, steht oben eine Lasche mit
  * Raum, Fortschritt bzw. Dauer und Akku. Aufgeklappt zeigt sie Pause/Fortsetzen und „Zur Station“
@@ -37,27 +40,27 @@ object VacuumLive {
         val active = info.activeRooms.mapNotNull(info::roomName)
         val current = info.currentRoom
         val title = when (state) {
-            Paused -> "$name pausiert"
-            Returning -> "$name fährt heim"
-            else -> if (mop) "$name wischt" else "$name saugt"
+            Paused -> tr(R.string.vac_paused, name)
+            Returning -> tr(R.string.vac_returning, name)
+            else -> if (mop) tr(R.string.vac_mopping, name) else tr(R.string.vac_vacuuming, name)
         }
         val subtitle = when {
-            state == Returning -> "Zur Ladestation"
+            state == Returning -> tr(R.string.vac_to_dock)
             active.size == 1 -> active.single()
-            active.size > 1 && current != null && current in active -> "$current · ${active.indexOf(current) + 1} von ${active.size}"
+            active.size > 1 && current != null && current in active -> tr(R.string.vac_n_of_m, current, active.indexOf(current) + 1, active.size)
             active.size > 1 -> roomList(active)
             current != null -> current
-            else -> "Ganze Wohnung"
+            else -> tr(R.string.vac_whole_home)
         }
         // Mehrere Räume ergeben eine Timeline mit dem aktuellen Raum als erreichtem Schritt.
         val steps = if (active.size >= 2 && state != Returning) active else emptyList()
         val step = current?.let { steps.indexOf(it) }?.takeIf { it >= 0 }
         val progress = info.progress?.takeIf { it in 0..100 }?.let { it / 100f }
         val details = listOfNotNull(
-            info.cleaningMinutes?.takeIf { it > 0 && state != Returning }?.let { "Seit $it Min" },
+            info.cleaningMinutes?.takeIf { it > 0 && state != Returning }?.let { tr(R.string.vac_since_min, it) },
             info.cleanedArea?.takeIf { it > 0 && state != Returning }?.let { "$it m²" },
-            info.battery?.let { "Akku $it %" },
-            if (mop && state != Returning) "Wischen" else null,
+            info.battery?.let { tr(R.string.vac_battery, it) },
+            if (mop && state != Returning) tr(R.string.vac_mop) else null,
         )
         return LiveActivity(
             id = Prefix + device.id,
@@ -80,7 +83,7 @@ object VacuumLive {
      */
     fun trailing(activity: LiveActivity): String? =
         activity.progress?.let { "${(it * 100).toInt()} %" }
-            ?: activity.details.firstOrNull { it.startsWith("Seit ") }?.removePrefix("Seit ")
+            ?: activity.details.firstOrNull { it.startsWith(tr(R.string.vac_since_prefix)) }?.removePrefix(tr(R.string.vac_since_prefix))
 
     /** Türkis wie die Saugroboter-Kachel; Wischen in Blau. */
     const val VacuumAccent = 0xFF30C8B4L

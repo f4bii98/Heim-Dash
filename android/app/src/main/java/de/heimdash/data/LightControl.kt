@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+import de.heimdash.R
+import de.heimdash.tr
 import kotlin.math.abs
 
 /** Was ein Licht an Farbe kann, aus `supported_color_modes` von Home Assistant. */
@@ -38,18 +41,18 @@ sealed interface LightColor {
 }
 
 /** Farben mit Namen, wie man sie sagt; die KI wählt per [key], die Rückmeldung zeigt [label]. */
-enum class NamedColor(val key: String, val label: String, val color: LightColor) {
-    Red("rot", "Rot", LightColor.Hs(0f, 100f)),
-    Orange("orange", "Orange", LightColor.Hs(28f, 100f)),
-    Yellow("gelb", "Gelb", LightColor.Hs(52f, 100f)),
-    Green("gruen", "Grün", LightColor.Hs(120f, 100f)),
-    Turquoise("tuerkis", "Türkis", LightColor.Hs(175f, 90f)),
-    Blue("blau", "Blau", LightColor.Hs(230f, 100f)),
-    Purple("lila", "Lila", LightColor.Hs(275f, 90f)),
-    Pink("pink", "Pink", LightColor.Hs(320f, 80f)),
-    WarmWhite("warmweiss", "Warmweiß", LightColor.White(2700)),
-    NeutralWhite("neutralweiss", "Neutralweiß", LightColor.White(4000)),
-    ColdWhite("kaltweiss", "Kaltweiß", LightColor.White(6000)),
+enum class NamedColor(val key: String, @StringRes val labelRes: Int, val color: LightColor) {
+    Red("rot", R.string.lc_red, LightColor.Hs(0f, 100f)),
+    Orange("orange", R.string.lc_orange, LightColor.Hs(28f, 100f)),
+    Yellow("gelb", R.string.lc_yellow, LightColor.Hs(52f, 100f)),
+    Green("gruen", R.string.lc_green, LightColor.Hs(120f, 100f)),
+    Turquoise("tuerkis", R.string.lc_turquoise, LightColor.Hs(175f, 90f)),
+    Blue("blau", R.string.lc_blue, LightColor.Hs(230f, 100f)),
+    Purple("lila", R.string.lc_purple, LightColor.Hs(275f, 90f)),
+    Pink("pink", R.string.lc_pink, LightColor.Hs(320f, 80f)),
+    WarmWhite("warmweiss", R.string.lc_warm, LightColor.White(2700)),
+    NeutralWhite("neutralweiss", R.string.lc_neutral, LightColor.White(4000)),
+    ColdWhite("kaltweiss", R.string.lc_cold, LightColor.White(6000)),
     ;
 
     val white get() = color is LightColor.White
@@ -65,7 +68,9 @@ enum class NamedColor(val key: String, val label: String, val color: LightColor)
             }
             is LightColor.White -> entries.filter { it.white }.minByOrNull { abs((it.color as LightColor.White).kelvin - color.kelvin) }
         }
-    }
+    };
+
+    val label: String get() = tr(labelRes)
 }
 
 /**

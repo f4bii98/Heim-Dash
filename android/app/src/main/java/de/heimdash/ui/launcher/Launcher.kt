@@ -1,5 +1,9 @@
 package de.heimdash.ui.launcher
 
+import de.heimdash.AppLanguage
+
+import androidx.annotation.StringRes
+import de.heimdash.tr
 import kotlin.math.abs
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -155,33 +159,36 @@ import de.heimdash.ui.theme.Inter
  * ohne Bild entsteht das Icon aus [icon] auf einem Verlauf von [top] nach [bottom].
  */
 enum class AppId(
-    val label: String,
+    @StringRes val labelRes: Int,
     @DrawableRes val icon: Int,
     val top: Color,
     val bottom: Color,
     @DrawableRes val art: Int? = null,
 ) {
-    Home("Home", R.drawable.ic_home, Color(0xFFFFB347), Color(0xFFF07B1E), R.drawable.app_home),
-    Cameras("Kameras", R.drawable.ic_videocam, Color(0xFF6B7587), Color(0xFF2E3440)),
-    Calendar("Kalender", R.drawable.ic_calendar_month, Color.White, Color(0xFFF2F2F2), R.drawable.app_calendar),
-    Music("Musik", R.drawable.ic_music_note, Color(0xFF39B4FF), Color(0xFF1466F0), R.drawable.app_music),
-    Weather("Wetter", R.drawable.ic_partly_cloudy_day, Color(0xFF5AA2F0), Color(0xFF2161C4), R.drawable.app_weather),
-    Timer("Timer", R.drawable.ic_timer, Color(0xFFFFC94D), Color(0xFFF29A0C), R.drawable.app_timers),
-    Alarms("Wecker", R.drawable.ic_schedule, Color(0xFFFF9F45), Color(0xFFF26A1B), R.drawable.app_alarms),
-    WorldClock("Weltuhr", R.drawable.ic_schedule, Color(0xFFA77BFF), Color(0xFF6A3FE0), R.drawable.app_worldclock),
-    Lists("Listen", R.drawable.ic_checklist, Color(0xFFF7F7F7), Color(0xFFE9E9E9), R.drawable.app_reminders),
-    Recipes("Rezepte", R.drawable.ic_restaurant, Color(0xFFFF7A6B), Color(0xFFE0434F)),
-    Intercom("Gegensprechen", R.drawable.ic_mic, Color(0xFFFFF6EA), Color(0xFFFCE9D2), R.drawable.app_intercom),
-    Video("Videoanruf", R.drawable.ic_videocam, Color(0xFF5FDB86), Color(0xFF1FA34E), R.drawable.app_facetime),
-    Messages("Nachrichten", R.drawable.ic_person, Color(0xFF5FDB86), Color(0xFF1FA34E), R.drawable.app_messages),
-    Podcasts("Podcasts", R.drawable.ic_mic, Color(0xFFC77DFF), Color(0xFF8A3FE0), R.drawable.app_podcasts),
-    Audiobooks("Hörbücher", R.drawable.ic_eco, Color(0xFFFFB347), Color(0xFFF07B1E), R.drawable.app_audiobooks),
-    News("News", R.drawable.ic_checklist, Color(0xFFFF5A7A), Color(0xFFE0284F), R.drawable.app_news),
-    Tv("TV", R.drawable.ic_tv, Color(0xFF3A3F4B), Color(0xFF16181D), R.drawable.app_tv),
-    Browser("Browser", R.drawable.ic_near_me, Color(0xFF39B4FF), Color(0xFF1466F0), R.drawable.app_browser),
-    Settings("Einstellungen", R.drawable.ic_settings, Color(0xFFA9B0BC), Color(0xFF6B7380), R.drawable.app_settings),
-    Parcels("Pakete", R.drawable.ic_local_shipping, Color(0xFFE6B57E), Color(0xFFB0753A)),
-    Car("Auto", R.drawable.ic_directions_car, Color(0xFF4A5568), Color(0xFF151A22)),
+    Home(R.string.app_home, R.drawable.ic_home, Color(0xFFFFB347), Color(0xFFF07B1E), R.drawable.app_home),
+    Cameras(R.string.app_cameras, R.drawable.ic_videocam, Color(0xFF6B7587), Color(0xFF2E3440)),
+    Calendar(R.string.app_calendar, R.drawable.ic_calendar_month, Color.White, Color(0xFFF2F2F2), R.drawable.app_calendar),
+    Music(R.string.app_music, R.drawable.ic_music_note, Color(0xFF39B4FF), Color(0xFF1466F0), R.drawable.app_music),
+    Weather(R.string.app_weather, R.drawable.ic_partly_cloudy_day, Color(0xFF5AA2F0), Color(0xFF2161C4), R.drawable.app_weather),
+    Timer(R.string.app_timer, R.drawable.ic_timer, Color(0xFFFFC94D), Color(0xFFF29A0C), R.drawable.app_timers),
+    Alarms(R.string.app_alarms, R.drawable.ic_schedule, Color(0xFFFF9F45), Color(0xFFF26A1B), R.drawable.app_alarms),
+    WorldClock(R.string.app_world_clock, R.drawable.ic_schedule, Color(0xFFA77BFF), Color(0xFF6A3FE0), R.drawable.app_worldclock),
+    Lists(R.string.app_lists, R.drawable.ic_checklist, Color(0xFFF7F7F7), Color(0xFFE9E9E9), R.drawable.app_reminders),
+    Recipes(R.string.app_recipes, R.drawable.ic_restaurant, Color(0xFFFF7A6B), Color(0xFFE0434F)),
+    Intercom(R.string.app_intercom, R.drawable.ic_mic, Color(0xFFFFF6EA), Color(0xFFFCE9D2), R.drawable.app_intercom),
+    Video(R.string.app_video, R.drawable.ic_videocam, Color(0xFF5FDB86), Color(0xFF1FA34E), R.drawable.app_facetime),
+    Messages(R.string.app_messages, R.drawable.ic_person, Color(0xFF5FDB86), Color(0xFF1FA34E), R.drawable.app_messages),
+    Podcasts(R.string.app_podcasts, R.drawable.ic_mic, Color(0xFFC77DFF), Color(0xFF8A3FE0), R.drawable.app_podcasts),
+    Audiobooks(R.string.app_audiobooks, R.drawable.ic_eco, Color(0xFFFFB347), Color(0xFFF07B1E), R.drawable.app_audiobooks),
+    News(R.string.app_news, R.drawable.ic_checklist, Color(0xFFFF5A7A), Color(0xFFE0284F), R.drawable.app_news),
+    Tv(R.string.app_tv, R.drawable.ic_tv, Color(0xFF3A3F4B), Color(0xFF16181D), R.drawable.app_tv),
+    Browser(R.string.app_browser, R.drawable.ic_near_me, Color(0xFF39B4FF), Color(0xFF1466F0), R.drawable.app_browser),
+    Settings(R.string.app_settings, R.drawable.ic_settings, Color(0xFFA9B0BC), Color(0xFF6B7380), R.drawable.app_settings),
+    Parcels(R.string.app_parcels, R.drawable.ic_local_shipping, Color(0xFFE6B57E), Color(0xFFB0753A)),
+    Car(R.string.app_car, R.drawable.ic_directions_car, Color(0xFF4A5568), Color(0xFF151A22)),;
+
+    val label: String get() = tr(labelRes)
+
 }
 
 /** Gemeinsamer Federverlauf für Icon → App und zurück. */
@@ -538,7 +545,7 @@ fun AppGrid(
                     Modifier.align(Alignment.TopEnd).padding(end = padX - 8.dp, top = padTop),
                     size = avatarSize,
                 ) {
-                    Icon(painterResource(R.drawable.ic_check), contentDescription = "Fertig", tint = Color.White, modifier = Modifier.size(28.dp))
+                    Icon(painterResource(R.drawable.ic_check), contentDescription = tr(R.string.cmn_done), tint = Color.White, modifier = Modifier.size(28.dp))
                 }
             }
 
@@ -935,7 +942,7 @@ private fun AddIcon(size: Dp, onClick: () -> Unit) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(size * 0.42f))
         }
         Spacer(Modifier.height(7.dp))
-        Text("Hinzufügen", style = TextStyle(fontFamily = Inter, shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f))
+        Text(tr(R.string.launcher_add), style = TextStyle(fontFamily = Inter, shadow = labelShadow), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White.copy(alpha = 0.85f))
     }
 }
 
@@ -1006,7 +1013,7 @@ private fun EventsWidget(modifier: Modifier) {
     val now by rememberNow()
     val events = Calendars.upcoming(now, 3)
     Column(modifier.background(Color.White).padding(20.dp)) {
-        Text(now.dayOfWeek.getDisplayName(DateTextStyle.FULL, Locale.GERMAN).uppercase(Locale.GERMAN), color = HdColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(now.dayOfWeek.getDisplayName(DateTextStyle.FULL, AppLanguage.locale).uppercase(AppLanguage.locale), color = HdColors.Accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         Text("${now.dayOfMonth}", color = Color(0xFF1D1D21), fontFamily = InterDisplay, fontSize = 44.sp, fontWeight = FontWeight.SemiBold, lineHeight = 46.sp)
         Spacer(Modifier.height(6.dp))
         events.forEach { e ->
@@ -1015,8 +1022,8 @@ private fun EventsWidget(modifier: Modifier) {
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(e.title, color = Color(0xFF1D1D21), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val day = if (e.date == now.toLocalDate()) "" else e.date.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.GERMAN) + " "
-                    Text(day + (e.start?.format(eventTime) ?: "ganztägig"), color = Color(0xFF8A8A92), fontSize = 13.sp)
+                    val day = if (e.date == now.toLocalDate()) "" else e.date.dayOfWeek.getDisplayName(DateTextStyle.SHORT, AppLanguage.locale) + " "
+                    Text(day + (e.start?.format(eventTime) ?: tr(R.string.launcher_all_day)), color = Color(0xFF8A8A92), fontSize = 13.sp)
                 }
             }
         }
@@ -1030,19 +1037,19 @@ private fun HomeSummaryWidget(home: HomeState, modifier: Modifier) {
     val lights = home.devices.filter { it.kind == DeviceKind.Light && it.isOn }
     val door = home.devices.firstOrNull { it.kind == DeviceKind.Lock }
     Column(modifier.background(Brush.verticalGradient(listOf(Color(0xFFFFB347), Color(0xFFF07B1E)))).padding(20.dp)) {
-        Text("Zuhause", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(tr(R.string.launcher_home), fontSize = 20.sp, fontWeight = FontWeight.Bold)
         thermostat?.let { Text(formatTemp(it.target), fontFamily = InterDisplay, fontSize = 56.sp, fontWeight = FontWeight.SemiBold, lineHeight = 58.sp) }
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             DeviceGlyph(DeviceKind.Light, lights.isNotEmpty(), Color.White, 26.dp)
             Spacer(Modifier.width(8.dp))
-            Text(if (lights.size == 1) "1 Licht an" else "${lights.size} Lichter an", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (lights.size == 1) tr(R.string.launcher_one_light) else tr(R.string.launcher_n_lights, lights.size), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
         door?.let {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DeviceGlyph(DeviceKind.Lock, it.isOn, Color.White, 26.dp)
                 Spacer(Modifier.width(8.dp))
-                Text(if (it.isOn) "Tür verriegelt" else "Tür offen", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (it.isOn) tr(R.string.launcher_door_locked) else tr(R.string.launcher_door_open), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1079,7 +1086,7 @@ fun ComingSoon(app: AppId, modifier: Modifier = Modifier) {
         Box(Modifier.size(96.dp).clip(SquircleShape(24.dp))) { AppArtwork(app, 96.dp) }
         Spacer(Modifier.height(16.dp))
         Text(app.label, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-        Text("Kommt in einem der nächsten Schritte.", fontSize = 17.sp, color = Color.White.copy(alpha = 0.6f))
+        Text(tr(R.string.launcher_coming_soon), fontSize = 17.sp, color = Color.White.copy(alpha = 0.6f))
     }
 }
 

@@ -1,5 +1,8 @@
 package de.heimdash.ui.music
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.webkit.*
@@ -56,7 +59,7 @@ internal fun YouTubeLogin(onDone: () -> Unit, modifier: Modifier = Modifier) {
                         catch (e: Exception) {
                             // Type and message only; never the cookie or response body.
                             android.util.Log.w("YouTubeLogin", "Konto nicht bestätigt: ${e.javaClass.simpleName}: ${e.message?.take(200)}")
-                            error ="Das Konto konnte nicht bestätigt werden. Prüfe die Anmeldung und tippe auf Konto übernehmen." }
+                            error =AppText.get(R.string.music_yt_err_verify) }
                         finally { busy = false }
                         return@launch
                     }
@@ -81,10 +84,10 @@ internal fun YouTubeLogin(onDone: () -> Unit, modifier: Modifier = Modifier) {
     BackHandler { if (!busy && web?.canGoBack() == true) web?.goBack() else onDone() }
     Column(modifier) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onDone, enabled = !busy) { Text("Anmeldung schließen") }
-            TextButton(onClick = { web?.let(::verify) }, enabled = !busy) { Text(if (busy) "Konto wird geprüft …" else "Konto übernehmen") }
+            TextButton(onClick = onDone, enabled = !busy) { Text(stringResource(R.string.music_close_signin)) }
+            TextButton(onClick = { web?.let(::verify) }, enabled = !busy) { Text(if (busy) stringResource(R.string.music_checking_account) else stringResource(R.string.music_use_account)) }
         }
-        if (!keyboardOpen) Text("Melde dich direkt bei Google an. HeimDash speichert die Sitzung verschlüsselt auf diesem Tablet.", Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        if (!keyboardOpen) Text(stringResource(R.string.music_yt_signin_hint), Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         error?.let { Text(it, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) }
         if (progress < 100 || busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (ready) AndroidView(factory = {
@@ -108,17 +111,17 @@ internal fun YouTubeLogin(onDone: () -> Unit, modifier: Modifier = Modifier) {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         if (!request.isForMainFrame || request.url.toString() == "about:blank") return false
                         val permitted = allowedLoginUrl(request.url.toString())
-                        if (!permitted) error = "Dieser Link (${request.url.host ?: request.url.scheme}) gehört nicht zur Anmeldung und wird hier nicht geöffnet."
+                        if (!permitted) error = AppText.get(R.string.music_err_link, request.url.host ?: request.url.scheme.orEmpty())
                         return !permitted
                     }
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { error = null }
                     override fun onPageFinished(view: WebView, url: String?) { if (isMusicOrigin(url)) verify(view) }
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
-                        if (request.isForMainFrame) error = "Die Anmeldeseite konnte nicht geladen werden. Prüfe die Internetverbindung."
+                        if (request.isForMainFrame) error = AppText.get(R.string.music_yt_err_load)
                     }
                     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                         checking?.cancel(); web = null; view.destroy()
-                        error = "Die Anmeldeseite wurde beendet. Schließe die Anmeldung und öffne sie erneut."
+                        error = AppText.get(R.string.music_yt_err_page_crashed)
                         return true
                     }
                 }

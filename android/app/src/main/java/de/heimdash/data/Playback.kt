@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -169,7 +171,7 @@ class Playback(private val context: Context) {
     private fun command(action: Long, block: (MediaController.TransportControls) -> Unit) {
         val c = controller ?: return
         if ((c.playbackState?.actions ?: 0L) and action == 0L) return
-        runCatching { block(c.transportControls) }.onFailure { error = "Wiedergabe konnte nicht gesteuert werden. Bitte erneut versuchen." }
+        runCatching { block(c.transportControls) }.onFailure { error = tr(R.string.pb_control_failed) }
     }
 
     fun toggle() {
@@ -244,9 +246,9 @@ class Playback(private val context: Context) {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             error = null
         } catch (_: ActivityNotFoundException) {
-            error = "Keine passende App gefunden. Bitte die Musik-App über den Play Store installieren."
+            error = tr(R.string.pb_no_app)
         } catch (_: SecurityException) {
-            error = "Android erlaubt das Öffnen dieser App gerade nicht."
+            error = tr(R.string.pb_not_allowed)
         }
     }
 

@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.AppLanguage
+
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -25,7 +27,7 @@ fun automaticClimate(sensors: List<ClimateSensor>, allowed: (String) -> Boolean)
 /** Temperatur wie im Apple-Widget: eine Nachkommastelle, Komma, Gradzeichen; „–“ ohne Messwert. */
 fun formatRoomTemp(value: Float?): String = when (value) {
     null -> "–"
-    else -> "%.1f°".format(Locale.GERMAN, value)
+    else -> "%.1f°".format(AppLanguage.locale, value)
 }
 
 /** Luftfeuchtigkeit ganzzahlig, z. B. „52 %“. */

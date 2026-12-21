@@ -1,5 +1,7 @@
 package de.heimdash.ui.music
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import de.heimdash.ui.components.SquircleShape
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.graphicsLayer
@@ -109,10 +111,10 @@ fun MusicApp(modifier: Modifier = Modifier) {
         val leaving = signOut.value
         GlassDialog(
             visible = leaving != null,
-            title = "${lastSignOut.value?.label.orEmpty()} abmelden?",
-            text = if (lastSignOut.value == MusicService.Spotify) "Der gespeicherte Kontozugang wird von diesem Tablet gelöscht. Laufende Musik spielt auf ihrem Gerät weiter."
-            else "Die Wiedergabe endet und der gespeicherte Kontozugang wird von diesem Tablet gelöscht.",
-            confirmLabel = "Abmelden",
+            title = stringResource(R.string.music_signout_title, lastSignOut.value?.label.orEmpty()),
+            text = if (lastSignOut.value == MusicService.Spotify) stringResource(R.string.music_signout_spotify)
+            else stringResource(R.string.music_signout_other),
+            confirmLabel = stringResource(R.string.music_signout),
             destructive = true,
             onConfirm = {
                 if (leaving == MusicService.Spotify) Spotify.logout() else if (leaving != null) DirectMusic.logout()
@@ -149,7 +151,7 @@ private fun AccountSlot(service: MusicService, onConnect: () -> Unit, onSignOut:
         Crossfade(service to service.connected, animationSpec = tween(220), label = "accountSlot") { (s, connected) ->
             if (connected) AccountButton(s, onRelogin = onConnect, onSignOut = { onSignOut(s) })
             else Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.1f)).pressable(pressedScale = 0.9f, onClick = onConnect), contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_person), "${s.label} verbinden", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(26.dp))
+                Icon(painterResource(R.drawable.ic_person), stringResource(R.string.music_connect_service, s.label), tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(26.dp))
             }
         }
     }
@@ -179,8 +181,8 @@ private fun AccountButton(service: MusicService, onRelogin: () -> Unit, onSignOu
                 }
                 HorizontalDivider()
             }
-            DropdownMenuItem({ Text("Neu anmelden") }, { menu = false; onRelogin() })
-            DropdownMenuItem({ Text("Abmelden") }, { menu = false; onSignOut() })
+            DropdownMenuItem({ Text(stringResource(R.string.music_relogin)) }, { menu = false; onRelogin() })
+            DropdownMenuItem({ Text(stringResource(R.string.music_signout)) }, { menu = false; onSignOut() })
         }
     }
 }
@@ -191,7 +193,7 @@ private fun PlayerButton() {
     var menu by remember { mutableStateOf(false) }
     Box {
         Box(Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)).pressable(pressedScale = 0.9f) { menu = true }, contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_speaker), "Player wählen", tint = Color.White, modifier = Modifier.size(26.dp))
+            Icon(painterResource(R.drawable.ic_speaker), stringResource(R.string.music_choose_player), tint = Color.White, modifier = Modifier.size(26.dp))
         }
         DropdownMenu(menu, { menu = false }) {
             MusicAssistant.players.forEach { player ->
@@ -214,12 +216,12 @@ private fun NotConnected(service: MusicService, trailing: @Composable RowScope.(
         Column(Modifier.align(Alignment.Center).widthIn(max = 560.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             MusicServiceIcon(service, 96.dp, Modifier.shadow(24.dp, SquircleShape(26.dp)))
             Spacer(Modifier.height(24.dp))
-            Text("${service.label} ist noch nicht verbunden", fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.music_not_connected, service.label), fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(10.dp))
             Text(
                 when (service) {
-                    MusicService.Spotify -> "Melde dich einmal an. Abgespielt wird per Spotify Connect auf dem Tablet oder deinen Lautsprechern (Premium nötig)."
-                    MusicService.YouTubeMusic -> "Melde dich einmal mit deinem Google-Konto an. Danach spielt die Musik direkt auf dem Tablet."
+                    MusicService.Spotify -> stringResource(R.string.music_connect_spotify_hint)
+                    MusicService.YouTubeMusic -> stringResource(R.string.music_connect_yt_hint)
                     MusicService.MusicAssistant -> MUSIC_ASSISTANT_SETUP
                 },
                 fontSize = 18.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
@@ -228,7 +230,7 @@ private fun NotConnected(service: MusicService, trailing: @Composable RowScope.(
             // Verbunden wird Music Assistant in Home Assistant; einen Knopf dafür gibt es hier nicht.
             if (service == MusicService.MusicAssistant) return@Column
             Text(
-                "${service.label} verbinden",
+                stringResource(R.string.music_connect_service, service.label),
                 Modifier.height(56.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)).pressable(pressedScale = 0.94f, onClick = onConnect).padding(horizontal = 28.dp, vertical = 16.dp),
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextOnLight,
             )
@@ -240,9 +242,9 @@ private fun NotConnected(service: MusicService, trailing: @Composable RowScope.(
 private fun MusicWelcome(onConnect: (MusicService) -> Unit, modifier: Modifier) {
     Box(modifier.fillMaxSize().background(Color(0xFF131724)).padding(40.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 560.dp)) {
-            Text("Deine Musik. Direkt hier.", fontSize = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.music_welcome_title), fontSize = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             Spacer(Modifier.height(10.dp))
-            Text("Verbinde einen Musikdienst. Suche, Playlists und Steuerung bleiben in HeimDash.", fontSize = 18.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
+            Text(stringResource(R.string.music_welcome_text), fontSize = 18.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
             Spacer(Modifier.height(32.dp))
             Column(Modifier.fillMaxWidth().clip(SquircleShape(24.dp)).background(Color.White.copy(alpha = 0.08f))) {
                 MusicService.entries.forEachIndexed { i, service ->
@@ -254,7 +256,7 @@ private fun MusicWelcome(onConnect: (MusicService) -> Unit, modifier: Modifier) 
                             Text(service.label, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                             Text(service.playbackHint, fontSize = 15.sp, color = HdColors.TextSecondary)
                         }
-                        Text("Verbinden", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF6AB8FF))
+                        Text(stringResource(R.string.music_connect), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF6AB8FF))
                     }
                 }
             }
@@ -263,14 +265,13 @@ private fun MusicWelcome(onConnect: (MusicService) -> Unit, modifier: Modifier) 
 }
 
 /** Wie der Dienst eingerichtet wird, wenn er noch fehlt. */
-internal const val MUSIC_ASSISTANT_SETUP = "Richte Music Assistant in Home Assistant ein und melde dort Apple Music, Tidal oder andere Dienste an. " +
-    "Sobald seine Player für das Tablet freigegeben sind, erscheinen sie hier."
+internal val MUSIC_ASSISTANT_SETUP get() = AppText.get(R.string.music_assistant_setup)
 
 /** Kurz, wo der Dienst abspielt. */
 internal val MusicService.playbackHint get() = when (this) {
-    MusicService.Spotify -> "Wiedergabe per Spotify Connect · Premium"
-    MusicService.YouTubeMusic -> "Wiedergabe direkt auf dem Tablet"
-    MusicService.MusicAssistant -> "Über Home Assistant auf deinen Lautsprechern"
+    MusicService.Spotify -> AppText.get(R.string.music_hint_spotify)
+    MusicService.YouTubeMusic -> AppText.get(R.string.music_hint_yt)
+    MusicService.MusicAssistant -> AppText.get(R.string.music_hint_mass)
 }
 
 /** Kachel und Face: zeigen den aktiven Dienst. */

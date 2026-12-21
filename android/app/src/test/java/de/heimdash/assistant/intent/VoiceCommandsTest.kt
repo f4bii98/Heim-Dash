@@ -1,11 +1,15 @@
 package de.heimdash.assistant.intent
 
+import org.junit.Rule
+import de.heimdash.assistant.AssistantLanguageRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VoiceCommandsTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     private val home = Catalog(
         rooms = listOf(
             Catalog.Room("wz", "Wohnzimmer", aliases = listOf("Stube")),

@@ -1,5 +1,7 @@
 package de.heimdash.ui.calendar
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import de.heimdash.ui.components.softEdges
 import de.heimdash.ui.components.slidingHighlight
 import de.heimdash.ui.components.EdgeBackground
@@ -84,7 +86,7 @@ private val Muted = Color(0xFF8A93A3)
 private val Red = HdColors.SystemRed
 private const val CenterPage = 1200
 private val hm = DateTimeFormatter.ofPattern("HH:mm")
-private val dayTitle = DateTimeFormatter.ofPattern("d. MMMM", Locale.GERMAN)
+private val dayTitle get() = de.heimdash.ui.AppFormat.date("dMMMM")
 private val weekdays = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
 /**
@@ -116,17 +118,17 @@ fun CalendarApp(modifier: Modifier = Modifier, trailing: @Composable RowScope.()
         Row(Modifier.padding(start = AppChromeInsets.Start - 28.dp, end = AppChromeInsets.End - 28.dp).height(56.dp), verticalAlignment = Alignment.CenterVertically) {
             AnimatedContent(shown, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "month", modifier = Modifier.weight(1f)) { m ->
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(m.month.getDisplayName(TextStyle.FULL, Locale.GERMAN), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(m.month.getDisplayName(TextStyle.FULL, Locale.getDefault()), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Spacer(Modifier.width(12.dp))
                     Text("${m.year}", Modifier.padding(bottom = 5.dp), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Red)
                 }
             }
-            NavButton(R.drawable.ic_expand_less, "Vorheriger Monat") { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
+            NavButton(R.drawable.ic_expand_less, stringResource(R.string.cal_prev_month)) { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
             Spacer(Modifier.width(10.dp))
-            NavButton(R.drawable.ic_expand_more, "Nächster Monat") { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
+            NavButton(R.drawable.ic_expand_more, stringResource(R.string.cal_next_month)) { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
             Spacer(Modifier.width(14.dp))
             Text(
-                "Heute",
+                stringResource(R.string.cal_today),
                 Modifier
                     .clip(CircleShape)
                     .background(Red)
@@ -302,12 +304,12 @@ private fun DayPanel(day: LocalDate, today: LocalDate, modifier: Modifier) {
     ) {
         // Oben rot der Wochentag (bei heute, morgen, gestern davor das Wort), darunter das Datum ohne Wochentag,
         // damit es auch in der schmalen Spalte in eine Zeile passt.
-        val weekday = day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMAN)
+        val weekday = day.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
         Text(
             when (day) {
-                today -> "Heute · $weekday"
-                today.plusDays(1) -> "Morgen · $weekday"
-                today.minusDays(1) -> "Gestern · $weekday"
+                today -> AppText.get(R.string.cal_today_weekday, weekday)
+                today.plusDays(1) -> AppText.get(R.string.cal_tomorrow_weekday, weekday)
+                today.minusDays(1) -> AppText.get(R.string.cal_yesterday_weekday, weekday)
                 else -> weekday
             },
             fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Red, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -317,7 +319,7 @@ private fun DayPanel(day: LocalDate, today: LocalDate, modifier: Modifier) {
         AnimatedContent(day, transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "events", modifier = Modifier.weight(1f)) { d ->
             val list = Calendars.eventsOn(d)
             if (list.isEmpty()) {
-                Text("Keine Termine", fontSize = 18.sp, color = Muted)
+                Text(stringResource(R.string.cal_no_events), fontSize = 18.sp, color = Muted)
             } else {
                 val scroll = rememberScrollState()
                 // Jeder Termin nennt seinen Kalender selbst, eine Legende darunter braucht es nicht.
@@ -339,7 +341,7 @@ private fun EventRow(e: CalEvent) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(66.dp), horizontalAlignment = Alignment.End) {
             if (e.allDay) {
-                Text("ganztägig", fontSize = 13.sp, color = Muted, maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.cal_all_day), fontSize = 13.sp, color = Muted, maxLines = 1, softWrap = false)
             } else {
                 Text(e.start!!.format(hm), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Ink)
                 e.end?.let { Text(it.format(hm), fontSize = 13.sp, color = Muted) }

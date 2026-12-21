@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -119,7 +121,7 @@ object MusicAssistant {
     }
 
     /** Abgelaufene Anmeldungen bei Apple Music & Co. melden sich über Music Assistant mit dessen Text. */
-    private fun message(error: Throwable) = error.message?.takeIf { it.isNotBlank() }?.let { "Music Assistant: $it" } ?: "Music Assistant antwortet nicht."
+    private fun message(error: Throwable) = error.message?.takeIf { it.isNotBlank() }?.let { "Music Assistant: $it" } ?: tr(R.string.ma_no_answer)
 
     fun toggle() = command { HaMusic.action(it, "media_play_pause") }
     fun next() = command { HaMusic.action(it, "media_next_track"); delay(800); loadQueue() }

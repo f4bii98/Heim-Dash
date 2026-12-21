@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+import de.heimdash.tr
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.asImageBitmap
@@ -51,12 +53,15 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
-enum class HaStatus(val label: String) {
-    Off("Nicht verbunden"),
-    Connecting("Verbinde …"),
-    Connected("Verbunden"),
-    Unreachable("Nicht erreichbar"),
-    AuthFailed("Anmeldung abgelaufen"),
+enum class HaStatus(@StringRes val labelRes: Int) {
+    Off(R.string.has_off),
+    Connecting(R.string.has_connecting),
+    Connected(R.string.has_connected),
+    Unreachable(R.string.has_unreachable),
+    AuthFailed(R.string.has_auth_failed),;
+
+    val label: String get() = tr(labelRes)
+
 }
 
 /**
@@ -234,7 +239,7 @@ object HomeAssistant : HomeRemote {
             .sortedBy { it.name }
         val readings = states.mapNotNull { registry.sensorReading(it) }
         return HomeModel(
-            rooms = registry.rooms + Room(NO_ROOM, "Weitere Geräte"),
+            rooms = registry.rooms + Room(NO_ROOM, tr(R.string.ha_more_devices)),
             devices = devices.map { it.copy(favorite = it.id in favorites) },
             scenes = scenes,
             climate = climateSensors(readings, registry.rooms.map { it.id }),
@@ -400,7 +405,7 @@ object HomeAssistant : HomeRemote {
                     }
                 }
             }
-            val id = deviceId ?: return "Gerät in Home Assistant noch nicht gefunden"
+            val id = deviceId ?: return tr(R.string.ha_device_not_found)
             if (current != areaId) {
                 musicRequest(
                     JSONObject().put("type", "config/device_registry/update").put("device_id", id).put("area_id", areaId ?: JSONObject.NULL),
@@ -410,14 +415,14 @@ object HomeAssistant : HomeRemote {
         } catch (e: Exception) {
             Log.w(TAG, "Raum für $mac nicht gesetzt", e)
             val text = e.message.orEmpty()
-            if ("unauthorized" in text.lowercase() || "admin" in text.lowercase()) "Raum setzen braucht in Home Assistant Admin-Rechte"
-            else "Raum in Home Assistant nicht gesetzt"
+            if ("unauthorized" in text.lowercase() || "admin" in text.lowercase()) tr(R.string.ha_room_needs_admin)
+            else tr(R.string.ha_room_not_set)
         }
     }
 
     suspend fun musicRequest(message: JSONObject): JSONObject {
-        check(status == HaStatus.Connected) { "Home Assistant ist nicht verbunden." }
-        return (session ?: error("Home Assistant ist nicht verbunden.")).request(message)
+        check(status == HaStatus.Connected) { tr(R.string.ha_not_connected) }
+        return (session ?: error(tr(R.string.ha_not_connected))).request(message)
     }
 
     /** `todo.*`-Entitäten, deren Zustand sich geändert hat (Zahl offener Einträge); für die Einkaufsliste. */
@@ -586,7 +591,7 @@ object HomeAssistant : HomeRemote {
      * Weg (Durchsagen: das Tablet liefert die Datei selbst aus).
      */
     suspend fun uploadLocalMedia(fileName: String, bytes: ByteArray, mime: String): String {
-        val creds = freshCredentials() ?: error("Home Assistant ist nicht verbunden.")
+        val creds = freshCredentials() ?: error(tr(R.string.ha_not_connected))
         val url = creds.url.toHttpUrlOrNull()?.resolve("/api/media_source/local_source/upload") ?: error("Ungültige Adresse")
         val body = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
             .addFormDataPart("media_content_id", "media-source://media_source/local/.")
@@ -786,8 +791,8 @@ object HomeAssistant : HomeRemote {
     }
 
     override suspend fun alarmCommand(id: String, mode: AlarmMode?, code: String?) {
-        require(id.startsWith("alarm_control_panel.") && EntityAccess.isAllowed(id)) { "Diese Alarmanlage ist für das Tablet nicht freigegeben." }
-        val info = home?.device(id)?.alarm ?: error("Alarmanlage nicht erreichbar")
+        require(id.startsWith("alarm_control_panel.") && EntityAccess.isAllowed(id)) { tr(R.string.ha_alarm_not_shared) }
+        val info = home?.device(id)?.alarm ?: error(tr(R.string.ha_alarm_unreachable))
         require(mode == null || mode in info.modes) { "Dieser Modus wird nicht unterstützt" }
         val data = JSONObject()
         if (!code.isNullOrEmpty()) data.put("code", code)
@@ -795,7 +800,7 @@ object HomeAssistant : HomeRemote {
             callAndWait("alarm_control_panel", mode?.service ?: "alarm_disarm", listOf(id), data)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            throw IllegalStateException(if (info.needsCode(mode)) "Code falsch oder Befehl abgelehnt." else "Die Alarmanlage hat den Befehl nicht angenommen.", e)
+            throw IllegalStateException(if (info.needsCode(mode)) tr(R.string.ha_code_wrong) else tr(R.string.ha_alarm_rejected), e)
         }
     }
 
@@ -828,7 +833,7 @@ object HomeAssistant : HomeRemote {
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 // Meist fehlt die Zuordnung der Sauger-Räume zu Bereichen in Home Assistant.
-                throw IllegalStateException("Home Assistant kennt die Räume des Saugers noch nicht. In Home Assistant beim Sauger die Bereiche zuordnen.", e)
+                throw IllegalStateException(tr(R.string.ha_vac_rooms_unknown), e)
             }
             VacuumRoomMode.None -> error("Raumreinigung wird nicht unterstützt")
         }
@@ -1112,9 +1117,9 @@ object HomeAssistant : HomeRemote {
         suspend fun check(): String? = try {
             open()
             val ok = withTimeout(10_000) { authResult.await() }
-            if (ok) null else "Home Assistant hat den Zugang abgelehnt."
+            if (ok) null else tr(R.string.ha_access_denied)
         } catch (e: Exception) {
-            if (e is HaClosedException) "Home Assistant ist unter dieser Adresse nicht erreichbar." else "Keine Antwort von Home Assistant."
+            if (e is HaClosedException) tr(R.string.ha_unreachable_at) else tr(R.string.ha_no_reply)
         } finally {
             close()
         }
@@ -1189,7 +1194,7 @@ object HomeAssistant : HomeRemote {
         }
 
         suspend fun request(message: JSONObject, onSent: (Int) -> Unit = {}): JSONObject {
-            check(EntityAccess.permits(message)) { "Dieses Gerät ist für das Tablet nicht freigegeben." }
+            check(EntityAccess.permits(message)) { tr(R.string.ha_device_not_shared) }
             val result = CompletableDeferred<JSONObject>()
             val id = nextId.getAndIncrement()
             pending[id] = result
@@ -1228,8 +1233,8 @@ object HomeAssistant : HomeRemote {
                             liveEventSub = send(JSONObject().put("type", "heimdash_player/subscribe_live"))
                         } else {
                             Log.w(TAG, "Live-Aktivitäten auch über die Integration nicht abonnierbar: ${message.optJSONObject("error")}")
-                            LiveActivities.eventChannelError = "Live-Aktivitäten aus Home Assistant brauchen die aktuelle " +
-                                "HeimDash-Integration (heimdash_player) oder einen Administrator als Tablet-Benutzer."
+                            LiveActivities.eventChannelError = tr(R.string.ha_live_error1) +
+                                tr(R.string.ha_live_error2)
                         }
                         return
                     }

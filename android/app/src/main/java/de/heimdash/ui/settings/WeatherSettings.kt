@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,15 +23,15 @@ private val updateFormat = DateTimeFormatter.ofPattern("HH:mm")
 @Composable
 internal fun WeatherSettings() {
     val problem = problem()
-    RowSection("Quelle") {
+    RowSection(tr(R.string.swx_source)) {
         val sources = WeatherSource.entries
-        PickerRow("Wetter von", sources.map { it.label }, sources.indexOf(WeatherService.source), onSelect = { WeatherService.selectSource(sources[it]) },
+        PickerRow(tr(R.string.swx_weather_from), sources.map { it.label }, sources.indexOf(WeatherService.source), onSelect = { WeatherService.selectSource(sources[it]) },
             optionIcons = sources.map { when (it) { WeatherSource.Auto -> Sym.Auto; WeatherSource.HomeAssistant -> Sym.HomeAssistant; WeatherSource.OpenMeteo -> Sym.OpenMeteo } })
         RowDivider()
-        ValueRow("Stand", problem ?: WeatherService.lastUpdate?.let { "Aktualisiert um ${it.format(updateFormat)}" } ?: "–", error = problem != null, icon = Sym.Updated)
+        ValueRow(tr(R.string.swx_as_of), problem ?: WeatherService.lastUpdate?.let { tr(R.string.swx_updated_at, it.format(updateFormat)) } ?: "–", error = problem != null, icon = Sym.Updated)
     }
     if (WeatherService.source != WeatherSource.OpenMeteo && HomeAssistant.weatherEntities.size > 1) {
-        RowSection("Wetter-Entität") {
+        RowSection(tr(R.string.swx_entity)) {
             val current = WeatherService.haEntity ?: HomeAssistant.weatherEntities.first().first
             HomeAssistant.weatherEntities.forEachIndexed { i, (id, name) ->
                 if (i > 0) RowDivider()
@@ -54,29 +56,29 @@ private fun PlaceSection() {
             searching = false
         }
     }
-    RowSection("Ort") {
+    RowSection(tr(R.string.swx_place)) {
         val place = WeatherService.place
         ValueRow(
-            "Wetter für",
+            tr(R.string.swx_weather_for),
             when {
                 place != null -> "${place.name}${if (place.detail.isNotBlank()) ", ${place.detail}" else ""}"
-                HomeAssistant.coordinates != null -> "Standort aus Home Assistant"
-                else -> "Standort des Tablets"
+                HomeAssistant.coordinates != null -> tr(R.string.swx_loc_ha)
+                else -> tr(R.string.swx_loc_tablet)
             },
             icon = Sym.Place,
         ) {
             if (place != null && HomeAssistant.coordinates != null) {
-                PillButton(null, "Zurücksetzen", onClick = { WeatherService.selectPlace(null) })
+                PillButton(null, tr(R.string.swx_reset), onClick = { WeatherService.selectPlace(null) })
             }
         }
         RowDivider()
         InputRow {
-            Field(text, { text = it }, "Anderen Ort suchen, z. B. Köln", KeyboardType.Text, onDone = ::search)
-            ButtonRow { PillButton(null, if (searching) "Sucht …" else "Suchen", onClick = ::search, highlighted = text.isNotBlank()) }
+            Field(text, { text = it }, tr(R.string.swx_search_hint), KeyboardType.Text, onDone = ::search)
+            ButtonRow { PillButton(null, if (searching) tr(R.string.ai_searching) else tr(R.string.swx_search), onClick = ::search, highlighted = text.isNotBlank()) }
         }
         results?.let { list ->
             RowDivider()
-            if (list.isEmpty()) EmptyRow("Kein Ort gefunden")
+            if (list.isEmpty()) EmptyRow(tr(R.string.swx_none_found))
             list.forEachIndexed { i, p ->
                 if (i > 0) RowDivider()
                 ChoiceRow(p.name, p.detail, selected = p == place, onClick = {
@@ -93,9 +95,9 @@ private fun problem(): String? {
     WeatherService.error?.let { return it }
     val effective = WeatherService.effectiveSource
     return when {
-        effective == WeatherSource.HomeAssistant && HomeAssistant.status != HaStatus.Connected -> "Home Assistant nicht verbunden"
-        effective == WeatherSource.HomeAssistant && HomeAssistant.weatherEntities.isEmpty() -> "Keine Wetter-Entität in Home Assistant"
-        WeatherService.isDemo -> "Kein Ort, zeigt Beispieldaten"
+        effective == WeatherSource.HomeAssistant && HomeAssistant.status != HaStatus.Connected -> tr(R.string.swx_ha_not_connected)
+        effective == WeatherSource.HomeAssistant && HomeAssistant.weatherEntities.isEmpty() -> tr(R.string.swx_no_entity)
+        WeatherService.isDemo -> tr(R.string.swx_demo)
         else -> null
     }
 }

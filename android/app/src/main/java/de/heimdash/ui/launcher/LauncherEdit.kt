@@ -1,5 +1,6 @@
 package de.heimdash.ui.launcher
 
+import de.heimdash.tr
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -230,9 +231,9 @@ internal fun BoxScope.GridContextMenu(at: Offset, areaWidth: Float, onAddWidget:
             }
             .glass(RoundedCornerShape(30.dp), Color.White.copy(alpha = 0.22f)),
     ) {
-        MenuRow(R.drawable.ic_widgets, "Widget hinzufügen", onAddWidget)
+        MenuRow(R.drawable.ic_widgets, tr(R.string.launcher_add_widget), onAddWidget)
         Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(1.dp).background(Color.White.copy(alpha = 0.14f)))
-        MenuRow(R.drawable.ic_apps, "Anpassen", onCustomize)
+        MenuRow(R.drawable.ic_apps, tr(R.string.launcher_customize), onCustomize)
     }
 }
 
@@ -262,7 +263,7 @@ internal fun RemoveBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .pressable(pressedScale = 0.85f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(R.drawable.ic_remove), contentDescription = "Widget entfernen", tint = Color(0xFF1C1C1E), modifier = Modifier.size(22.dp))
+        Icon(painterResource(R.drawable.ic_remove), contentDescription = tr(R.string.launcher_remove_widget), tint = Color(0xFF1C1C1E), modifier = Modifier.size(22.dp))
     }
 }
 
@@ -273,12 +274,12 @@ internal fun RemoveBadge(onClick: () -> Unit, modifier: Modifier = Modifier) {
 internal class BuiltInWidget(val key: String, val app: String, val kind: String, val opens: AppId?)
 
 internal val builtInWidgets = listOf(
-    BuiltInWidget(LauncherKeys.Stack, "Smart Stack", "Musik, Wetter, Termine, Zuhause", null),
-    BuiltInWidget(LauncherKeys.Music, "Musik", "Jetzt läuft", AppId.Music),
-    BuiltInWidget(LauncherKeys.Weather, "Wetter", "Aktuell", AppId.Weather),
-    BuiltInWidget(LauncherKeys.Events, "Kalender", "Nächste Termine", AppId.Calendar),
-    BuiltInWidget(LauncherKeys.Home, "Home", "Zuhause", AppId.Home),
-    BuiltInWidget(LauncherKeys.Photos, "Fotos", "Album", null),
+    BuiltInWidget(LauncherKeys.Stack, tr(R.string.launcher_smart_stack), tr(R.string.launcher_stack_sub), null),
+    BuiltInWidget(LauncherKeys.Music, tr(R.string.app_music), tr(R.string.launcher_now_playing), AppId.Music),
+    BuiltInWidget(LauncherKeys.Weather, tr(R.string.app_weather), tr(R.string.launcher_current), AppId.Weather),
+    BuiltInWidget(LauncherKeys.Events, tr(R.string.app_calendar), tr(R.string.launcher_next_events), AppId.Calendar),
+    BuiltInWidget(LauncherKeys.Home, tr(R.string.app_home), tr(R.string.launcher_home), AppId.Home),
+    BuiltInWidget(LauncherKeys.Photos, tr(R.string.launcher_photos), tr(R.string.launcher_album), null),
 )
 
 internal fun builtInWidget(key: String) = builtInWidgets.firstOrNull { it.key == key }
@@ -342,7 +343,7 @@ internal fun PhotosWidget(modifier: Modifier) {
             Column(Modifier.align(Alignment.Center).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(painterResource(R.drawable.ic_photo_library), contentDescription = null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.size(44.dp))
                 Spacer(Modifier.height(10.dp))
-                Text("Fotos über Einstellungen → Fotos senden", fontSize = 15.sp, textAlign = TextAlign.Center, color = Color.White.copy(alpha = 0.75f))
+                Text(tr(R.string.launcher_photos_hint), fontSize = 15.sp, textAlign = TextAlign.Center, color = Color.White.copy(alpha = 0.75f))
             }
         }
     }
@@ -385,7 +386,7 @@ internal fun WidgetChooser(
         ) {
             Box(Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 8.dp)) {
                 GlassCloseButton(onClose, Modifier.align(Alignment.CenterStart))
-                Text("Widget wählen", Modifier.align(Alignment.Center), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text(tr(R.string.launcher_choose_widget), Modifier.align(Alignment.Center), fontSize = 28.sp, fontWeight = FontWeight.Bold)
             }
             BoxWithCardWidth { cardW ->
                 LazyVerticalGrid(
@@ -410,11 +411,11 @@ internal fun WidgetChooser(
                     }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(Modifier.padding(top = 8.dp)) {
-                            Text("Widgets anderer Apps", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                            Text("Sie laufen mit der Anmeldung ihrer App; HeimDash zeigt sie nur an.", fontSize = 16.sp, color = HdColors.TextSecondary)
+                            Text(tr(R.string.launcher_other_widgets), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text(tr(R.string.launcher_other_widgets_note), fontSize = 16.sp, color = HdColors.TextSecondary)
                             if (widgets.providers.isEmpty()) {
                                 Spacer(Modifier.height(8.dp))
-                                Text("Widgets werden geladen …", fontSize = 16.sp, color = HdColors.TextSecondary)
+                                Text(tr(R.string.set_loading_widgets), fontSize = 16.sp, color = HdColors.TextSecondary)
                             }
                         }
                     }
@@ -533,12 +534,12 @@ internal fun BoxScope.CustomizePanel(look: IconLook, tint: Color, onChange: (Ico
         val autoEnabled = look.style != IconStyle.Standard
         val dim by animateFloatAsState(if (autoEnabled) 1f else 0.4f, tween(200), label = "autoDim")
         Row(Modifier.graphicsLayer { alpha = dim }, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            Box(Modifier.pressable(pressedScale = 0.94f) { if (autoEnabled) onChange(look.copy(auto = false)) }) { ChoicePill("Immer", !look.auto, wide = true) }
-            Box(Modifier.pressable(pressedScale = 0.94f) { if (autoEnabled) onChange(look.copy(auto = true)) }) { ChoicePill("Automatisch", look.auto, wide = true) }
+            Box(Modifier.pressable(pressedScale = 0.94f) { if (autoEnabled) onChange(look.copy(auto = false)) }) { ChoicePill(tr(R.string.launcher_always), !look.auto, wide = true) }
+            Box(Modifier.pressable(pressedScale = 0.94f) { if (autoEnabled) onChange(look.copy(auto = true)) }) { ChoicePill(tr(R.string.set_language_auto), look.auto, wide = true) }
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            if (look.auto) "Der Stil gilt nachts von 20 bis 7 Uhr, tagsüber Standard." else "Der Stil gilt rund um die Uhr.",
+            if (look.auto) tr(R.string.launcher_style_auto) else tr(R.string.launcher_style_always),
             fontSize = 15.sp, color = HdColors.TextSecondary,
         )
     }

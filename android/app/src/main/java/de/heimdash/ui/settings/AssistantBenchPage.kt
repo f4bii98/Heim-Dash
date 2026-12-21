@@ -1,5 +1,6 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -142,8 +143,8 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
     @Composable
     fun Options() {
         val missing = mutableListOf<String>()
-        BenchGroup("Spracherkennung", buildList {
-            SherpaModel.entries.forEach { if (sherpa.store.isReady(it)) add(it) else missing += "${it.label} (nicht geladen)" }
+        BenchGroup(tr(R.string.bench_stt), buildList {
+            SherpaModel.entries.filter { it.language == de.heimdash.assistant.AssistantLanguage.current() }.forEach { if (sherpa.store.isReady(it)) add(it) else missing += tr(R.string.bench_not_loaded, it.label) }
         }.map { model ->
             val label = sttLabel(model)
             Choice(label, label == combo) {
@@ -156,8 +157,8 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
         }, enabled = !busy)
         Text(
             buildString {
-                append("Die gewählte Erkennung gilt danach auch im Alltag. Es wird nur zugehört, nichts ausgeführt oder beantwortet.")
-                if (missing.isNotEmpty()) append(" Nicht verfügbar: ${missing.joinToString(", ")}.")
+                append(tr(R.string.bench_stt_note))
+                if (missing.isNotEmpty()) append(tr(R.string.bench_unavailable, missing.joinToString(", ")))
             },
             fontSize = 13.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(horizontal = 6.dp),
         )
@@ -165,7 +166,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
 
     @Composable
     fun SentenceList() {
-        RowSection("Testtexte") {
+        RowSection(tr(R.string.bench_texts)) {
             BenchSentences.All.forEachIndexed { i, s ->
                 if (i > 0) RowDivider()
                 Row(
@@ -177,7 +178,7 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
                 ) {
                     Text("${i + 1}", fontSize = 14.sp, color = HdColors.TextSecondary, modifier = Modifier.width(22.dp))
                     Text(s.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (s.id in done) Icon(painterResource(R.drawable.ic_check), "Gesprochen", tint = Good, modifier = Modifier.size(20.dp))
+                    if (s.id in done) Icon(painterResource(R.drawable.ic_check), tr(R.string.bench_spoken), tint = Good, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -192,26 +193,26 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                "Text ${bench.sentence} von $total · ${done.size} von $total mit ${combo} gelesen",
+                tr(R.string.bench_progress, bench.sentence, total, done.size, total, combo),
                 fontSize = 15.sp, color = HdColors.TextSecondary,
             )
             if (roundDone && !busy) {
-                Text("Runde fertig. Wähle links eine andere Erkennung und lies die Texte noch einmal.", fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Good)
+                Text(tr(R.string.bench_round_done), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Good)
             }
             Text(sentence?.text ?: "", fontSize = 34.sp, fontWeight = FontWeight.SemiBold, lineHeight = 42.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!busy) {
-                    PillButton(R.drawable.ic_mic, "Vorlesen", highlighted = true, onClick = { if (micAllowed) bench.start() })
-                    PillButton(null, "Überspringen", onClick = { if (bench.sentence < total) bench.sentence++ else bench.sentence = 1 })
+                    PillButton(R.drawable.ic_mic, tr(R.string.bench_read_aloud), highlighted = true, onClick = { if (micAllowed) bench.start() })
+                    PillButton(null, tr(R.string.cmn_skip), onClick = { if (bench.sentence < total) bench.sentence++ else bench.sentence = 1 })
                 } else {
-                    PillButton(null, if (bench.phase == BenchPhase.Listening) "Fertig" else "Abbrechen", highlighted = true, onClick = bench::stop)
+                    PillButton(null, if (bench.phase == BenchPhase.Listening) tr(R.string.cmn_done) else tr(R.string.cmn_cancel), highlighted = true, onClick = bench::stop)
                 }
                 Text(
                     when {
-                        !micAllowed -> "Mikrofon nicht erlaubt"
+                        !micAllowed -> tr(R.string.wake_mic_not_allowed)
                         busy -> bench.phase.label
-                        wakeOn -> "oder „${wake.settings.label}“ und dann den Text"
-                        else -> "Tippen, dann den Text flüssig am Stück vorlesen"
+                        wakeOn -> tr(R.string.bench_or_wake, wake.settings.label)
+                        else -> tr(R.string.bench_tap_hint)
                     },
                     fontSize = 15.sp, color = HdColors.TextSecondary,
                 )
@@ -226,8 +227,8 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
         }
         bench.live?.takeIf { it.heard.isNotBlank() || it.error != null }?.let { LastRun(it) }
         Text(
-            "Jeder Durchlauf wird auf dem Tablet gespeichert (${bench.results.size} in dieser Sitzung). " +
-                "Zum Auswerten einfach Claude Bescheid sagen, das Tablet muss dafür per USB am Mac hängen.",
+            tr(R.string.bench_saved_note, bench.results.size) +
+                tr(R.string.bench_evaluate_note),
             fontSize = 13.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(horizontal = 6.dp),
         )
     }
@@ -240,10 +241,10 @@ internal fun AssistantBenchPage(home: HomeState, assistant: AssistantCoordinator
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.size(48.dp).clip(CircleShape).pressable(pressedScale = 0.9f, onClick = onClose), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_chevron_left), "Zurück", tint = SetupBlue, modifier = Modifier.size(30.dp))
+                    Icon(painterResource(R.drawable.ic_chevron_left), tr(R.string.set_back), tint = SetupBlue, modifier = Modifier.size(30.dp))
                 }
                 Spacer(Modifier.width(4.dp))
-                Text("Assistent testen", fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(tr(R.string.bench_title), fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             if (wide) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 32.dp), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
@@ -302,7 +303,7 @@ private fun LastRun(run: BenchResult) {
         Modifier.fillMaxWidth().glass(RoundedCornerShape(28.dp)).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("ZULETZT ERKANNT", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
+        Text(tr(R.string.bench_last_recognized), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = HdColors.TextSecondary)
         val score = run.score
         when {
             score != null -> ScoredText(score, 22)
@@ -311,8 +312,8 @@ private fun LastRun(run: BenchResult) {
         if (run.error != null) Text(run.error, fontSize = 16.sp, color = HdColors.Accent)
         Text(
             listOfNotNull(
-                score?.let { "${(it.accuracy * 100).toInt()} % der Wörter richtig" },
-                run.sttMs?.let { "Text ${seconds(it)} nach Sprechende" },
+                score?.let { tr(R.string.bench_words_right, (it.accuracy * 100).toInt()) },
+                run.sttMs?.let { tr(R.string.bench_text_after, seconds(it)) },
             ).joinToString(" · "),
             fontSize = 14.sp, color = HdColors.TextSecondary,
         )

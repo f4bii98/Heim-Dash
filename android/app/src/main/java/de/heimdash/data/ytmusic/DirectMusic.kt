@@ -1,5 +1,7 @@
 package de.heimdash.data.ytmusic
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import de.heimdash.data.ProfileAccounts
 import de.heimdash.data.ProfileStore
 import android.content.Context
@@ -125,7 +127,7 @@ object DirectMusic {
         WebStorage.getInstance().deleteAllData()
     }
     fun play(entry: MusicEntry, entries: List<MusicEntry>, continuation: QueueTail? = null) {
-        if (!connected) { error = "Verbinde zuerst dein YouTube-Music-Konto."; return }
+        if (!connected) { error = AppText.get(R.string.music_err_yt_connect_first); return }
         if (!entry.video) return
         queueJob?.cancel(); queueRevision++; tail = continuation
         val tracks = entries.filter { it.video }
@@ -142,7 +144,7 @@ object DirectMusic {
         val active = service
         if (active != null) active.loadCurrent()
         else runCatching { ContextCompat.startForegroundService(context, Intent(context, DirectMusicService::class.java)) }
-            .onFailure { loading = false; error = "Wiedergabe konnte nicht gestartet werden. Öffne Musik und versuche es erneut." }
+            .onFailure { loading = false; error = AppText.get(R.string.music_err_play_failed) }
     }
     fun next(automatic: Boolean = false) {
         if (queueJob?.isActive == true) return
@@ -170,12 +172,12 @@ object DirectMusic {
                         }
                     }
                     loading = false
-                    if (tail != null) error = "Weitere Titel sind gerade nicht verfügbar. Tippe auf Weiter, um es erneut zu versuchen."
+                    if (tail != null) error = AppText.get(R.string.music_err_more_unavailable)
                     else if (repeat && queue.isNotEmpty()) { index = 0; start() }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) {
                     loading = false
-                    error = "Die Playlist konnte nicht weitergeladen werden. Tippe auf Weiter, um es erneut zu versuchen."
+                    error = AppText.get(R.string.music_err_playlist_more)
                 } finally { if (expected == queueRevision) queueJob = null }
             }
         } else if (repeat && queue.isNotEmpty()) { index = 0; start() }

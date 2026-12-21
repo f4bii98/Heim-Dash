@@ -1,5 +1,7 @@
 package de.heimdash.ui.recipes
 
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.webkit.WebChromeClient
@@ -104,7 +106,7 @@ fun RecipeBrowserPage() {
                 } catch (e: Exception) {
                     // Eigene Hinweise (kein Rezept erkannt, kein KI-Schlüssel) bleiben, alles andere wird verständlich.
                     hub.notice = (e as? de.heimdash.data.recipes.VisionReader.Unavailable)?.message
-                        ?: de.heimdash.ui.components.userMessage(e, "Die Seite ließ sich nicht als Rezept lesen")
+                        ?: de.heimdash.ui.components.userMessage(e, AppText.get(R.string.rec_page_unreadable))
                 } finally {
                     hub.importing = false
                 }
@@ -164,9 +166,9 @@ fun RecipeBrowserPage() {
             Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 22.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RoundIcon(R.drawable.ic_close, "Schließen", size = 52.dp) { hub.closePage() }
+            RoundIcon(R.drawable.ic_close, stringResource(R.string.rec_close), size = 52.dp) { hub.closePage() }
             Spacer(Modifier.width(10.dp))
-            if (canGoBack) RoundIcon(R.drawable.ic_chevron_left, "Zurück", size = 52.dp) { web.goBack() }
+            if (canGoBack) RoundIcon(R.drawable.ic_chevron_left, stringResource(R.string.rec_back), size = 52.dp) { web.goBack() }
             Spacer(Modifier.weight(1f))
             Row(
                 Modifier.widthIn(max = 560.dp).glass(CircleShape).padding(start = 22.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
@@ -177,7 +179,7 @@ fun RecipeBrowserPage() {
                     fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(10.dp))
-                RoundIcon(R.drawable.ic_sync, "Neu laden", size = 40.dp, color = Color.Transparent) { web.reload() }
+                RoundIcon(R.drawable.ic_sync, stringResource(R.string.rec_reload), size = 40.dp, color = Color.Transparent) { web.reload() }
             }
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(if (canGoBack) 114.dp else 52.dp))
@@ -194,9 +196,9 @@ fun RecipeBrowserPage() {
             Spacer(Modifier.width(10.dp))
             Text(
                 when {
-                    hub.importing -> "Wird gelesen …"
-                    hub.pageHasRecipe -> "Als Rezept öffnen"
-                    else -> "Rezept lesen"
+                    hub.importing -> stringResource(R.string.rec_reading)
+                    hub.pageHasRecipe -> stringResource(R.string.rec_open_as_recipe)
+                    else -> stringResource(R.string.rec_read_recipe)
                 },
                 fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White,
             )

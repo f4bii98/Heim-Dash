@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
@@ -166,23 +169,24 @@ private fun JSONObject.ids(key: String): List<String> = when (val v = opt(key)) 
  * steuerbaren Geräte und dazu Raumtemperatur und Bewegungsmelder, die auf Kacheln und Faces erscheinen.
  * [keywords] findet die Suche zusätzlich zum Namen, etwa „Klima“ bei Temperatursensoren.
  */
-enum class AccessType(val label: String, val controllable: Boolean = true, val listed: Boolean = controllable, val keywords: String = "") {
-    Light("Lichter"),
-    Switch("Schalter"),
-    Outlet("Steckdosen"),
-    Cover("Rollläden"),
-    Climate("Klima"),
-    Camera("Kameras"),
-    Media("Medienplayer"),
-    Lock("Schlösser"),
-    Vacuum("Saugroboter"),
-    Alarm("Alarmanlagen"),
-    Scene("Szenen"),
-    RoomClimate("Temperatur", controllable = false, listed = true, keywords = "klima temperatur luftfeuchtigkeit raumklima"),
-    Motion("Bewegungsmelder", controllable = false, listed = true, keywords = "bewegung präsenz anwesenheit motion"),
-    Sensor("Sensoren", controllable = false),
-    Info("Wetter & Kalender", controllable = false),
-    Other("Sonstiges", controllable = false);
+enum class AccessType(@StringRes val labelRes: Int, val controllable: Boolean = true, val listed: Boolean = controllable, val keywords: String = "") {
+    Light(R.string.et_light),
+    Switch(R.string.et_switch),
+    Outlet(R.string.et_outlet),
+    Cover(R.string.et_cover),
+    Climate(R.string.et_climate),
+    Camera(R.string.et_camera),
+    Media(R.string.et_media),
+    Lock(R.string.et_lock),
+    Vacuum(R.string.et_vacuum),
+    Alarm(R.string.et_alarm),
+    Scene(R.string.et_scene),
+    RoomClimate(R.string.et_temperature, controllable = false, listed = true, keywords = "klima temperatur luftfeuchtigkeit raumklima"),
+    Motion(R.string.et_motion, controllable = false, listed = true, keywords = "bewegung präsenz anwesenheit motion"),
+    Sensor(R.string.et_sensor, controllable = false),
+    Info(R.string.et_info, controllable = false),
+    Other(R.string.et_other, controllable = false);
+    val label: String get() = tr(labelRes)
 
     companion object {
         fun of(domain: String, deviceClass: String?): AccessType = when (domain) {
@@ -269,7 +273,7 @@ class AccessCatalog(
                 { floorById[it.floorId]?.name.orEmpty() },
             ).thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
         )
-        .map { AccessRoom(it.id, it.name, floorById[it.floorId]?.name) } + AccessRoom(NoRoom, "Ohne Raum")
+        .map { AccessRoom(it.id, it.name, floorById[it.floorId]?.name) } + AccessRoom(NoRoom, tr(R.string.ea_no_room))
 
     private val perDevice = entities.groupingBy { it.deviceId }.eachCount()
 

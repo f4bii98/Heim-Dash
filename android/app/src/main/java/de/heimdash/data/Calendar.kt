@@ -1,5 +1,9 @@
 package de.heimdash.data
 
+import de.heimdash.AppLanguage
+
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.ui.graphics.Color
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -17,7 +21,7 @@ data class CalendarSource(val name: String, val color: Color, val id: String = "
     val label: String
         get() = when {
             '@' !in name -> name
-            name.equals(account, ignoreCase = true) -> "Persönlich"
+            name.equals(account, ignoreCase = true) -> tr(R.string.cal_personal)
             else -> name.substringBefore('@').replace('.', ' ').replaceFirstChar { it.uppercase() }
         }
 }
@@ -38,29 +42,52 @@ data class CalEvent(
  * Die Termine entstehen aus Regeln und sind für jedes Datum gleich, damit Blättern nichts verändert.
  */
 object DemoCalendar {
-    val family = CalendarSource("Familie", Color(0xFF34C759))
-    val work = CalendarSource("Arbeit", Color(0xFF0A84FF))
-    val sport = CalendarSource("Sport", Color(0xFFFF9F0A))
-    val home = CalendarSource("Haushalt", Color(0xFF5AC8C8))
-    val birthdays = CalendarSource("Geburtstage", Color(0xFFFFCC00))
-    val holidays = CalendarSource("Feiertage", Color(0xFFBF5AF2))
-    val waste = CalendarSource("Müllabfuhr", Color(0xFF8E8E93))
-    val sources = listOf(family, work, sport, home, birthdays, holidays, waste)
-
+    lateinit var family: CalendarSource; private set
+    lateinit var work: CalendarSource; private set
+    lateinit var sport: CalendarSource; private set
+    lateinit var home: CalendarSource; private set
+    lateinit var birthdays: CalendarSource; private set
+    lateinit var holidays: CalendarSource; private set
+    lateinit var waste: CalendarSource; private set
+    private lateinit var srcList: List<CalendarSource>
+    private lateinit var extras: List<Triple<String, CalendarSource, LocalTime>>
     private val cache = HashMap<LocalDate, List<CalEvent>>()
+    private var lang = ""
 
-    private val extras = listOf(
-        Triple("Einkaufen", family, LocalTime.of(17, 30)),
-        Triple("Paket abholen", home, LocalTime.of(12, 0)),
-        Triple("Abendessen mit Kevin", family, LocalTime.of(19, 30)),
-        Triple("Yoga", sport, LocalTime.of(7, 0)),
-        Triple("Projekt-Review", work, LocalTime.of(14, 0)),
-        Triple("Friseur", family, LocalTime.of(10, 30)),
-        Triple("Kino", family, LocalTime.of(20, 15)),
-        Triple("Elternabend", family, LocalTime.of(19, 0)),
-        Triple("Design-Workshop", work, LocalTime.of(11, 0)),
-        Triple("Fenster putzen", home, LocalTime.of(16, 0)),
-    )
+    /** Quellen in der gewählten Sprache; nach einem Sprachwechsel werden Namen und Termine neu aufgebaut. */
+    val sources: List<CalendarSource> get() { sync(); return srcList }
+
+    @Synchronized private fun sync() {
+        if (lang == AppLanguage.current()) return
+        lang = AppLanguage.current()
+        cache.clear()
+        load()
+    }
+
+    private fun load() {
+        family = CalendarSource(tr(R.string.cal_family), Color(0xFF34C759))
+        work = CalendarSource(tr(R.string.cal_work), Color(0xFF0A84FF))
+        sport = CalendarSource(tr(R.string.cal_sport), Color(0xFFFF9F0A))
+        home = CalendarSource(tr(R.string.cal_household), Color(0xFF5AC8C8))
+        birthdays = CalendarSource(tr(R.string.cal_birthdays), Color(0xFFFFCC00))
+        holidays = CalendarSource(tr(R.string.cal_holidays), Color(0xFFBF5AF2))
+        waste = CalendarSource(tr(R.string.cal_waste), Color(0xFF8E8E93))
+        srcList = listOf(family, work, sport, home, birthdays, holidays, waste)
+
+
+        extras = listOf(
+            Triple(tr(R.string.ce_d_shopping), family, LocalTime.of(17, 30)),
+            Triple(tr(R.string.ce_d_parcel), home, LocalTime.of(12, 0)),
+            Triple(tr(R.string.ce_d_dinner), family, LocalTime.of(19, 30)),
+            Triple(tr(R.string.ce_d_yoga), sport, LocalTime.of(7, 0)),
+            Triple(tr(R.string.ce_d_review), work, LocalTime.of(14, 0)),
+            Triple(tr(R.string.ce_d_hair), family, LocalTime.of(10, 30)),
+            Triple(tr(R.string.ce_d_cinema), family, LocalTime.of(20, 15)),
+            Triple(tr(R.string.ce_d_parents), family, LocalTime.of(19, 0)),
+            Triple(tr(R.string.ce_d_workshop), work, LocalTime.of(11, 0)),
+            Triple(tr(R.string.ce_d_windows), home, LocalTime.of(16, 0)),
+        )
+    }
 
     private val birthdayList = mapOf(
         MonthDay.of(1, 14) to "Lena", MonthDay.of(3, 2) to "Opa Kurt", MonthDay.of(5, 21) to "Jonas",
@@ -68,7 +95,7 @@ object DemoCalendar {
         MonthDay.of(11, 12) to "Tom", MonthDay.of(12, 3) to "Papa",
     )
 
-    fun eventsOn(date: LocalDate): List<CalEvent> = cache.getOrPut(date) { build(date) }
+    fun eventsOn(date: LocalDate): List<CalEvent> { sync(); return cache.getOrPut(date) { build(date) } }
 
     /** Die nächsten Termine ab jetzt, höchstens [count], gesucht über die nächsten zwei Wochen. */
     fun upcoming(now: LocalDateTime, count: Int): List<CalEvent> =
@@ -82,28 +109,28 @@ object DemoCalendar {
     private fun build(date: LocalDate): List<CalEvent> {
         val list = mutableListOf<CalEvent>()
         holiday(date)?.let { list += CalEvent(it, date, holidays) }
-        birthdayList[MonthDay.from(date)]?.let { list += CalEvent("Geburtstag $it", date, birthdays) }
+        birthdayList[MonthDay.from(date)]?.let { list += CalEvent(tr(R.string.cal_birthday_of, it), date, birthdays) }
         val week = date.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)
         when (date.dayOfWeek) {
             DayOfWeek.MONDAY -> {
-                list += timed("Wochenplanung", date, work, 9, 0, 9, 30)
-                list += timed("Laufen 5 km", date, sport, 18, 30, 19, 15)
+                list += timed(tr(R.string.ce_d_weekly_plan), date, work, 9, 0, 9, 30)
+                list += timed(tr(R.string.ce_d_run), date, sport, 18, 30, 19, 15)
             }
-            DayOfWeek.TUESDAY -> list += timed("Team-Meeting", date, work, 10, 0, 11, 0)
+            DayOfWeek.TUESDAY -> list += timed(tr(R.string.ce_d_team), date, work, 10, 0, 11, 0)
             DayOfWeek.WEDNESDAY -> {
                 // Abwechselnd wie ein echter Abfuhrkalender: Restmüll, Gelber Sack, Papier, Bio.
-                list += CalEvent(listOf("Restmüll", "Gelber Sack", "Papier", "Biotonne")[week % 4], date, waste)
-                list += timed("Marketing-Sync", date, work, 15, 0, 15, 45)
+                list += CalEvent(listOf(tr(R.string.waste_residual), tr(R.string.waste_yellow), tr(R.string.waste_paper), tr(R.string.waste_bio))[week % 4], date, waste)
+                list += timed(tr(R.string.ce_d_marketing), date, work, 15, 0, 15, 45)
             }
-            DayOfWeek.THURSDAY -> list += timed("Laufen 5 km", date, sport, 18, 30, 19, 15)
-            DayOfWeek.FRIDAY -> list += timed("Wochenrückblick", date, work, 16, 0, 16, 30)
+            DayOfWeek.THURSDAY -> list += timed(tr(R.string.ce_d_run), date, sport, 18, 30, 19, 15)
+            DayOfWeek.FRIDAY -> list += timed(tr(R.string.ce_d_weekly_review), date, work, 16, 0, 16, 30)
             DayOfWeek.SATURDAY -> {
-                list += timed("Wochenmarkt", date, family, 9, 30, 10, 30)
-                if (week % 2 == 0) list += timed("Brunch", date, family, 11, 30, 13, 0)
+                list += timed(tr(R.string.ce_d_market), date, family, 9, 30, 10, 30)
+                if (week % 2 == 0) list += timed(tr(R.string.ce_d_brunch), date, family, 11, 30, 13, 0)
             }
-            DayOfWeek.SUNDAY -> if (week % 2 == 1) list += timed("Kaffee bei Oma", date, family, 15, 0, 17, 0)
+            DayOfWeek.SUNDAY -> if (week % 2 == 1) list += timed(tr(R.string.ce_d_grandma), date, family, 15, 0, 17, 0)
         }
-        if (date.dayOfMonth == 1) list += CalEvent("Miete überweisen", date, home)
+        if (date.dayOfMonth == 1) list += CalEvent(tr(R.string.ce_d_rent), date, home)
         // Zufällig wirkende, aber feste Einzeltermine
         val h = (date.toEpochDay() * 2654435761L).ushr(7).toInt() and 0x7fffffff
         if (h % 100 < 45) {
@@ -120,29 +147,29 @@ object DemoCalendar {
     private fun holiday(date: LocalDate): String? {
         val easter = easterSunday(date.year)
         val fixed = when (MonthDay.from(date)) {
-            MonthDay.of(1, 1) -> "Neujahr"
-            MonthDay.of(2, 14) -> "Valentinstag"
-            MonthDay.of(5, 1) -> "Tag der Arbeit"
-            MonthDay.of(10, 3) -> "Tag der Deutschen Einheit"
-            MonthDay.of(10, 31) -> "Halloween"
-            MonthDay.of(11, 1) -> "Allerheiligen"
-            MonthDay.of(12, 24) -> "Heiligabend"
-            MonthDay.of(12, 25) -> "1. Weihnachtstag"
-            MonthDay.of(12, 26) -> "2. Weihnachtstag"
-            MonthDay.of(12, 31) -> "Silvester"
+            MonthDay.of(1, 1) -> tr(R.string.hol_newyear)
+            MonthDay.of(2, 14) -> tr(R.string.hol_valentine)
+            MonthDay.of(5, 1) -> tr(R.string.hol_labour)
+            MonthDay.of(10, 3) -> tr(R.string.hol_unity)
+            MonthDay.of(10, 31) -> tr(R.string.hol_halloween)
+            MonthDay.of(11, 1) -> tr(R.string.hol_allsaints)
+            MonthDay.of(12, 24) -> tr(R.string.hol_xmas_eve)
+            MonthDay.of(12, 25) -> tr(R.string.hol_xmas1)
+            MonthDay.of(12, 26) -> tr(R.string.hol_xmas2)
+            MonthDay.of(12, 31) -> tr(R.string.hol_nye)
             else -> null
         }
         if (fixed != null) return fixed
         val lastSundayOct = LocalDate.of(date.year, 10, 1).with(TemporalAdjusters.lastInMonth(DayOfWeek.SUNDAY))
         val lastSundayMar = LocalDate.of(date.year, 3, 1).with(TemporalAdjusters.lastInMonth(DayOfWeek.SUNDAY))
         return when (date) {
-            easter.minusDays(2) -> "Karfreitag"
-            easter -> "Ostersonntag"
-            easter.plusDays(1) -> "Ostermontag"
-            easter.plusDays(39) -> "Christi Himmelfahrt"
-            easter.plusDays(50) -> "Pfingstmontag"
-            lastSundayMar -> "Sommerzeit beginnt"
-            lastSundayOct -> "Winterzeit beginnt"
+            easter.minusDays(2) -> tr(R.string.hol_goodfriday)
+            easter -> tr(R.string.hol_easter)
+            easter.plusDays(1) -> tr(R.string.hol_eastermon)
+            easter.plusDays(39) -> tr(R.string.hol_ascension)
+            easter.plusDays(50) -> tr(R.string.hol_whitmon)
+            lastSundayMar -> tr(R.string.hol_dst_start)
+            lastSundayOct -> tr(R.string.hol_dst_end)
             else -> null
         }
     }

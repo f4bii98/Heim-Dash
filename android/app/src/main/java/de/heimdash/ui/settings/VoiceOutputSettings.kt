@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,28 +40,28 @@ internal fun VoiceOutputSettings(
         if (listen) preview()
     }
 
-    val footnote = "${tts.piper.description} Stimme: ${tts.piper.license}."
-    RowSection("Antworten", footnote = listOfNotNull(note, footnote).joinToString(" ")) {
+    val footnote = tr(R.string.vout_voice_license, tts.piper.description, tts.piper.license)
+    RowSection(tr(R.string.vout_answers), footnote = listOfNotNull(note, footnote).joinToString(" ")) {
         leading()
-        val voices = PiperVoice.entries
-        PickerRow("Sprecher", voices.map { it.label }, voices.indexOf(tts.piper), onSelect = {
+        val voices = PiperVoice.forChoice(de.heimdash.assistant.AssistantLanguage.current())
+        PickerRow(tr(R.string.vout_speaker), voices.map { it.label }, voices.indexOf(tts.piper), onSelect = {
             if (voices[it] != tts.piper) update(tts.copy(piper = voices[it]), listen = piper.store.isReady(voices[it]))
         }, icon = Sym.Speaker)
         RowDivider()
         val tempos = SpeechTempo.entries
-        SegmentedRow("Tempo", tempos.map { it.label }, tempos.indexOf(tts.tempo), onSelect = {
+        SegmentedRow(tr(R.string.vout_tempo), tempos.map { it.label }, tempos.indexOf(tts.tempo), onSelect = {
             if (tempos[it] != tts.tempo) update(tts.copy(tempo = tempos[it]), listen = true)
         }, icon = Sym.Tempo)
         RowDivider()
-        ActionRow("Hörprobe", icon = Sym.Preview, onClick = ::preview)
+        ActionRow(tr(R.string.vout_preview), icon = Sym.Preview, onClick = ::preview)
         // Früher gewählte Sprecher belegen Platz; hier lassen sie sich entfernen.
-        for (other in voices) {
+        for (other in PiperVoice.entries) {
             if (other == tts.piper || other in piper.store.progress) continue
             val bytes = piper.store.storedBytes(other)
             if (bytes == 0L) continue
             RowDivider()
-            ValueRow(other.label, "Gespeichert · ${megabytes(bytes)}") {
-                PillButton(null, "Entfernen", onClick = { piper.store.delete(other) })
+            ValueRow(other.label, tr(R.string.vout_saved, megabytes(bytes))) {
+                PillButton(null, tr(R.string.set_remove), onClick = { piper.store.delete(other) })
             }
         }
     }

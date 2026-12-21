@@ -1,5 +1,6 @@
 package de.heimdash.assistant
 
+import org.junit.Rule
 import de.heimdash.assistant.intent.Command
 import de.heimdash.assistant.intent.Interpretation
 import de.heimdash.assistant.intent.VoiceCommands
@@ -17,6 +18,8 @@ import org.junit.Test
 import java.time.Duration
 
 class ActionDispatcherTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     /** Nimmt Aufrufe entgegen wie Home Assistant; kann ablehnen oder schweigen. */
     private class FakeRemote(var mode: String = "ok") : HomeRemote {
         val calls = mutableListOf<String>()

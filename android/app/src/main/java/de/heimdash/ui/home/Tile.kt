@@ -1,5 +1,6 @@
 package de.heimdash.ui.home
 
+import androidx.compose.ui.res.stringResource
 import de.heimdash.ui.components.liquidPressScale
 import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.AnimatedContent
@@ -205,9 +206,9 @@ fun ThermostatTile(
                 .padding(horizontal = (18 * unit).dp, vertical = (18 * unit).dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ChevronButton(R.drawable.ic_expand_more, "Kühler", (56 * unit).dp) { onAdjust(-0.5f) }
+            ChevronButton(R.drawable.ic_expand_more, stringResource(R.string.home_cooler), (56 * unit).dp) { onAdjust(-0.5f) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Thermostat", fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(stringResource(R.string.home_thermostat), fontSize = (18 * unit).sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 Text(
                     "$roomName · ${device.reading ?: ""}",
                     fontSize = (15 * unit).sp,
@@ -215,7 +216,7 @@ fun ThermostatTile(
                     maxLines = 1,
                 )
             }
-            ChevronButton(R.drawable.ic_expand_less, "Wärmer", (56 * unit).dp) { onAdjust(0.5f) }
+            ChevronButton(R.drawable.ic_expand_less, stringResource(R.string.home_warmer), (56 * unit).dp) { onAdjust(0.5f) }
         }
     }
 }
@@ -272,7 +273,7 @@ private fun BigToggle(device: Device, onToggle: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            if (device.isOn) "Ein" else "Aus",
+            if (device.isOn) stringResource(R.string.home_on_short) else stringResource(R.string.home_off),
             fontSize = 28.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (device.isOn) HdColors.TextOnLight else HdColors.TextPrimary,

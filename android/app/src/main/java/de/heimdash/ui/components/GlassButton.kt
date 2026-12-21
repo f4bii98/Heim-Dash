@@ -1,5 +1,6 @@
 package de.heimdash.ui.components
 
+import de.heimdash.tr
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -232,6 +233,6 @@ fun GlassPill(
 @Composable
 fun GlassCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, light: Boolean = false, useBackdrop: Boolean = true, lens: LiveLens? = null) {
     GlassButton(onClick, modifier, light = light, useBackdrop = useBackdrop, lens = lens) {
-        Icon(painterResource(R.drawable.ic_close), contentDescription = "Schließen", tint = if (light) Color(0xFF1C2433) else Color.White, modifier = Modifier.size(26.dp))
+        Icon(painterResource(R.drawable.ic_close), contentDescription = tr(R.string.cmn_close), tint = if (light) Color(0xFF1C2433) else Color.White, modifier = Modifier.size(26.dp))
     }
 }

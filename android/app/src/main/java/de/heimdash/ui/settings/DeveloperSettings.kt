@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,15 +28,15 @@ internal fun DeveloperSettings(onOpenBench: () -> Unit) {
         Seasonal.load(context.applicationContext)
     }
 
-    RowSection("Sprachassistent", footnote = "Erkennung, KI und Stimme einzeln ausprobieren und messen.") {
-        LinkRow("Testlabor", value = "Erkennung, KI und Stimme", icon = Sym.Lab, onClick = onOpenBench)
+    RowSection(tr(R.string.dev_voice_assistant), footnote = tr(R.string.dev_voice_note)) {
+        LinkRow(tr(R.string.dev_lab), value = tr(R.string.dev_lab_sub), icon = Sym.Lab, onClick = onOpenBench)
     }
 
     val live = LiveActivities.settings
-    RowSection("Live-Aktivitäten", footnote = "Zeigt Beispiel-Aktivitäten in der Lasche, auch ohne Home Assistant.") {
+    RowSection(tr(R.string.set_live_activities), footnote = tr(R.string.dev_live_note)) {
         ToggleRow(
-            "Vorschau ohne Home Assistant", live.preview, { LiveActivities.update(context, live.copy(preview = it)) },
-            value = "Live-Aktivitäten sind aus".takeIf { !live.enabled },
+            tr(R.string.dev_preview_no_ha), live.preview, { LiveActivities.update(context, live.copy(preview = it)) },
+            value = tr(R.string.dev_live_off).takeIf { !live.enabled },
             icon = Sym.LivePreview,
         )
     }
@@ -42,12 +44,12 @@ internal fun DeveloperSettings(onOpenBench: () -> Unit) {
     val seasonal = Seasonal.settings
     val christmasOn = seasonal.enabled && seasonal.mode(SeasonalOccasion.Christmas) != OccasionMode.Off
     val inSeason = SeasonalOccasion.Christmas.inSeason(LocalDate.now())
-    RowSection("Weihnachten") {
+    RowSection(tr(R.string.set_christmas)) {
         ActionRow(
-            "Besuch jetzt vorführen",
+            tr(R.string.dev_show_visit),
             value = when {
-                !christmasOn -> "Weihnachten ist aus"
-                seasonal.mode(SeasonalOccasion.Christmas) == OccasionMode.Season && !inSeason -> "Erst ab dem 1. Advent"
+                !christmasOn -> tr(R.string.dev_christmas_off)
+                seasonal.mode(SeasonalOccasion.Christmas) == OccasionMode.Season && !inSeason -> tr(R.string.dev_from_advent)
                 else -> null
             },
             icon = Sym.Visitors,
@@ -65,22 +67,22 @@ private fun DevLogSettings() {
     val stored = remember(cleared, DevLog.serving) { DevLog.storedBytes() }
     val crashes = remember(cleared, DevLog.serving) { DevLog.crashCount() }
     RowSection(
-        "Logs",
-        footnote = "Höchstens etwa 12 MB. Freigegeben kann jedes Gerät im WLAN sie abrufen.",
+        tr(R.string.dev_logs),
+        footnote = tr(R.string.dev_logs_note),
     ) {
         ToggleRow(
-            "Logs im WLAN freigeben", DevLog.shareEnabled, onChange = DevLog::setShare,
+            tr(R.string.dev_share_logs), DevLog.shareEnabled, onChange = DevLog::setShare,
             value = when {
                 !DevLog.shareEnabled -> null
                 DevLog.address != null -> "http://${DevLog.address}"
                 DevLog.serving -> "Port ${DevLog.Port}"
-                else -> "Startet …"
+                else -> tr(R.string.photo_starting)
             },
             icon = Sym.Logs,
         )
         RowDivider()
-        ValueRow("Gespeichert", megabytes(stored) + if (crashes > 0) " · $crashes Absturz" + (if (crashes > 1) "e" else "") else "", icon = Sym.Storage) {
-            PillButton(null, "Löschen", onClick = {
+        ValueRow(tr(R.string.set_saved), megabytes(stored) + if (crashes > 0) tr(if (crashes > 1) R.string.dev_crash_many else R.string.dev_crash_one, crashes) else "", icon = Sym.Storage) {
+            PillButton(null, tr(R.string.cmn_delete), onClick = {
                 DevLog.clear()
                 cleared++
             }, destructive = true)

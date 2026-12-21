@@ -1,5 +1,7 @@
 package de.heimdash.ui.music
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import de.heimdash.ui.components.softEdges
 import de.heimdash.ui.components.SlidingSegmented
 import de.heimdash.ui.components.EdgeBackground
@@ -89,7 +91,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import de.heimdash.ui.theme.Inter
 
-internal enum class MusicTab(val label: String) { NowPlaying("Jetzt läuft"), Discover("Entdecken"), Library("Bibliothek"), Search("Suche") }
+internal enum class MusicTab(@androidx.annotation.StringRes val label: Int) { NowPlaying(R.string.music_tab_now_playing), Discover(R.string.music_tab_discover), Library(R.string.music_tab_library), Search(R.string.music_tab_search) }
 private enum class SidePanel { Cover, Queue, Output }
 
 private val Ink = Color.White
@@ -206,7 +208,7 @@ private fun TabBar(selected: MusicTab, onSelect: (MusicTab) -> Unit) {
                 Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = ink)
                 Spacer(Modifier.width(6.dp))
             }
-            Text(tab.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ink)
+            Text(stringResource(tab.label), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ink)
         }
     }
 }
@@ -255,16 +257,16 @@ private fun EmptyNowPlaying(source: MusicSource, onBrowse: () -> Unit) {
         if (saved != null) Cover(saved.artwork, saved.title, CoverSize.Grid, art)
         else ArtworkPlaceholder(source.service.label, art)
         Spacer(Modifier.height(28.dp))
-        Text(saved?.title ?: "Gerade läuft nichts", fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(saved?.title ?: stringResource(R.string.music_nothing_playing), fontSize = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(
-            source.error ?: saved?.subtitle?.ifBlank { null }?.let { "Zuletzt gespielt · $it" } ?: if (saved != null) "Zuletzt gespielt" else "Wähle eine Playlist, ein Album oder suche nach einem Titel.",
+            source.error ?: saved?.subtitle?.ifBlank { null }?.let { stringResource(R.string.music_last_played_with, it) } ?: if (saved != null) stringResource(R.string.music_last_played) else stringResource(R.string.music_pick_hint),
             fontSize = 18.sp, color = InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(26.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (saved != null) PillButton("Weiterhören", filled = true, icon = R.drawable.ic_play_arrow, onClick = ActiveMusic::toggle)
-            PillButton("Musik entdecken", filled = saved == null, onClick = onBrowse)
+            if (saved != null) PillButton(stringResource(R.string.music_resume), filled = true, icon = R.drawable.ic_play_arrow, onClick = ActiveMusic::toggle)
+            PillButton(stringResource(R.string.music_discover_music), filled = saved == null, onClick = onBrowse)
         }
     }
 }
@@ -309,23 +311,23 @@ private fun Controls(source: MusicSource, output: TabletOutput?, track: MusicEnt
         TimeLabels(source)
         Spacer(Modifier.height(if (compact) 4.dp else 16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            TransportButton(R.drawable.ic_skip_previous, "Vorheriger Titel", 54.dp, onClick = source::previous)
+            TransportButton(R.drawable.ic_skip_previous, stringResource(R.string.music_prev_track), 54.dp, onClick = source::previous)
             Box(Modifier.size(if (compact) 92.dp else 112.dp).pressable(pressedScale = 0.86f, onClick = source::toggle), contentAlignment = Alignment.Center) {
                 if (source.loading) CircularProgressIndicator(Modifier.size(56.dp), color = Ink, strokeWidth = 4.dp)
                 else Crossfade(source.playing, animationSpec = tween(160), label = "playPause") { playing ->
-                    Icon(painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow), if (playing) "Pause" else "Abspielen", Modifier.size(if (compact) 66.dp else 80.dp), tint = Ink)
+                    Icon(painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play_arrow), if (playing) stringResource(R.string.music_pause) else stringResource(R.string.music_play), Modifier.size(if (compact) 66.dp else 80.dp), tint = Ink)
                 }
             }
-            TransportButton(R.drawable.ic_skip_next, "Nächster Titel", 54.dp, enabled = source.hasNext, onClick = source::next)
+            TransportButton(R.drawable.ic_skip_next, stringResource(R.string.music_next_track), 54.dp, enabled = source.hasNext, onClick = source::next)
         }
         Spacer(Modifier.height(if (compact) 6.dp else 18.dp))
         Volume(source, output)
         Spacer(Modifier.height(if (compact) 12.dp else 26.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutputButton(source, output, active = panel == SidePanel.Output, Modifier.weight(1f)) { onPanel(SidePanel.Output) }
-            RoundToggle(R.drawable.ic_shuffle, "Zufällige Wiedergabe", source.shuffle, onClick = source::toggleShuffle)
-            RoundToggle(R.drawable.ic_repeat, "Wiederholen", source.repeat, onClick = source::toggleRepeat)
-            RoundToggle(R.drawable.ic_queue_music, "Als Nächstes", panel == SidePanel.Queue) { onPanel(SidePanel.Queue) }
+            RoundToggle(R.drawable.ic_shuffle, stringResource(R.string.music_shuffle), source.shuffle, onClick = source::toggleShuffle)
+            RoundToggle(R.drawable.ic_repeat, stringResource(R.string.music_repeat), source.repeat, onClick = source::toggleRepeat)
+            RoundToggle(R.drawable.ic_queue_music, stringResource(R.string.music_up_next), panel == SidePanel.Queue) { onPanel(SidePanel.Queue) }
         }
     }
 }
@@ -425,7 +427,7 @@ private fun Volume(source: MusicSource, output: TabletOutput?) {
             )
         }
         Spacer(Modifier.width(12.dp))
-        Icon(painterResource(R.drawable.ic_volume_up), "Lautstärke", Modifier.size(24.dp), tint = InkSoft)
+        Icon(painterResource(R.drawable.ic_volume_up), stringResource(R.string.music_volume), Modifier.size(24.dp), tint = InkSoft)
     }
 }
 
@@ -441,9 +443,9 @@ private fun RoundToggle(icon: Int, label: String, active: Boolean, onClick: () -
 @Composable
 private fun OutputButton(source: MusicSource, output: TabletOutput?, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val name = when {
-        output != null -> output.external ?: "Dieses Tablet"
-        source.service == MusicService.MusicAssistant -> MusicAssistant.player?.name ?: "Player wählen"
-        else -> Spotify.device?.name ?: "Gerät wählen"
+        output != null -> output.external ?: stringResource(R.string.music_this_tablet)
+        source.service == MusicService.MusicAssistant -> MusicAssistant.player?.name ?: stringResource(R.string.music_choose_player)
+        else -> Spotify.device?.name ?: stringResource(R.string.music_choose_device)
     }
     val fill by animateColorAsState(if (active) Color.White.copy(alpha = 0.92f) else Glass, tween(200), label = "output")
     val ink = if (active) Color(0xFF1D1D21) else Ink
@@ -493,13 +495,13 @@ private fun PanelFrame(title: String, modifier: Modifier = Modifier, action: (@C
 private fun QueuePanel(source: MusicSource) {
     LaunchedEffect(source) { source.refreshQueue() }
     val upNext = source.upNext
-    PanelFrame("Als Nächstes") {
+    PanelFrame(stringResource(R.string.music_up_next)) {
         if (upNext.isEmpty()) {
-            Text("Nach diesem Titel ist nichts eingereiht.", fontSize = 17.sp, color = InkSoft)
+            Text(stringResource(R.string.music_queue_empty), fontSize = 17.sp, color = InkSoft)
             return@PanelFrame
         }
-        if (source.service == MusicService.Spotify) Text("Spotify zeigt die Warteschlange, springen kannst du mit „Weiter“.", fontSize = 14.sp, color = InkSoft, modifier = Modifier.padding(bottom = 8.dp))
-        if (source.service == MusicService.MusicAssistant) Text("Music Assistant verrät nur den nächsten Titel.", fontSize = 14.sp, color = InkSoft, modifier = Modifier.padding(bottom = 8.dp))
+        if (source.service == MusicService.Spotify) Text(stringResource(R.string.music_queue_spotify), fontSize = 14.sp, color = InkSoft, modifier = Modifier.padding(bottom = 8.dp))
+        if (source.service == MusicService.MusicAssistant) Text(stringResource(R.string.music_queue_mass), fontSize = 14.sp, color = InkSoft, modifier = Modifier.padding(bottom = 8.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(upNext, key = { pos, (index, entry) -> "${index ?: pos}:${entry.id}" }) { _, (index, entry) ->
                 TrackRow(entry, current = false, playing = false, accent = source.service.accent, modifier = Modifier.animateItem(), onClick = index?.let { { source.jumpTo(it) } })
@@ -511,7 +513,7 @@ private fun QueuePanel(source: MusicSource) {
 @Composable
 private fun OutputPanel(source: MusicSource, output: TabletOutput?) {
     if (source.service == MusicService.MusicAssistant) {
-        PanelFrame("Wiedergabe auf") {
+        PanelFrame(stringResource(R.string.music_play_on)) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(MusicAssistant.players, key = { it.id }) { player ->
                     val active = player.id == MusicAssistant.player?.id
@@ -519,7 +521,7 @@ private fun OutputPanel(source: MusicSource, output: TabletOutput?) {
                 }
                 item {
                     Text(
-                        "Music Assistant spielt auf seinen eigenen Playern. Fehlt einer, gib ihn in den Einstellungen unter Home Assistant für das Tablet frei.",
+                        stringResource(R.string.music_mass_players_hint),
                         fontSize = 15.sp, color = InkSoft, modifier = Modifier.padding(top = 10.dp),
                     )
                 }
@@ -527,7 +529,7 @@ private fun OutputPanel(source: MusicSource, output: TabletOutput?) {
         }
     } else if (output == null) {
         LaunchedEffect(Unit) { Spotify.refreshDevices() }
-        PanelFrame("Wiedergabe auf", action = { PillButton("Aktualisieren", onClick = Spotify::refreshDevices) }) {
+        PanelFrame(stringResource(R.string.music_play_on), action = { PillButton(stringResource(R.string.music_refresh), onClick = Spotify::refreshDevices) }) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(Spotify.devices, key = { it.id }) { device ->
                     val active = device.id == Spotify.device?.id
@@ -536,28 +538,28 @@ private fun OutputPanel(source: MusicSource, output: TabletOutput?) {
                 item {
                     Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            if (Spotify.devices.isEmpty()) "Kein Gerät gefunden. Öffne Spotify auf dem Tablet oder sag „Alexa, öffne Spotify“, dann erscheint es hier."
-                            else "Fehlt ein Gerät? Spotify zeigt nur Geräte, die gerade online sind.",
+                            if (Spotify.devices.isEmpty()) stringResource(R.string.music_no_device)
+                            else stringResource(R.string.music_missing_device),
                             fontSize = 15.sp, color = InkSoft,
                         )
-                        if (Spotify.appInstalled) PillButton("Spotify auf dem Tablet starten", onClick = { Spotify.openApp() })
+                        if (Spotify.appInstalled) PillButton(stringResource(R.string.music_start_spotify), onClick = { Spotify.openApp() })
                     }
                 }
             }
         }
     } else {
-        PanelFrame("Wiedergabe auf") {
-            DeviceChoice("Dieses Tablet", "Lautsprecher des Tablets", output.external == null, R.drawable.ic_music_note) {}
+        PanelFrame(stringResource(R.string.music_play_on)) {
+            DeviceChoice(stringResource(R.string.music_this_tablet), stringResource(R.string.music_tablet_speaker), output.external == null, R.drawable.ic_music_note) {}
             output.external?.let { name ->
                 Spacer(Modifier.height(6.dp))
-                DeviceChoice(name, "Verbunden", true, R.drawable.ic_speaker) {}
+                DeviceChoice(name, stringResource(R.string.music_connected), true, R.drawable.ic_speaker) {}
             }
             Spacer(Modifier.height(18.dp))
-            Text("YouTube Music spielt auf dem Tablet. Ein verbundener Bluetooth-Lautsprecher übernimmt automatisch.", fontSize = 15.sp, color = InkSoft)
+            Text(stringResource(R.string.music_yt_tablet_hint), fontSize = 15.sp, color = InkSoft)
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton("Bluetooth-Lautsprecher verbinden", filled = true, onClick = { output.openBluetooth() })
-                if (android.os.Build.VERSION.SDK_INT >= 34) PillButton("Ausgabe wechseln", onClick = { output.openPicker() })
+                PillButton(stringResource(R.string.music_connect_bt), filled = true, onClick = { output.openBluetooth() })
+                if (android.os.Build.VERSION.SDK_INT >= 34) PillButton(stringResource(R.string.music_switch_output), onClick = { output.openPicker() })
             }
         }
     }
@@ -583,7 +585,7 @@ private fun DeviceChoice(name: String, detail: String, active: Boolean, icon: In
             Text(name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(detail, fontSize = 14.sp, color = InkSoft, maxLines = 1)
         }
-        if (active) Icon(painterResource(R.drawable.ic_check), "Aktiv", Modifier.size(26.dp), tint = Ink)
+        if (active) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.music_active), Modifier.size(26.dp), tint = Ink)
     }
 }
 
@@ -632,10 +634,10 @@ private fun MiniPlayer(source: MusicSource, onOpen: () -> Unit) {
             Text(track.subtitle, fontSize = 14.sp, color = InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(Modifier.size(60.dp).pressable(pressedScale = 0.82f, onClick = source::toggle), contentAlignment = Alignment.Center) {
-            Icon(painterResource(if (source.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow), if (source.playing) "Pause" else "Abspielen", Modifier.size(36.dp), tint = Ink)
+            Icon(painterResource(if (source.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow), if (source.playing) stringResource(R.string.music_pause) else stringResource(R.string.music_play), Modifier.size(36.dp), tint = Ink)
         }
         Box(Modifier.size(60.dp).then(if (source.hasNext) Modifier.pressable(pressedScale = 0.82f, onClick = source::next) else Modifier.alpha(0.35f)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_skip_next), "Nächster Titel", Modifier.size(32.dp), tint = Ink)
+            Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.music_next_track), Modifier.size(32.dp), tint = Ink)
         }
     }
 }
@@ -671,8 +673,8 @@ private class PageLoader(private val source: MusicSource, val route: MusicRoute,
                 cache[route] = page
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
-                if (expected == generation) failure = if (append) "Weitere Einträge konnten nicht geladen werden." else
-                    "Musik konnte nicht geladen werden. Prüfe die Verbindung; bei abgelaufener Sitzung melde dich erneut an."
+                if (expected == generation) failure = if (append) AppText.get(R.string.music_load_more_failed) else
+                    AppText.get(R.string.music_load_failed)
             } finally { if (expected == generation) loading = false }
         }
     }
@@ -704,7 +706,7 @@ private fun Shelf(source: MusicSource, route: MusicRoute, cache: MutableMap<Musi
     Column {
         Row(Modifier.fillMaxWidth().height(52.dp).pressable(pressedScale = 0.98f) { onShelf(route) }, verticalAlignment = Alignment.CenterVertically) {
             Text(route.title, Modifier.weight(1f, fill = false), fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Icon(painterResource(R.drawable.ic_chevron_right), "Alle anzeigen", Modifier.size(30.dp), tint = InkSoft)
+            Icon(painterResource(R.drawable.ic_chevron_right), stringResource(R.string.music_show_all), Modifier.size(30.dp), tint = InkSoft)
         }
         Spacer(Modifier.height(8.dp))
         when {
@@ -753,7 +755,7 @@ private fun Search(
     searched: MusicRoute?, onSearch: (MusicRoute?) -> Unit, onOpen: (MusicEntry) -> Unit,
 ) {
     val focus = LocalFocusManager.current
-    fun submit() { if (query.isNotBlank()) { onSearch(MusicRoute("Suche", "search", query = query.trim())); focus.clearFocus() } }
+    fun submit() { if (query.isNotBlank()) { onSearch(MusicRoute(AppText.get(R.string.music_tab_search), "search", query = query.trim())); focus.clearFocus() } }
     Column(Modifier.fillMaxSize().padding(top = MusicTop)) {
         Row(
             Modifier.padding(top = 12.dp, bottom = 16.dp).widthIn(max = 720.dp).fillMaxWidth().height(60.dp).clip(CircleShape).background(GlassStrong).padding(horizontal = 20.dp),
@@ -762,7 +764,7 @@ private fun Search(
             Icon(painterResource(R.drawable.ic_search), null, Modifier.size(26.dp), tint = InkSoft)
             Spacer(Modifier.width(12.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (query.isEmpty()) Text("Titel, Künstler, Alben, Playlists", fontSize = 19.sp, color = InkSoft)
+                if (query.isEmpty()) Text(stringResource(R.string.music_search_hint), fontSize = 19.sp, color = InkSoft)
                 BasicTextField(
                     query, { onQuery(it.take(200)) }, Modifier.fillMaxWidth(), singleLine = true,
                     textStyle = TextStyle(fontFamily = Inter, fontSize = 19.sp, color = Ink), cursorBrush = SolidColor(source.service.accent),
@@ -770,15 +772,15 @@ private fun Search(
                 )
             }
             if (query.isNotEmpty()) Box(Modifier.size(44.dp).pressable(pressedScale = 0.85f) { onQuery(""); onSearch(null) }, contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.ic_close), "Suche leeren", Modifier.size(22.dp), tint = InkSoft)
+                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.music_clear_search), Modifier.size(22.dp), tint = InkSoft)
             }
         }
         if (searched == null) {
             Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(painterResource(R.drawable.ic_search), null, Modifier.size(64.dp), tint = Color.White.copy(alpha = 0.3f))
                 Spacer(Modifier.height(16.dp))
-                Text("Suche in ${source.service.label}", fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                Text("Titel, Künstler, Alben und Playlists", fontSize = 17.sp, color = InkSoft)
+                Text(stringResource(R.string.music_search_in, source.service.label), fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.music_search_what), fontSize = 17.sp, color = InkSoft)
             }
         } else key(searched) {
             EntryGrid(source, rememberPage(source, searched, cache), onOpen, Modifier.weight(1f))
@@ -791,12 +793,12 @@ private fun Search(
 private fun Detail(source: MusicSource, route: MusicRoute, cache: MutableMap<MusicRoute, MusicPage>, onBack: () -> Unit, onOpen: (MusicEntry) -> Unit) {
     val loader = rememberPage(source, route, cache)
     val page = loader.page
-    EntryGrid(source, loader, onOpen, top = MusicTop, emptyHint = if (route.id.startsWith("spotify:playlist:")) "Spotify zeigt die Titel nur bei eigenen Playlists. Mit „Abspielen“ startet die ganze Playlist." else null) {
+    EntryGrid(source, loader, onOpen, top = MusicTop, emptyHint = if (route.id.startsWith("spotify:playlist:")) stringResource(R.string.music_spotify_playlist_hint) else null) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "header", contentType = "header") {
             Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) {
                 Row(Modifier.height(48.dp).clip(CircleShape).background(Glass).pressable(pressedScale = 0.94f, onClick = onBack).padding(start = 10.dp, end = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(painterResource(R.drawable.ic_chevron_left), null, Modifier.size(28.dp), tint = Ink)
-                    Text("Zurück", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.music_back), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(20.dp))
                 Row(verticalAlignment = Alignment.Bottom) {
@@ -810,8 +812,8 @@ private fun Detail(source: MusicSource, route: MusicRoute, cache: MutableMap<Mus
                         Spacer(Modifier.height(18.dp))
                         val playable = source.canPlayAll(page, route)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PillButton("Abspielen", filled = true, icon = R.drawable.ic_play_arrow, enabled = playable) { source.playAll(page, route, shuffled = false) }
-                            PillButton("Zufällig", icon = R.drawable.ic_shuffle, enabled = playable) { source.playAll(page, route, shuffled = true) }
+                            PillButton(stringResource(R.string.music_play), filled = true, icon = R.drawable.ic_play_arrow, enabled = playable) { source.playAll(page, route, shuffled = false) }
+                            PillButton(stringResource(R.string.music_shuffle_short), icon = R.drawable.ic_shuffle, enabled = playable) { source.playAll(page, route, shuffled = true) }
                         }
                     }
                 }
@@ -862,7 +864,7 @@ private fun EntryGrid(
                 when {
                     failure != null -> Failure(failure, if (page.entries.isEmpty()) loader::reload else loader::more)
                     loader.loading -> CircularProgressIndicator(Modifier.size(36.dp), color = Ink, strokeWidth = 3.dp)
-                    page.entries.isEmpty() -> Text(emptyHint ?: "Hier ist noch nichts. Suche nach Musik oder wähle einen anderen Bereich.", fontSize = 17.sp, color = InkSoft)
+                    page.entries.isEmpty() -> Text(emptyHint ?: stringResource(R.string.music_empty), fontSize = 17.sp, color = InkSoft)
                 }
             }
         }
@@ -874,7 +876,7 @@ private fun Failure(message: String, onRetry: () -> Unit) {
     Row(Modifier.clip(RoundedCornerShape(18.dp)).background(Glass).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(message, Modifier.weight(1f, fill = false), fontSize = 16.sp)
         Spacer(Modifier.width(12.dp))
-        PillButton("Erneut versuchen", onClick = onRetry)
+        PillButton(stringResource(R.string.music_retry), onClick = onRetry)
     }
 }
 

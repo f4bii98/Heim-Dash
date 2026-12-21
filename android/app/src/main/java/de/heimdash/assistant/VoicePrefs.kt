@@ -1,6 +1,8 @@
 package de.heimdash.assistant
 
 import android.content.Context
+import androidx.annotation.StringRes
+import de.heimdash.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,14 +13,16 @@ import de.heimdash.assistant.tts.TtsSettings
 import de.heimdash.assistant.wake.WakeSettings
 
 /** Wie das Tablet zuhört; die eine Grundentscheidung der Sprachsteuerung. */
-enum class VoiceMode(val label: String) {
+enum class VoiceMode(@StringRes private val labelRes: Int) {
     /** Keine Sprachsteuerung: Das Mikrofon bleibt zu, Herunterziehen öffnet das Kontrollzentrum. */
-    Off("Aus"),
+    Off(R.string.assistant_mode_off),
     /** ESPHome-Sprachsatellit: Das Tablet hört und spricht, Home Assistant versteht und antwortet. */
-    Satellite("Home-Assistant-Satellit"),
+    Satellite(R.string.assistant_mode_satellite),
     /** Alles auf dem Tablet: microWakeWord, Kroko, eigene Befehle mit KI als Rückfall, Piper-Stimme. */
-    Local("Lokal"),
+    Local(R.string.assistant_mode_local),
     ;
+
+    val label: String get() = tx(labelRes)
 
     companion object {
         /**
@@ -67,11 +71,13 @@ object VoicePrefs {
     fun wake(context: Context): WakeSettings = prefs(context).let { p -> WakeSettings.load { p.getString(it, null) } }
     fun setWake(context: Context, settings: WakeSettings) = prefs(context).edit { settings.save { key, value -> putString(key, value) } }
 
+    /** Das Modell passt zur App-Sprache: Wer Englisch wählt, bekommt automatisch das englische Kroko-Modell. */
     fun speech(context: Context): SpeechSettings = prefs(context).let { p -> SpeechSettings.load { p.getString(it, null) } }
+        .let { it.copy(model = it.model.forLanguage(AssistantLanguage.current())) }
     fun setSpeech(context: Context, settings: SpeechSettings) = prefs(context).edit { settings.save { key, value -> putString(key, value) } }
 
     /** Piper-Stimme und Tempo. */
-    fun tts(context: Context): TtsSettings = prefs(context).let { p -> TtsSettings.load { p.getString(it, null) } }
+    fun tts(context: Context): TtsSettings = prefs(context).let { p -> TtsSettings.load({ p.getString(it, null) }) }
     fun setTts(context: Context, settings: TtsSettings) = prefs(context).edit { settings.save { key, value -> putString(key, value) } }
 
     private const val KEY_FEEDBACK = "feedback"

@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,10 +21,10 @@ fun Device.toggleOpensSecured(): Boolean = when (kind) {
 fun Device.levelOpensSecured(level: Int): Boolean = kind == DeviceKind.Blinds && gate && level > 0 && (!isOn || level > this.level)
 
 /** „Haustür aufschließen?“ / „Garagentor öffnen?“ */
-fun Device.secureQuestion(): String = if (kind == DeviceKind.Lock) "$name aufschließen?" else "$name öffnen?"
+fun Device.secureQuestion(): String = if (kind == DeviceKind.Lock) tr(R.string.sec_unlock_q, name) else tr(R.string.sec_open_q, name)
 
 /** Beschriftung des Bestätigungsknopfs. */
-fun Device.secureVerb(): String = if (kind == DeviceKind.Lock) "Aufschließen" else "Öffnen"
+fun Device.secureVerb(): String = if (kind == DeviceKind.Lock) tr(R.string.sec_unlock) else tr(R.string.cmn_open)
 
 /**
  * Gesperrte Aktion, die auf PIN oder Rückfrage wartet. [run] sendet den Befehl, [cancel] räumt auf.
@@ -81,5 +83,5 @@ object SecureActions {
     }
 
     /** Für Sprache und KI: Warum ein Tor oder Schloss nicht per Stimme geöffnet wird. */
-    fun voiceRefusal(): String = if (LockPin.isSet) "Bitte am Tablet mit PIN öffnen" else "Bitte am Tablet öffnen"
+    fun voiceRefusal(): String = if (LockPin.isSet) tr(R.string.sec_open_at_tablet_pin) else tr(R.string.sec_open_at_tablet)
 }

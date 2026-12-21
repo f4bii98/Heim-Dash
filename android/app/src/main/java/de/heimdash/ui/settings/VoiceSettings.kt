@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -103,21 +105,21 @@ internal fun VoiceSettings(home: HomeState, assistant: AssistantCoordinator, wak
 @Composable
 private fun ModeSection(mode: VoiceMode, onChoose: (VoiceMode) -> Unit) {
     RowSection(
-        "Sprachsteuerung",
-        footnote = if (mode == VoiceMode.Local) "Nur was HeimDash nicht selbst beantworten kann, geht an den KI-Anbieter." else null,
+        tr(R.string.voice_control),
+        footnote = if (mode == VoiceMode.Local) tr(R.string.voice_local_note) else null,
     ) {
         ChoiceRow(
-            VoiceMode.Off.label, "Mikrofon aus, Bedienung nur per Touch",
+            VoiceMode.Off.label, tr(R.string.voice_off_desc),
             selected = mode == VoiceMode.Off, icon = Sym.MicOff, onClick = { onChoose(VoiceMode.Off) },
         )
         RowDivider()
         ChoiceRow(
-            VoiceMode.Satellite.label, "Home Assistant versteht und antwortet",
+            VoiceMode.Satellite.label, tr(R.string.voice_satellite_desc),
             selected = mode == VoiceMode.Satellite, icon = Sym.HomeAssistant, onClick = { onChoose(VoiceMode.Satellite) },
         )
         RowDivider()
         ChoiceRow(
-            VoiceMode.Local.label, "Erkennung und Stimme laufen offline auf dem Tablet",
+            VoiceMode.Local.label, tr(R.string.voice_local_desc),
             selected = mode == VoiceMode.Local, icon = Sym.Tablet, onClick = { onChoose(VoiceMode.Local) },
         )
     }
@@ -128,10 +130,10 @@ private fun ModeSection(mode: VoiceMode, onChoose: (VoiceMode) -> Unit) {
 private fun TabletSection(home: HomeState, mode: VoiceMode, mic: Boolean, onMicChanged: () -> Unit) {
     val context = LocalContext.current
     RowSection(
-        "Dieses Tablet",
+        tr(R.string.voice_this_tablet),
         footnote = when (mode) {
-            VoiceMode.Satellite -> HaSatellite.roomProblem ?: "Wird auch beim Gerät in Home Assistant eingetragen."
-            else -> "Für Befehle ohne Raum, etwa „Licht an“."
+            VoiceMode.Satellite -> HaSatellite.roomProblem ?: tr(R.string.voice_also_in_ha)
+            else -> tr(R.string.voice_no_room_note)
         },
     ) {
         RoomRow(home)
@@ -143,7 +145,7 @@ private fun TabletSection(home: HomeState, mode: VoiceMode, mic: Boolean, onMicC
             }
             RowDivider()
             var tone by remember { mutableStateOf(VoicePrefs.startTone(context)) }
-            ToggleRow("Startton", tone, {
+            ToggleRow(tr(R.string.voice_start_tone), tone, {
                 tone = it
                 VoicePrefs.setStartTone(context, it)
             }, icon = Sym.StartTone)
@@ -170,20 +172,20 @@ private fun LocalSetup(mic: Boolean, sherpa: SherpaSpeechToText, piper: PiperTts
     val failed = model in sherpa.store.failed || voice in piper.store.failed
     val missing = (if (sttReady) 0L else sherpa.store.missingBytes(model)) + (if (ttsReady) 0L else piper.store.missingBytes(voice))
 
-    RowSection("Einrichten", footnote = "Einmal laden, danach geht es ohne Internet.") {
+    RowSection(tr(R.string.voice_setup), footnote = tr(R.string.voice_setup_note)) {
         if (!mic) {
             MicRow(onMicChanged)
             if (!sttReady || !ttsReady) RowDivider()
         }
         if (!sttReady || !ttsReady) {
             val (text, error) = when {
-                !supported -> "Auf diesem Gerät nicht verfügbar" to true
-                loading -> "Wird geladen … ${(parts.average() * 100).toInt()} %" to false
-                failed -> "Laden fehlgeschlagen" to true
-                else -> "Erkennung und Stimme · ${megabytes(missing)}" to true
+                !supported -> tr(R.string.voice_unsupported) to true
+                loading -> tr(R.string.onb_loading_pct, (parts.average() * 100).toInt()) to false
+                failed -> tr(R.string.people_load_failed) to true
+                else -> tr(R.string.voice_recognition_voice, megabytes(missing)) to true
             }
-            ValueRow("Sprachpaket", text, error, icon = Sym.Download) {
-                if (supported && !loading) PillButton(null, if (failed) "Erneut laden" else "Laden", highlighted = true, onClick = {
+            ValueRow(tr(R.string.voice_pack), text, error, icon = Sym.Download) {
+                if (supported && !loading) PillButton(null, if (failed) tr(R.string.people_load_again) else tr(R.string.people_load), highlighted = true, onClick = {
                     if (!sttReady) sherpa.store.download(model) { sherpa.prepare() }
                     if (!ttsReady) piper.store.download(voice) { piper.prepare() }
                 })
@@ -197,8 +199,8 @@ private fun MicRow(onChanged: () -> Unit) {
     val context = LocalContext.current
     var askedForMic by remember { mutableStateOf(false) }
     val requestMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onChanged() }
-    ValueRow("Mikrofon", "Nicht erlaubt", error = true, icon = Sym.Mic) {
-        PillButton(null, "Erlauben", highlighted = true, onClick = {
+    ValueRow(tr(R.string.setup_microphone), tr(R.string.cmn_not_allowed), error = true, icon = Sym.Mic) {
+        PillButton(null, tr(R.string.cmn_allow), highlighted = true, onClick = {
             // Nach einer Ablehnung zeigt Android keinen Dialog mehr; dann zu den App-Einstellungen.
             if (!askedForMic) {
                 askedForMic = true
@@ -219,8 +221,8 @@ private fun RoomRow(home: HomeState) {
     var here by remember { mutableStateOf(VoicePrefs.hereRoom(context)) }
     val rooms = home.rooms.filter { it.id != HomeAssistant.NO_ROOM }
     PickerRow(
-        "Raum",
-        listOf("Keiner") + rooms.map { it.name },
+        tr(R.string.setup_room),
+        listOf(tr(R.string.voice_room_none)) + rooms.map { it.name },
         selected = rooms.indexOfFirst { it.id == here } + 1,
         onSelect = { i ->
             here = rooms.getOrNull(i - 1)?.id
@@ -238,10 +240,10 @@ private fun ResponseSettings(assistant: AssistantCoordinator) {
     var mode by remember { mutableStateOf(VoicePrefs.feedback(context)) }
     VoiceOutputSettings(
         assistant,
-        note = if (mode == FeedbackMode.Auto) "Automatisch: Ton bei Befehlen, gesprochen bei Antworten und Rückfragen." else null,
+        note = if (mode == FeedbackMode.Auto) tr(R.string.voice_feedback_auto) else null,
     ) {
         val modes = FeedbackMode.entries
-        SegmentedRow("Rückmeldung", modes.map { it.label }, modes.indexOf(mode), onSelect = {
+        SegmentedRow(tr(R.string.voice_feedback), modes.map { it.label }, modes.indexOf(mode), onSelect = {
             mode = modes[it]
             VoicePrefs.setFeedback(context, mode)
         }, icon = Sym.Feedback)

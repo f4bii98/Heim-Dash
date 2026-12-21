@@ -1,5 +1,6 @@
 package de.heimdash.data
 
+import de.heimdash.tr
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -67,7 +68,7 @@ object AppUpdate {
         if (::app.isInitialized) return
         app = context.applicationContext
         app.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL, "App-Updates", NotificationManager.IMPORTANCE_DEFAULT))
+            .createNotificationChannel(NotificationChannel(CHANNEL, tr(R.string.upd_channel), NotificationManager.IMPORTANCE_DEFAULT))
         // Ein Wandtablet läuft wochenlang durch, daher regelmäßig im Hintergrund nachsehen.
         scope.launch {
             while (true) {
@@ -89,7 +90,7 @@ object AppUpdate {
                 } else UpdateState.UpToDate
             } catch (e: Exception) {
                 Log.w(TAG, "Update-Prüfung fehlgeschlagen", e)
-                if (!quiet) state = UpdateState.Failed("Keine Verbindung zu GitHub")
+                if (!quiet) state = UpdateState.Failed(tr(R.string.upd_no_github))
             }
         }
     }
@@ -147,7 +148,7 @@ object AppUpdate {
                 Log.w(TAG, "Update fehlgeschlagen", e)
                 // Halb geschriebene Sitzung verwerfen, sonst bleibt die angefangene APK im Speicher liegen.
                 if (sessionId != -1 && !committed) runCatching { app.packageManager.packageInstaller.abandonSession(sessionId) }
-                state = UpdateState.Failed("Download fehlgeschlagen")
+                state = UpdateState.Failed(tr(R.string.upd_download_failed))
             }
         }
     }
@@ -165,8 +166,8 @@ object AppUpdate {
                 Log.w(TAG, "Installation: $status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
                 state = if (status == PackageInstaller.STATUS_FAILURE_ABORTED) UpdateState.Idle.also { check(quiet = true) }
                 else UpdateState.Failed(
-                    if (status == PackageInstaller.STATUS_FAILURE_CONFLICT) "Signatur passt nicht zur installierten Version"
-                    else "Installation fehlgeschlagen",
+                    if (status == PackageInstaller.STATUS_FAILURE_CONFLICT) tr(R.string.upd_signature_mismatch)
+                    else tr(R.string.upd_install_failed),
                 )
             }
         }
@@ -198,8 +199,8 @@ object AppUpdate {
         )
         val notification = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_home)
-            .setContentTitle("HeimDash ${release.version} ist verfügbar")
-            .setContentText("Tippen, um das Update zu installieren")
+            .setContentTitle(tr(R.string.upd_notif_title, release.version))
+            .setContentText(tr(R.string.upd_notif_text))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

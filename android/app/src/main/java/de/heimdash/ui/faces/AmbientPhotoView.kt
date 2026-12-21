@@ -44,7 +44,7 @@ private const val ProbeSize = 0.30f
 /** Versalhöhe von Inter als Anteil der Schriftgröße. */
 private const val CapHeight = 0.73f
 private val ambientTime = DateTimeFormatter.ofPattern("H:mm")
-private val ambientDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+private val ambientDate get() = de.heimdash.ui.AppFormat.date("EEEEdMMMM")
 
 /**
  * Sperrbildschirm im Apple-Stil für „Im Raum“: Foto randlos, oben mittig Datum und große Uhrzeit. Sind Personen

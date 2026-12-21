@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,17 +21,20 @@ enum class OccasionMode { Off, Season, Always }
  * Bisher nur Weihnachten; weitere (Halloween, Frühling …) kommen hier als neuer Eintrag dazu, mit [inSeason] und
  * einem eigenen Abschnitt in den Einstellungen. [key] ist der Name in den gespeicherten Einstellungen.
  */
-enum class SeasonalOccasion(val label: String, val seasonLabel: String, val key: String) {
-    Christmas("Weihnachten", "Advent bis 6. Januar", "christmas");
+enum class SeasonalOccasion(@StringRes val labelRes: Int, @StringRes val seasonLabelRes: Int, val key: String) {
+    Christmas(R.string.seas_christmas, R.string.seas_christmas_range, "christmas");
+
+    val label: String get() = tr(labelRes)
+    val seasonLabel: String get() = tr(seasonLabelRes)
 
     fun inSeason(date: LocalDate): Boolean = when (this) {
         Christmas -> isChristmasSeason(date)
     }
 
     fun modeLabel(mode: OccasionMode): String = when (mode) {
-        OccasionMode.Off -> "Aus"
+        OccasionMode.Off -> tr(R.string.alm_off)
         OccasionMode.Season -> seasonLabel
-        OccasionMode.Always -> "Immer"
+        OccasionMode.Always -> tr(R.string.launcher_always)
     }
 }
 

@@ -41,6 +41,10 @@ class MainActivity : ComponentActivity() {
         setTurnScreenOn(on)
     }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Zuerst: So landen auch Fehler beim Start im Log (WLAN-Zugriff siehe data/DevLog.kt).

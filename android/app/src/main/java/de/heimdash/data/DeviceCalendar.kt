@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+import de.heimdash.tr
+import de.heimdash.R
 import android.Manifest
 import android.accounts.Account
 import android.content.ContentResolver
@@ -44,11 +47,15 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /** Wie der Sprachassistent mit Terminen umgeht, bevor er sie an den KI-Anbieter schickt. */
-enum class AiCalendarAccess(val label: String, val description: String) {
-    Off("Aus", "Der Assistent liest keine Termine."),
-    AlwaysAsk("Immer fragen", "Vor jedem Lesen fragt der Assistent nach."),
-    AskOnChange("Bei Änderungen", "Gefragt wird nur, wenn neue oder geänderte Termine dabei sind."),
-    NeverAsk("Ohne Fragen", "Der Assistent liest die angezeigten Kalender ohne Rückfrage."),
+enum class AiCalendarAccess(@StringRes val labelRes: Int, @StringRes val descriptionRes: Int) {
+    Off(R.string.dca_off, R.string.dca_off_d),
+    AlwaysAsk(R.string.dca_ask, R.string.dca_ask_d),
+    AskOnChange(R.string.dca_change, R.string.dca_change_d),
+    NeverAsk(R.string.dca_never, R.string.dca_never_d),
+    ;
+
+    val label: String get() = tr(labelRes)
+    val description: String get() = tr(descriptionRes)
 }
 
 /** Ergebnis von [Calendars.aiGate]: was der Assistent vor dem Lesen tun muss. */
@@ -139,7 +146,7 @@ object Calendars {
 
     /** Abonnierte Kalender als Quellen; ihre IDs beginnen mit „ics:“. */
     val subscribedCalendars: List<CalendarSource>
-        get() = subscriptions.map { CalendarSource(it.name, Color(it.color), id = it.id, account = "Abonniert") }
+        get() = subscriptions.map { CalendarSource(it.name, Color(it.color), id = it.id, account = tr(R.string.dc_subscribed)) }
 
     /** Alle Kalender, auch ausgeblendete, z. B. zum Zuordnen an Personen. */
     val allCalendars: List<CalendarSource>
@@ -151,7 +158,7 @@ object Calendars {
      */
     suspend fun subscribe(link: String): CalendarSubscription {
         val url = Ics.httpUrl(link)
-        check(subscriptions.none { it.url == url }) { "Dieser Kalender ist schon abonniert." }
+        check(subscriptions.none { it.url == url }) { tr(R.string.dc_already) }
         val store = checkNotNull(ics)
         val (text, feed) = store.download(url)
         val subscription = CalendarSubscription(
@@ -303,7 +310,7 @@ object Calendars {
             val zone = ZoneId.systemDefault()
             val result = HomeAssistant.calendarEvents(remote.map { it.id.removePrefix("ha:") }, from.atStartOfDay(zone).toOffsetDateTime(), to.plusDays(1).atStartOfDay(zone).toOffsetDateTime())
             for (source in remote) {
-                val rows = result[source.id.removePrefix("ha:")] ?: error("Kalender nicht geladen")
+                val rows = result[source.id.removePrefix("ha:")] ?: error(tr(R.string.dc_not_loaded))
                 for (i in 0 until rows.length()) {
                     val row = rows.getJSONObject(i)
                     val startText = row.getString("start")
@@ -316,7 +323,7 @@ object Calendars {
                     val byDay = HashMap<LocalDate, MutableList<CalEvent>>()
                     var month = YearMonth.from(from)
                     while (month <= YearMonth.from(to)) {
-                        addSpanning(byDay, month, row.optString("summary", "(Ohne Titel)"), source, begin, end, allDay)
+                        addSpanning(byDay, month, row.optString("summary", tr(R.string.dc_untitled)), source, begin, end, allDay)
                         month = month.plusMonths(1)
                     }
                     events += byDay.filterKeys { it >= from && it <= to }.values.flatten()
@@ -328,7 +335,7 @@ object Calendars {
 
     suspend fun assistantCreate(context: Context, source: CalendarSource, title: String, start: LocalDateTime, end: LocalDateTime) {
         if (source.id.startsWith("ics:")) {
-            error("Abonnierte Kalender sind nur lesbar. Bitte einen anderen Kalender wählen.")
+            error(tr(R.string.dc_readonly))
         } else if (source.id.startsWith("ha:")) {
             HomeAssistant.createCalendarEvent(source.id.removePrefix("ha:"), title, start, end)
         } else {
@@ -409,11 +416,11 @@ object Calendars {
             val request = Request.Builder().url(url).header("Accept", "text/calendar, */*").build()
             val text = runCatching {
                 client.newCall(request).execute().use { response ->
-                    check(response.isSuccessful) { "Der Link antwortet mit Fehler ${response.code}." }
+                    check(response.isSuccessful) { tr(R.string.dc_link_error, response.code) }
                     response.body.string()
                 }
-            }.getOrElse { throw IllegalStateException(it.message?.takeIf { m -> m.startsWith("Der Link") } ?: "Kalender nicht erreichbar.", it) }
-            val feed = runCatching { Ics.parse(text) }.getOrElse { throw IllegalStateException("Unter diesem Link liegt kein Kalender.", it) }
+            }.getOrElse { throw IllegalStateException(it.message?.takeIf { m -> m.startsWith(tr(R.string.dc_link_prefix)) } ?: tr(R.string.dc_unreachable), it) }
+            val feed = runCatching { Ics.parse(text) }.getOrElse { throw IllegalStateException(tr(R.string.dc_no_calendar), it) }
             text to feed
         }
 
@@ -453,7 +460,7 @@ object Calendars {
         suspend fun ensureLoaded(subscriptions: List<CalendarSubscription>) {
             for (sub in subscriptions) {
                 if (sub.id in feeds) continue
-                val (text, feed) = runCatching { download(sub.url) }.getOrElse { error("Kalender nicht geladen") }
+                val (text, feed) = runCatching { download(sub.url) }.getOrElse { error(tr(R.string.dc_not_loaded)) }
                 withContext(Dispatchers.Main) { put(sub.id, text, feed) }
             }
         }
@@ -523,7 +530,7 @@ object Calendars {
                         val begin = parseHaTime(e.optString("start"), zone) ?: continue
                         val end = parseHaTime(e.optString("end"), zone) ?: begin
                         val allDay = e.optString("start").length == 10
-                        val title = e.optString("summary").takeIf { it.isNotBlank() } ?: "(Ohne Titel)"
+                        val title = e.optString("summary").takeIf { it.isNotBlank() } ?: tr(R.string.dc_untitled)
                         addSpanning(byDay, month, title, source, begin, end, allDay)
                     }
                 }
@@ -656,7 +663,7 @@ private class DeviceCalendar(private val context: Context, private val notifyCha
         context.contentResolver.query(uri, projection, null, null, "${CalendarContract.Instances.BEGIN} ASC")?.use { c ->
             while (c.moveToNext()) {
                 val calendar = byId[c.getLong(5)] ?: continue
-                val title = c.getString(0)?.takeIf { it.isNotBlank() } ?: "(Ohne Titel)"
+                val title = c.getString(0)?.takeIf { it.isNotBlank() } ?: tr(R.string.dc_untitled)
                 val allDay = c.getInt(3) == 1
                 // Termine können eine eigene Farbe haben; die Quelle bleibt für das Ausblenden dieselbe.
                 val source = calendar.copy(color = Color(c.getInt(4) or 0xFF000000.toInt()))

@@ -1,5 +1,7 @@
 package de.heimdash.satellite
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
@@ -198,7 +200,7 @@ object HaSatellite {
             }
         } catch (e: Exception) {
             Log.w(Tag, "Port $Port nicht frei", e)
-            lastProblem = "Port $Port ist belegt"
+            lastProblem = tr(R.string.sat_port_in_use, Port)
             status = SatelliteStatus.Off
             return
         }
@@ -242,7 +244,7 @@ object HaSatellite {
         h.begin(feed) {
             val c = connection
             if (c == null || !c.subscribed) {
-                show(AssistantState.Failed(null, "Home Assistant ist nicht mit dem Satelliten verbunden"))
+                show(AssistantState.Failed(null, tr(R.string.sat_ha_not_linked)))
                 delay(3_000)
                 return@begin
             }
@@ -256,7 +258,7 @@ object HaSatellite {
         h.begin(null) {
             val c = connection
             if (c == null || !c.subscribed) {
-                show(AssistantState.Failed(null, "Home Assistant ist nicht mit dem Satelliten verbunden"))
+                show(AssistantState.Failed(null, tr(R.string.sat_ha_not_linked)))
                 delay(3_000)
                 return@begin
             }
@@ -277,7 +279,7 @@ object HaSatellite {
             if (!SatellitePeers.allowed(from)) {
                 Log.w(Tag, "Verbindung von ${from?.hostAddress} abgelehnt: nicht die Adresse von Home Assistant")
                 runCatching { client.close() }
-                main.post { lastProblem = "Verbindung von ${from?.hostAddress} abgelehnt (nicht Home Assistant)" }
+                main.post { lastProblem = tr(R.string.sat_rejected, from?.hostAddress) }
                 continue
             }
             // Ein neuer Client ersetzt den alten, etwa nach einem Neustart von Home Assistant.
@@ -402,7 +404,7 @@ object HaSatellite {
                 // Eigene Entität ist nur „Ausgabe“; Pipeline- und Wakeword-Auswahl legt Home Assistant selbst an.
                 EspMsg.ListEntitiesRequest -> {
                     val options = listOf(TabletOutput) + speakers.map { it.name }
-                    send(EspMsg.ListEntitiesSelectResponse, EspCodec.listSelect("ausgabe", OutputKey, "Ausgabe", "mdi:speaker", options))
+                    send(EspMsg.ListEntitiesSelectResponse, EspCodec.listSelect("ausgabe", OutputKey, tr(R.string.sat_output), "mdi:speaker", options))
                     send(EspMsg.ListEntitiesDoneResponse, ByteArray(0))
                 }
                 EspMsg.SubscribeStatesRequest -> publishOutput()
@@ -503,7 +505,7 @@ object HaSatellite {
             h.begin(null) {
                 busy = true
                 try {
-                    show(AssistantState.Done("", message.text.ifBlank { "Durchsage" }, answer = true))
+                    show(AssistantState.Done("", message.text.ifBlank { tr(R.string.ics_announcement) }, answer = true))
                     playAnnouncement(message)
                 } finally {
                     // Auch bei Abbruch melden, sonst wartet Home Assistant bis zum Zeitlimit.
@@ -522,7 +524,7 @@ object HaSatellite {
             if (speaker != null && message.mediaId.isNotBlank()) {
                 // Der Lautsprecher kündigt selbst an (Musik leiser); der Vorton bleibt dort weg.
                 if (confirmed(playOnSpeaker(speaker, message.mediaId))) {
-                    delay(speakingMs(message.text.ifBlank { "Durchsage" }))
+                    delay(speakingMs(message.text.ifBlank { tr(R.string.ics_announcement) }))
                     return
                 }
             }
@@ -569,7 +571,7 @@ object HaSatellite {
                 send(EspMsg.VoiceAssistantRequest, EspCodec.voiceRequest(true, conversationId, phrase))
                 val accepted = withTimeoutOrNull(ResponseTimeoutMs) { r.accepted.await() } ?: false
                 if (!accepted) {
-                    ui.show(AssistantState.Failed(null, "Home Assistant hat den Satelliten nicht angenommen"))
+                    ui.show(AssistantState.Failed(null, tr(R.string.sat_ha_not_accepted)))
                     finished = true
                     return null
                 }
@@ -731,10 +733,10 @@ object HaSatellite {
     }
 
     private fun errorText(code: String, message: String): String = when (code) {
-        "stt-no-text-recognized" -> "Ich habe nichts verstanden"
-        "no_wake_word" -> "Kein Wakeword erkannt"
-        "pipeline-not-found" -> "In Home Assistant ist keine Pipeline für den Satelliten eingestellt"
-        else -> message.ifBlank { "Home Assistant meldet einen Fehler ($code)" }
+        "stt-no-text-recognized" -> tr(R.string.sat_nothing_understood)
+        "no_wake_word" -> tr(R.string.sat_no_wake)
+        "pipeline-not-found" -> tr(R.string.sat_no_pipeline)
+        else -> message.ifBlank { tr(R.string.sat_ha_error, code) }
     }
 
     /** URL fürs Log ohne Abfrage: signierte HA-URLs (`authSig=…`) gehören nicht in die Logs. */

@@ -1,5 +1,8 @@
 package de.heimdash.ui.music
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
+import de.heimdash.R
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.Uri
@@ -55,27 +58,27 @@ private fun SpotifyClientIdForm(onContinue: () -> Unit, onCancel: () -> Unit, mo
     val scope = rememberCoroutineScope()
     Box(modifier, contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 620.dp), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Spotify-App anlegen", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.music_sp_create_app), fontSize = 34.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Spotify lässt eigene Player nur mit einer eigenen, kostenlosen Entwickler-App zu. Das dauert eine Minute und ist nur einmal nötig.",
+                stringResource(R.string.music_sp_create_app_hint),
                 fontSize = 18.sp, color = HdColors.TextSecondary,
             )
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color.White.copy(alpha = 0.08f)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Instruction(1, "Auf developer.spotify.com/dashboard anmelden und „Create app“ wählen, als API „Web API“ ankreuzen.")
-                Instruction(2, "Diese Redirect URI eintragen:")
+                Instruction(1, stringResource(R.string.music_sp_step1))
+                Instruction(2, stringResource(R.string.music_sp_step2))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 44.dp)) {
                     Text(SpotifyAuth.REDIRECT_URI, fontFamily = FontFamily.Monospace, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                    PillButton(null, "Kopieren", onClick = {
+                    PillButton(null, stringResource(R.string.music_copy), onClick = {
                         scope.launch { clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("Redirect URI", SpotifyAuth.REDIRECT_URI))) }
                     })
                 }
-                Instruction(3, "Unter „User Management“ dein Spotify-Konto hinzufügen und die Client ID hier einfügen.")
+                Instruction(3, stringResource(R.string.music_sp_step3))
             }
             Field(id, { id = it.take(64) }, "Client ID", KeyboardType.Ascii, onDone = { if (valid) { Spotify.updateClientId(id); onContinue() } })
-            if (id.isNotBlank() && !valid) Text("Eine Client ID hat 32 Zeichen aus 0–9 und a–f.", fontSize = 15.sp, color = HdColors.Accent)
-            PrimaryButton("Weiter", onClick = { if (valid) { Spotify.updateClientId(id); onContinue() } })
+            if (id.isNotBlank() && !valid) Text(stringResource(R.string.music_sp_clientid_hint), fontSize = 15.sp, color = HdColors.Accent)
+            PrimaryButton(stringResource(R.string.music_next), onClick = { if (valid) { Spotify.updateClientId(id); onContinue() } })
             Text(
-                "Abbrechen", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary,
+                stringResource(R.string.music_cancel), fontSize = 18.sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary,
                 modifier = Modifier.clip(RoundedCornerShape(50)).pressable(onClick = onCancel).padding(horizontal = 24.dp, vertical = 12.dp),
             )
         }
@@ -109,10 +112,10 @@ private fun SpotifyLogin(onDone: () -> Unit, modifier: Modifier) {
         if (busy) return
         val code = uri.getQueryParameter("code")
         when {
-            uri.getQueryParameter("state") != pending.state -> error = "Die Anmeldung konnte nicht zugeordnet werden. Bitte erneut versuchen."
+            uri.getQueryParameter("state") != pending.state -> error = AppText.get(R.string.music_sp_err_state)
             code == null -> error = when (uri.getQueryParameter("error")) {
-                "access_denied" -> "Die Freigabe wurde abgelehnt."
-                else -> "Spotify hat die Anmeldung abgelehnt. Prüfe Client ID, Redirect URI und User Management."
+                "access_denied" -> AppText.get(R.string.music_sp_err_denied)
+                else -> AppText.get(R.string.music_sp_err_rejected)
             }
             else -> {
                 busy = true; error = null
@@ -122,8 +125,8 @@ private fun SpotifyLogin(onDone: () -> Unit, modifier: Modifier) {
                     catch (e: Exception) {
                         android.util.Log.w("SpotifyLogin", "Konto nicht bestätigt: ${e.javaClass.simpleName}")
                         error = if (e is de.heimdash.data.spotify.SpotifyException && e.status == 403)
-                            "Spotify kennt dieses Konto in deiner Entwickler-App noch nicht. Füge es unter „User Management“ hinzu."
-                        else "Das Konto konnte nicht bestätigt werden. Bitte erneut versuchen."
+                            AppText.get(R.string.music_sp_err_unknown_account)
+                        else AppText.get(R.string.music_sp_err_verify)
                     } finally { busy = false }
                 }
             }
@@ -140,13 +143,13 @@ private fun SpotifyLogin(onDone: () -> Unit, modifier: Modifier) {
     BackHandler { if (!busy && web?.canGoBack() == true) web?.goBack() else onDone() }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            PillButton(null, "Abbrechen", onClick = { if (!busy) onDone() })
+            PillButton(null, stringResource(R.string.music_cancel), onClick = { if (!busy) onDone() })
             Spacer(Modifier.weight(1f))
-            Text(if (busy) "Konto wird geprüft …" else "Bei Spotify anmelden", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (busy) stringResource(R.string.music_checking_account) else stringResource(R.string.music_sp_signin), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.weight(1f))
             Spacer(Modifier.width(120.dp))
         }
-        Text("Melde dich mit E-Mail oder Benutzername an. Die Anmeldung über Google funktioniert hier nicht.", fontSize = 15.sp, color = HdColors.TextSecondary)
+        Text(stringResource(R.string.music_sp_signin_hint), fontSize = 15.sp, color = HdColors.TextSecondary)
         error?.let { Text(it, fontSize = 16.sp, color = HdColors.Accent) }
         if (progress < 100 || busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = SpotifyGreen)
         AndroidView(factory = {
@@ -170,16 +173,16 @@ private fun SpotifyLogin(onDone: () -> Unit, modifier: Modifier) {
                         if (url.startsWith(SpotifyAuth.REDIRECT_URI)) { finish(request.url); return true }
                         if (!request.isForMainFrame || url == "about:blank") return false
                         val permitted = SpotifyAuth.allowedLoginUrl(url)
-                        if (!permitted) error = "Dieser Link (${request.url.host ?: request.url.scheme}) gehört nicht zur Anmeldung und wird hier nicht geöffnet."
+                        if (!permitted) error = AppText.get(R.string.music_err_link, request.url.host ?: request.url.scheme.orEmpty())
                         return !permitted
                     }
                     override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { if (!busy) error = null }
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
-                        if (request.isForMainFrame && !request.url.toString().startsWith(SpotifyAuth.REDIRECT_URI)) error = "Die Anmeldeseite konnte nicht geladen werden. Prüfe die Internetverbindung."
+                        if (request.isForMainFrame && !request.url.toString().startsWith(SpotifyAuth.REDIRECT_URI)) error = AppText.get(R.string.music_yt_err_load)
                     }
                     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                         web = null; view.destroy()
-                        error = "Die Anmeldeseite wurde beendet. Bitte Anmeldung schließen und erneut öffnen."
+                        error = AppText.get(R.string.music_sp_err_page_crashed)
                         return true
                     }
                 }

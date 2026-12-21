@@ -1,5 +1,6 @@
 package de.heimdash.ui.panels
 
+import de.heimdash.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,7 +90,7 @@ private fun RecipeCard(card: AnswerCard.Recipe, colors: CardColors, onClick: () 
             if (facts.isNotEmpty()) Text(facts, fontSize = 16.sp, color = colors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             card.sourceName?.let { Text(it, fontSize = 14.sp, color = colors.secondary.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = "Rezept öffnen", tint = colors.content.copy(alpha = 0.7f), modifier = Modifier.padding(end = 6.dp).size(26.dp))
+        Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = tr(R.string.ans_open_recipe), tint = colors.content.copy(alpha = 0.7f), modifier = Modifier.padding(end = 6.dp).size(26.dp))
     }
 }
 
@@ -115,7 +116,7 @@ private fun AppCard(app: AnswerApp, colors: CardColors, onClick: () -> Unit) {
             val light = id.top.luminance() > 0.7f
             Icon(painterResource(id.icon), contentDescription = null, tint = if (light) Color(0xFF1C1C1E) else Color.White, modifier = Modifier.size(20.dp))
         }
-        Text("${app.label} öffnen", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = colors.content, maxLines = 1)
+        Text(tr(R.string.ans_open_app, app.label), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = colors.content, maxLines = 1)
         Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = colors.content.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
     }
 }

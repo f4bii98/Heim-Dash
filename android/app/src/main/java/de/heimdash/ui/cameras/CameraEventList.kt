@@ -1,5 +1,7 @@
 package de.heimdash.ui.cameras
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,10 +83,10 @@ fun CameraEventList(camera: Camera, onClose: () -> Unit, modifier: Modifier = Mo
         Column(modifier.padding(top = 18.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Ereignisse", fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(stringResource(R.string.cam_events), fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(camera.name, fontSize = 16.sp, color = HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                CircleIconButton(R.drawable.ic_close, "Ereignisse ausblenden", onClose, size = 48.dp, useBackdrop = false)
+                CircleIconButton(R.drawable.ic_close, stringResource(R.string.cam_hide_events), onClose, size = 48.dp, useBackdrop = false)
             }
             EventsContent(camera, state, compact = true)
         }
@@ -92,10 +94,10 @@ fun CameraEventList(camera: Camera, onClose: () -> Unit, modifier: Modifier = Mo
     }
     Column(modifier.fillMaxSize().padding(top = 20.dp)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
-            CircleIconButton(R.drawable.ic_close, "Zurück zur Live-Ansicht", onClose, Modifier.align(Alignment.CenterStart), useBackdrop = false)
+            CircleIconButton(R.drawable.ic_close, stringResource(R.string.cam_back_to_live), onClose, Modifier.align(Alignment.CenterStart), useBackdrop = false)
             Column(Modifier.align(Alignment.Center).padding(horizontal = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(camera.name, fontSize = 26.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Ereignisse", fontSize = 17.sp, color = HdColors.TextSecondary, maxLines = 1)
+                Text(stringResource(R.string.cam_events), fontSize = 17.sp, color = HdColors.TextSecondary, maxLines = 1)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -106,14 +108,14 @@ fun CameraEventList(camera: Camera, onClose: () -> Unit, modifier: Modifier = Mo
 @Composable
 private fun EventsContent(camera: Camera, state: EventsState, compact: Boolean) {
         when (val s = state) {
-            EventsState.Loading -> Hint("Lädt …", null)
-            is EventsState.Failed -> Hint("Ereignisse nicht geladen", s.message)
+            EventsState.Loading -> Hint(stringResource(R.string.cam_loading), null)
+            is EventsState.Failed -> Hint(stringResource(R.string.cam_events_failed), s.message)
             is EventsState.Loaded -> when {
                 !s.hasSources -> Hint(
-                    "Keine Ereignisse verfügbar",
-                    "An dieser Kamera hängen in Home Assistant keine Bewegungs-, Personen- oder Klingelsensoren.",
+                    stringResource(R.string.cam_no_events_available),
+                    stringResource(R.string.cam_no_sensors),
                 )
-                s.days.isEmpty() -> Hint("Keine Ereignisse", "In den letzten ${CameraEvents.DAYS * 24} Stunden ist nichts passiert.")
+                s.days.isEmpty() -> Hint(stringResource(R.string.cam_no_events), stringResource(R.string.cam_nothing_happened, CameraEvents.DAYS * 24))
                 else -> EventRows(camera, s, compact)
             }
         }
@@ -124,13 +126,13 @@ private suspend fun load(camera: Camera): EventsState {
         val now = Instant.now()
         return EventsState.Loaded(CameraEvents.byDay(CameraEvents.demo(camera.id, now), LocalDate.now()), emptyList(), hasSources = true)
     }
-    if (HomeAssistant.status != de.heimdash.data.HaStatus.Connected) return EventsState.Failed("Home Assistant ist nicht verbunden.")
+    if (HomeAssistant.status != de.heimdash.data.HaStatus.Connected) return EventsState.Failed(AppText.get(R.string.cam_ha_not_connected))
     if (HomeAssistant.cameraEventSources(camera.id).isEmpty()) return EventsState.Loaded(emptyList(), emptyList(), hasSources = false)
     return try {
         val events = HomeAssistant.cameraEvents(camera.id)
         EventsState.Loaded(CameraEvents.byDay(events, LocalDate.now()), CameraEventShots.times(camera.id), hasSources = true)
     } catch (e: Exception) {
-        EventsState.Failed(userMessage(e, "Home Assistant antwortet nicht."))
+        EventsState.Failed(userMessage(e, AppText.get(R.string.cam_ha_no_answer)))
     }
 }
 

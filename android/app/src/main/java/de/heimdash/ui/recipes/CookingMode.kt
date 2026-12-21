@@ -1,5 +1,7 @@
 package de.heimdash.ui.recipes
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -145,14 +147,14 @@ fun CookingPage() {
                 ) {
                     Icon(painterResource(R.drawable.ic_schedule), null, tint = Color.White, modifier = Modifier.size(19.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("fertig ${session.finishAt(now).atZone(zone).format(RecipeHub.TimeFormat)}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(stringResource(R.string.rec_ready_at, session.finishAt(now).atZone(zone).format(RecipeHub.TimeFormat)), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 Spacer(Modifier.width(10.dp))
-                IconAction(R.drawable.ic_list, "Schritte") { overview = true }
+                IconAction(R.drawable.ic_list, stringResource(R.string.rec_steps)) { overview = true }
                 Spacer(Modifier.width(8.dp))
-                IconAction(R.drawable.ic_edit, "Ändern") { editing = true }
+                IconAction(R.drawable.ic_edit, stringResource(R.string.rec_edit)) { editing = true }
                 Spacer(Modifier.width(8.dp))
-                IconAction(R.drawable.ic_close, "Beenden") { confirmStop = true }
+                IconAction(R.drawable.ic_close, stringResource(R.string.rec_end)) { confirmStop = true }
                 Spacer(Modifier.width(8.dp))
             },
         )
@@ -167,35 +169,35 @@ fun CookingPage() {
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                PillButton("Zurück", icon = R.drawable.ic_chevron_left, filled = false, color = Color.White, big = true, enabled = session.history.isNotEmpty()) { hub.back() }
+                PillButton(stringResource(R.string.rec_back), icon = R.drawable.ic_chevron_left, filled = false, color = Color.White, big = true, enabled = session.history.isNotEmpty()) { hub.back() }
                 Spacer(Modifier.width(16.dp))
                 Box(Modifier.weight(1f)) {
                     val next = session.next(now)
                     when {
                         session.finished -> Unit
-                        current == null -> Text("Jetzt nur noch warten · fertig um ${session.finishAt(now).atZone(zone).format(RecipeHub.TimeFormat)}", fontSize = 17.sp, color = SoftWhite)
+                        current == null -> Text(stringResource(R.string.rec_just_wait, session.finishAt(now).atZone(zone).format(RecipeHub.TimeFormat)), fontSize = 17.sp, color = SoftWhite)
                         next != null -> NextRow(session, next, now)
                     }
                 }
                 Spacer(Modifier.width(16.dp))
-                RoundIcon(R.drawable.ic_mic, "Frage stellen", size = 64.dp) { hub.askByVoice() }
+                RoundIcon(R.drawable.ic_mic, stringResource(R.string.rec_ask_question), size = 64.dp) { hub.askByVoice() }
                 Spacer(Modifier.width(10.dp))
-                RoundIcon(R.drawable.ic_list, "Zutaten", size = 64.dp) { ingredients = true }
+                RoundIcon(R.drawable.ic_list, stringResource(R.string.rec_ingredients), size = 64.dp) { ingredients = true }
                 Spacer(Modifier.width(14.dp))
                 val viewed = steps.getOrNull(pager.currentPage)
                 val p = viewed?.let { session.progress[it.id] }
                 when {
-                    session.finished -> PillButton("Abschließen", icon = R.drawable.ic_check, color = CookGreen, big = true) { hub.finishCooking() }
+                    session.finished -> PillButton(stringResource(R.string.rec_finish), icon = R.drawable.ic_check, color = CookGreen, big = true) { hub.finishCooking() }
                     viewed == null -> Unit
                     p == null -> PillButton(
-                        if (viewed.attention == Attention.Passive) "Starten" + (viewed.timer?.let { " · ${minutesLabel(it.seconds / 60)}" } ?: "") else "Erledigt",
+                        if (viewed.attention == Attention.Passive) stringResource(R.string.rec_start) + (viewed.timer?.let { stringResource(R.string.rec_dot_minutes, minutesLabel(it.seconds / 60)) } ?: "") else stringResource(R.string.rec_done),
                         icon = R.drawable.ic_chevron_right, color = CookGreen, big = true,
                     ) { hub.complete(viewed) }
-                    p is StepProgress.Running -> PillButton("Fertig", icon = R.drawable.ic_check, color = CookGreen, big = true) {
+                    p is StepProgress.Running -> PillButton(stringResource(R.string.rec_ready), icon = R.drawable.ic_check, color = CookGreen, big = true) {
                         viewed.timer?.let { hub.stopTimer(it.name) }
                         hub.update(session.finishRunning(viewed, now))
                     }
-                    current != null -> PillButton("Zum aktuellen Schritt", icon = R.drawable.ic_chevron_right, filled = false, color = Color.White, big = true) {
+                    current != null -> PillButton(stringResource(R.string.rec_to_current), icon = R.drawable.ic_chevron_right, filled = false, color = Color.White, big = true) {
                         scope.launch { pager.animateScrollToPage(steps.indexOf(current)) }
                     }
                 }
@@ -217,6 +219,7 @@ private fun PageDots(session: CookingSession, viewed: Int, onPick: (Int) -> Unit
     Row(verticalAlignment = Alignment.CenterVertically) {
         session.recipe.steps.forEachIndexed { i, s ->
             val p = session.progress[s.id]
+            val stepDesc = stringResource(R.string.rec_step_n, i + 1)
             val color by animateColorAsState(
                 when {
                     i == viewed -> Color.White
@@ -228,7 +231,7 @@ private fun PageDots(session: CookingSession, viewed: Int, onPick: (Int) -> Unit
             )
             Box(
                 Modifier.size(MinTouch).clip(CircleShape)
-                    .semantics { contentDescription = "Schritt ${i + 1}" }
+                    .semantics { contentDescription = stepDesc }
                     .pressable(pressedScale = 0.85f) { onPick(i) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -250,11 +253,11 @@ private fun StepPage(session: CookingSession, step: Step, index: Int, now: Insta
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Schritt ${index + 1} von ${session.recipe.steps.size}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = SoftWhite)
+            Text(stringResource(R.string.rec_step_of, index + 1, session.recipe.steps.size), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = SoftWhite)
             // Nur der Stand des Schritts; Gerät und „läuft allein“ ergeben sich aus dem Text.
             when (p) {
-                is StepProgress.Done -> Badge("Erledigt", CookGreen, R.drawable.ic_check)
-                is StepProgress.Running -> Badge("Läuft", OvenOrange, R.drawable.ic_timer)
+                is StepProgress.Done -> Badge(stringResource(R.string.rec_done), CookGreen, R.drawable.ic_check)
+                is StepProgress.Running -> Badge(stringResource(R.string.rec_running), OvenOrange, R.drawable.ic_timer)
                 null -> Unit
             }
         }
@@ -268,7 +271,7 @@ private fun StepPage(session: CookingSession, step: Step, index: Int, now: Insta
         val timer = step.timer
         if (timer != null && p == null && step.attention == Attention.Active && StepTimes.find(step.text).isEmpty()) {
             Spacer(Modifier.height(22.dp))
-            PillButton("Timer · ${minutesLabel(timer.seconds / 60)}", icon = R.drawable.ic_timer, color = OvenOrange) { hub.startTimer(timer, onlyIfIdle = true) }
+            PillButton(stringResource(R.string.rec_timer_minutes, minutesLabel(timer.seconds / 60)), icon = R.drawable.ic_timer, color = OvenOrange) { hub.startTimer(timer, onlyIfIdle = true) }
         }
         val ingredients = step.ingredients.mapNotNull { session.recipe.ingredient(it) }
         if (ingredients.isNotEmpty()) {
@@ -287,7 +290,7 @@ private fun StepPage(session: CookingSession, step: Step, index: Int, now: Insta
         }
         if (session.focus == step.id && p == null) {
             Spacer(Modifier.height(16.dp))
-            Text("Vorgezogen, laut Plan wäre etwas anderes dran", fontSize = 15.sp, color = SoftWhite)
+            Text(stringResource(R.string.rec_pulled_forward), fontSize = 15.sp, color = SoftWhite)
         }
     }
 }
@@ -303,7 +306,7 @@ private fun startFromText(session: CookingSession, step: Step, index: Int, secon
         hub.complete(step)
         return
     }
-    val name = own?.name ?: "Schritt ${index + 1}"
+    val name = own?.name ?: AppText.get(R.string.rec_step_n, index + 1)
     if (hub.timerLeft(name) != null) return
     hub.startTimer(StepTimer(name, seconds))
 }
@@ -334,7 +337,7 @@ private fun TimerPills(session: CookingSession, now: Instant) {
         timers.forEach { t ->
             val ringing = t.phase == de.heimdash.data.TimerPhase.Ringing
             val step = session.running().firstOrNull { it.timer?.name.equals(t.name, ignoreCase = true) }
-            TimerPill(t.name?.let(de.heimdash.data.TimerEmoji::label) ?: "Timer", t.remaining(now).clockText(), ringing,
+            TimerPill(t.name?.let(de.heimdash.data.TimerEmoji::label) ?: stringResource(R.string.rec_timer), t.remaining(now).clockText(), ringing,
                 onClick = {
                     if (!ringing) return@TimerPill
                     hub.cancelTimer(t.id)
@@ -362,7 +365,7 @@ private fun TimerPill(name: String, time: String, ringing: Boolean, onClick: () 
         Spacer(Modifier.width(8.dp))
         Text(time, style = TextStyle(fontFamily = InterDisplay, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum", color = if (ringing) Color.White else OvenOrange))
         Spacer(Modifier.width(10.dp))
-        Text(if (ringing) "$name · fertig" else name, fontSize = 16.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
+        Text(if (ringing) stringResource(R.string.rec_name_done, name) else name, fontSize = 16.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp))
     }
 }
 
@@ -375,22 +378,22 @@ private fun NextRow(session: CookingSession, step: Step, now: Instant) {
             .pressable(pressedScale = 0.98f) { RecipeHub.update(session.focus(step)) }.padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Danach", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(stringResource(R.string.rec_after), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
         Spacer(Modifier.width(12.dp))
         Text(step.text, Modifier.weight(1f), fontSize = 16.sp, color = SoftWhite, maxLines = 2, overflow = TextOverflow.Ellipsis)
         at?.takeIf { it.isAfter(now.plusSeconds(60)) }?.let {
             Spacer(Modifier.width(10.dp))
-            Text("um ${it.atZone(ZoneId.systemDefault()).format(RecipeHub.TimeFormat)}", fontSize = 14.sp, color = SoftWhite)
+            Text(stringResource(R.string.rec_at_time, it.atZone(ZoneId.systemDefault()).format(RecipeHub.TimeFormat)), fontSize = 14.sp, color = SoftWhite)
         }
     }
 }
 
 /** Vorschläge passend zum Schritt: Ersatz für die Zutat, woran man erkennt, dass es fertig ist. */
 private fun cookingSuggestions(session: CookingSession, step: Step?): List<String> = buildList {
-    step?.ingredients?.firstNotNullOfOrNull { session.recipe.ingredient(it) }?.let { add("Ersatz für ${it.name}?") }
-    if (step?.attention == Attention.Passive || step?.resource != null) add("Woran sehe ich, dass es fertig ist?")
-    add("Was kann ich nebenbei schon machen?")
-    add("Wie bewahre ich Reste auf?")
+    step?.ingredients?.firstNotNullOfOrNull { session.recipe.ingredient(it) }?.let { add(AppText.get(R.string.rec_sug_substitute, it.name)) }
+    if (step?.attention == Attention.Passive || step?.resource != null) add(AppText.get(R.string.rec_sug_done))
+    add(AppText.get(R.string.rec_sug_meanwhile))
+    add(AppText.get(R.string.rec_sug_leftovers))
 }
 
 @Composable
@@ -398,9 +401,9 @@ private fun DoneCard() {
     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center) {
         Icon(painterResource(R.drawable.ic_restaurant), null, tint = CookGreen, modifier = Modifier.size(56.dp))
         Spacer(Modifier.height(12.dp))
-        Text("Fertig!", fontSize = 56.sp, fontWeight = FontWeight.Bold, color = CookGreen)
+        Text(stringResource(R.string.rec_all_done), fontSize = 56.sp, fontWeight = FontWeight.Bold, color = CookGreen)
         Spacer(Modifier.height(8.dp))
-        Text("Guten Appetit. Tipp auf „Abschließen“, um zu bewerten und ein Foto zu machen.", fontSize = 21.sp, color = SoftWhite)
+        Text(stringResource(R.string.rec_enjoy_hint), fontSize = 21.sp, color = SoftWhite)
     }
 }
 
@@ -416,8 +419,8 @@ private fun StepOverview(session: CookingSession, now: Instant, onClose: () -> U
             Row(verticalAlignment = Alignment.CenterVertically) {
                 GlassCloseButton(onClose, useBackdrop = false)
                 Spacer(Modifier.width(14.dp))
-                Text("Alle Schritte", Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
-                IconAction(R.drawable.ic_schedule, "Zeitplan", active = timeline) { timeline = !timeline }
+                Text(stringResource(R.string.rec_all_steps), Modifier.weight(1f), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                IconAction(R.drawable.ic_schedule, stringResource(R.string.rec_schedule), active = timeline) { timeline = !timeline }
                 Spacer(Modifier.width(10.dp))
                 ServingsStepper(session.servings, { hub.update(session.withServings(it)) })
             }
@@ -450,7 +453,7 @@ private fun StepOverview(session: CookingSession, now: Instant, onClose: () -> U
                         Text(s.text, Modifier.weight(1f), fontSize = 17.sp, color = if (p is StepProgress.Done) SoftWhite else Color.White)
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            when (p) { is StepProgress.Done -> "✓"; is StepProgress.Running -> "läuft"; null -> minutesLabel(s.minutes) },
+                            when (p) { is StepProgress.Done -> "✓"; is StepProgress.Running -> stringResource(R.string.rec_running_lc); null -> minutesLabel(s.minutes) },
                             fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (p != null) CookGreen else SoftWhite,
                         )
                     }
@@ -464,13 +467,13 @@ private fun StepOverview(session: CookingSession, now: Instant, onClose: () -> U
 private fun ConfirmStop(onFinish: () -> Unit, onCancel: () -> Unit, onBack: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)).pressable(pressedScale = 1f, onClick = onBack), contentAlignment = Alignment.Center) {
         Column(Modifier.width(520.dp).glass(SquircleShape(32.dp)).pressable(pressedScale = 1f) {}.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Kochmodus beenden?", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(stringResource(R.string.rec_end_cooking), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(20.dp))
-            PillButton("Fertig gekocht – bewerten", Modifier.fillMaxWidth(), icon = R.drawable.ic_star, color = CookGreen, big = true, onClick = onFinish)
+            PillButton(stringResource(R.string.rec_cooked_rate), Modifier.fillMaxWidth(), icon = R.drawable.ic_star, color = CookGreen, big = true, onClick = onFinish)
             Spacer(Modifier.height(10.dp))
-            PillButton("Abbrechen, nicht gekocht", Modifier.fillMaxWidth(), icon = R.drawable.ic_close, color = HdColors.SystemRed, filled = false, big = true, onClick = onCancel)
+            PillButton(stringResource(R.string.rec_cancel_not_cooked), Modifier.fillMaxWidth(), icon = R.drawable.ic_close, color = HdColors.SystemRed, filled = false, big = true, onClick = onCancel)
             Spacer(Modifier.height(10.dp))
-            PillButton("Weiterkochen", Modifier.fillMaxWidth(), icon = R.drawable.ic_restaurant, color = Color.White, filled = false, big = true, onClick = onBack)
+            PillButton(stringResource(R.string.rec_keep_cooking), Modifier.fillMaxWidth(), icon = R.drawable.ic_restaurant, color = Color.White, filled = false, big = true, onClick = onBack)
         }
     }
 }

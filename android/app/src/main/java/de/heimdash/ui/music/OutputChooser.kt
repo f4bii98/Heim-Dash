@@ -1,5 +1,6 @@
 package de.heimdash.ui.music
 
+import androidx.compose.ui.res.stringResource
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -52,8 +53,8 @@ internal fun OutputButton(size: Dp, onClick: () -> Unit, modifier: Modifier = Mo
 /** Bluetooth-Verbindung und Gerätetyp direkt neben der Ausgabeauswahl. */
 @Composable
 internal fun BluetoothConnectionIcons(output: TabletOutput, color: Color, size: Dp) {
-    Icon(painterResource(R.drawable.ic_bluetooth), "Bluetooth verbunden", tint = Color(0xFF64B5FF), modifier = Modifier.size(size))
-    Icon(painterResource(output.deviceIcon), output.external ?: "Bluetooth-Gerät", tint = color, modifier = Modifier.size(size))
+    Icon(painterResource(R.drawable.ic_bluetooth), stringResource(R.string.music_bt_connected), tint = Color(0xFF64B5FF), modifier = Modifier.size(size))
+    Icon(painterResource(output.deviceIcon), output.external ?: stringResource(R.string.music_bt_device), tint = color, modifier = Modifier.size(size))
 }
 
 /**
@@ -74,13 +75,13 @@ internal fun OutputChooser(service: MusicService?, onClose: () -> Unit, modifier
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (pairing) "Welchen Echo koppeln?" else "Wiedergabe auf",
+                if (pairing) stringResource(R.string.music_pair_which) else stringResource(R.string.music_play_on),
                 fontSize = 17.sp * scale, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
             )
             // Sichtbar ein kleiner Kreis, die Tippfläche ist mindestens 48 dp groß.
             Box(Modifier.size(maxOf(48.dp, 32.dp * scale)).pressable(pressedScale = 0.85f, onClick = onClose), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(32.dp * scale).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.ic_close), "Schließen", tint = Color.White, modifier = Modifier.size(18.dp * scale))
+                    Icon(painterResource(R.drawable.ic_close), stringResource(R.string.music_close), tint = Color.White, modifier = Modifier.size(18.dp * scale))
                 }
             }
         }
@@ -102,8 +103,8 @@ private fun ColumnScope.SpotifyOutputs(onClose: () -> Unit, scale: Float) {
             onClose()
         }
     }
-    if (Spotify.devices.isEmpty()) Hint("Kein Gerät gefunden. Spotify zeigt nur Geräte, die gerade online sind.", scale)
-    if (Spotify.appInstalled) OutputRow(R.drawable.ic_add, "Spotify auf dem Tablet starten", "Meldet das Tablet als Gerät an", false, scale) { Spotify.openApp() }
+    if (Spotify.devices.isEmpty()) Hint(stringResource(R.string.music_no_device_short), scale)
+    if (Spotify.appInstalled) OutputRow(R.drawable.ic_add, stringResource(R.string.music_start_spotify), stringResource(R.string.music_start_spotify_sub), false, scale) { Spotify.openApp() }
 }
 
 /** Music Assistant: seine Player, die für das Tablet freigegeben sind. */
@@ -115,7 +116,7 @@ private fun ColumnScope.MusicAssistantOutputs(onClose: () -> Unit, scale: Float)
             onClose()
         }
     }
-    if (MusicAssistant.players.isEmpty()) Hint("Kein Player gefunden. Gib die Player von Music Assistant für das Tablet frei.", scale)
+    if (MusicAssistant.players.isEmpty()) Hint(stringResource(R.string.music_no_player), scale)
 }
 
 /** YouTube Music spielt auf dem Tablet: Tablet-Lautsprecher oder ein Echo per Bluetooth über Home Assistant. */
@@ -125,7 +126,7 @@ private fun ColumnScope.TabletOutputs(pairing: Boolean, onPair: () -> Unit, onCl
     val echos = HomeAssistant.echos
     val current = playback.lastEcho?.takeIf { playback.onBluetooth || playback.connecting != null }
     if (pairing) {
-        Hint("Der Echo wartet dann aufs Tablet. Tippe ihn in der Bluetooth-Liste an.", scale)
+        Hint(stringResource(R.string.music_echo_waiting), scale)
         echos.forEach { echo ->
             OutputRow(R.drawable.ic_speaker, echo.name, echo.room, false, scale) {
                 playback.pair(echo)
@@ -134,24 +135,24 @@ private fun ColumnScope.TabletOutputs(pairing: Boolean, onPair: () -> Unit, onCl
         }
         return
     }
-    OutputRow(R.drawable.ic_music_note, "Dieses Tablet", null, current == null && !playback.onBluetooth, scale) {
+    OutputRow(R.drawable.ic_music_note, stringResource(R.string.music_this_tablet), null, current == null && !playback.onBluetooth, scale) {
         playback.playOnTablet()
         onClose()
     }
     // Ein anderer Bluetooth-Lautsprecher als ein Echo: anzeigen, gewechselt wird in den Einstellungen.
-    if (playback.onBluetooth && current == null) OutputRow(R.drawable.ic_speaker, playback.output, "Bluetooth", true, scale, onClick = playback::openBluetooth)
+    if (playback.onBluetooth && current == null) OutputRow(R.drawable.ic_speaker, playback.output, stringResource(R.string.music_bluetooth), true, scale, onClick = playback::openBluetooth)
     echos.forEach { echo ->
         val waiting = playback.connecting == echo
-        OutputRow(R.drawable.ic_speaker, echo.name, if (waiting) "Verbinde …" else echo.room, current == echo, scale) {
+        OutputRow(R.drawable.ic_speaker, echo.name, if (waiting) stringResource(R.string.music_connecting) else echo.room, current == echo, scale) {
             playback.playOn(echo)
             onClose()
         }
     }
     if (echos.isEmpty()) {
-        Hint("Mit Home Assistant verbunden erscheinen hier deine Echos.", scale)
-        OutputRow(R.drawable.ic_add, "Bluetooth-Einstellungen", null, false, scale, onClick = playback::openBluetooth)
+        Hint(stringResource(R.string.music_echo_hint), scale)
+        OutputRow(R.drawable.ic_add, stringResource(R.string.music_bt_settings), null, false, scale, onClick = playback::openBluetooth)
     } else {
-        OutputRow(R.drawable.ic_add, "Echo koppeln", "Einmalig pro Echo", false, scale, onClick = onPair)
+        OutputRow(R.drawable.ic_add, stringResource(R.string.music_pair_echo), stringResource(R.string.music_pair_once), false, scale, onClick = onPair)
     }
 }
 
@@ -177,6 +178,6 @@ private fun OutputRow(@DrawableRes icon: Int, title: String, subtitle: String?, 
             Text(title, fontSize = 16.sp * scale, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             subtitle?.let { Text(it, fontSize = 13.sp * scale, color = Color.White.copy(alpha = 0.65f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        if (selected) Icon(painterResource(R.drawable.ic_check), "Ausgewählt", tint = Color.White, modifier = Modifier.size(20.dp * scale))
+        if (selected) Icon(painterResource(R.drawable.ic_check), stringResource(R.string.music_selected), tint = Color.White, modifier = Modifier.size(20.dp * scale))
     }
 }

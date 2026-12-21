@@ -1,5 +1,8 @@
 package de.heimdash.identity
 
+import de.heimdash.tr
+import androidx.annotation.StringRes
+import de.heimdash.R
 import kotlin.math.sqrt
 
 /** Gemittelter, normierter Merkmalsvektor eines Profils aus [samples] Aufnahmen. */
@@ -79,8 +82,11 @@ class FaceMatcher(val threshold: Float, val margin: Float = DefaultMargin) {
  * Wie streng verglichen wird. Startwerte für SFace (OpenCV empfiehlt 0,363 als Kosinus-Schwelle auf LFW); am Gerät mit
  * echten Annäherungen nachzustellen.
  */
-enum class FaceStrictness(val label: String, val threshold: Float) {
-    Lenient("Großzügig", 0.36f),
-    Normal("Normal", 0.42f),
-    Strict("Streng", 0.50f),
+enum class FaceStrictness(@StringRes val labelRes: Int, val threshold: Float) {
+    Lenient(R.string.acc_lenient, 0.36f),
+    Normal(R.string.acc_normal, 0.42f),
+    Strict(R.string.acc_strict, 0.50f),;
+
+    val label: String get() = tr(labelRes)
+
 }

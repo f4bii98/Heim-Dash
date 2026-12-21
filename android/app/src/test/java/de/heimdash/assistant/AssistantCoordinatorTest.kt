@@ -1,5 +1,6 @@
 package de.heimdash.assistant
 
+import org.junit.Rule
 import de.heimdash.data.HomeState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.awaitCancellation
@@ -14,6 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssistantCoordinatorTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     /** Spielt eine Aufnahme ab: Ereignisse mit Pausen dazwischen; `null` heißt: danach nichts mehr. */
     private class FakeSpeech(
         private val availability: SpeechAvailability = SpeechAvailability.Ready,

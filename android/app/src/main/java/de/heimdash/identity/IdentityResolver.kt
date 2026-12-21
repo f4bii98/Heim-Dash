@@ -1,5 +1,8 @@
 package de.heimdash.identity
 
+import de.heimdash.tr
+import de.heimdash.R
+
 /** Was die Kamera gerade stabil sieht. */
 sealed interface FacePresence {
     /** Gesichtserkennung aus, pausiert oder seit Kurzem kein Bild. */
@@ -35,11 +38,11 @@ object IdentityResolver {
     fun resolve(face: FacePresence, manualProfileId: String?, voice: FaceMatch?): ConversationIdentity = when {
         face is FacePresence.Known -> ConversationIdentity.Identified(face.profileId, IdentitySource.Face)
         manualProfileId != null -> ConversationIdentity.Identified(manualProfileId, IdentitySource.Manual)
-        face == FacePresence.Several -> ConversationIdentity.Uncertain("Mehrere Personen")
-        face == FacePresence.Unknown -> ConversationIdentity.Uncertain("Unbekannte Person")
+        face == FacePresence.Several -> ConversationIdentity.Uncertain(tr(R.string.idr_several))
+        face == FacePresence.Unknown -> ConversationIdentity.Uncertain(tr(R.string.idr_unknown))
         voice?.profileId != null -> ConversationIdentity.Identified(voice.profileId, IdentitySource.Voice)
-        voice != null -> ConversationIdentity.Uncertain("Stimme nicht sicher erkannt")
-        else -> ConversationIdentity.Uncertain("Niemand erkannt")
+        voice != null -> ConversationIdentity.Uncertain(tr(R.string.idr_voice_unsure))
+        else -> ConversationIdentity.Uncertain(tr(R.string.idr_nobody))
     }
 }
 

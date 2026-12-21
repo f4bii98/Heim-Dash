@@ -1,5 +1,7 @@
 package de.heimdash.assistant.ai
 
+import org.junit.Rule
+import de.heimdash.assistant.AssistantLanguageRule
 import de.heimdash.data.recipes.CookingReplies
 import de.heimdash.data.recipes.RecipeHub
 import de.heimdash.data.recipes.RecipeScreen
@@ -12,6 +14,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecipeToolsTest {
+    @get:Rule val language = AssistantLanguageRule()
+
     private val tools = RecipeTools()
     private fun call(name: String, json: String) = runBlocking { tools.execute(AiEvent.ToolCall("c1", name, JSONObject(json))) } as ToolOutcome.Result
 

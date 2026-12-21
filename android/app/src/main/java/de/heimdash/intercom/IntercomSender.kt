@@ -1,5 +1,7 @@
 package de.heimdash.intercom
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.util.Log
 import de.heimdash.data.HomeAssistant
 import kotlinx.coroutines.CoroutineScope
@@ -75,10 +77,10 @@ object IntercomSender {
     }
 
     suspend fun send(wav: ByteArray, speakers: List<IntercomSpeaker>): Result {
-        if (speakers.isEmpty()) return Result.Failed("Kein Lautsprecher ausgewählt")
+        if (speakers.isEmpty()) return Result.Failed(tr(R.string.ics_no_speaker))
         val url = runCatching { uploaded(wav) }.onFailure { Log.i(Tag, "Hochladen nicht möglich, Tablet liefert selbst aus: ${it.message}") }.getOrNull()
             ?: IntercomFileServer.offer(wav, KeepMs)
-            ?: return Result.Failed("Keine Netzwerkadresse für die Aufnahme")
+            ?: return Result.Failed(tr(R.string.ics_no_address))
         return try {
             val (announce, plain) = speakers.partition { it.announce }
             if (announce.isNotEmpty()) play(announce.map { it.entityId }, url, announce = true)
@@ -86,7 +88,7 @@ object IntercomSender {
             Result.Sent
         } catch (e: Exception) {
             Log.w(Tag, "Durchsage nicht abgespielt", e)
-            Result.Failed("Home Assistant hat die Durchsage nicht abgespielt")
+            Result.Failed(tr(R.string.ics_ha_not_played))
         }
     }
 
@@ -108,7 +110,7 @@ object IntercomSender {
     private suspend fun play(entityIds: List<String>, url: String, announce: Boolean) {
         val data = JSONObject().put("media_content_id", url).put("media_content_type", "music")
         if (announce) data.put("announce", true)
-        data.put("extra", JSONObject().put("title", "Durchsage").put("metadata", JSONObject().put("title", "Durchsage")))
+        data.put("extra", JSONObject().put("title", tr(R.string.ics_announcement)).put("metadata", JSONObject().put("title", tr(R.string.ics_announcement))))
         HomeAssistant.musicRequest(
             JSONObject()
                 .put("type", "call_service")

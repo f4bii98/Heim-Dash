@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import android.content.Context
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -45,10 +47,10 @@ object PrivacyState {
     val labels: List<String>
         get() = buildList {
             uses.values.filter { it.sensor == PrivacySensor.Camera }.mapTo(this) { it.label }
-            if (isEmpty() && busyCameras.isNotEmpty()) add("Kamera")
+            if (isEmpty() && busyCameras.isNotEmpty()) add(tr(R.string.cmn_camera))
             val mic = uses.values.filter { it.sensor == PrivacySensor.Microphone }.map { it.label }
             addAll(mic)
-            if (mic.isEmpty() && systemMicCounts) add("Mikrofon")
+            if (mic.isEmpty() && systemMicCounts) add(tr(R.string.cmn_microphone))
         }.distinct()
 
     /** Meldet einen Zugriff unter [key] an ([active] = true) oder ab. */

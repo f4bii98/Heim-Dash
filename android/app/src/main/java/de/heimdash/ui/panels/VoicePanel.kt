@@ -1,5 +1,6 @@
 package de.heimdash.ui.panels
 
+import de.heimdash.tr
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import android.Manifest
@@ -854,31 +855,31 @@ private val GlowLayers = listOf(Triple(5f, 8f, 0.08f), Triple(2.5f, 4f, 0.16f), 
 internal fun AssistantState.lines(): Pair<String, String> {
     fun quoted(t: String?) = t?.let { "„$it“" }
     return when (this) {
-        AssistantState.Idle -> "Wie kann ich helfen?" to "Ich höre gleich zu …"
-        AssistantState.NeedsPermission -> "Mikrofon erlauben" to "Tippen, um Sprachbefehle zu nutzen"
+        AssistantState.Idle -> tr(R.string.vp_how_help) to tr(R.string.vp_listen_soon)
+        AssistantState.NeedsPermission -> tr(R.string.vp_allow_mic) to tr(R.string.vp_tap_for_voice)
         is AssistantState.Unavailable ->
-            if (canDownload) "Deutsch fehlt noch" to "Tippen, um das Sprachpaket zu laden"
-            else "Spracherkennung nicht verfügbar" to "Deutsch ist auf diesem Gerät nicht offline verfügbar"
+            if (canDownload) tr(R.string.vp_lang_missing) to tr(R.string.vp_tap_download)
+            else tr(R.string.vp_stt_unavailable) to tr(R.string.vp_lang_not_offline)
         is AssistantState.Listening -> when {
-            partial.isNotEmpty() -> partial to "Ich höre zu …"
+            partial.isNotEmpty() -> partial to tr(R.string.vp_listening)
             // Erkenner ohne Zwischentext (Home Assistant): wenigstens zeigen, dass die Stimme ankommt.
-            hearing -> "Ich höre dich …" to (prompt ?: "Der Text erscheint, sobald er erkannt ist")
+            hearing -> tr(R.string.vp_hear_you) to (prompt ?: tr(R.string.vp_text_appears))
             prompt != null -> prompt to FollowUpHint
-            else -> "Ich höre zu …" to "Zum Beispiel „Licht im Wohnzimmer an“"
+            else -> tr(R.string.vp_listening) to tr(R.string.vp_example)
         }
-        is AssistantState.Working -> transcript to "Einen Moment …"
+        is AssistantState.Working -> transcript to tr(R.string.vp_moment)
         is AssistantState.Done -> text to quoted(transcript)!!
         is AssistantState.Permission -> question to quoted(transcript)!!
         is AssistantState.Choose -> question to quoted(transcript)!!
         is AssistantState.NotUnderstood -> AutoClose.NotUnderstoodText to quoted(transcript)!!
         is AssistantState.Answer -> text to quoted(transcript)!!
-        is AssistantState.Failed -> text to (quoted(transcript) ?: "Tippen zum Wiederholen")
+        is AssistantState.Failed -> text to (quoted(transcript) ?: tr(R.string.vp_tap_retry))
         is AssistantState.Closing -> shown.lines()
     }
 }
 
 /** Unterzeile, solange nach einer Rückfrage das Mikrofon offen ist. */
-private const val FollowUpHint = "Mikrofon an · antworte einfach"
+private val FollowUpHint get() = tr(R.string.vp_follow_hint)
 
 /**
  * Was gerade als Haupttext steht. Solange der Text dasselbe meint (das Gehörte beim Zuhören und Denken), bleiben
@@ -1031,7 +1032,7 @@ private fun VoiceCapsule(
                     .align(Alignment.Top)
                     .size(SymbolSize)
                     .semantics {
-                        contentDescription = "Sprachassistent"
+                        contentDescription = tr(R.string.vp_voice_assistant)
                         stateDescription = description
                         liveRegion = LiveRegionMode.Polite
                     },
@@ -1055,7 +1056,7 @@ private fun VoiceCapsule(
                         val heard = remember { HeardMeter() }
                         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
                             Text(
-                                "Frag etwas …",
+                                tr(R.string.vp_ask),
                                 style = TextStyle(fontFamily = Inter, fontSize = 26.sp, color = Placeholder),
                                 modifier = Modifier.padding(start = 6.dp).graphicsLayer { alpha = 1f - heard.presence },
                             )
@@ -1100,8 +1101,8 @@ private fun VoiceCapsule(
         if (cards.isNotEmpty()) AnswerCards(cards, CapsuleFill, onCard)
         if (state is AssistantState.Permission) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Chip("Erlauben", primary = true) { onApprove(true) }
-                Chip("Abbrechen", primary = false) { onApprove(false) }
+                Chip(tr(R.string.cmn_allow), primary = true) { onApprove(true) }
+                Chip(tr(R.string.cmn_cancel), primary = false) { onApprove(false) }
             }
         }
         if (state is AssistantState.Choose) {
@@ -1110,7 +1111,7 @@ private fun VoiceCapsule(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 state.options.forEach { option -> Chip(option.label, primary = true) { onChoose(option) } }
-                Chip("Abbrechen", primary = false, onClick = onCancel)
+                Chip(tr(R.string.cmn_cancel), primary = false, onClick = onCancel)
             }
         }
     }
@@ -1179,7 +1180,7 @@ private fun AnswerSheet(
                     .clip(androidx.compose.foundation.shape.CircleShape)
                     .background(Color(0xFF0C0C12))
                     .semantics {
-                        contentDescription = "Sprachassistent"
+                        contentDescription = tr(R.string.vp_voice_assistant)
                         stateDescription = activity.description()
                         liveRegion = LiveRegionMode.Polite
                     },
@@ -1284,7 +1285,7 @@ private fun AnswerImage(card: AnswerCard.Image, animate: Boolean, onClick: () ->
             .clip(shape)
             .background(SheetPill)
             .clickable(onClick = onClick)
-            .semantics { contentDescription = card.caption ?: "Bild zur Antwort" },
+            .semantics { contentDescription = card.caption ?: tr(R.string.vp_answer_image) },
     ) {
         if (image != null) {
             val alpha = remember { Animatable(if (animate) 0f else 1f) }
@@ -1301,12 +1302,12 @@ private fun AnswerImage(card: AnswerCard.Image, animate: Boolean, onClick: () ->
 
 /** Zustand in Worten, für Screenreader; sichtbar ist er nur über Farbe und Bewegung der Blase. */
 internal fun VoiceActivity.description(): String = when (phase) {
-    Phase.Idle -> "Bereit"
-    Phase.Listening -> if (followUp) "Hört deine Antwort" else "Hört zu"
-    Phase.Thinking -> "Denkt nach"
-    Phase.Speaking -> if (followUp) "Stellt eine Rückfrage" else "Spricht"
-    Phase.AwaitingReply -> "Hört gleich deine Antwort"
-    Phase.Finished -> "Fertig"
+    Phase.Idle -> tr(R.string.vp_ready)
+    Phase.Listening -> if (followUp) tr(R.string.vp_hears_reply) else tr(R.string.vp_listens)
+    Phase.Thinking -> tr(R.string.vp_thinking)
+    Phase.Speaking -> if (followUp) tr(R.string.vp_asks_back) else tr(R.string.vp_speaking)
+    Phase.AwaitingReply -> tr(R.string.vp_hears_soon)
+    Phase.Finished -> tr(R.string.cmn_done)
 }
 
 /** Blinkender Textcursor; das Blinken wird nur in der Ebene gelesen. Ohne [animate] steht er still und kostet keine Frames. */

@@ -1,5 +1,6 @@
 package de.heimdash.ui.panels
 
+import de.heimdash.tr
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -88,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import de.heimdash.AppLanguage
 import de.heimdash.R
 import de.heimdash.data.AmbientLight
 import de.heimdash.data.Device
@@ -112,7 +114,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val headerTime = DateTimeFormatter.ofPattern("HH:mm")
-private val headerDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+private val headerDate get() = AppLanguage.formatter("EEEE, d. MMMM", "EEEE, MMMM d")
 
 /** Glas der Flächen im Kontrollzentrum: hell durchscheinend über dem live unscharfen Face, ohne eigenes Hintergrundbild. */
 private val PanelFill = Color.White.copy(alpha = 0.14f)
@@ -223,8 +225,8 @@ private val PillMinWidth = 200.dp
 private fun MusicAndLevels(modifier: Modifier, gap: androidx.compose.ui.unit.Dp) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(gap)) {
         CompactNowPlaying(Modifier.weight(1f).fillMaxHeight().glass(SquircleShape(30.dp), PanelFill, useBackdrop = false))
-        LevelSlider(rememberBrightness(), R.drawable.ic_wb_sunny, SunYellow, "Bildschirmhelligkeit", Modifier.width(96.dp).fillMaxHeight())
-        LevelSlider(rememberVolume(), R.drawable.ic_volume_up, SpeakerTeal, "Lautstärke", Modifier.width(96.dp).fillMaxHeight())
+        LevelSlider(rememberBrightness(), R.drawable.ic_wb_sunny, SunYellow, tr(R.string.cc_screen_brightness), Modifier.width(96.dp).fillMaxHeight())
+        LevelSlider(rememberVolume(), R.drawable.ic_volume_up, SpeakerTeal, tr(R.string.cc_volume), Modifier.width(96.dp).fillMaxHeight())
     }
 }
 
@@ -236,7 +238,7 @@ private fun ProfilePill(name: String, onClick: () -> Unit, avatar: @Composable (
             .pressable(onClick = onClick)
             .glass(CircleShape, PanelFill, useBackdrop = false)
             .padding(start = 5.dp, end = 18.dp, top = 5.dp, bottom = 5.dp)
-            .semantics { contentDescription = "Person wechseln, angemeldet: $name" },
+            .semantics { contentDescription = tr(R.string.cc_switch_person, name) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         avatar()
@@ -287,15 +289,15 @@ private fun ButtonRow(actions: ControlCenterActions, modifier: Modifier, onMore:
         val count = 6
         val size = ((maxWidth - 14.dp * (count - 1)) / count).coerceAtMost(88.dp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            RoundButton(R.drawable.ic_wifi, if (wifi) "WLAN verbunden, Einstellungen öffnen" else "Kein WLAN, Einstellungen öffnen", active = wifi,
+            RoundButton(R.drawable.ic_wifi, if (wifi) tr(R.string.cc_wifi_on_desc) else tr(R.string.cc_wifi_off_desc), active = wifi,
                 activeTint = HdColors.Plug, crossed = !wifi, onClick = actions.onOpenSettings, modifier = Modifier.size(size), caption = "WLAN")
-            RoundButton(R.drawable.ic_notifications_active, if (quiet) "Nicht stören ist an" else "Nicht stören", active = quiet,
-                activeTint = Color(0xFF6E56CF), crossed = quiet, onClick = { quiet = DoNotDisturb.toggle(context) }, modifier = Modifier.size(size), caption = "Nicht stören")
-            RoundButton(R.drawable.ic_graphic_eq, "Gegensprechen", onClick = actions.onIntercom, modifier = Modifier.size(size), caption = "Durchsage")
-            RoundButton(R.drawable.ic_bedtime, "Bildschirm abdunkeln", onClick = actions.onSleep, modifier = Modifier.size(size), caption = "Abdunkeln")
-            RoundButton(R.drawable.ic_faces, "Faces anpassen", onClick = actions.onEditFaces, modifier = Modifier.size(size), caption = "Faces")
-            RoundButton(R.drawable.ic_settings, "Einstellungen, lang drücken für mehr", onClick = actions.onOpenSettings,
-                onLongClick = onMore, modifier = Modifier.size(size), caption = "Einstellungen")
+            RoundButton(R.drawable.ic_notifications_active, if (quiet) tr(R.string.cc_dnd_on_desc) else tr(R.string.cc_dnd_off_desc), active = quiet,
+                activeTint = Color(0xFF6E56CF), crossed = quiet, onClick = { quiet = DoNotDisturb.toggle(context) }, modifier = Modifier.size(size), caption = tr(R.string.cc_dnd))
+            RoundButton(R.drawable.ic_graphic_eq, tr(R.string.cc_intercom_desc), onClick = actions.onIntercom, modifier = Modifier.size(size), caption = tr(R.string.cc_announce))
+            RoundButton(R.drawable.ic_bedtime, tr(R.string.cc_dim_screen_desc), onClick = actions.onSleep, modifier = Modifier.size(size), caption = tr(R.string.cc_dim))
+            RoundButton(R.drawable.ic_faces, tr(R.string.cc_edit_faces_desc), onClick = actions.onEditFaces, modifier = Modifier.size(size), caption = tr(R.string.cc_faces))
+            RoundButton(R.drawable.ic_settings, tr(R.string.cc_settings_long_desc), onClick = actions.onOpenSettings,
+                onLongClick = onMore, modifier = Modifier.size(size), caption = tr(R.string.app_settings))
         }
     }
 }
@@ -322,25 +324,25 @@ private fun MoreDialog(visible: Boolean, actions: ControlCenterActions, onDismis
                     .widthIn(max = 480.dp)
                     .glass(RoundedCornerShape(36.dp), HdColors.SurfaceRaised.copy(alpha = 0.86f), useBackdrop = false)
                     .pointerInput(Unit) { detectTapGestures { } }
-                    .semantics { paneTitle = "Mehr" }
+                    .semantics { paneTitle = tr(R.string.cc_more) }
                     .padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Mehr", style = HdType.Title, color = HdColors.TextPrimary)
-                Text("Die Türklingel probeweise auslösen oder zum Android-Startbildschirm wechseln.", style = HdType.Hint, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
+                Text(tr(R.string.cc_more), style = HdType.Title, color = HdColors.TextPrimary)
+                Text(tr(R.string.cc_more_note), style = HdType.Hint, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(4.dp))
-                GlassPill("Klingel testen", { onDismiss(); actions.onRingDoorbell() }, Modifier.fillMaxWidth(), icon = R.drawable.ic_notifications_active, large = true)
-                GlassPill("Zum Android-Startbildschirm", { leaving = true }, Modifier.fillMaxWidth(), large = true)
-                GlassPill("Abbrechen", onDismiss, Modifier.fillMaxWidth(), fill = HdColors.SystemBlue, large = true)
+                GlassPill(tr(R.string.cc_test_bell), { onDismiss(); actions.onRingDoorbell() }, Modifier.fillMaxWidth(), icon = R.drawable.ic_notifications_active, large = true)
+                GlassPill(tr(R.string.cc_to_android), { leaving = true }, Modifier.fillMaxWidth(), large = true)
+                GlassPill(tr(R.string.cmn_cancel), onDismiss, Modifier.fillMaxWidth(), fill = HdColors.SystemBlue, large = true)
             }
         }
     }
     GlassDialog(
         visible = visible && leaving,
-        title = "HeimDash verlassen?",
-        text = "Der normale Android-Startbildschirm öffnet sich. Mit dem Home-Knopf geht es zurück zu HeimDash.",
-        confirmLabel = "Verlassen",
+        title = tr(R.string.cc_leave_q),
+        text = tr(R.string.cc_leave_text),
+        confirmLabel = tr(R.string.cc_leave),
         destructive = true,
         onConfirm = {
             onDismiss()
@@ -399,7 +401,7 @@ private fun DeviceField(
                 if (sections.all { it.items.isEmpty() }) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            "Noch keine Geräte freigegeben. Über „Alle Geräte“ siehst du Szenen und Räume.",
+                            tr(R.string.cc_no_devices),
                             fontSize = 15.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(12.dp),
                         )
                     }
@@ -409,8 +411,8 @@ private fun DeviceField(
                     Pill(
                         R.drawable.ic_apps,
                         iconFill = if (all) GridYellow else Color.White.copy(alpha = 0.16f),
-                        title = if (all) "Favoriten" else "Alle Geräte",
-                        subtitle = if (all) "Nur Lieblingsgeräte" else "Szenen und Räume",
+                        title = if (all) tr(R.string.cc_favorites) else tr(R.string.cc_all_devices),
+                        subtitle = if (all) tr(R.string.cc_only_favorites) else tr(R.string.cc_scenes_rooms),
                         fill = Color.White.copy(alpha = 0.12f),
                         light = false,
                         onClick = onToggleAll,
@@ -486,14 +488,14 @@ internal fun suggestedDevices(devices: List<Device>, limit: Int = 12): List<Devi
 
 /** Alle Szenen, dann je Raum seine Geräte, Räume ohne Geräte fallen weg. */
 internal fun allSections(devices: List<Device>, rooms: List<Room>, scenes: List<Scene>): List<PillSection> = buildList {
-    if (scenes.isNotEmpty()) add(PillSection("Szenen", scenes.map(PillItem::Action)))
+    if (scenes.isNotEmpty()) add(PillSection(tr(R.string.cc_scenes), scenes.map(PillItem::Action)))
     rooms.forEach { room ->
         val inRoom = devices.filter { it.roomId == room.id }
         if (inRoom.isNotEmpty()) add(PillSection(room.name, inRoom.map(PillItem::Thing)))
     }
     val known = rooms.map { it.id }.toSet()
     val rest = devices.filter { it.roomId !in known }
-    if (rest.isNotEmpty()) add(PillSection("Weitere", rest.map(PillItem::Thing)))
+    if (rest.isNotEmpty()) add(PillSection(tr(R.string.cc_more_things), rest.map(PillItem::Thing)))
 }
 
 /** Pille: rundes Symbol in Gerätefarbe, Name und Zustand. An = hell, aus = Glas. */
@@ -515,7 +517,7 @@ private fun DevicePill(device: Device, onClick: () -> Unit, onLongClick: (() -> 
 
 @Composable
 private fun ScenePill(scene: Scene, onClick: () -> Unit) {
-    Pill(scene.icon, Color(0xFFFF9F0A), scene.name, "Szene", Color.White.copy(alpha = 0.12f), light = false, onClick = onClick, onLongClick = null)
+    Pill(scene.icon, Color(0xFFFF9F0A), scene.name, tr(R.string.cc_scene), Color.White.copy(alpha = 0.12f), light = false, onClick = onClick, onLongClick = null)
 }
 
 @Composable

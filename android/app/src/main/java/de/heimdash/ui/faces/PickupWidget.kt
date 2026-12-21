@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,10 +50,10 @@ internal fun PickupWidget(accent: Color, h: Float) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
         when {
             notice == null -> {
-                Text("Abholung", fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
+                Text(stringResource(R.string.face_pickup), fontSize = (h * 0.11f).sp, fontWeight = FontWeight.Bold, color = accent)
                 Spacer(Modifier.height((h * 0.03f).dp))
                 Text(
-                    if (hasSources) "Keine Abholung in den nächsten Wochen" else "Kalender wählen: lange drücken, Anpassen, Widgets",
+                    if (hasSources) AppText.get(R.string.face_no_pickup) else AppText.get(R.string.face_pick_calendar),
                     fontSize = (h * 0.085f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.7f), maxLines = 3,
                 )
             }
@@ -73,16 +75,16 @@ internal fun PickupWidget(accent: Color, h: Float) {
                 val days = ChronoUnit.DAYS.between(now.toLocalDate(), notice.date)
                 Text(
                     when (days) {
-                        0L -> "Wird heute abgeholt"
-                        1L -> "Heute Abend rausstellen"
-                        else -> "In $days Tagen rausstellen"
+                        0L -> stringResource(R.string.face_pickup_today)
+                        1L -> stringResource(R.string.face_put_out_tonight)
+                        else -> stringResource(R.string.face_put_out_in_days, days)
                     },
                     fontSize = (h * 0.08f).sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.75f),
                     modifier = Modifier.padding(top = (h * 0.02f).dp),
                 )
             }
             else -> {
-                Text("Nächste Abholung", fontSize = (h * 0.1f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
+                Text(stringResource(R.string.face_next_pickup), fontSize = (h * 0.1f).sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
                 Text(
                     notice.dayLabel, fontFamily = InterDisplay, fontWeight = FontWeight.SemiBold,
                     fontSize = (h * 0.17f).sp, lineHeight = (h * 0.2f).sp, maxLines = 1,
@@ -98,7 +100,7 @@ internal fun PickupWidget(accent: Color, h: Float) {
 }
 
 /** Vorlauf-Auswahl: am Tag, am Vortag oder zwei Tage vorher. */
-private val LeadOptions = listOf(0 to "Am Abholtag", 1 to "Am Vortag", 2 to "2 Tage vorher")
+private val LeadOptions get() = listOf(0 to AppText.get(R.string.face_lead_0), 1 to AppText.get(R.string.face_lead_1), 2 to AppText.get(R.string.face_lead_2))
 private val HourOptions = listOf(8, 12, 16, 18, 20)
 
 /**
@@ -111,12 +113,12 @@ internal fun PickupSettings() {
     val calendars = Calendars.pickupCandidates
     fun set(next: PickupRule) = PickupReminders.update(next)
     Spacer(Modifier.height(14.dp))
-    Text("Kalender", fontSize = 15.sp, color = HdColors.TextSecondary)
-    OptionPill("Automatisch", rule.calendarIds.isEmpty()) { set(rule.copy(calendarIds = emptySet())) }
+    Text(stringResource(R.string.face_calendar), fontSize = 15.sp, color = HdColors.TextSecondary)
+    OptionPill(stringResource(R.string.face_automatic), rule.calendarIds.isEmpty()) { set(rule.copy(calendarIds = emptySet())) }
     if (rule.calendarIds.isEmpty()) {
         val auto = PickupReminders.sources(calendars, rule)
         Text(
-            if (auto.isEmpty()) "Kein Kalender mit „Müll“ im Namen" else auto.joinToString { it.label },
+            if (auto.isEmpty()) stringResource(R.string.face_no_waste_calendar) else auto.joinToString { it.label },
             fontSize = 14.sp, color = HdColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(190.dp),
         )
@@ -128,11 +130,11 @@ internal fun PickupSettings() {
         }
     }
     Spacer(Modifier.height(14.dp))
-    Text("Erinnern", fontSize = 15.sp, color = HdColors.TextSecondary)
+    Text(stringResource(R.string.face_remind), fontSize = 15.sp, color = HdColors.TextSecondary)
     LeadOptions.forEach { (days, label) -> OptionPill(label, rule.leadDays == days) { set(rule.copy(leadDays = days)) } }
     if (rule.leadDays > 0) {
         Spacer(Modifier.height(14.dp))
-        Text("ab", fontSize = 15.sp, color = HdColors.TextSecondary)
-        HourOptions.forEach { hour -> OptionPill("$hour Uhr", rule.fromHour == hour) { set(rule.copy(fromHour = hour)) } }
+        Text(stringResource(R.string.face_from_hour), fontSize = 15.sp, color = HdColors.TextSecondary)
+        HourOptions.forEach { hour -> OptionPill(stringResource(R.string.face_hour_clock, hour), rule.fromHour == hour) { set(rule.copy(fromHour = hour)) } }
     }
 }

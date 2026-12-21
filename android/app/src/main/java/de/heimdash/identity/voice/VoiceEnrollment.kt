@@ -1,5 +1,7 @@
 package de.heimdash.identity.voice
 
+import de.heimdash.AppLanguage
+
 import kotlin.math.log10
 import kotlin.math.sqrt
 
@@ -70,7 +72,16 @@ class VoiceEnrollmentSession(val profileId: String, val sentences: List<String> 
         /** Längste Aufnahme je Satz. */
         const val MaxSeconds = 6
         /** Zusammen etwa 15 s; der erste Satz enthält das Wakeword, das auch beim Erkennen zu hören ist. */
-        val Sentences = listOf(
+        val Sentences: List<String> get() = if (AppLanguage.isGerman) German else English
+
+        private val English = listOf(
+            "Hey Jarvis, please turn on the living room light.",
+            "What will the weather be like tomorrow morning, and will I need an umbrella?",
+            "Set a timer for ten minutes and then play some calm music.",
+            "What appointments do I have in my calendar this afternoon?",
+        )
+
+        private val German = listOf(
             "Hey Jarvis, mach bitte das Licht im Wohnzimmer an.",
             "Wie wird das Wetter morgen früh, und brauche ich einen Schirm?",
             "Stell einen Timer auf zehn Minuten und spiel danach ruhige Musik.",

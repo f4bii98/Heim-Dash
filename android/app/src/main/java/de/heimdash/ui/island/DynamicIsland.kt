@@ -1,5 +1,6 @@
 package de.heimdash.ui.island
 
+import de.heimdash.tr
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
@@ -442,7 +443,7 @@ private fun Leading(item: IslandItem, clock: State<Long>, size: Dp) {
 private fun Trailing(item: IslandItem, clock: State<Long>, now: Instant) {
     when (item) {
         is IslandItem.Timer -> if (item.entry.phase == TimerPhase.Paused) {
-            Text("pausiert", fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = Secondary)
+            Text(tr(R.string.island_paused), fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = Secondary)
         } else {
             LiveTime(item.entry, clock, TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, color = TimerOrange, fontFeatureSettings = "tnum"))
         }
@@ -485,7 +486,7 @@ private val IslandItem.name: String
     }
 
 private val TimerEntry.label: String
-    get() = if (kind == TimerKind.Timer) name?.let(TimerEmoji::label) ?: "Timer" else title
+    get() = if (kind == TimerKind.Timer) name?.let(TimerEmoji::label) ?: tr(R.string.island_timer) else title
 
 // ----------------------------------------------------------------------------------------------------------------
 // Aufgeklappt
@@ -525,17 +526,17 @@ private fun LiveExpanded(activity: LiveActivity, now: Instant, onInteract: () ->
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 when (activity.state) {
-                    VacuumLive.Cleaning -> Pill("Pause", Color(0xFF3A3A3C), Modifier.weight(1f)) {
+                    VacuumLive.Cleaning -> Pill(tr(R.string.island_pause), Color(0xFF3A3A3C), Modifier.weight(1f)) {
                         onInteract()
                         VacuumLive.command(entity, VacuumCommand.Pause)
                     }
-                    VacuumLive.Paused -> Pill("Fortsetzen", Color(0xFF3A3A3C), Modifier.weight(1f)) {
+                    VacuumLive.Paused -> Pill(tr(R.string.island_resume), Color(0xFF3A3A3C), Modifier.weight(1f)) {
                         onInteract()
                         VacuumLive.command(entity, VacuumCommand.Start)
                     }
                 }
                 if (activity.state != VacuumLive.Returning) {
-                    Pill("Zur Station", Color(0xFF3A3A3C), Modifier.weight(1f)) {
+                    Pill(tr(R.string.island_to_dock), Color(0xFF3A3A3C), Modifier.weight(1f)) {
                         VacuumLive.command(entity, VacuumCommand.Return)
                         onCollapse()
                     }
@@ -545,7 +546,7 @@ private fun LiveExpanded(activity: LiveActivity, now: Instant, onInteract: () ->
         if (activity.id == de.heimdash.data.WasherLive.Id && activity.state == de.heimdash.data.WasherLive.Done) {
             Spacer(Modifier.height(28.dp))
             SlideToConfirm(
-                "Zum Erledigen schieben", activity.readableAccent,
+                tr(R.string.island_swipe_done), activity.readableAccent,
                 onConfirm = {
                     de.heimdash.data.WasherLive.dismiss()
                     onCollapse()
@@ -557,7 +558,7 @@ private fun LiveExpanded(activity: LiveActivity, now: Instant, onInteract: () ->
         if (isWaste) {
             Spacer(Modifier.height(28.dp))
             SlideToConfirm(
-                "Zum Erledigen schieben", activity.readableAccent,
+                tr(R.string.island_swipe_done), activity.readableAccent,
                 onConfirm = {
                     LiveActivities.wasteDay(Instant.now())?.let { WasteReminders.done(it) }
                     onCollapse()
@@ -585,7 +586,7 @@ private fun TimerExpanded(entry: TimerEntry, timers: Timers, clock: State<Long>,
             Column(Modifier.weight(1f)) {
                 Text(entry.label, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    if (entry.phase == TimerPhase.Paused) "pausiert" else "klingelt um " + entry.endsAt.atZone(zone).format(clock24),
+                    if (entry.phase == TimerPhase.Paused) tr(R.string.island_paused) else tr(R.string.island_rings_at) + entry.endsAt.atZone(zone).format(clock24),
                     fontSize = 18.sp, color = Secondary, maxLines = 1,
                 )
             }
@@ -594,11 +595,11 @@ private fun TimerExpanded(entry: TimerEntry, timers: Timers, clock: State<Long>,
         Spacer(Modifier.height(22.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val paused = entry.phase == TimerPhase.Paused
-            Pill(if (paused) "Fortsetzen" else "Pause", Color(0xFF3A3A3C), Modifier.weight(1f)) {
+            Pill(if (paused) tr(R.string.island_resume) else tr(R.string.island_pause), Color(0xFF3A3A3C), Modifier.weight(1f)) {
                 if (paused) timers.resume(entry.id) else timers.pause(entry.id)
             }
-            Pill("+1 Min", Color(0xFF3A3A3C), Modifier.weight(1f)) { timers.addMinute(entry.id) }
-            Pill("Stopp", TimerOrange, Modifier.weight(1f)) { timers.cancel(entry.id) }
+            Pill(tr(R.string.island_plus_min), Color(0xFF3A3A3C), Modifier.weight(1f)) { timers.addMinute(entry.id) }
+            Pill(tr(R.string.island_stop), TimerOrange, Modifier.weight(1f)) { timers.cancel(entry.id) }
         }
     }
 }
@@ -634,19 +635,19 @@ private fun RingingContent(entry: TimerEntry, timers: Timers, extra: Int, onOpen
                 Text(entry.label, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     when (entry.kind) {
-                        TimerKind.Alarm -> "Weckzeit erreicht"
-                        TimerKind.Reminder -> "Jetzt erinnern"
-                        TimerKind.Timer -> "Timer abgelaufen"
-                    } + if (extra > 0) " · $extra weitere" else "",
+                        TimerKind.Alarm -> tr(R.string.island_alarm_reached)
+                        TimerKind.Reminder -> tr(R.string.island_remind_now)
+                        TimerKind.Timer -> tr(R.string.island_timer_done)
+                    } + if (extra > 0) tr(R.string.island_n_more, extra) else "",
                     fontSize = 19.sp, color = TimerOrange,
                 )
             }
         }
         Spacer(Modifier.height(22.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill("Stopp", TimerOrange, Modifier.weight(1f)) { timers.cancel(entry.id) }
-            Pill("+1 Min", Color(0xFF3A3A3C), Modifier.weight(1f)) { timers.addMinute(entry.id) }
-            Pill("Wiederholen", Color(0xFF3A3A3C), Modifier.weight(1.3f)) { timers.repeat(entry.id) }
+            Pill(tr(R.string.island_stop), TimerOrange, Modifier.weight(1f)) { timers.cancel(entry.id) }
+            Pill(tr(R.string.island_plus_min), Color(0xFF3A3A3C), Modifier.weight(1f)) { timers.addMinute(entry.id) }
+            Pill(tr(R.string.island_repeat), Color(0xFF3A3A3C), Modifier.weight(1.3f)) { timers.repeat(entry.id) }
         }
     }
 }

@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.AppLanguage
+import de.heimdash.R
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -228,7 +231,7 @@ object LiveActivities {
             val calendar = s.wasteCalendar
             if (!s.enabled || !s.waste || HomeAssistant.status != HaStatus.Connected) return
             if (HomeAssistant.calendarEntities.none { it.first == calendar }) {
-                wasteError = "Kalender $calendar nicht gefunden"
+                wasteError = tr(R.string.live_cal_not_found, calendar)
                 wastePickups = emptyList()
                 return
             }
@@ -242,7 +245,7 @@ object LiveActivities {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Müllkalender nicht geladen", e)
-                wasteError = "Kalender konnte nicht geladen werden"
+                wasteError = tr(R.string.live_cal_load_failed)
             }
             delay(30 * 60_000L)
         }
@@ -262,28 +265,28 @@ object LiveActivities {
         val km = 24.0 * (1 - progress)
         val commute = LiveActivity(
             id = "preview.commute",
-            title = "Auf dem Heimweg",
-            subtitle = if (progress < 0.95f) "A3 · freie Fahrt" else "Gleich zuhause",
+            title = tr(R.string.live_demo_title),
+            subtitle = if (progress < 0.95f) tr(R.string.live_demo_clear) else tr(R.string.live_demo_almost),
             icon = "mdi:car",
             accent = 0xFF30D158,
             progress = progress,
-            steps = listOf("Arbeit", "¼", "½", "¾", "Zuhause"),
+            steps = listOf(tr(R.string.live_work), "¼", "½", "¾", tr(R.string.launcher_home)),
             eta = eta,
             priority = 10,
             details = listOf(
-                "Losgefahren um ${clock.format(start)}",
-                "Noch %.1f km".format(km).replace('.', ','),
-                "Verkehr: frei",
+                tr(R.string.live_demo_left_at, clock.format(start)),
+                tr(R.string.live_demo_km_left).format(AppLanguage.locale, km),
+                tr(R.string.live_demo_traffic),
             ),
             updated = start,
         )
         val tomorrow = now.atZone(zone).toLocalDate().plusDays(1)
         val waste = WasteSchedule.activity(
             listOf(
-                WastePickup("Gelber Sack", tomorrow),
-                WastePickup("Papier", tomorrow),
-                WastePickup("Restmüll", tomorrow.plusDays(7)),
-                WastePickup("Bio", tomorrow.plusDays(14)),
+                WastePickup(tr(R.string.live_waste_yellow), tomorrow),
+                WastePickup(tr(R.string.live_waste_paper), tomorrow),
+                WastePickup(tr(R.string.live_waste_general), tomorrow.plusDays(7)),
+                WastePickup(tr(R.string.live_waste_organic), tomorrow.plusDays(14)),
             ),
             // Die Vorschau zeigt die Müll-Karte immer, wie am Vorabend.
             tomorrow.minusDays(1).atTime(18, 0),

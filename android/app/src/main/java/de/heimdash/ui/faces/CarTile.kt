@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,10 +60,10 @@ internal fun FaceCarTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit)
         val pad = (14 * unit).dp
         if (car == null) {
             Column(Modifier.fillMaxSize().padding(pad), verticalArrangement = Arrangement.Center) {
-                Text("Auto", fontSize = (15 * unit).sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(stringResource(R.string.face_car), fontSize = (15 * unit).sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                 Spacer(Modifier.height((6 * unit).dp))
                 Text(
-                    Car.missingText("Auto-Sensoren gesperrt: antippen zum Freigeben"),
+                    Car.missingText(AppText.get(R.string.face_car_locked_tap)),
                     fontSize = (13 * unit).sp, fontWeight = FontWeight.Medium, color = HdColors.TextSecondary, maxLines = 4,
                 )
             }
@@ -94,13 +96,13 @@ internal fun FaceCarTile(wide: Boolean, modifier: Modifier, onClick: () -> Unit)
                         )
                     }
                     Text(
-                        car.rangeKm?.let { (if (wide) "%,d km Reichweite" else "%,d km").format(Locale.GERMAN, it) } ?: if (car.electric) "Akku" else "Tank",
+                        car.rangeKm?.let { (if (wide) AppText.get(R.string.face_range_km) else "%,d km").format(Locale.getDefault(), it) } ?: if (car.electric) AppText.get(R.string.face_battery) else AppText.get(R.string.face_tank),
                         fontSize = (14 * unit * big).sp, lineHeight = (17 * unit * big).sp, fontWeight = FontWeight.SemiBold,
                         color = if ((level ?: 100) <= 30) tint else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height((5 * unit).dp))
                     Text(
-                        lines ?: "Alles in Ordnung",
+                        lines ?: AppText.get(R.string.face_all_good),
                         fontSize = (12.5f * unit * big).sp, lineHeight = (15 * unit * big).sp, fontWeight = FontWeight.Medium,
                         color = if (warning != null) carWarningColor(warning) else HdColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )

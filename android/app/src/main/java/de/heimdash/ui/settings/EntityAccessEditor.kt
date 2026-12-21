@@ -1,5 +1,6 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -78,7 +79,7 @@ fun EntityAccessEditor(
     if (catalog == null) {
         Box(modifier.fillMaxWidth().padding(contentPadding).padding(24.dp), contentAlignment = Alignment.Center) {
             Text(
-                if (HomeAssistant.configured) "Geräte werden aus Home Assistant geladen …" else "Verbinde zuerst Home Assistant.",
+                if (HomeAssistant.configured) tr(R.string.ent_loading) else tr(R.string.ent_connect_first),
                 fontSize = 18.sp,
                 color = HdColors.TextSecondary,
             )
@@ -109,39 +110,39 @@ fun EntityAccessEditor(
     LazyColumn(modifier, state = state, contentPadding = contentPadding) {
         item(key = "_search", contentType = "search") {
             Box(Modifier.padding(bottom = 14.dp)) {
-                Field(query, { query = it.take(80) }, "Suchen nach Name oder Entity-ID", KeyboardType.Text, onDone = {})
+                Field(query, { query = it.take(80) }, tr(R.string.ent_search_hint), KeyboardType.Text, onDone = {})
             }
         }
         item(key = "_chips", contentType = "chips") {
             LazyRow(Modifier.padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item(key = "_all") { SelectionChip("Alle Typen", types.isEmpty()) { types = emptySet() } }
+                item(key = "_all") { SelectionChip(tr(R.string.ent_all_types), types.isEmpty()) { types = emptySet() } }
                 items(presentTypes, key = { it.name }) { t ->
                     SelectionChip(t.label, t in types, icon = t.icon()) { types = if (t in types) types - t else types + t }
                 }
-                item(key = "_hidden") { SelectionChip("Alle anzeigen", showAll, icon = R.drawable.ic_visibility) { showAll = !showAll } }
+                item(key = "_hidden") { SelectionChip(tr(R.string.ent_show_all), showAll, icon = R.drawable.ic_visibility) { showAll = !showAll } }
             }
         }
         item(key = "_summary", contentType = "summary") {
             Row(Modifier.padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("$allowedCount von ${counted.size} ausgewählt", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Text(tr(R.string.ent_n_of_m_selected, allowedCount, counted.size), fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (!rules.configured) "Noch keine Auswahl – das Tablet sieht alles." else if (showAll) "Alle Typen, auch Sensoren und Verstecktes" else "Geräte, Temperatur und Bewegungsmelder",
+                        if (!rules.configured) tr(R.string.ent_none_yet) else if (showAll) tr(R.string.ent_all_types_note) else tr(R.string.ent_devices_note),
                         fontSize = 14.sp,
                         color = HdColors.TextSecondary,
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val shown = groups.flatMap { it.entries }
-                    SelectionChip("Alle", false) { onEntries(shown, true) }
-                    SelectionChip("Keine", false) { onEntries(shown, false) }
-                    SelectionChip("Empfohlen", false) { EntityAccess.update(catalog.recommended()) }
+                    SelectionChip(tr(R.string.ent_all), false) { onEntries(shown, true) }
+                    SelectionChip(tr(R.string.cmn_none), false) { onEntries(shown, false) }
+                    SelectionChip(tr(R.string.ent_recommended), false) { EntityAccess.update(catalog.recommended()) }
                 }
             }
         }
         if (groups.isEmpty()) {
             item(key = "_empty", contentType = "empty") {
-                Text("Nichts gefunden.", fontSize = 17.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(8.dp))
+                Text(tr(R.string.ent_nothing_found), fontSize = 17.sp, color = HdColors.TextSecondary, modifier = Modifier.padding(8.dp))
             }
         }
         var floor: String? = null
@@ -168,7 +169,7 @@ fun EntityAccessEditor(
             item(key = "room:${room.id}", contentType = "room") {
                 RoomHeader(
                     name = room.name,
-                    count = "$selected von ${group.entries.size} ausgewählt" + if (whole) " · ganzer Raum" else "",
+                    count = tr(R.string.ent_n_of_m_selected, selected, group.entries.size) + if (whole) tr(R.string.ent_whole_room) else "",
                     checked = all,
                     open = open,
                     onOpen = { expanded[room.id] = !open },
@@ -180,7 +181,7 @@ fun EntityAccessEditor(
                 if (isArea) {
                     item(key = "whole:${room.id}", contentType = "whole") {
                         Box(Modifier.background(CardFill)) {
-                            SelectableEntityRow(R.drawable.ic_home, "Auch künftige Geräte in diesem Raum", "Neue Geräte aus Home Assistant automatisch freigeben", whole, { onWholeRoom(room.id, !whole) })
+                            SelectableEntityRow(R.drawable.ic_home, tr(R.string.ent_future_devices), tr(R.string.ent_auto_share), whole, { onWholeRoom(room.id, !whole) })
                         }
                     }
                 }
@@ -204,7 +205,7 @@ private fun RoomHeader(name: String, count: String, checked: Boolean, open: Bool
     ) {
         Icon(
             painterResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
-            contentDescription = if (open) "Zuklappen" else "Aufklappen",
+            contentDescription = if (open) tr(R.string.ent_collapse) else tr(R.string.ent_expand),
             tint = HdColors.TextSecondary,
             modifier = Modifier.size(26.dp),
         )
@@ -235,9 +236,9 @@ private fun EntryRow(entry: AccessEntry, checked: Boolean, last: Boolean, onTogg
 /** Kurzfassung für die Einstellungen, z. B. „42 von 1.380 freigegeben“. */
 internal fun accessSummary(): String {
     val catalog = HomeAssistant.accessCatalog
-    if (!EntityAccess.configured) return "Noch keine Auswahl – alle Geräte sichtbar"
-    if (catalog == null) return "${EntityAccess.rules.value.entities.size} Entitäten freigegeben"
+    if (!EntityAccess.configured) return tr(R.string.ent_none_all_visible)
+    if (catalog == null) return tr(R.string.ent_n_entities, EntityAccess.rules.value.entities.size)
     val visible = catalog.entries.filter { it.shownByDefault }
     val allowed = visible.count { EntityAccess.isAllowed(it.id) }
-    return "$allowed von ${visible.size} freigegeben"
+    return tr(R.string.ent_n_of_m_shared, allowed, visible.size)
 }

@@ -1,5 +1,9 @@
 package de.heimdash.assistant.ai
 
+import androidx.annotation.StringRes
+import de.heimdash.R
+import de.heimdash.assistant.tx
+
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONObject
 
@@ -69,16 +73,19 @@ data class AiUsage(val input: Long = 0, val cacheRead: Long = 0, val cacheWrite:
 
 /** Was schiefging, in Worten für die Sprachblase. */
 class AiException(val kind: Kind, cause: Throwable? = null) : Exception(kind.name, cause) {
-    enum class Kind(val text: String) {
-        NoKey("Für Fragen fehlt noch der KI-Schlüssel"),
-        BadKey("Der KI-Schlüssel wurde abgelehnt"),
-        Billing("Beim KI-Konto fehlt Guthaben"),
-        RateLimit("Die KI ist gerade ausgelastet"),
-        Offline("Ohne Internet kann ich das nicht beantworten"),
-        LocalOffline("Ollama im Heimnetz ist gerade nicht erreichbar"),
-        LocalModel("Das gewählte Modell fehlt in Ollama"),
-        Timeout("Das dauert gerade zu lange"),
-        Other("Die KI hat nicht geantwortet"),
+    enum class Kind(@StringRes private val textRes: Int) {
+        NoKey(R.string.assistant_ai_err_no_key),
+        BadKey(R.string.assistant_ai_err_bad_key),
+        Billing(R.string.assistant_ai_err_billing),
+        RateLimit(R.string.assistant_ai_err_rate_limit),
+        Offline(R.string.assistant_ai_err_offline),
+        LocalOffline(R.string.assistant_ai_err_local_offline),
+        LocalModel(R.string.assistant_ai_err_local_model),
+        Timeout(R.string.assistant_ai_err_timeout),
+        Other(R.string.assistant_ai_err_other),
+        ;
+
+        val text: String get() = tx(textRes)
     }
 }
 

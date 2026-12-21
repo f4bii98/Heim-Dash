@@ -1,5 +1,10 @@
 package de.heimdash.data
 
+import de.heimdash.AppLanguage
+
+import androidx.annotation.StringRes
+import de.heimdash.tr
+import de.heimdash.R
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -39,10 +44,13 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
-enum class WeatherSource(val label: String) {
-    Auto("Automatisch"),
-    HomeAssistant("Home Assistant"),
-    OpenMeteo("Open-Meteo"),
+enum class WeatherSource(@StringRes val labelRes: Int) {
+    Auto(R.string.wsrc_auto),
+    HomeAssistant(R.string.wsrc_ha),
+    OpenMeteo(R.string.wsrc_om),;
+
+    val label: String get() = tr(labelRes)
+
 }
 
 /**
@@ -173,7 +181,7 @@ object WeatherService {
         val url = "https://geocoding-api.open-meteo.com/v1/search".toHttpUrl().newBuilder()
             .addQueryParameter("name", query.trim())
             .addQueryParameter("count", "8")
-            .addQueryParameter("language", "de")
+            .addQueryParameter("language", AppLanguage.current())
             .build()
         val results = getJson(url.toString()).optJSONArray("results") ?: return emptyList()
         return (0 until results.length()).map { results.getJSONObject(it) }.map {
@@ -224,7 +232,7 @@ object WeatherService {
                 }
             }.onFailure {
                 Log.w(TAG, "Wetter laden fehlgeschlagen", it)
-                error = "Wetter konnte nicht geladen werden."
+                error = tr(R.string.ws_load_failed)
             }
         }
     }
@@ -233,7 +241,7 @@ object WeatherService {
      * Stadt des eigenen Standorts; der Name aus Home Assistant nur, wenn er mehr sagt als „Home“ oder „Zuhause“.
      * Die zuletzt ermittelte Stadt liegt in den Prefs und gilt schon ab dem Start ([init]). Sonst neutral „Wetter“.
      */
-    private val homeLabel get() = city ?: HomeAssistant.locationName?.trim()?.takeUnless { it.isBlank() || it.lowercase(Locale.ROOT) in GenericNames } ?: "Wetter"
+    private val homeLabel get() = city ?: HomeAssistant.locationName?.trim()?.takeUnless { it.isBlank() || it.lowercase(Locale.ROOT) in GenericNames } ?: tr(R.string.app_weather)
     private var city: String? = null
     private const val GenericHome = "Zuhause"
     private val GenericNames = setOf("home", "zuhause", "zu hause", "daheim", "haus", "house")
@@ -531,9 +539,9 @@ object WeatherService {
         val wet = setOf(Condition.Drizzle, Condition.Rain, Condition.HeavyRain, Condition.Thunder, Condition.Snow)
         val first = next.firstOrNull { it.condition in wet && it.precipChance >= 40 }
         val parts = mutableListOf(
-            first?.let { "${it.condition.label} ab etwa ${it.time.hour} Uhr." } ?: "In den nächsten Stunden trocken.",
+            first?.let { tr(R.string.ws_from_about, it.condition.label, it.time.hour) } ?: tr(R.string.ws_dry),
         )
-        if (gust >= 30) parts += "Windböen bis $gust km/h."
+        if (gust >= 30) parts += tr(R.string.ws_gusts, gust)
         return parts.joinToString(" ")
     }
 

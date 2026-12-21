@@ -1,5 +1,9 @@
 package de.heimdash.identity.voice
 
+import de.heimdash.R
+
+import de.heimdash.tr
+
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
@@ -65,9 +69,9 @@ class SpeakerModelStore(context: Context) {
         val hash = digest.digest().joinToString("") { "%02x".format(it) }
         if (hash != SpeakerModelFile.Sha256 || part.length() != SpeakerModelFile.Bytes) {
             part.delete()
-            throw IOException("Prüfsumme des Sprechermodells stimmt nicht")
+            throw IOException(tr(R.string.id_speaker_checksum))
         }
-        if (!part.renameTo(file)) throw IOException("Sprechermodell ließ sich nicht speichern")
+        if (!part.renameTo(file)) throw IOException(tr(R.string.id_speaker_save))
     }
 
     private companion object {

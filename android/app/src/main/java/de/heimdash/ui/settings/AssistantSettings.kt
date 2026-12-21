@@ -1,5 +1,9 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.AppLanguage
+
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,14 +60,14 @@ internal fun AssistantSettings() {
         testJob = scope.launch {
             test = try {
                 val events = withTimeout(20_000) {
-                    provider.turn(AiRequest(AiAssistant.SystemPrompt, listOf(AiTurn.User("Verbindungstest aus den Einstellungen. Sag nur: Verbindung steht.")))).toList()
+                    provider.turn(AiRequest(AiAssistant.SystemPrompt, listOf(AiTurn.User(de.heimdash.assistant.pick("Verbindungstest aus den Einstellungen. Sag nur: Verbindung steht.", "Connection test from the settings. Just say: connection works."))))).toList()
                 }
                 events.filterIsInstance<AiEvent.Finished>().firstOrNull()?.let {
                     AiPrefs.record(context, model, it.usage)
                     usageVersion++
                 }
                 val finished = events.lastOrNull() as? AiEvent.Finished
-                if (finished?.stop == AiStop.Done) TestResult.Ok else TestResult.Problem("Unerwartete Antwort")
+                if (finished?.stop == AiStop.Done) TestResult.Ok else TestResult.Problem(tr(R.string.ai_unexpected))
             } catch (e: AiException) {
                 TestResult.Problem(e.kind.text)
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
@@ -72,9 +76,9 @@ internal fun AssistantSettings() {
         }
     }
 
-    RowSection("Modell", footnote = null) {
+    RowSection(tr(R.string.ai_model), footnote = null) {
         val models = AiModel.entries
-        PickerRow("Modell", models.map { it.label }, models.indexOf(model), onSelect = {
+        PickerRow(tr(R.string.ai_model), models.map { it.label }, models.indexOf(model), onSelect = {
             model = models[it]
             AiPrefs.setModel(context, model)
         }, optionIcons = models.map { if (it.isLocal) Sym.Ollama else if (it.isOpenAi) Sym.OpenAi else Sym.Claude })
@@ -82,13 +86,13 @@ internal fun AssistantSettings() {
 
     RowSection(
         "KI-Assistent",
-        footnote = if (model.isLocal) "Bleibt im Heimnetz. Das Modell muss Werkzeuge können, etwa Qwen 3. Keine Websuche."
-        else "Der Anbieter bekommt den erkannten Text und die freigegebenen Gerätedaten.",
+        footnote = if (model.isLocal) tr(R.string.ai_local_note)
+        else tr(R.string.ai_provider_note),
     ) {
-        ToggleRow("Fragen an die KI", enabled && hasKey, onChange = {
+        ToggleRow(tr(R.string.ai_ask), enabled && hasKey, onChange = {
             enabled = it
             AiPrefs.setEnabled(context, it)
-        }, value = if (!hasKey) (if (model.isLocal) "Nicht eingerichtet" else "Schlüssel fehlt") else null, icon = Sym.Ai)
+        }, value = if (!hasKey) (if (model.isLocal) tr(R.string.ai_not_set_up) else tr(R.string.ai_key_missing)) else null, icon = Sym.Ai)
         RowDivider()
         if (model.isLocal) {
             OllamaRows(onSaved = {
@@ -99,7 +103,7 @@ internal fun AssistantSettings() {
             if (hasKey) {
                 RowDivider()
                 ActionRow(
-                    "Verbindung testen",
+                    tr(R.string.ai_test_connection),
                     value = test?.label,
                     valueColor = if (test is TestResult.Problem) HdColors.Accent else HdColors.TextSecondary,
                     icon = Sym.Check,
@@ -107,8 +111,8 @@ internal fun AssistantSettings() {
                 )
             }
         } else if (hasKey) {
-            ValueRow(if (model.isOpenAi) "OpenAI-Schlüssel" else "Anthropic-Schlüssel", "Gespeichert", icon = Sym.Key) {
-                PillButton(null, "Entfernen", onClick = {
+            ValueRow(if (model.isOpenAi) tr(R.string.ai_openai_key) else tr(R.string.ai_anthropic_key), tr(R.string.ai_saved), icon = Sym.Key) {
+                PillButton(null, tr(R.string.set_remove), onClick = {
                     if (model.isOpenAi) AiPrefs.setOpenAiKey(context, null) else AiPrefs.setKey(context, null)
                     hasKey = false
                     test = null
@@ -116,14 +120,14 @@ internal fun AssistantSettings() {
             }
             RowDivider()
             ActionRow(
-                "Verbindung testen",
+                tr(R.string.ai_test_connection),
                 value = test?.label,
                 valueColor = if (test is TestResult.Problem) HdColors.Accent else HdColors.TextSecondary,
                 icon = Sym.Check,
                 onClick = ::runTest,
             )
         } else {
-            KeyEntry(label = if (model.isOpenAi) "OpenAI-Schlüssel" else "Anthropic-Schlüssel", prefix = if (model.isOpenAi) "sk-" else "sk-ant-", onSave = { key ->
+            KeyEntry(label = if (model.isOpenAi) tr(R.string.ai_openai_key) else tr(R.string.ai_anthropic_key), prefix = if (model.isOpenAi) "sk-" else "sk-ant-", onSave = { key ->
                 if (model.isOpenAi) AiPrefs.setOpenAiKey(context, key) else AiPrefs.setKey(context, key)
                 hasKey = true
                 runTest()
@@ -132,15 +136,15 @@ internal fun AssistantSettings() {
     }
 
     var web by remember { mutableStateOf(AiPrefs.webSearch(context)) }
-    RowSection("Websuche", footnote = "Kostet beim Anbieter extra.") {
-        ToggleRow("Im Internet nachschlagen", web, { web = it; AiPrefs.setWebSearch(context, it) }, icon = Sym.Web)
+    RowSection(tr(R.string.ai_web_search), footnote = tr(R.string.ai_costs_extra)) {
+        ToggleRow(tr(R.string.ai_look_up), web, { web = it; AiPrefs.setWebSearch(context, it) }, icon = Sym.Web)
     }
 
     val month = remember(usageVersion) { AiPrefs.month(context) }
-    RowSection("Diesen Monat", footnote = "Geschätzt, ohne Websuche.") {
-        ValueRow("Anfragen", month.requests.toString(), icon = Sym.Requests)
+    RowSection(tr(R.string.ai_this_month), footnote = tr(R.string.ai_estimated)) {
+        ValueRow(tr(R.string.ai_requests), month.requests.toString(), icon = Sym.Requests)
         RowDivider()
-        ValueRow("Kosten", String.format(Locale.GERMANY, "ca. %.2f $", month.cost), icon = Sym.Cost)
+        ValueRow(tr(R.string.ai_cost), String.format(AppLanguage.locale, tr(R.string.ai_cost_fmt), month.cost), icon = Sym.Cost)
     }
 }
 
@@ -173,7 +177,7 @@ private fun OllamaRows(onSaved: () -> Unit) {
             try {
                 val found = de.heimdash.assistant.ai.OllamaProvider.models(address)
                 models = found
-                if (found.isEmpty()) problem = "Keine Modelle installiert (ollama pull …)"
+                if (found.isEmpty()) problem = tr(R.string.ai_no_models)
                 // Bisher gewähltes Modell behalten, wenn es noch da ist, sonst das erste nehmen.
                 val keep = selected?.takeIf { it in found } ?: found.firstOrNull()
                 selected = keep
@@ -182,16 +186,16 @@ private fun OllamaRows(onSaved: () -> Unit) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                problem = "Unter dieser Adresse antwortet kein Ollama"
+                problem = tr(R.string.ai_no_ollama)
             } finally {
                 loading = false
             }
         }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Field(url, { url = it.trim() }, "Adresse, z. B. 192.168.1.20 oder mini-pc:11434", KeyboardType.Uri, onDone = ::search)
+        Field(url, { url = it.trim() }, tr(R.string.ai_address_hint), KeyboardType.Uri, onDone = ::search)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            PillButton(null, if (loading) "Sucht …" else "Modelle suchen", highlighted = url.isNotBlank() && !loading, onClick = ::search)
+            PillButton(null, if (loading) tr(R.string.ai_searching) else tr(R.string.ai_find_models), highlighted = url.isNotBlank() && !loading, onClick = ::search)
         }
     }
     problem?.let {
@@ -201,7 +205,7 @@ private fun OllamaRows(onSaved: () -> Unit) {
     val list = models ?: selected?.let { listOf(it) }
     if (!list.isNullOrEmpty()) {
         RowDivider()
-        PickerRow("Sprachmodell", list, list.indexOf(selected).coerceAtLeast(0), onSelect = { i ->
+        PickerRow(tr(R.string.ai_language_model), list, list.indexOf(selected).coerceAtLeast(0), onSelect = { i ->
             selected = list[i]
             AiPrefs.setOllama(context, AiPrefs.ollamaUrl(context) ?: normalized(), list[i])
             onSaved()
@@ -211,21 +215,21 @@ private fun OllamaRows(onSaved: () -> Unit) {
 
 /** Eingabe eines Schlüssels mit Anfang [prefix]; „Speichern“ erst bei plausiblem Format. */
 @Composable
-internal fun KeyEntry(label: String = "Anthropic-Schlüssel", prefix: String = "sk-ant-", onSave: (String) -> Unit) {
+internal fun KeyEntry(label: String = tr(R.string.ai_anthropic_key), prefix: String = "sk-ant-", onSave: (String) -> Unit) {
     var key by remember { mutableStateOf("") }
     val trimmed = key.trim()
     val plausible = trimmed.startsWith(prefix) && trimmed.length > 20
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Field(key, { key = it }, "$label ($prefix…)", KeyboardType.Password, secret = true, onDone = { if (plausible) onSave(trimmed) })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            PillButton(null, "Speichern", highlighted = plausible, onClick = { if (plausible) onSave(trimmed) })
+            PillButton(null, tr(R.string.cmn_save), highlighted = plausible, onClick = { if (plausible) onSave(trimmed) })
         }
     }
 }
 
 private sealed interface TestResult {
     val label: String
-    data object Running : TestResult { override val label = "Wird geprüft …" }
-    data object Ok : TestResult { override val label = "Verbunden" }
+    data object Running : TestResult { override val label = tr(R.string.ai_checking) }
+    data object Ok : TestResult { override val label = tr(R.string.setup_connected) }
     data class Problem(override val label: String) : TestResult
 }

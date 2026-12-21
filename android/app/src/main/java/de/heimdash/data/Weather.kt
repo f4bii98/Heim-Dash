@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import androidx.annotation.StringRes
+import de.heimdash.tr
+import de.heimdash.R
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -7,16 +10,19 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 
-enum class Condition(val label: String) {
-    Clear("Klar"),
-    PartlyCloudy("Leicht bewölkt"),
-    Cloudy("Bewölkt"),
-    Fog("Nebel"),
-    Drizzle("Nieselregen"),
-    Rain("Regen"),
-    HeavyRain("Starkregen"),
-    Thunder("Gewitter"),
-    Snow("Schnee"),
+enum class Condition(@StringRes val labelRes: Int) {
+    Clear(R.string.wc_clear),
+    PartlyCloudy(R.string.wc_partly),
+    Cloudy(R.string.wc_cloudy),
+    Fog(R.string.wc_fog),
+    Drizzle(R.string.wc_drizzle),
+    Rain(R.string.wc_rain),
+    HeavyRain(R.string.wc_heavy_rain),
+    Thunder(R.string.wc_thunder),
+    Snow(R.string.wc_snow),;
+
+    val label: String get() = tr(labelRes)
+
 }
 
 /** Ein Eintrag der stündlichen Vorhersage. Sonnenauf- und -untergang stehen als eigene Einträge dazwischen. */
@@ -67,19 +73,19 @@ fun windDirection(degrees: Int): String =
     listOf("N", "NO", "O", "SO", "S", "SW", "W", "NW")[((degrees % 360 + 22) / 45) % 8]
 
 fun uvLabel(index: Int) = when {
-    index <= 2 -> "Niedrig"
-    index <= 5 -> "Mäßig"
-    index <= 7 -> "Hoch"
-    index <= 10 -> "Sehr hoch"
-    else -> "Extrem"
+    index <= 2 -> tr(R.string.uv_low)
+    index <= 5 -> tr(R.string.uv_moderate)
+    index <= 7 -> tr(R.string.uv_high)
+    index <= 10 -> tr(R.string.uv_very_high)
+    else -> tr(R.string.uv_extreme)
 }
 
 fun airQualityLabel(index: Int) = when {
-    index <= 20 -> "Sehr gut"
-    index <= 40 -> "Gut"
-    index <= 60 -> "Mäßig"
-    index <= 80 -> "Schlecht"
-    else -> "Sehr schlecht"
+    index <= 20 -> tr(R.string.aq_very_good)
+    index <= 40 -> tr(R.string.aq_good)
+    index <= 60 -> tr(R.string.uv_moderate)
+    index <= 80 -> tr(R.string.aq_poor)
+    else -> tr(R.string.aq_very_poor)
 }
 
 /**
@@ -136,13 +142,13 @@ fun demoWeather(now: LocalDateTime = LocalDateTime.now()): WeatherReport {
 
     val (condition, _) = weatherAt(now)
     return WeatherReport(
-        location = "Zuhause",
+        location = tr(R.string.dh_home),
         temp = tempAt(now),
         condition = condition,
         night = isNight(now),
         high = 16,
         low = 9,
-        summary = "Regen ab etwa 17 Uhr, abends Nieselregen. Windböen bis 34 km/h.",
+        summary = tr(R.string.wd_summary),
         hourly = hourly,
         daily = daily,
         feelsLike = tempAt(now) - 2,

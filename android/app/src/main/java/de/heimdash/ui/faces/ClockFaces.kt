@@ -77,7 +77,7 @@ fun SculptedFace(modifier: Modifier = Modifier, color: FaceColor? = null) {
         }
         val now by rememberNow()
         Text(
-            now.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.GERMAN).uppercase(Locale.GERMAN).removeSuffix(".") + " ${now.dayOfMonth}",
+            now.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()).uppercase(Locale.getDefault()).removeSuffix(".") + " ${now.dayOfMonth}",
             Modifier.align(Alignment.BottomStart).padding(32.dp),
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -88,7 +88,7 @@ fun SculptedFace(modifier: Modifier = Modifier, color: FaceColor? = null) {
 
 private val hourFormat = DateTimeFormatter.ofPattern("HH")
 private val minuteFormat = DateTimeFormatter.ofPattern("mm")
-private val stackedDate = DateTimeFormatter.ofPattern("EEEE\nd. MMMM", Locale.GERMAN)
+private val stackedDate get() = de.heimdash.ui.AppFormat.stackedDate("EEEEdMMMM")
 
 /** Digitaluhr „Gestapelt“: übergroße Stunden über den Minuten, gut lesbar auch auf quadratischen Panels. */
 @Composable

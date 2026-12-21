@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,16 +24,16 @@ internal fun ShoppingListSettings() {
     val selected = ShoppingList.selectedId
     val target = ShoppingList.pick(lists, selected)
     RowSection(
-        "Einkaufsliste",
-        footnote = "Hierhin schreibt der Sprachassistent, etwa bei „Setz Milch auf die Einkaufsliste“.",
+        tr(R.string.shop_title),
+        footnote = tr(R.string.shop_note),
     ) {
-        if (lists.isEmpty()) EmptyRow("Keine To-do-Liste in Home Assistant")
-        else ChoiceRow("Automatisch", target?.let { "Jetzt: ${listName(it.name, it.id)}" } ?: "Keine Liste mit „Einkauf“ im Namen", selected = selected == null || lists.none { it.id == selected }, icon = Sym.Auto, onClick = { ShoppingList.select(null) })
+        if (lists.isEmpty()) EmptyRow(tr(R.string.shop_no_todo))
+        else ChoiceRow(tr(R.string.shop_auto), target?.let { tr(R.string.shop_now, listName(it.name, it.id)) } ?: tr(R.string.shop_no_list), selected = selected == null || lists.none { it.id == selected }, icon = Sym.Auto, onClick = { ShoppingList.select(null) })
         lists.forEach { list ->
             RowDivider()
             ChoiceRow(
                 listName(list.name, list.id),
-                if (list.allowed) null else "Nicht freigegeben",
+                if (list.allowed) null else tr(R.string.shop_not_shared),
                 selected = list.id == selected,
                 icon = Sym.HomeAssistant,
                 onClick = { ShoppingList.select(list.id) },
@@ -39,8 +41,8 @@ internal fun ShoppingListSettings() {
         }
         if (target != null && !target.allowed) {
             RowDivider()
-            ValueRow("Nicht freigegeben", "„${listName(target.name, target.id)}“ ist gesperrt, Einträge schlagen fehl", error = true, icon = Sym.Lock) {
-                PillButton(null, "Freigeben", highlighted = true, onClick = {
+            ValueRow(tr(R.string.shop_not_shared), tr(R.string.shop_blocked, listName(target.name, target.id)), error = true, icon = Sym.Lock) {
+                PillButton(null, tr(R.string.shop_share), highlighted = true, onClick = {
                     EntityAccess.update(rules.copy(entities = rules.entities + target.id))
                 })
             }
@@ -51,4 +53,4 @@ internal fun ShoppingListSettings() {
 /** Anzeigename einer Liste: der Name aus Home Assistant; fehlt er, wird aus `todo.einkaufsliste` „Einkaufsliste“. */
 private fun listName(name: String, id: String): String =
     name.takeIf { it.isNotBlank() && it != id }
-        ?: id.substringAfter('.').replace('_', ' ').replaceFirstChar { it.titlecase(java.util.Locale.GERMAN) }
+        ?: id.substringAfter('.').replace('_', ' ').replaceFirstChar { it.titlecase(de.heimdash.AppLanguage.locale) }

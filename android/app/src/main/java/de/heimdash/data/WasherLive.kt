@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -111,7 +113,7 @@ object WasherLive {
         val clock = DateTimeFormatter.ofPattern("HH:mm").withZone(zone)
         return when {
             s.status == Alarm -> LiveActivity(
-                id = Id, title = "Waschmaschine: Fehler", subtitle = program, icon = "mdi:washing-machine-alert",
+                id = Id, title = tr(R.string.wash_error), subtitle = program, icon = "mdi:washing-machine-alert",
                 accent = AlarmAccent, priority = 45, state = Alarm,
             )
             s.active -> {
@@ -122,33 +124,33 @@ object WasherLive {
                 val eta = if (!paused && remaining != null && remaining > 0) now.plus(Duration.ofMinutes(remaining.toLong())) else null
                 LiveActivity(
                     id = Id,
-                    title = if (paused) "Waschmaschine: Pausiert" else "Waschmaschine: Läuft",
+                    title = if (paused) tr(R.string.wash_paused) else tr(R.string.wash_running),
                     subtitle = when {
-                        remaining == 0 && !paused -> "Gleich fertig"
+                        remaining == 0 && !paused -> tr(R.string.wash_almost)
                         else -> program
                     },
                     icon = "mdi:washing-machine",
                     accent = WasherAccent,
                     progress = progress,
                     eta = eta,
-                    etaLabel = "Fertig um",
+                    etaLabel = tr(R.string.wash_done_at),
                     priority = 35,
                     details = listOfNotNull(
                         program?.takeIf { remaining == 0 && !paused },
-                        remaining?.takeIf { it > 0 && !paused }?.let { "Fertig gegen ${clock.format(now.plus(Duration.ofMinutes(it.toLong())))}" },
-                        remaining?.takeIf { it > 0 }?.let { "Noch ${duration(it)}" },
+                        remaining?.takeIf { it > 0 && !paused }?.let { tr(R.string.wash_done_around, clock.format(now.plus(Duration.ofMinutes(it.toLong())))) },
+                        remaining?.takeIf { it > 0 }?.let { tr(R.string.wash_remaining, duration(it)) },
                     ),
                     state = if (paused) Paused else Running,
                 )
             }
             finishedAt != null && !s.doorOpen -> LiveActivity(
                 id = Id,
-                title = "Waschmaschine: Fertig",
-                subtitle = "Bitte ausräumen",
+                title = tr(R.string.wash_finished),
+                subtitle = tr(R.string.wash_unload),
                 icon = "mdi:washing-machine",
                 accent = DoneAccent,
                 priority = 35,
-                details = listOfNotNull(program, "Fertig seit ${clock.format(finishedAt)}"),
+                details = listOfNotNull(program, tr(R.string.wash_done_since, clock.format(finishedAt))),
                 state = Done,
             )
             else -> null
@@ -157,19 +159,19 @@ object WasherLive {
 
     /** „1 Std. 5 Min“, „21 Min“. */
     internal fun duration(minutes: Int): String =
-        if (minutes >= 60) "${minutes / 60} Std." + (minutes % 60).let { if (it > 0) " $it Min" else "" } else "$minutes Min"
+        if (minutes >= 60) tr(R.string.wash_h, minutes / 60) + (minutes % 60).let { if (it > 0) tr(R.string.wash_min_part, it) else "" } else tr(R.string.wash_min, minutes)
 
     internal fun programName(raw: String): String = when (raw) {
-        "cotton" -> "Baumwolle"
-        "cotton_dry" -> "Baumwolle mit Trocknen"
-        "synthetic" -> "Pflegeleicht"
-        "synthetic_dry" -> "Pflegeleicht mit Trocknen"
-        "eco_40_60" -> "Eco 40–60"
-        "wool" -> "Wolle"
-        "refresh" -> "Auffrischen"
-        "quick_15" -> "Schnell 15 Min"
-        "power_49" -> "Power 49"
-        "daily_wash" -> "Alltag"
+        "cotton" -> tr(R.string.wash_cotton)
+        "cotton_dry" -> tr(R.string.wash_cotton_dry)
+        "synthetic" -> tr(R.string.wash_easy)
+        "synthetic_dry" -> tr(R.string.wash_easy_dry)
+        "eco_40_60" -> tr(R.string.wash_eco)
+        "wool" -> tr(R.string.wash_wool)
+        "refresh" -> tr(R.string.wash_refresh)
+        "quick_15" -> tr(R.string.wash_quick)
+        "power_49" -> tr(R.string.wash_power)
+        "daily_wash" -> tr(R.string.wash_daily)
         else -> raw.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 

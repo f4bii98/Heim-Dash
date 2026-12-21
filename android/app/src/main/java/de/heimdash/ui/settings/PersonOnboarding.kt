@@ -1,5 +1,8 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.AppLanguage
+
+import de.heimdash.tr
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -220,9 +223,9 @@ private fun PersonOnboarding(request: OnboardingRequest, wake: WakeWordEngine?, 
         else -> { { goTo(index + 1) } }
     }
     val nextLabel = when {
-        step == OnboardingStep.Welcome || single -> "Fertig"
-        done -> "Weiter"
-        else -> "Überspringen"
+        step == OnboardingStep.Welcome || single -> tr(R.string.cmn_done)
+        done -> tr(R.string.cmn_next)
+        else -> tr(R.string.cmn_skip)
     }
     BackHandler { if (index > 0 && step != OnboardingStep.Welcome) goTo(index - 1) else onClose() }
 
@@ -237,7 +240,7 @@ private fun PersonOnboarding(request: OnboardingRequest, wake: WakeWordEngine?, 
         if (!accountLogin) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(300.dp)) {
                 if (step != OnboardingStep.Welcome) {
-                    TextButton(if (index == 0 || single) "Abbrechen" else "Zurück", back = index > 0 && !single) {
+                    TextButton(if (index == 0 || single) tr(R.string.cmn_cancel) else tr(R.string.set_back), back = index > 0 && !single) {
                         if (index == 0 || single) onClose() else goTo(index - 1)
                     }
                 }
@@ -300,14 +303,14 @@ private fun NameStep(
     val draft = (profile ?: Profile("neu", "", ProfileColors.first())).copy(name = name, nickname = nickname)
     SetupPageLayout(
         icon = { ProfileAvatar(draft, 104.dp) },
-        title = if (profile == null) "Wer bist du?" else "Dein Name",
-        description = "Und wie soll HeimDash dich nennen?",
+        title = if (profile == null) tr(R.string.onb_who_are_you) else tr(R.string.onb_your_name),
+        description = tr(R.string.onb_name_q),
         primary = null,
         onPrimary = {},
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            LabeledField("Vor- und Nachname") { Field(name, onName, "Name", KeyboardType.Text) }
-            LabeledField("Spitzname") { Field(nickname, onNickname, "Optional", KeyboardType.Text, onDone = onDone) }
+            LabeledField(tr(R.string.onb_full_name)) { Field(name, onName, tr(R.string.onb_name), KeyboardType.Text) }
+            LabeledField(tr(R.string.onb_nickname)) { Field(nickname, onNickname, tr(R.string.cmn_optional), KeyboardType.Text, onDone = onDone) }
             if (name.isNotBlank()) {
                 Text(
                     "„${greeting(LocalDateTime.now())}, ${draft.displayName}“",
@@ -360,24 +363,24 @@ private fun PhotoStep(profile: Profile, store: ProfileStore) {
     }
     SetupPageLayout(
         icon = { ProfileAvatar(profile, 160.dp) },
-        title = "Profilbild",
-        description = "Ein Foto oder deine Initialen auf einer Farbe.",
+        title = tr(R.string.onb_profile_picture),
+        description = tr(R.string.onb_picture_text),
         primary = null,
         onPrimary = {},
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(22.dp), horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Segmented(listOf("Foto", "Farbe"), mode, onSelect = { mode = it })
+            Segmented(listOf(tr(R.string.onb_photo), tr(R.string.onb_color)), mode, onSelect = { mode = it })
             if (mode == 0) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PillButton(R.drawable.ic_videocam, "Aufnehmen", highlighted = true, onClick = {
+                    PillButton(R.drawable.ic_videocam, tr(R.string.onb_take_photo), highlighted = true, onClick = {
                         cameraAllowed.ensure { camera = true }
                     })
-                    PillButton(R.drawable.ic_faces, "Galerie", onClick = {
+                    PillButton(R.drawable.ic_faces, tr(R.string.onb_gallery), onClick = {
                         failed = false
                         pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     })
                 }
-                if (failed) Text("Das Bild ließ sich nicht öffnen.", fontSize = 15.sp, color = HdColors.Accent)
+                if (failed) Text(tr(R.string.onb_image_failed), fontSize = 15.sp, color = HdColors.Accent)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     ProfileColors.forEach { color ->
@@ -433,7 +436,7 @@ private fun PhotoCamera(onTaken: (Bitmap) -> Unit, onCancel: () -> Unit) {
     var problem by remember { mutableStateOf<String?>(null) }
     DisposableEffect(Unit) {
         identity.holdCamera(true)
-        de.heimdash.data.PrivacyState.report("photo", de.heimdash.data.PrivacySensor.Camera, "Profilfoto", true)
+        de.heimdash.data.PrivacyState.report("photo", de.heimdash.data.PrivacySensor.Camera, tr(R.string.onb_profile_photo), true)
         var disposed = false
         var provider: ProcessCameraProvider? = null
         val future = ProcessCameraProvider.getInstance(context)
@@ -441,14 +444,14 @@ private fun PhotoCamera(onTaken: (Bitmap) -> Unit, onCancel: () -> Unit) {
             if (disposed) return@addListener
             provider = runCatching { future.get() }.getOrNull()
             runCatching { provider?.bindToLifecycle(lifecycle, CameraSelector.DEFAULT_FRONT_CAMERA, preview, capture) }
-                .onFailure { problem = "Kamera lässt sich nicht starten" }
-            if (provider == null) problem = "Kamera nicht verfügbar"
+                .onFailure { problem = tr(R.string.onb_camera_failed) }
+            if (provider == null) problem = tr(R.string.onb_camera_unavailable)
         }, ContextCompat.getMainExecutor(context))
         onDispose {
             disposed = true
             provider?.unbind(preview, capture)
             identity.holdCamera(false)
-            de.heimdash.data.PrivacyState.report("photo", de.heimdash.data.PrivacySensor.Camera, "Profilfoto", false)
+            de.heimdash.data.PrivacyState.report("photo", de.heimdash.data.PrivacySensor.Camera, tr(R.string.onb_profile_photo), false)
         }
     }
     fun shoot() {
@@ -468,7 +471,7 @@ private fun PhotoCamera(onTaken: (Bitmap) -> Unit, onCancel: () -> Unit) {
 
             override fun onError(exception: ImageCaptureException) {
                 busy = false
-                problem = "Foto fehlgeschlagen"
+                problem = tr(R.string.onb_photo_failed)
             }
         })
     }
@@ -492,8 +495,8 @@ private fun PhotoCamera(onTaken: (Bitmap) -> Unit, onCancel: () -> Unit) {
         }
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            PillButton(null, "Abbrechen", onClick = onCancel)
-            PrimaryButton(if (busy) "Moment …" else "Auslösen", ::shoot)
+            PillButton(null, tr(R.string.cmn_cancel), onClick = onCancel)
+            PrimaryButton(if (busy) tr(R.string.onb_moment) else tr(R.string.onb_shoot), ::shoot)
         }
     }
     }
@@ -561,8 +564,8 @@ private fun PhotoCropper(bitmap: Bitmap, onDone: (Bitmap) -> Unit, onCancel: () 
         }
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            PillButton(null, "Abbrechen", onClick = onCancel)
-            PrimaryButton("Übernehmen", {
+            PillButton(null, tr(R.string.cmn_cancel), onClick = onCancel)
+            PrimaryButton(tr(R.string.onb_apply), {
                 val s = base * scale
                 val tl = topLeft()
                 val left = -tl.x / s / bitmap.width
@@ -586,15 +589,15 @@ private fun FaceStep(profile: Profile) {
     val enrolled = profile.id in identity.enrolled
     val (primary, action) = when {
         enrollment != null || enrolled -> null to {}
-        loader.progress != null -> "Wird geladen … ${(loader.progress!! * 100).toInt()} %" to {}
-        else -> "Gesicht einlernen" to {
+        loader.progress != null -> tr(R.string.onb_loading_pct, (loader.progress!! * 100).toInt()) to {}
+        else -> tr(R.string.onb_enroll_face) to {
             cameraAllowed.ensure { loader.withModel { identity.startEnrollment(profile.id) } }
         }
     }
     SetupPageLayout(
         icon = { IconTile(R.drawable.ic_person, listOf(Color(0xFF5BC8F5), Color(0xFF1E88C7)), 104.dp, done = enrolled) },
-        title = "Gesicht",
-        description = "Dann erkennt HeimDash dich und zeigt deine Ansicht.",
+        title = tr(R.string.onb_face),
+        description = tr(R.string.onb_face_text),
         primary = primary,
         onPrimary = action,
     ) {
@@ -602,21 +605,21 @@ private fun FaceStep(profile: Profile) {
             if (enrollment != null) EnrollmentCard(identity, enrollment, profile.displayName)
             else if (enrolled) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PillButton(null, "Neu einlernen", onClick = { cameraAllowed.ensure { loader.withModel { identity.startEnrollment(profile.id) } } })
-                    PillButton(null, "Löschen", onClick = { identity.forget(profile.id) }, destructive = true)
+                    PillButton(null, tr(R.string.onb_reenroll), onClick = { cameraAllowed.ensure { loader.withModel { identity.startEnrollment(profile.id) } } })
+                    PillButton(null, tr(R.string.cmn_delete), onClick = { identity.forget(profile.id) }, destructive = true)
                 }
             }
-            if (loader.failed) Text("Modell ließ sich nicht laden.", fontSize = 15.sp, color = HdColors.Accent)
+            if (loader.failed) Text(tr(R.string.onb_model_failed), fontSize = 15.sp, color = HdColors.Accent)
             if (!loader.isReady && loader.progress == null && !enrolled) {
                 Text(
-                    "Lädt einmalig ${String.format(Locale.GERMANY, "%.1f MB", FaceModelFile.Bytes / 1_000_000.0)}.",
+                    tr(R.string.onb_downloads_once, String.format(AppLanguage.locale, "%.1f MB", FaceModelFile.Bytes / 1_000_000.0)),
                     fontSize = 15.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
                 )
             }
             if (enrolled && enrollment == null && !identity.settings.enabled) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Gesichtserkennung ist aus.", fontSize = 15.sp, color = HdColors.TextSecondary)
-                    PillButton(null, "Einschalten", onClick = { identity.update(identity.settings.copy(enabled = true)) })
+                    Text(tr(R.string.onb_face_off), fontSize = 15.sp, color = HdColors.TextSecondary)
+                    PillButton(null, tr(R.string.onb_turn_on), onClick = { identity.update(identity.settings.copy(enabled = true)) })
                 }
             }
         }
@@ -635,13 +638,13 @@ private fun VoiceStep(profile: Profile, wake: WakeWordEngine) {
     fun start() = micAllowed.ensure { loader.withModel { speaker.startEnrollment(profile.id, wake) } }
     val (primary, action) = when {
         enrollment != null || enrolled -> null to {}
-        loader.progress != null -> "Wird geladen … ${(loader.progress!! * 100).toInt()} %" to {}
-        else -> "Stimme einlernen" to ::start
+        loader.progress != null -> tr(R.string.onb_loading_pct, (loader.progress!! * 100).toInt()) to {}
+        else -> tr(R.string.onb_enroll_voice) to ::start
     }
     SetupPageLayout(
         icon = { IconTile(R.drawable.ic_mic, listOf(Color(0xFFB98CFF), Color(0xFF6A3DE8)), 104.dp, done = enrolled) },
-        title = "Stimme",
-        description = "Damit HeimDash beim Wakeword weiß, wer spricht.",
+        title = tr(R.string.onb_voice),
+        description = tr(R.string.onb_voice_text),
         primary = primary,
         onPrimary = action,
     ) {
@@ -649,21 +652,21 @@ private fun VoiceStep(profile: Profile, wake: WakeWordEngine) {
             if (enrollment != null) VoiceCard(speaker, enrollment)
             else if (enrolled) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PillButton(null, "Neu einlernen", onClick = ::start)
-                    PillButton(null, "Löschen", onClick = { speaker.forget(profile.id) }, destructive = true)
+                    PillButton(null, tr(R.string.onb_reenroll), onClick = ::start)
+                    PillButton(null, tr(R.string.cmn_delete), onClick = { speaker.forget(profile.id) }, destructive = true)
                 }
             }
-            if (loader.failed) Text("Modell ließ sich nicht laden.", fontSize = 15.sp, color = HdColors.Accent)
+            if (loader.failed) Text(tr(R.string.onb_model_failed), fontSize = 15.sp, color = HdColors.Accent)
             if (!loader.isReady && loader.progress == null && !enrolled) {
                 Text(
-                    "Lädt einmalig ${String.format(Locale.GERMANY, "%.1f MB", SpeakerModelFile.Bytes / 1_000_000.0)}.",
+                    tr(R.string.onb_downloads_once, String.format(AppLanguage.locale, "%.1f MB", SpeakerModelFile.Bytes / 1_000_000.0)),
                     fontSize = 15.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center,
                 )
             }
             if (enrolled && enrollment == null && !speaker.enabled) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Stimmerkennung ist aus.", fontSize = 15.sp, color = HdColors.TextSecondary)
-                    PillButton(null, "Einschalten", onClick = { speaker.enable(true) })
+                    Text(tr(R.string.onb_voice_off), fontSize = 15.sp, color = HdColors.TextSecondary)
+                    PillButton(null, tr(R.string.onb_turn_on), onClick = { speaker.enable(true) })
                 }
             }
         }
@@ -678,17 +681,17 @@ private fun VoiceCard(speaker: SpeakerIdentity, state: VoiceEnrollmentState) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (state.done) {
-            Text("Stimme eingelernt", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+            Text(tr(R.string.onb_voice_enrolled), fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
             return@Column
         }
-        Text("Satz ${state.sentence + 1} von ${state.total}", fontSize = 15.sp, color = HdColors.TextSecondary)
+        Text(tr(R.string.onb_sentence_of, state.sentence + 1, state.total), fontSize = 15.sp, color = HdColors.TextSecondary)
         Text("„${state.text.orEmpty()}“", fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
         VoiceWaves({ speaker.level }, state.recording, Modifier.fillMaxWidth().height(88.dp))
         state.message?.let { Text(it, fontSize = 15.sp, color = HdColors.Accent) }
         when {
-            state.recording -> PillButton(null, "Fertig gelesen", onClick = speaker::finishRecording)
-            state.working -> Text("Wird ausgewertet …", fontSize = 15.sp, color = HdColors.TextSecondary)
-            else -> PillButton(R.drawable.ic_mic, "Aufnehmen", highlighted = true, onClick = speaker::startRecording)
+            state.recording -> PillButton(null, tr(R.string.onb_done_reading), onClick = speaker::finishRecording)
+            state.working -> Text(tr(R.string.onb_evaluating), fontSize = 15.sp, color = HdColors.TextSecondary)
+            else -> PillButton(R.drawable.ic_mic, tr(R.string.onb_record), highlighted = true, onClick = speaker::startRecording)
         }
     }
 }
@@ -747,24 +750,24 @@ private fun CalendarStep(profile: Profile, store: ProfileStore) {
     val calendars = remember(Calendars.accounts, Calendars.haCalendars, Calendars.subscriptions) { Calendars.allCalendars }
     SetupPageLayout(
         icon = { IconTile(R.drawable.ic_calendar_month, listOf(Color(0xFFFF6B6B), Color(0xFFE0313B)), 104.dp, done = profile.calendars.isNotEmpty()) },
-        title = "Deine Kalender",
-        description = "Google-Konto für Kalender freigeben, danach deine Kalender auswählen.",
+        title = tr(R.string.onb_your_calendars),
+        description = tr(R.string.onb_calendars_text),
         primary = null,
         onPrimary = {},
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Die YouTube-Anmeldung gilt für Musik. Kalender werden über dein Android-Konto synchronisiert.", fontSize = 15.sp, color = HdColors.TextSecondary)
-            PillButton(R.drawable.ic_add, "Google-/Kalenderkonto hinzufügen", onClick = {
+            Text(tr(R.string.onb_calendar_note), fontSize = 15.sp, color = HdColors.TextSecondary)
+            PillButton(R.drawable.ic_add, tr(R.string.onb_add_calendar_account), onClick = {
                 runCatching {
                     context.startActivity(Intent(Settings.ACTION_ADD_ACCOUNT).putExtra(Settings.EXTRA_AUTHORITIES, arrayOf(android.provider.CalendarContract.AUTHORITY)))
                 }
             }, highlighted = true)
-            if (!Calendars.granted) PillButton(null, "Kalenderzugriff erlauben", onClick = { permission.launch(Manifest.permission.READ_CALENDAR) })
-            else PillButton(null, "Kalender synchronisieren", onClick = Calendars::syncNow)
+            if (!Calendars.granted) PillButton(null, tr(R.string.onb_allow_calendar), onClick = { permission.launch(Manifest.permission.READ_CALENDAR) })
+            else PillButton(null, tr(R.string.onb_sync_calendars), onClick = Calendars::syncNow)
         }
         Spacer(Modifier.height(16.dp))
         if (calendars.isEmpty()) {
-            Text("Noch keine Kalender verbunden.", fontSize = 17.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
+            Text(tr(R.string.onb_no_calendars), fontSize = 17.sp, color = HdColors.TextSecondary, textAlign = TextAlign.Center)
             return@SetupPageLayout
         }
         InsetGroup {
@@ -783,7 +786,7 @@ private fun CalendarStep(profile: Profile, store: ProfileStore) {
                     Spacer(Modifier.width(18.dp))
                     Column(Modifier.weight(1f)) {
                         Text(source.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        if (owner != null) Text("Gehört ${owner.displayName}", fontSize = 14.sp, color = HdColors.TextSecondary)
+                        if (owner != null) Text(tr(R.string.onb_belongs_to, owner.displayName), fontSize = 14.sp, color = HdColors.TextSecondary)
                     }
                     if (mine) CheckBadge(size = 26.dp) else Box(Modifier.size(26.dp).border(2.dp, Color.White.copy(alpha = 0.3f), CircleShape))
                 }
@@ -811,8 +814,8 @@ private fun MusicStep(profile: Profile, connecting: MusicService?, onConnecting:
     val personal = MusicService.entries.filter { it != MusicService.MusicAssistant }
     SetupPageLayout(
         icon = { IconTile(R.drawable.ic_music_note, musicColors, 104.dp, done = personal.any { it.connected }) },
-        title = "Deine Musik",
-        description = "Deine Playlists, wenn du angemeldet bist.",
+        title = tr(R.string.onb_your_music),
+        description = tr(R.string.onb_music_text),
         primary = null,
         onPrimary = {},
     ) {
@@ -841,8 +844,8 @@ private fun WelcomeStep(profile: Profile) {
         val voices = SpeakerIdentity.of(context)
         val calendars = Calendars.allCalendars.filter { it.id in profile.calendars }
         buildList {
-            if (profile.id in faces.enrolled) add(SetUpItem("Gesicht", Color(0xFF1E88C7)) { ItemIcon(R.drawable.ic_person) })
-            if (profile.id in voices.enrolled) add(SetUpItem("Stimme", Color(0xFF6A3DE8)) { ItemIcon(R.drawable.ic_mic) })
+            if (profile.id in faces.enrolled) add(SetUpItem(tr(R.string.onb_face), Color(0xFF1E88C7)) { ItemIcon(R.drawable.ic_person) })
+            if (profile.id in voices.enrolled) add(SetUpItem(tr(R.string.onb_voice), Color(0xFF6A3DE8)) { ItemIcon(R.drawable.ic_mic) })
             calendars.forEach { add(SetUpItem(it.name, it.color) { ItemIcon(R.drawable.ic_calendar_month) }) }
             if (DirectMusic.accountNameFor(profile.id) != null) add(SetUpItem("YouTube Music", Color(0xFF2A2A2A)) { MusicServiceIcon(MusicService.YouTubeMusic, 40.dp) })
             if (Spotify.accountNameFor(profile.id) != null) add(SetUpItem("Spotify", Color(0xFF2A2A2A)) { MusicServiceIcon(MusicService.Spotify, 40.dp) })
@@ -862,7 +865,7 @@ private fun WelcomeStep(profile: Profile) {
             Column(horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally) {
                 Text("${greeting(LocalDateTime.now())}, ${profile.displayName}!", fontSize = 40.sp, fontWeight = FontWeight.Bold, textAlign = if (wide) TextAlign.Start else TextAlign.Center)
                 Spacer(Modifier.height(10.dp))
-                Text("HeimDash kennt dich jetzt.", fontSize = 19.sp, color = HdColors.TextSecondary)
+                Text(tr(R.string.onb_knows_you), fontSize = 19.sp, color = HdColors.TextSecondary)
             }
         }
         val circle = @Composable { Orbit(profile, items, orbit, pop.value, { shown.value }) }

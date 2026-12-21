@@ -1,5 +1,6 @@
 package de.heimdash.ui.faces
 
+import androidx.compose.ui.res.stringResource
 import de.heimdash.ui.island.rememberRestTabClearance
 import de.heimdash.ui.components.SquircleShape
 import androidx.compose.animation.AnimatedContent
@@ -223,7 +224,7 @@ private val photos = listOf(
 )
 
 private val photoTime = DateTimeFormatter.ofPattern("HH:mm")
-private val photoDate = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+private val photoDate get() = de.heimdash.ui.AppFormat.date("EEEEdMMMM")
 
 /**
  * Fotos mit zwei Stilen:
@@ -300,7 +301,7 @@ private fun OwnPhotoFace(files: List<File>, modifier: Modifier, style: Int, colo
                     ),
                 )
                 val date = measurer.measure(
-                    now.format(photoDate).uppercase(Locale.GERMAN),
+                    now.format(photoDate).uppercase(Locale.getDefault()),
                     androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
                 )
                 val shift = (clearance - size.height * 0.05f).coerceAtLeast(0f)
@@ -390,7 +391,7 @@ private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, fon
                     ),
                 )
                 val date = measurer.measure(
-                    now.format(photoDate).uppercase(Locale.GERMAN),
+                    now.format(photoDate).uppercase(Locale.getDefault()),
                     androidx.compose.ui.text.TextStyle(fontFamily = Inter, fontSize = (size.height * 0.032f).toSp(), fontWeight = FontWeight.Bold, color = tint, letterSpacing = 0.1.em),
                 )
                 val shift = (clearance - size.height * 0.05f).coerceAtLeast(0f)
@@ -410,7 +411,7 @@ private fun DemoPhotoFace(modifier: Modifier, style: Int, color: FaceColor?, fon
         }
         // Hinweis unten links, klein und zurückhaltend, weit weg von Datum und Uhr.
         Text(
-            "Beispielfotos · eigene über Einstellungen → Fotos",
+            stringResource(R.string.face_sample_photos),
             Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = 24.dp + LocalFaceSnowInset.current),
             fontSize = 13.sp, color = Color.White.copy(alpha = 0.55f), maxLines = 1,
         )

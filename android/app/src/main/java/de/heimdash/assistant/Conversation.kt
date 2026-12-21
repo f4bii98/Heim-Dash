@@ -1,7 +1,8 @@
 package de.heimdash.assistant
 
 import de.heimdash.assistant.intent.Interpretation
-import de.heimdash.assistant.intent.Normalizer
+import de.heimdash.R
+import de.heimdash.assistant.intent.CommandLanguages
 
 /**
  * Wann sich die Sprachblase von selbst schließt. Reine Logik, damit sie ohne Oberfläche testbar ist.
@@ -116,27 +117,31 @@ object FollowUp {
         data object Other : Reply
     }
 
-    private val Yes = setOf("ja", "jawohl", "jo", "jep", "okay", "ok", "genau", "gerne", "gern", "bitte", "mach", "machs", "klar", "sicher", "richtig", "passt")
-    private val No = setOf("nein", "nee", "ne", "noe", "nicht", "abbrechen", "abbruch", "stopp", "stop", "vergiss", "egal", "lass")
+    private val YesDe = setOf("ja", "jawohl", "jo", "jep", "okay", "ok", "genau", "gerne", "gern", "bitte", "mach", "machs", "klar", "sicher", "richtig", "passt")
+    private val NoDe = setOf("nein", "nee", "ne", "noe", "nicht", "abbrechen", "abbruch", "stopp", "stop", "vergiss", "egal", "lass")
+    private val YesEn = setOf("yes", "yeah", "yep", "yup", "sure", "okay", "ok", "please", "correct", "right", "go", "definitely", "absolutely", "do")
+    private val NoEn = setOf("no", "nope", "nah", "not", "cancel", "abort", "stop", "forget", "never", "nevermind", "dont", "leave")
 
     /**
      * Ordnet [heard] einer der [options] zu: über den Namen („Büro“, „im Büro“) oder, bei einer einzigen Option wie
      * „Ja“, über Zustimmung. „Nein“ oder „abbrechen“ lehnt ab.
      */
     fun match(heard: String, options: List<Interpretation.Option>): Reply {
-        val words = Normalizer.name(heard)
+        val rules = CommandLanguages.current()
+        val (yesWords, noWords) = if (rules.lang == Lang.De) YesDe to NoDe else YesEn to NoEn
+        val words = rules.name(heard)
         if (words.isEmpty()) return Reply.Other
         val byName = options.filter { option ->
-            val label = Normalizer.name(option.label)
+            val label = rules.name(option.label)
             label.isNotEmpty() && label.all { it in words }
         }
         // Bei mehreren Treffern („Licht“ in „Licht Küche“ und „Licht Flur“) gewinnt der längste Name.
-        byName.maxByOrNull { Normalizer.name(it.label).size }?.let { best ->
-            if (byName.count { Normalizer.name(it.label).size == Normalizer.name(best.label).size } == 1) return Reply.Pick(best)
+        byName.maxByOrNull { rules.name(it.label).size }?.let { best ->
+            if (byName.count { rules.name(it.label).size == rules.name(best.label).size } == 1) return Reply.Pick(best)
         }
-        if (words.any { it in No }) return Reply.Decline
-        if (words.any { it in Yes }) {
-            val yes = options.singleOrNull() ?: options.firstOrNull { Normalizer.name(it.label) == listOf("ja") }
+        if (words.any { it in noWords }) return Reply.Decline
+        if (words.any { it in yesWords }) {
+            val yes = options.singleOrNull() ?: options.firstOrNull { rules.name(it.label) == rules.name(tx(R.string.assistant_yes)) }
             if (yes != null) return Reply.Pick(yes)
         }
         return Reply.Other

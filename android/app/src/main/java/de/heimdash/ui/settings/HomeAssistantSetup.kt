@@ -1,5 +1,6 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -86,8 +87,8 @@ internal fun HomeAssistantStatus() {
             listOfNotNull(HomeAssistant.locationName, HomeAssistant.status.label, creds.url.removePrefix("https://").removePrefix("http://")).joinToString(" · "),
             fontSize = 16.sp, color = statusColor(HomeAssistant.status), textAlign = TextAlign.Center,
         )
-        if (HomeAssistant.status == HaStatus.AuthFailed) Text("Bitte trennen und neu anmelden.", fontSize = 15.sp, color = HdColors.TextSecondary)
-        PillButton(R.drawable.ic_close, "Trennen", onClick = HomeAssistant::disconnect, destructive = true)
+        if (HomeAssistant.status == HaStatus.AuthFailed) Text(tr(R.string.ha_reauth), fontSize = 15.sp, color = HdColors.TextSecondary)
+        PillButton(R.drawable.ic_close, tr(R.string.ha_disconnect), onClick = HomeAssistant::disconnect, destructive = true)
     }
 }
 
@@ -104,10 +105,10 @@ fun HomeAssistantConnect(modifier: Modifier = Modifier) {
                 Text(HomeAssistant.locationName ?: "Home Assistant", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text("${HomeAssistant.status.label} · ${creds.url}", fontSize = 15.sp, color = statusColor(HomeAssistant.status))
             }
-            PillButton(R.drawable.ic_close, "Trennen", onClick = HomeAssistant::disconnect, destructive = true)
+            PillButton(R.drawable.ic_close, tr(R.string.ha_disconnect), onClick = HomeAssistant::disconnect, destructive = true)
         }
         if (HomeAssistant.status == HaStatus.AuthFailed) {
-            Text("Bitte trennen und neu anmelden.", fontSize = 15.sp, color = HdColors.TextSecondary)
+            Text(tr(R.string.ha_reauth), fontSize = 15.sp, color = HdColors.TextSecondary)
         }
         return
     }
@@ -144,7 +145,7 @@ fun HomeAssistantConnect(modifier: Modifier = Modifier) {
         if (busy) return
         val base = normalizeHaUrl(url)
         if (base.isEmpty()) {
-            error = "Bitte die Adresse von Home Assistant eingeben."
+            error = tr(R.string.ha_enter_address)
             return
         }
         busy = true
@@ -158,7 +159,7 @@ fun HomeAssistantConnect(modifier: Modifier = Modifier) {
                     val step = runCatching {
                         if (flow != null) HomeAssistant.auth.submitCode(base, flow, code.trim())
                         else HomeAssistant.auth.login(base, username.trim(), password)
-                    }.getOrElse { HaLoginStep.Failed("Home Assistant ist unter $base nicht erreichbar.") }
+                    }.getOrElse { HaLoginStep.Failed(tr(R.string.ha_unreachable, base)) }
                     when (step) {
                         is HaLoginStep.Done -> HomeAssistant.connectWith(step.credentials)
                         is HaLoginStep.NeedsCode -> {
@@ -181,7 +182,7 @@ fun HomeAssistantConnect(modifier: Modifier = Modifier) {
         if (!searching) {
             SearchButton(::search)
         } else if (discovery.servers.isEmpty()) {
-            Text(if (localNetwork) "Suche Home Assistant im WLAN …" else "Erlaube den Zugriff aufs Heimnetz, um zu suchen.", fontSize = 16.sp, color = HdColors.TextSecondary)
+            Text(if (localNetwork) tr(R.string.ha_searching) else tr(R.string.ha_allow_local), fontSize = 16.sp, color = HdColors.TextSecondary)
         }
         if (discovery.servers.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -190,26 +191,26 @@ fun HomeAssistantConnect(modifier: Modifier = Modifier) {
                 }
             }
         }
-        Field(url, { url = it }, "Adresse, z. B. homeassistant.local:8123", KeyboardType.Uri)
-        Segmented(listOf("Benutzer & Passwort", "Mit Token"), if (useToken) 1 else 0, onSelect = {
+        Field(url, { url = it }, tr(R.string.ha_address_hint), KeyboardType.Uri)
+        Segmented(listOf(tr(R.string.ha_user_password), tr(R.string.ha_with_token)), if (useToken) 1 else 0, onSelect = {
             useToken = it == 1
             error = null
         })
         when {
             useToken -> {
-                Field(token, { token = it }, "Langlebiges Token (Profil → Sicherheit)", KeyboardType.Password, secret = true, onDone = ::submit)
+                Field(token, { token = it }, tr(R.string.ha_token_hint), KeyboardType.Password, secret = true, onDone = ::submit)
             }
             mfaFlow != null -> {
-                Field(code, { code = it }, "Code aus der Authenticator-App", KeyboardType.NumberPassword, onDone = ::submit)
+                Field(code, { code = it }, tr(R.string.ha_code_hint), KeyboardType.NumberPassword, onDone = ::submit)
             }
             else -> {
-                Field(username, { username = it }, "Benutzername", KeyboardType.Text)
-                Field(password, { password = it }, "Passwort", KeyboardType.Password, secret = true, onDone = ::submit)
+                Field(username, { username = it }, tr(R.string.ha_username), KeyboardType.Text)
+                Field(password, { password = it }, tr(R.string.ha_password), KeyboardType.Password, secret = true, onDone = ::submit)
             }
         }
         error?.let { Text(it, fontSize = 15.sp, color = HdColors.Accent) }
         Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-            PrimaryButton(if (busy) "Verbinde …" else "Verbinden", ::submit)
+            PrimaryButton(if (busy) tr(R.string.ha_connecting) else tr(R.string.set_connect), ::submit)
         }
     }
 }
@@ -305,6 +306,6 @@ private fun SearchButton(onClick: () -> Unit) {
             },
         )
         Spacer(Modifier.width(8.dp))
-        Text("Automatisch im Netzwerk suchen", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+        Text(tr(R.string.ha_auto_search), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
     }
 }

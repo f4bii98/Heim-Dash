@@ -1,5 +1,6 @@
 package de.heimdash.ui.music
 
+import de.heimdash.ui.AppText
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -58,7 +59,7 @@ internal class TabletOutput(private val context: Context) {
         val wanted = BluetoothTypes + setOf(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET)
         val device = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.type in wanted }
         externalType = device?.type ?: AudioDeviceInfo.TYPE_UNKNOWN
-        external = device?.let { it.productName?.toString()?.takeIf(String::isNotBlank) ?: if (onBluetooth) "Bluetooth" else "Kopfhörer" }
+        external = device?.let { it.productName?.toString()?.takeIf(String::isNotBlank) ?: if (onBluetooth) AppText.get(R.string.music_bluetooth) else AppText.get(R.string.music_headphones) }
 
     }
 

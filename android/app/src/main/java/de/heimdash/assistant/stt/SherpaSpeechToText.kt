@@ -1,5 +1,7 @@
 package de.heimdash.assistant.stt
 
+import de.heimdash.R
+import de.heimdash.assistant.tx
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioFormat
@@ -113,7 +115,7 @@ class SherpaSpeechToText(
             emit(Hearing.Error(HearingError.Busy))
             return@flow
         }
-        PrivacyState.report(PrivacyKey, PrivacySensor.Microphone, "Spracheingabe", true)
+        PrivacyState.report(PrivacyKey, PrivacySensor.Microphone, tx(R.string.assistant_privacy_voice_input), true)
         // Das Audio wird sofort und laufend gelesen, auch solange das Modell noch lädt (Kroko braucht beim ersten Mal
         // auf dem Tablet viele Sekunden). Sonst läuft die Pipe vom Wakeword voll und der Recorder verliert den Befehl.
         val chunks = Channel<ShortArray>(Channel.UNLIMITED)
@@ -161,7 +163,7 @@ class SherpaSpeechToText(
             // schon geschlossen, damit der Wakeword-Recorder sofort frei wird.
             reading.set(false)
             if (source is PipeSource) source.close()
-            PrivacyState.report(PrivacyKey, PrivacySensor.Microphone, "Spracheingabe", false)
+            PrivacyState.report(PrivacyKey, PrivacySensor.Microphone, tx(R.string.assistant_privacy_voice_input), false)
         }
     }.flowOn(Dispatchers.IO)
 
@@ -267,7 +269,7 @@ class SherpaSpeechToText(
         init {
             if (recorder.state != AudioRecord.STATE_INITIALIZED) {
                 recorder.release()
-                throw IOException("Mikrofon belegt")
+                throw IOException(tx(R.string.assistant_mic_busy))
             }
             recorder.startRecording()
         }

@@ -1,5 +1,9 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.AppLanguage
+
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -50,20 +54,20 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
     RowSection(
         "Wakeword",
         footnote = when {
-            satellite && !on -> "Aus: Das Tablet hört nicht zu."
-            satellite -> "Das Tablet erkennt das Wort selbst. Erst danach geht Ton an Home Assistant."
-            !on -> "Ohne Wakeword: von oben herunterziehen."
-            else -> "Läuft der Fernseher, hilft „Streng“."
+            satellite && !on -> tr(R.string.wake_off_note)
+            satellite -> tr(R.string.wake_satellite_note)
+            !on -> tr(R.string.wake_without)
+            else -> tr(R.string.wake_tv_note)
         },
     ) {
         ToggleRow(
-            "Auf Wakeword hören", on,
+            tr(R.string.wake_listen), on,
             onChange = { enable ->
                 if (enable && !micAllowed) return@ToggleRow
                 if (!enable) wake.test(false)
                 wake.update(settings.copy(enabled = enable))
             },
-            value = if (!micAllowed) "Braucht das Mikrofon" else wakeStatus(wake),
+            value = if (!micAllowed) tr(R.string.people_needs_mic) else wakeStatus(wake),
             error = !micAllowed,
             icon = Sym.WakeOn,
         )
@@ -75,7 +79,7 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
             }, icon = Sym.WakeWord)
             RowDivider()
             val levels = WakeSensitivity.entries
-            SegmentedRow("Empfindlichkeit", levels.map { it.label }, levels.indexOf(settings.sensitivity), onSelect = {
+            SegmentedRow(tr(R.string.wake_sensitivity), levels.map { it.label }, levels.indexOf(settings.sensitivity), onSelect = {
                 wake.update(settings.copy(sensitivity = levels[it]))
             }, icon = Sym.Sensitivity)
             RowDivider()
@@ -87,9 +91,9 @@ internal fun WakeWordSettings(wake: WakeWordEngine, micAllowed: Boolean, checks:
 /** Zustand der Engine neben dem Schalter; nur bei eingeschaltetem Wakeword. */
 private fun wakeStatus(wake: WakeWordEngine): String? = when {
     !wake.settings.enabled -> null
-    wake.listening -> "Hört zu"
-    wake.preparing -> "Wird vorbereitet …"
-    else -> "Pausiert"
+    wake.listening -> tr(R.string.wake_listening)
+    wake.preparing -> tr(R.string.wake_preparing)
+    else -> tr(R.string.wake_paused)
 }
 
 /** Test-Zeile; Pegel und Erkennung klappen nur während des Tests auf. Im Test öffnet sich die Sprachsteuerung nicht. */
@@ -105,23 +109,23 @@ private fun WakeTest(wake: WakeWordEngine, micAllowed: Boolean, onStart: () -> U
     }
     val value = when {
         !testing -> null
-        !micAllowed -> "Mikrofon nicht erlaubt"
-        flash -> "Erkannt!"
-        wake.testHits > 0 -> "${wake.testHits}× erkannt"
-        !wake.listening -> "Kurze Pause …"
-        else -> "Sag „${wake.settings.label}“"
+        !micAllowed -> tr(R.string.wake_mic_not_allowed)
+        flash -> tr(R.string.wake_detected)
+        wake.testHits > 0 -> tr(R.string.wake_n_hits, wake.testHits)
+        !wake.listening -> tr(R.string.wake_short_pause)
+        else -> tr(R.string.wake_say, wake.settings.label)
     }
     ActionRow(
-        if (testing) "Test beenden" else "Testen", value,
+        if (testing) tr(R.string.wake_end_test) else tr(R.string.wake_test), value,
         valueColor = if (flash) HdColors.TileOn else HdColors.TextSecondary,
         icon = Sym.Test,
         onClick = { if (testing) wake.test(false) else onStart() },
     )
     AnimatedVisibility(testing) {
         Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Meter("Pegel", wake.level, marker = null)
+            Meter(tr(R.string.wake_level), wake.level, marker = null)
             // Die Linie ist die Schwelle der gewählten Empfindlichkeit.
-            Meter("Erkennung", wake.score, marker = wake.settings.microWord.tuning(wake.settings.sensitivity).first)
+            Meter(tr(R.string.people_recognition), wake.score, marker = wake.settings.microWord.tuning(wake.settings.sensitivity).first)
         }
     }
 }
@@ -152,4 +156,4 @@ private fun Meter(label: String, value: Float, marker: Float?) {
     }
 }
 
-internal fun megabytes(bytes: Long) = String.format(Locale.GERMANY, "%.1f MB", bytes / 1_000_000.0)
+internal fun megabytes(bytes: Long) = String.format(AppLanguage.locale, "%.1f MB", bytes / 1_000_000.0)

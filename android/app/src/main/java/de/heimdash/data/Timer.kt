@@ -1,5 +1,7 @@
 package de.heimdash.data
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.runtime.mutableStateListOf
 import de.heimdash.assistant.intent.Normalizer
 import java.time.Duration
@@ -40,9 +42,9 @@ data class TimerEntry(
 
     /** „Pizza-Timer“ oder „Timer“, für Anzeige und Sprache. */
     val title: String get() = when (kind) {
-        TimerKind.Timer -> name?.let { "$it-Timer" } ?: "Timer"
-        TimerKind.Alarm -> name?.let { "Wecker · $it" } ?: "Wecker"
-        TimerKind.Reminder -> name?.let { "Erinnerung · $it" } ?: "Erinnerung"
+        TimerKind.Timer -> name?.let { tr(R.string.timer_named, it) } ?: tr(R.string.app_timer)
+        TimerKind.Alarm -> name?.let { tr(R.string.timer_alarm_named, it) } ?: tr(R.string.app_alarms)
+        TimerKind.Reminder -> name?.let { tr(R.string.timer_reminder_named, it) } ?: tr(R.string.timer_reminder)
     }
 }
 
@@ -246,9 +248,9 @@ fun Duration.caption(): String {
     val s = toSecondsPart()
     return buildList {
         if (h > 0) add("$h H")
-        if (m > 0) add("$m MIN")
-        if (s > 0 && h == 0L) add("$s SEK")
-    }.ifEmpty { listOf("0 SEK") }.joinToString(" ")
+        if (m > 0) add(tr(R.string.timer_min, m))
+        if (s > 0 && h == 0L) add(tr(R.string.timer_sec, s))
+    }.ifEmpty { listOf(tr(R.string.timer_zero_sec)) }.joinToString(" ")
 }
 
 /** `m:ss`, ab einer Stunde `h:mm:ss`. */

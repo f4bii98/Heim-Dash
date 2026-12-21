@@ -1,5 +1,8 @@
 package de.heimdash.ui.home
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import de.heimdash.ui.AppText
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -360,7 +363,7 @@ private fun LevelView(
                 BigValue(level, ink)
                 if (target.lights.isNotEmpty()) {
                     val on = target.lights.count { it.isOn }
-                    Text("$on von ${target.lights.size} ${if (target.lights.size == 1) "Licht" else "Lichtern"} an", fontSize = 19.sp, color = ink.copy(alpha = 0.6f))
+                    Text(pluralStringResource(R.plurals.home_n_of_lights_on, target.lights.size, on, target.lights.size), fontSize = 19.sp, color = ink.copy(alpha = 0.6f))
                 }
             }
         }
@@ -376,7 +379,7 @@ private fun LevelView(
                 modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.44f).padding(top = 110.dp, bottom = 130.dp, end = 32.dp),
             )
         }
-        TopBar(target.title, ink) { RoundKey(R.drawable.ic_close, "Schließen", ink, onClose) }
+        TopBar(target.title, ink) { RoundKey(R.drawable.ic_close, stringResource(R.string.home_close), ink, onClose) }
 
         Row(
             Modifier
@@ -488,7 +491,7 @@ internal fun TopBar(title: String?, ink: Color, leading: @Composable () -> Unit)
 private fun BigValue(level: Int, ink: Color) {
     Row(verticalAlignment = Alignment.Bottom) {
         Text(
-            if (level == 0) "Aus" else "$level",
+            if (level == 0) stringResource(R.string.home_off) else "$level",
             Modifier.alignByBaseline(),
             style = TextStyle(fontFamily = InterDisplay, fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Medium,
@@ -520,7 +523,7 @@ private fun PowerKey(on: Boolean, icon: Int, ink: Color, onClick: () -> Unit) {
             .background(bg, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = if (on) "Ausschalten" else "Einschalten", tint = ink.copy(alpha = if (on) 0.85f else 0.6f), modifier = Modifier.size(32.dp))
+        Icon(painterResource(icon), contentDescription = if (on) stringResource(R.string.home_turn_off) else stringResource(R.string.home_turn_on), tint = ink.copy(alpha = if (on) 0.85f else 0.6f), modifier = Modifier.size(32.dp))
     }
 }
 
@@ -532,7 +535,7 @@ private fun ColorKey(color: Color, onClick: () -> Unit) {
         Modifier
             .size(76.dp)
             .pressable(pressedScale = 0.88f, onClick = onClick)
-            .semantics { role = Role.Button; contentDescription = "Farbe wählen" }
+            .semantics { role = Role.Button; contentDescription = AppText.get(R.string.home_pick_color) }
             .drawBehind {
                 val ring = 4.dp.toPx()
                 drawCircle(Brush.sweepGradient(Hues, center), size.minDimension / 2f - ring / 2f, style = Stroke(ring))
@@ -595,7 +598,7 @@ private fun FlowerView(target: LevelTarget, palette: List<LightColor>, onPick: (
                 }
             }
         }
-        TopBar(null, Color.White) { RoundKey(R.drawable.ic_chevron_left, "Zurück", Color.White, onBack, Color.White.copy(alpha = 0.14f)) }
+        TopBar(null, Color.White) { RoundKey(R.drawable.ic_chevron_left, stringResource(R.string.home_back), Color.White, onBack, Color.White.copy(alpha = 0.14f)) }
     }
 }
 
@@ -640,7 +643,7 @@ private fun FlowerDot(color: Color, selected: Boolean, onClick: () -> Unit) {
         Modifier
             .fillMaxSize()
             .pressable(pressedScale = 0.9f, onClick = onClick)
-            .semantics { role = Role.Button; contentDescription = "Farbvorgabe"; this.selected = selected }
+            .semantics { role = Role.Button; contentDescription = AppText.get(R.string.home_color_preset); this.selected = selected }
             .drawBehind {
                 val r = size.minDimension / 2f
                 if (ring > 0f) drawCircle(color, r - 2.dp.toPx(), style = Stroke(3.dp.toPx()), alpha = ring)
@@ -657,7 +660,7 @@ private fun WheelDot(onClick: () -> Unit) {
         Modifier
             .fillMaxSize()
             .pressable(pressedScale = 0.9f, onClick = onClick)
-            .semantics { role = Role.Button; contentDescription = "Farbrad" }
+            .semantics { role = Role.Button; contentDescription = AppText.get(R.string.home_color_wheel) }
             .drawBehind { drawWheel(size.minDimension / 2f) },
     )
 }
@@ -798,7 +801,7 @@ private fun ColorField(
                 contentAlignment = Alignment.Center,
             ) {
                 if (white) Box(Modifier.size(34.dp).drawBehind { drawWheel(size.minDimension / 2f) })
-                else Icon(painterResource(R.drawable.ic_device_thermostat), contentDescription = "Weißtöne", tint = keyInk, modifier = Modifier.size(34.dp))
+                else Icon(painterResource(R.drawable.ic_device_thermostat), contentDescription = stringResource(R.string.home_whites), tint = keyInk, modifier = Modifier.size(34.dp))
             }
         }
     }
@@ -808,9 +811,9 @@ private fun ColorField(
     ) {
         val bg = if (wide) Color.White.copy(alpha = 0.14f) else keyBg
         val fg = if (wide) Color.White else keyInk
-        RoundKey(R.drawable.ic_close, "Abbrechen", fg, { onCancel(original) }, bg)
+        RoundKey(R.drawable.ic_close, stringResource(R.string.home_cancel), fg, { onCancel(original) }, bg)
         Spacer(Modifier.weight(1f))
-        RoundKey(R.drawable.ic_check, "Übernehmen", fg, { onConfirm(picked) }, bg)
+        RoundKey(R.drawable.ic_check, stringResource(R.string.home_apply), fg, { onConfirm(picked) }, bg)
     }
     }
 }
@@ -820,7 +823,7 @@ private fun ColorField(
 private fun LightChip(d: Device, open: Boolean, modifier: Modifier) {
     val on = d.isOn
     val glow = d.color?.toColor() ?: DeviceKind.Light.color
-    val status = if (!on) "Aus" else listOfNotNull("${d.level} %", d.color?.let { NamedColor.closest(it)?.label }).joinToString(" · ")
+    val status = if (!on) stringResource(R.string.home_off) else listOfNotNull("${d.level} %", d.color?.let { NamedColor.closest(it)?.label }).joinToString(" · ")
     Row(
         modifier
             .clip(CircleShape)
@@ -853,7 +856,7 @@ private fun PresetDot(color: Color, selected: Boolean, modifier: Modifier = Modi
         modifier
             .size(size)
             .pressable(pressedScale = 0.85f, onClick = onClick)
-            .semantics { role = Role.Button; contentDescription = "Farbvorgabe"; this.selected = selected }
+            .semantics { role = Role.Button; contentDescription = AppText.get(R.string.home_color_preset); this.selected = selected }
             .border(3.dp, if (selected) Ink.copy(alpha = 0.5f) else Color.Transparent, CircleShape)
             .padding(size * 0.115f)
             .clip(CircleShape)
@@ -915,7 +918,7 @@ private fun LightCard(d: Device, palette: List<LightColor>, light: LightControls
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(displayName(d.name), fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (d.isOn) "${d.level} %" else "Aus", fontSize = 15.sp, color = Ink.copy(alpha = 0.55f), style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"))
+                Text(if (d.isOn) "${d.level} %" else stringResource(R.string.home_off), fontSize = 15.sp, color = Ink.copy(alpha = 0.55f), style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"))
             }
             Spacer(Modifier.width(12.dp))
             Toggle(d.isOn, onToggle)
@@ -937,7 +940,7 @@ private fun LightCard(d: Device, palette: List<LightColor>, light: LightControls
             }
         }
         Text(
-            "Mehr Einstellungen",
+            stringResource(R.string.home_more_settings),
             Modifier.heightIn(min = 48.dp).pressable(pressedScale = 0.95f, onClick = onMore).wrapContentHeight(),
             fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = HdColors.SystemBlue, maxLines = 1,
         )
@@ -954,7 +957,7 @@ private fun Toggle(on: Boolean, onClick: () -> Unit) {
         Modifier
             .size(width = 60.dp, height = 48.dp)
             .pressable(pressedScale = 0.94f, onClick = onClick)
-            .semantics { role = Role.Switch; stateDescription = if (on) "An" else "Aus" },
+            .semantics { role = Role.Switch; stateDescription = if (on) AppText.get(R.string.home_on) else AppText.get(R.string.home_off) },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -1011,7 +1014,7 @@ private fun BrightnessBar(level: Int, color: Color, onChange: (Int) -> Unit, onD
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
-            if (shown.roundToInt() == 0) "Aus" else "${shown.roundToInt()} %",
+            if (shown.roundToInt() == 0) stringResource(R.string.home_off) else "${shown.roundToInt()} %",
             Modifier.padding(start = 16.dp),
             fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Ink, style = TextStyle(fontFamily = Inter, fontFeatureSettings = "tnum"),
         )

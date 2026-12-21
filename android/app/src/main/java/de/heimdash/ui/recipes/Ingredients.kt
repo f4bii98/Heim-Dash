@@ -1,5 +1,8 @@
 package de.heimdash.ui.recipes
 
+import de.heimdash.ui.AppText
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -82,7 +85,7 @@ fun IngredientChecklist(recipe: Recipe, factor: Double, modifier: Modifier = Mod
                         "fehlt", Modifier.clip(CircleShape).background(OvenOrange.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 4.dp),
                         fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OvenOrange,
                     )
-                    Checklist.isStaple(i.name) -> Text("Grundzutat", fontSize = 13.sp, color = SoftWhite)
+                    Checklist.isStaple(i.name) -> Text(stringResource(R.string.rec_staple), fontSize = 13.sp, color = SoftWhite)
                 }
             }
         }
@@ -116,7 +119,7 @@ fun IngredientSheet(recipe: Recipe, servings: Int, onServings: (Int) -> Unit, on
                 GlassCloseButton(onClose, useBackdrop = false)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Zutaten", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                    Text(stringResource(R.string.rec_ingredients), fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
                     Text(recipe.title, fontSize = 16.sp, color = SoftWhite, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 ServingsStepper(servings, onServings)
@@ -143,10 +146,10 @@ fun CheckActions(recipe: Recipe, servings: Int, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (missing.isEmpty()) {
             Icon(painterResource(R.drawable.ic_check), null, tint = CookGreen, modifier = Modifier.size(22.dp))
-            Text("Alles da", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = CookGreen)
+            Text(stringResource(R.string.rec_all_there), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = CookGreen)
         } else {
             PillButton(
-                if (busy) "Wird eingetragen …" else "${missing.size} ${if (missing.size == 1) "Fehlende" else "Fehlende"} auf die Einkaufsliste",
+                if (busy) stringResource(R.string.rec_adding) else pluralStringResource(R.plurals.rec_missing_to_list, missing.size, missing.size),
                 icon = R.drawable.ic_shopping_cart, enabled = !busy,
             ) {
                 busy = true
@@ -159,12 +162,12 @@ fun CheckActions(recipe: Recipe, servings: Int, modifier: Modifier = Modifier) {
                         // Eigene, deutsche Hinweise (nicht verbunden, keine Liste gewählt) dürfen so stehen bleiben.
                         e.message
                     } catch (e: Exception) {
-                        userMessage(e, "Die Einkaufsliste hat nicht geantwortet.")
+                        userMessage(e, AppText.get(R.string.rec_list_no_answer))
                     }
                     busy = false
                 }
             }
-            PillButton("Hab ich alles", filled = false, color = Color.White) { hub.haveAll(recipe) }
+            PillButton(stringResource(R.string.rec_have_all), filled = false, color = Color.White) { hub.haveAll(recipe) }
         }
     }
 }

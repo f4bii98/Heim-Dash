@@ -1,5 +1,7 @@
 package de.heimdash.ui.settings
 
+import de.heimdash.tr
+import de.heimdash.R
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -27,48 +29,48 @@ internal fun TabletCameraSettings() {
     }
 
     RowSection(
-        "Kameras des Tablets",
-        footnote = "Home Assistant zeigt Front- und Rückkamera als Kameras, über HomeKit auch auf dem iPhone. " +
-            "Die Kamera geht nur an, solange jemand hinschaut; die Gesichtserkennung pausiert so lange.",
+        tr(R.string.tcam_title),
+        footnote = tr(R.string.tcam_note1) +
+            tr(R.string.tcam_note2),
     ) {
         ToggleRow(
-            "Für Home Assistant freigeben", TabletCamera.enabled, onChange = TabletCamera::updateEnabled,
+            tr(R.string.tcam_share), TabletCamera.enabled, onChange = TabletCamera::updateEnabled,
             value = when {
                 !TabletCamera.enabled -> null
                 TabletCamera.activeLens != null -> "${TabletCamera.activeLens?.label} an"
                 TabletCamera.address != null -> TabletCamera.address
-                TabletCamera.serving -> "Kein WLAN"
-                else -> "Startet …"
+                TabletCamera.serving -> tr(R.string.photo_no_wifi)
+                else -> tr(R.string.photo_starting)
             },
             icon = Sym.Videocam,
         )
         TabletCamera.lastAccess?.takeIf { TabletCamera.enabled }?.let {
             RowDivider()
-            ValueRow("Zuletzt abgerufen", it, icon = Sym.PhotoCamera)
+            ValueRow(tr(R.string.tcam_last_fetched), it, icon = Sym.PhotoCamera)
         }
         if (TabletCamera.enabled && TabletCamera.address != null) {
             RowDivider()
             InputRow {
-                Text("Adressen für „MJPEG IP Camera“ in Home Assistant", fontSize = 15.sp, color = HdColors.TextSecondary)
+                Text(tr(R.string.tcam_addresses), fontSize = 15.sp, color = HdColors.TextSecondary)
                 SelectionContainer {
                     androidx.compose.foundation.layout.Column {
                         TabletLens.entries.forEach { lens ->
                             Text("${lens.label}: ${TabletCamera.streamUrl(lens)}", fontSize = 14.sp)
-                            Text("Standbild: ${TabletCamera.snapshotUrl(lens)}", fontSize = 14.sp, color = HdColors.TextSecondary)
+                            Text(tr(R.string.tcam_still, TabletCamera.snapshotUrl(lens)), fontSize = 14.sp, color = HdColors.TextSecondary)
                         }
                     }
                 }
             }
             RowDivider()
-            ActionRow("Neuen Schlüssel erzeugen", icon = Sym.Key, onClick = { renewing = true })
+            ActionRow(tr(R.string.photo_new_key), icon = Sym.Key, onClick = { renewing = true })
         }
     }
 
     SettingsDialog(
         visible = renewing,
-        title = "Neuen Schlüssel erzeugen?",
-        text = "Die Kameras in Home Assistant zeigen danach nichts mehr, bis dort die neuen Adressen eingetragen sind.",
-        confirmLabel = "Erzeugen",
+        title = tr(R.string.photo_new_key_q),
+        text = tr(R.string.tcam_new_key_text),
+        confirmLabel = tr(R.string.photo_generate),
         destructive = true,
         onConfirm = { TabletCamera.renewKey(); renewing = false },
         onDismiss = { renewing = false },

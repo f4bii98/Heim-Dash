@@ -1,5 +1,6 @@
 package de.heimdash.ui.live
 
+import de.heimdash.tr
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -177,9 +178,9 @@ fun countdown(eta: Instant?, now: Instant): String? {
     eta ?: return null
     val minutes = Duration.between(now, eta).seconds.let { (it + 59) / 60 }
     return when {
-        minutes <= 0 -> "jetzt"
-        minutes < 60 -> "in $minutes Min"
-        else -> "in ${minutes / 60} Std" + if (minutes % 60 != 0L) " ${minutes % 60} Min" else ""
+        minutes <= 0 -> tr(R.string.cmn_now)
+        minutes < 60 -> tr(R.string.live_in_min, minutes)
+        else -> tr(R.string.live_in_h, minutes / 60) + if (minutes % 60 != 0L) tr(R.string.live_min_part, minutes % 60) else ""
     }
 }
 
@@ -187,8 +188,8 @@ internal fun shortCountdown(eta: Instant?, now: Instant): String? {
     eta ?: return null
     val minutes = Duration.between(now, eta).seconds.let { (it + 59) / 60 }
     return when {
-        minutes <= 0 -> "jetzt"
-        minutes < 60 -> "$minutes Min"
+        minutes <= 0 -> tr(R.string.cmn_now)
+        minutes < 60 -> tr(R.string.live_n_min, minutes)
         else -> "${minutes / 60}:%02d".format(minutes % 60)
     }
 }
@@ -246,9 +247,9 @@ fun LiveTimeline(activity: LiveActivity, modifier: Modifier = Modifier, large: B
             Spacer(Modifier.height(if (large) 8.dp else 4.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 val iconSize = if (large) 34.dp else 15.dp
-                Icon(painterResource(R.drawable.ic_work), "Arbeit", tint = if (reached >= 0) accent else Secondary, modifier = Modifier.size(iconSize))
+                Icon(painterResource(R.drawable.ic_work), tr(R.string.live_work), tint = if (reached >= 0) accent else Secondary, modifier = Modifier.size(iconSize))
                 Spacer(Modifier.weight(1f))
-                Icon(painterResource(R.drawable.ic_home), "Zuhause", tint = if (reached == steps.lastIndex) accent else Secondary, modifier = Modifier.size(iconSize))
+                Icon(painterResource(R.drawable.ic_home), tr(R.string.live_home), tint = if (reached == steps.lastIndex) accent else Secondary, modifier = Modifier.size(iconSize))
             }
         } else if (steps.size >= 2) {
             Spacer(Modifier.height(if (large) 6.dp else 4.dp))
@@ -656,7 +657,7 @@ internal fun LiveActivityContent(activity: LiveActivity, now: Instant, expanded:
             if (eta != null) {
                 Spacer(Modifier.width(spec.gap))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(activity.etaLabel ?: "Ankunft", fontSize = spec.etaLabel.sp, color = Secondary)
+                    Text(activity.etaLabel ?: tr(R.string.live_arrival), fontSize = spec.etaLabel.sp, color = Secondary)
                     Text(
                         clock.format(eta.atZone(zone)), fontSize = spec.eta.sp, fontWeight = FontWeight.Bold,
                         fontFamily = InterDisplay, color = Color.White, maxLines = 1,

@@ -21,6 +21,7 @@ object CookingVoice {
      * normalen Timer-Parser.
      */
     fun interpret(text: String, recipe: Recipe): CookingCommand? {
+        if (de.heimdash.assistant.AssistantLanguage.current() == de.heimdash.assistant.Lang.En) return EnCookingVoice.interpret(text, recipe)
         val raw = Normalizer.fold(text.lowercase()).replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
         val words = raw.split(' ').filter { it.isNotEmpty() && it !in Fillers }
         if (words.isEmpty()) return null

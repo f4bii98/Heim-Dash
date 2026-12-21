@@ -1,5 +1,7 @@
 package de.heimdash.ui.faces
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -129,7 +131,7 @@ fun TimerDial(entry: TimerEntry, clock: State<Long>, modifier: Modifier = Modifi
         TimerPhase.Running -> entry.name?.let(de.heimdash.data.TimerEmoji::label)?.uppercase() ?: entry.duration.caption()
     }
     Canvas(modifier.aspectRatio(1f).semantics {
-        contentDescription = "${entry.name ?: "Timer"}: ${entry.remaining(Instant.ofEpochMilli(clock.value)).clockText()}"
+        contentDescription = "${entry.name ?: AppText.get(R.string.face_timer)}: ${entry.remaining(Instant.ofEpochMilli(clock.value)).clockText()}"
     }) {
         val now = Instant.ofEpochMilli(clock.value)
         drawTickRing(if (entry.phase == TimerPhase.Ringing) TICKS.toFloat() else TICKS * entry.fraction(now), reveal.value, if (entry.phase == TimerPhase.Paused) TimerOrange.copy(alpha = 0.55f) else TimerOrange)

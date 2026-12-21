@@ -1,5 +1,8 @@
 package de.heimdash.data
 
+import de.heimdash.ui.AppText
+import de.heimdash.R
+import androidx.annotation.StringRes
 import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.graphics.Color
@@ -10,9 +13,9 @@ import java.time.LocalDateTime
  * (Stil, Farbe, Schrift, Widgets) erscheinen nur, wenn ein Face sie unterstützt.
  */
 enum class FaceKind(
-    val label: String,
+    @StringRes val labelRes: Int,
     val lightBackground: Boolean = false,
-    val styles: List<String> = emptyList(),
+    @StringRes val styleRes: List<Int> = emptyList(),
     val colors: Boolean = false,
     val fonts: Boolean = false,
     val widgets: Boolean = false,
@@ -20,41 +23,44 @@ enum class FaceKind(
     val cameras: Boolean = false,
     val background: Boolean = false,
 ) {
-    Home("Home", devices = true, cameras = true),
-    HomeModular("Home Modular", styles = listOf("Thermostat groß", "4×3", "5×3", "Breite Kacheln", "Mit Infospalte"), colors = true, widgets = true, background = true),
-    Widgets("Widgets", colors = true, widgets = true),
-    Digital("Digital", colors = true, fonts = true),
-    Stacked("Gestapelt", colors = true, fonts = true),
-    Analog("Analog", styles = listOf("Ziffern", "Striche", "Minimal"), colors = true),
-    Sculpted("Relief", lightBackground = true, colors = true),
-    Weather("Wetter"),
-    WorldClock("Weltuhr"),
-    Music("Musik"),
-    Photos("Fotos", styles = listOf("Tiefe", "Rahmen"), colors = true, fonts = true),
-    Calendar("Kalender", lightBackground = true),
-    Cameras("Kameras"),
-    Car("Auto"),
+    Home(R.string.fdata_home, devices = true, cameras = true),
+    HomeModular(R.string.fdata_home_modular, styleRes = listOf(R.string.fdata_thermostat_gross, R.string.fdata_4x3, R.string.fdata_5x3, R.string.fdata_breite_kacheln, R.string.fdata_mit_infospalte), colors = true, widgets = true, background = true),
+    Widgets(R.string.fdata_widgets, colors = true, widgets = true),
+    Digital(R.string.fdata_digital, colors = true, fonts = true),
+    Stacked(R.string.fdata_gestapelt, colors = true, fonts = true),
+    Analog(R.string.fdata_analog, styleRes = listOf(R.string.fdata_ziffern, R.string.fdata_striche, R.string.fdata_minimal), colors = true),
+    Sculpted(R.string.fdata_relief, lightBackground = true, colors = true),
+    Weather(R.string.fdata_wetter),
+    WorldClock(R.string.fdata_weltuhr),
+    Music(R.string.fdata_musik),
+    Photos(R.string.fdata_fotos, styleRes = listOf(R.string.fdata_tiefe, R.string.fdata_rahmen), colors = true, fonts = true),
+    Calendar(R.string.fdata_kalender, lightBackground = true),
+    Cameras(R.string.fdata_kameras),
+    Car(R.string.fdata_auto),
     ;
 
-    val customizable get() = styles.isNotEmpty() || colors || fonts || widgets || devices || cameras || background
+    val label: String get() = AppText.get(labelRes)
+    val styles: List<String> get() = styleRes.map { AppText.get(it) }
+    val customizable get() = styleRes.isNotEmpty() || colors || fonts || widgets || devices || cameras || background
 }
 
 /** Farbe eines Faces: [base] ist die Fläche oder bei Digitaluhren die Ziffernfarbe, [ink] die Schrift darauf. */
-data class FaceColor(val name: String, val base: Color, val ink: Color) {
+data class FaceColor(@StringRes val nameRes: Int, val base: Color, val ink: Color) {
+    val name: String get() = AppText.get(nameRes)
     val isLight get() = base.red * 0.3f + base.green * 0.59f + base.blue * 0.11f > 0.5f
 }
 
 val FaceColors = listOf(
-    FaceColor("Gelb", Color(0xFFF4D35E), Color(0xFF2E2508)),
-    FaceColor("Pfirsich", Color(0xFFF5A07A), Color(0xFF3A1A0C)),
-    FaceColor("Pink", Color(0xFFF07CC0), Color(0xFF3A0C28)),
-    FaceColor("Lavendel", Color(0xFFB9B0F2), Color(0xFF1E1A45)),
-    FaceColor("Himmel", Color(0xFF5CC3F0), Color(0xFF0B2533)),
-    FaceColor("Mint", Color(0xFF7FD9A8), Color(0xFF0E2E1E)),
-    FaceColor("Grün", Color(0xFF3E9B66), Color(0xFF10261A)),
-    FaceColor("Sand", Color(0xFFE2C6A0), Color(0xFF3A2A16)),
-    FaceColor("Rosé", Color(0xFFE0BCB9), Color(0xFF4A2B2A)),
-    FaceColor("Graphit", Color(0xFF2A2F38), Color(0xFFF2F2F4)),
+    FaceColor(R.string.fdata_gelb, Color(0xFFF4D35E), Color(0xFF2E2508)),
+    FaceColor(R.string.fdata_pfirsich, Color(0xFFF5A07A), Color(0xFF3A1A0C)),
+    FaceColor(R.string.fdata_pink, Color(0xFFF07CC0), Color(0xFF3A0C28)),
+    FaceColor(R.string.fdata_lavendel, Color(0xFFB9B0F2), Color(0xFF1E1A45)),
+    FaceColor(R.string.fdata_himmel, Color(0xFF5CC3F0), Color(0xFF0B2533)),
+    FaceColor(R.string.fdata_mint, Color(0xFF7FD9A8), Color(0xFF0E2E1E)),
+    FaceColor(R.string.fdata_gruen, Color(0xFF3E9B66), Color(0xFF10261A)),
+    FaceColor(R.string.fdata_sand, Color(0xFFE2C6A0), Color(0xFF3A2A16)),
+    FaceColor(R.string.fdata_rose, Color(0xFFE0BCB9), Color(0xFF4A2B2A)),
+    FaceColor(R.string.fdata_graphit, Color(0xFF2A2F38), Color(0xFFF2F2F4)),
 )
 
 /** Die ursprüngliche Farbe des Faces. */
@@ -83,20 +89,24 @@ fun resolveFaceColor(index: Int, now: LocalDateTime): FaceColor? = when (index) 
     else -> null
 }
 
-enum class FaceFont(val label: String) { Standard("Standard"), Light("Leicht"), Heavy("Kräftig"), Serif("Serif"), Mono("Mono") }
+enum class FaceFont(@StringRes val labelRes: Int) { Standard(R.string.fdata_standard), Light(R.string.fdata_leicht), Heavy(R.string.fdata_kraeftig), Serif(R.string.fdata_serif), Mono(R.string.fdata_mono);
+    val label: String get() = AppText.get(labelRes)
+}
 
 /** Bausteine für das Widgets-Face und den Startbildschirm. */
-enum class WidgetKind(val label: String) {
-    Date("Datum"),
-    Clock("Uhr"),
-    Music("Musik"),
-    Weather("Wetter"),
-    Events("Termine"),
-    Home("Zuhause"),
-    Timer("Timer"),
-    WorldClock("Weltuhr"),
-    Pickup("Abholung"),
-    Parcels("Pakete"),
+enum class WidgetKind(@StringRes val labelRes: Int) {
+    Date(R.string.fdata_datum),
+    Clock(R.string.fdata_uhr),
+    Music(R.string.fdata_musik),
+    Weather(R.string.fdata_wetter),
+    Events(R.string.fdata_termine),
+    Home(R.string.fdata_zuhause),
+    Timer(R.string.fdata_timer),
+    WorldClock(R.string.fdata_weltuhr),
+    Pickup(R.string.fdata_abholung),
+    Parcels(R.string.fdata_pakete),
+    ;
+    val label: String get() = AppText.get(labelRes)
 }
 
 /** Plätze im Widgets-Face (3×2). */
@@ -109,25 +119,29 @@ val DefaultWidgets: List<WidgetKind?> = listOf(WidgetKind.Date, null, WidgetKind
  * Feste Kacheln des Home-Faces, die sich im Anpassen-Editor aus- und einblenden lassen. [optIn]-Kacheln kamen später
  * dazu und sind erst sichtbar, wenn man sie hinzufügt, damit bestehende Faces nicht plötzlich anders aussehen.
  */
-enum class FaceTile(val label: String, val optIn: Boolean = false) {
-    Header("Kopfzeile"),
-    Clock("Uhr"),
-    Weather("Wetter"),
-    Date("Datum"),
-    Thermostat("Thermostat"),
-    Calendar("Kalender", optIn = true),
-    Parcels("Pakete", optIn = true),
-    Car("Auto", optIn = true),
-    Fuel("Spritpreise", optIn = true),
+enum class FaceTile(@StringRes val labelRes: Int, val optIn: Boolean = false) {
+    Header(R.string.fdata_kopfzeile),
+    Clock(R.string.fdata_uhr),
+    Weather(R.string.fdata_wetter),
+    Date(R.string.fdata_datum),
+    Thermostat(R.string.fdata_thermostat),
+    Calendar(R.string.fdata_kalender, optIn = true),
+    Parcels(R.string.fdata_pakete, optIn = true),
+    Car(R.string.fdata_auto, optIn = true),
+    Fuel(R.string.fdata_spritpreise, optIn = true),
+    ;
+    val label: String get() = AppText.get(labelRes)
 }
 
 /** Was die Kalenderkachel zeigt, solange keine Person per Gesicht erkannt ist. */
-enum class CalendarPrivacy(val label: String) {
+enum class CalendarPrivacy(@StringRes val labelRes: Int) {
     /** Schloss und „Gesicht zeigen“, keine Angaben zu Terminen. */
-    Locked("Nur Schloss"),
+    Locked(R.string.fdata_nur_schloss),
 
     /** Nur die Zahl der heutigen Termine, ohne Titel und Uhrzeiten. */
-    Count("Anzahl heute"),
+    Count(R.string.fdata_anzahl_heute),
+    ;
+    val label: String get() = AppText.get(labelRes)
 }
 
 data class FaceConfig(
